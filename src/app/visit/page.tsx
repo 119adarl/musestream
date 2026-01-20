@@ -18,9 +18,12 @@ import {
   AlertCircle,
   Gauge,
   X,
+  RotateCcw,
 } from "lucide-react";
 import { useTour } from "@/hooks/use-tour";
 import { useSession } from "@/hooks/use-session";
+import { useAudioQueue } from "@/hooks/use-audio-queue";
+import { SpeakingAvatar } from "@/components/speaking-avatar";
 import type { VoicePacing } from "@/lib/voice-config";
 import type { VisitPlan } from "@/types/tour";
 
@@ -333,25 +336,12 @@ function VisitContent() {
             )}
 
             <div className="flex items-start gap-4">
-              {/* Audio wave visualization */}
-              <div className="flex items-center gap-1 h-12 shrink-0">
-                {[...Array(5)].map((_, i) => (
-                  <motion.div
-                    key={i}
-                    className="w-1 bg-[var(--terracotta)] rounded-full"
-                    animate={
-                      isPlaying
-                        ? { height: [12, 28, 16, 32, 12] }
-                        : { height: 12 }
-                    }
-                    transition={{
-                      duration: 1,
-                      repeat: Infinity,
-                      delay: i * 0.1,
-                    }}
-                  />
-                ))}
-              </div>
+              {/* Speaking Avatar */}
+              <SpeakingAvatar 
+                isSpeaking={isPlaying} 
+                size="md"
+                progress={currentChunkIndex / Math.max(totalChunks, 1)}
+              />
               <div className="flex-1 min-w-0">
                 <p className="text-sm text-muted-foreground leading-relaxed">
                   {currentStop?.shortSpokenText ?? "Preparing your tour..."}
@@ -385,6 +375,7 @@ function VisitContent() {
                   onClick={speakCurrentStop}
                   className="text-muted-foreground"
                 >
+                  <RotateCcw className="w-4 h-4 mr-1" />
                   Replay
                 </Button>
               )}

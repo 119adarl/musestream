@@ -43,55 +43,86 @@ export const PACING_RATES: Record<VoicePacing, number> = {
 
 /**
  * Configuration for speech chunking
+ * Optimized for 10-18 second natural speech segments
  */
 export const CHUNKING_CONFIG = {
-  /** Maximum sentences per chunk */
-  maxSentencesPerChunk: 2,
+  /** Target duration per chunk in seconds */
+  targetDurationSec: 14,
+  /** Minimum duration per chunk in seconds */
+  minDurationSec: 10,
+  /** Maximum duration per chunk in seconds */
+  maxDurationSec: 18,
   /** Pause between chunks in milliseconds */
-  interChunkPauseMs: 300,
+  interChunkPauseMs: 400,
+  /** Pause after walking instructions in milliseconds */
+  afterWalkingPauseMs: 600,
+  /** Average words per second at normal pace */
+  wordsPerSecond: 2.5,
   /** Minimum characters for a valid chunk */
   minChunkLength: 10,
 };
 
 /**
- * Split text into speakable chunks (1-2 sentences each)
+ * Split text into speakable chunks targeting 10-18 seconds each.
  * This enables smooth, natural-sounding playback with proper pacing.
  */
-export function chunkText(text: string): string[] {
-  // Split by sentence-ending punctuation while preserving the punctuation
-  const sentenceRegex = /([^.!?]+[.!?]+)\s*/g;
-  const sentences: string[] = [];
-  let match;
-
-  while ((match = sentenceRegex.exec(text)) !== null) {
-    sentences.push(match[1].trim());
-  }
-
-  // Handle any remaining text without sentence-ending punctuation
-  const lastIndex = text.lastIndexOf(sentences[sentences.length - 1] || "");
-  if (lastIndex >= 0) {
-    const remainder = text.slice(lastIndex + (sentences[sentences.length - 1]?.length || 0)).trim();
-    if (remainder.length >= CHUNKING_CONFIG.minChunkLength) {
-      sentences.push(remainder);
-    }
-  }
-
-  // If no sentences found, return the original text as a single chunk
-  if (sentences.length === 0 && text.trim().length > 0) {
-    return [text.trim()];
-  }
-
-  // Group sentences into chunks of 1-2 sentences
+export function chunkText(text: string, pacing: VoicePacing = "normal"): string[] {
+  const { minDurationSec, maxDurationSec, targetDurationSec, wordsPerSecond } = CHUNKING_CONFIG;
+  
+  // Calculate word targets based on pacing
+  const adjustedWPS = wordsPerSecond * PACING_RATES[pacing];
+  const targetWords = Math.floor(targetDurationSec * adjustedWPS);
+  const minWords = Math.floor(minDurationSec * adjustedWPS);
+  const maxWords = Math.floor(maxDurationSec * adjustedWPS);
+  
+  // Split into sentences
+  const sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
   const chunks: string[] = [];
-  for (let i = 0; i < sentences.length; i += CHUNKING_CONFIG.maxSentencesPerChunk) {
-    const chunk = sentences
-      .slice(i, i + CHUNKING_CONFIG.maxSentencesPerChunk)
-      .join(" ");
-    if (chunk.length >= CHUNKING_CONFIG.minChunkLength) {
-      chunks.push(chunk);
+  let currentChunk: string[] = [];
+  let currentWordCount = 0;
+  
+  for (const sentence of sentences) {
+    const sentenceWords = sentence.trim().split(/\s+/).length;
+    
+    // If adding this sentence exceeds max, start a new chunk
+    if (currentWordCount + sentenceWords > maxWords && currentChunk.length > 0) {
+      chunks.push(currentChunk.join(" ").trim());
+      currentChunk = [];
+      currentWordCount = 0;
+    }
+    
+    currentChunk.push(sentence.trim());
+    currentWordCount += sentenceWords;
+    
+    // If we've reached target and have enough, complete the chunk
+    if (currentWordCount >= targetWords && currentWordCount >= minWords) {
+      chunks.push(currentChunk.join(" ").trim());
+      currentChunk = [];
+      currentWordCount = 0;
     }
   }
-
+  
+  // Handle remaining content
+  if (currentChunk.length > 0) {
+    const chunkText = currentChunk.join(" ").trim();
+    const wordCount = chunkText.split(/\s+/).length;
+    
+    // If it's too short and we have previous chunks, merge with the last one
+    if (wordCount < minWords && chunks.length > 0) {
+      const lastChunk = chunks[chunks.length - 1];
+      const mergedWordCount = lastChunk.split(/\s+/).length + wordCount;
+      
+      // Only merge if combined is still reasonable
+      if (mergedWordCount <= maxWords * 1.2) {
+        chunks[chunks.length - 1] = `${lastChunk} ${chunkText}`;
+      } else {
+        chunks.push(chunkText);
+      }
+    } else {
+      chunks.push(chunkText);
+    }
+  }
+  
   return chunks.length > 0 ? chunks : [text.trim()];
 }
 

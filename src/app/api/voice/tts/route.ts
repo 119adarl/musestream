@@ -57,8 +57,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<TTSRespon
     console.log("[TTS] Conditioning with VOICE_SYSTEM_PROMPT:", VOICE_SYSTEM_PROMPT.substring(0, 100) + "...");
     console.log("[TTS] Voice style:", voiceStyle, "| Pacing:", pacing);
 
-    // Chunk the text for smooth playback (1-2 sentences per chunk)
-    const textChunks = chunkText(text);
+    // Chunk the text for smooth playback (targeting 10-18 seconds per chunk)
+    const textChunks = chunkText(text, pacing as VoicePacing);
 
     // Build response chunks with duration estimates
     const chunks: TTSChunk[] = textChunks.map((chunkText, index) => ({
@@ -66,6 +66,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<TTSRespon
       durationSec: estimateDuration(chunkText, pacing as VoicePacing),
       index,
     }));
+    
+    console.log(`[TTS] Generated ${chunks.length} chunks, total ~${chunks.reduce((s, c) => s + c.durationSec, 0)}s`);
 
     const totalDurationSec = chunks.reduce((sum, c) => sum + c.durationSec, 0);
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getMuseum } from "@/lib/museum-data";
 import { getSyncedMuseum } from "@/lib/providers";
 import { prisma } from "@/lib/db";
+import { generateSpokenContent } from "@/lib/spoken-script";
 import type { VisitPlan, VisitPlanStop, GenerateTourResponse } from "@/types/tour";
 
 type TourVibe = "highlights" | "deep" | "chill";
@@ -307,43 +308,44 @@ function getWalkingInstructions(vibe: TourVibe): string[] {
 }
 
 /**
- * Generate spoken text based on vibe
+ * Generate spoken text based on vibe using the spoken script generator
  */
 function generateSpokenText(
   title: string,
   description: string,
   isFirst: boolean,
-  vibe: TourVibe
+  vibe: TourVibe,
+  sectionName: string = "Gallery",
+  artist?: string
 ): string {
-  if (isFirst) {
-    const intros: Record<TourVibe, string> = {
-      highlights: `Welcome! I'm excited to show you the highlights. ${description} Let's begin our journey.`,
-      deep: `Welcome to your in-depth exploration. ${description} We'll take our time to truly understand each piece.`,
-      chill: `Hey, welcome! ${description} No rush today—let's just enjoy the art.`,
-    };
-    return intros[vibe];
-  }
+  // Use the new spoken content generator for human-like speech
+  const spokenContent = generateSpokenContent({
+    title,
+    artist,
+    description,
+    sectionName,
+    isFirstStop: isFirst,
+    tourVibe: vibe,
+  });
+  
+  return spokenContent.shortSpoken;
+}
 
-  const prefixes: Record<TourVibe, string[]> = {
-    highlights: [
-      `One of the must-sees: ${title}.`,
-      `Here's ${title}.`,
-      `Don't miss ${title}.`,
-    ],
-    deep: [
-      `Let's spend some time with ${title}.`,
-      `Now, ${title} deserves close attention.`,
-      `Consider ${title}.`,
-    ],
-    chill: [
-      `Oh nice, here's ${title}.`,
-      `Check out ${title}.`,
-      `This is ${title}—pretty cool, right?`,
-    ],
-  };
-
-  const prefix = prefixes[vibe][Math.floor(Math.random() * prefixes[vibe].length)];
-  return `${prefix} ${description}`;
+/**
+ * Generate walking instruction using the spoken script generator
+ */
+function generateWalkingText(
+  sectionName: string,
+  floor?: string
+): string {
+  const spokenContent = generateSpokenContent({
+    title: "",
+    description: "",
+    sectionName,
+    floor,
+  });
+  
+  return spokenContent.walkingSpoken;
 }
 
 /**

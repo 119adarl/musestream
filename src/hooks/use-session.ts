@@ -31,11 +31,17 @@ interface UseSessionReturn {
 
 export function useSession(): UseSessionReturn {
   const [session, setSession] = useState<VisitSession | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true); // Start as loading
   const [error, setError] = useState<string | null>(null);
+  const [isClient, setIsClient] = useState(false);
   
   // Track last activity update to debounce
   const lastUpdateRef = useRef<number>(0);
+
+  // Mark when we're on the client
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
 
   /**
    * Get the visitor ID header for API calls
@@ -52,13 +58,33 @@ export function useSession(): UseSessionReturn {
    * Check for an active session
    */
   const checkActiveSession = useCallback(async (): Promise<VisitSession | null> => {
+    // Don't run on server
+    if (typeof window === "undefined") {
+      return null;
+    }
+    
+    const visitorId = getVisitorId();
+    if (!visitorId) {
+      setLoading(false);
+      return null;
+    }
+
     setLoading(true);
     setError(null);
 
     try {
       const response = await fetch("/api/session", {
-        headers: getHeaders(),
+        headers: {
+          "Content-Type": "application/json",
+          "x-visitor-id": visitorId,
+        },
       });
+
+      // Check if response is JSON
+      const contentType = response.headers.get("content-type");
+      if (!contentType || !contentType.includes("application/json")) {
+        throw new Error("Server returned non-JSON response");
+      }
 
       const data = await response.json();
 
@@ -72,11 +98,12 @@ export function useSession(): UseSessionReturn {
     } catch (err) {
       const message = err instanceof Error ? err.message : "Unknown error";
       setError(message);
+      console.error("Session fetch error:", err);
       return null;
     } finally {
       setLoading(false);
     }
-  }, [getHeaders]);
+  }, []);
 
   /**
    * Update the current stop index
@@ -213,10 +240,12 @@ export function useSession(): UseSessionReturn {
     setError(null);
   }, []);
 
-  // Check for active session on mount
+  // Check for active session on mount (client-side only)
   useEffect(() => {
-    checkActiveSession();
-  }, [checkActiveSession]);
+    if (isClient) {
+      checkActiveSession();
+    }
+  }, [isClient, checkActiveSession]);
 
   return {
     session,
