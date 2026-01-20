@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect } from "react";
-import type { VisitPlan, VisitPlanStop, GenerateTourResponse, TTSResponse } from "@/types/tour";
+import type { VisitPlan, VisitPlanStop, GenerateTourResponse, TTSResponse, TTSChunk } from "@/types/tour";
+import { PACING_RATES, CHUNKING_CONFIG, type VoicePacing, type VoiceStyle } from "@/lib/voice-config";
 
 export type TourState = "idle" | "generating" | "ready" | "speaking" | "paused" | "error";
 
@@ -11,11 +12,18 @@ interface UseTourReturn {
   currentStopIndex: number;
   currentStop: VisitPlanStop | null;
   error: string | null;
+  pacing: VoicePacing;
+  voiceStyle: VoiceStyle;
+  currentChunkIndex: number;
+  totalChunks: number;
   generateTour: (museumId: string) => Promise<void>;
   nextStop: () => void;
   previousStop: () => void;
   togglePlayPause: () => void;
   speakCurrentStop: () => void;
+  setPacing: (pacing: VoicePacing) => void;
+  setVoiceStyle: (style: VoiceStyle) => void;
+  stopSpeaking: () => void;
 }
 
 export function useTour(): UseTourReturn {
@@ -23,9 +31,16 @@ export function useTour(): UseTourReturn {
   const [visitPlan, setVisitPlan] = useState<VisitPlan | null>(null);
   const [currentStopIndex, setCurrentStopIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [pacing, setPacingState] = useState<VoicePacing>("normal");
+  const [voiceStyle, setVoiceStyleState] = useState<VoiceStyle>("normal");
+  const [currentChunkIndex, setCurrentChunkIndex] = useState(0);
+  const [totalChunks, setTotalChunks] = useState(0);
 
   const speechSynthRef = useRef<SpeechSynthesisUtterance | null>(null);
   const autoStartTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const chunkQueueRef = useRef<TTSChunk[]>([]);
+  const isPlayingRef = useRef(false);
+  const shouldContinueRef = useRef(true);
 
   const currentStop = visitPlan?.stops[currentStopIndex] ?? null;
 
@@ -35,6 +50,7 @@ export function useTour(): UseTourReturn {
       if (autoStartTimeoutRef.current) {
         clearTimeout(autoStartTimeoutRef.current);
       }
+      shouldContinueRef.current = false;
       if (typeof window !== "undefined" && window.speechSynthesis) {
         window.speechSynthesis.cancel();
       }
@@ -42,38 +58,55 @@ export function useTour(): UseTourReturn {
   }, []);
 
   /**
-   * Speak text using browser's Web Speech API
+   * Get the best available voice for natural speech
    */
-  const speakText = useCallback((text: string): Promise<void> => {
+  const getBestVoice = useCallback((): SpeechSynthesisVoice | null => {
+    if (typeof window === "undefined" || !window.speechSynthesis) return null;
+
+    const voices = window.speechSynthesis.getVoices();
+    
+    // Priority order for natural-sounding voices
+    const preferredNames = [
+      "Samantha", // macOS - very natural
+      "Karen",    // macOS Australian
+      "Daniel",   // macOS British
+      "Google US English", // Chrome
+      "Google UK English Female",
+      "Microsoft Zira",
+      "Microsoft David",
+    ];
+
+    for (const name of preferredNames) {
+      const voice = voices.find((v) => v.name.includes(name));
+      if (voice) return voice;
+    }
+
+    // Fallback to any English voice
+    return voices.find((v) => v.lang.startsWith("en")) || null;
+  }, []);
+
+  /**
+   * Speak a single chunk of text
+   */
+  const speakChunk = useCallback((text: string): Promise<void> => {
     return new Promise((resolve, reject) => {
       if (typeof window === "undefined" || !window.speechSynthesis) {
         reject(new Error("Speech synthesis not available"));
         return;
       }
 
-      // Cancel any ongoing speech
-      window.speechSynthesis.cancel();
-
       const utterance = new SpeechSynthesisUtterance(text);
       speechSynthRef.current = utterance;
 
-      // Configure for natural, calm voice
-      utterance.rate = 0.9; // Slightly slower
+      // Apply pacing rate
+      utterance.rate = PACING_RATES[pacing];
       utterance.pitch = 1.0;
       utterance.volume = 1.0;
 
-      // Try to find a good English voice
-      const voices = window.speechSynthesis.getVoices();
-      const preferredVoice = voices.find(
-        (v) =>
-          v.lang.startsWith("en") &&
-          (v.name.includes("Samantha") ||
-            v.name.includes("Karen") ||
-            v.name.includes("Daniel") ||
-            v.name.includes("Google"))
-      );
-      if (preferredVoice) {
-        utterance.voice = preferredVoice;
+      // Set voice
+      const voice = getBestVoice();
+      if (voice) {
+        utterance.voice = voice;
       }
 
       utterance.onend = () => {
@@ -90,10 +123,64 @@ export function useTour(): UseTourReturn {
 
       window.speechSynthesis.speak(utterance);
     });
+  }, [pacing, getBestVoice]);
+
+  /**
+   * Process the chunk queue sequentially with pauses
+   */
+  const processChunkQueue = useCallback(async () => {
+    if (isPlayingRef.current) return;
+    isPlayingRef.current = true;
+    shouldContinueRef.current = true;
+
+    const queue = chunkQueueRef.current;
+    
+    for (let i = 0; i < queue.length; i++) {
+      if (!shouldContinueRef.current) break;
+
+      setCurrentChunkIndex(i);
+      
+      try {
+        await speakChunk(queue[i].text);
+        
+        // Add inter-chunk pause for natural rhythm (except for last chunk)
+        if (i < queue.length - 1 && shouldContinueRef.current) {
+          await new Promise((resolve) => 
+            setTimeout(resolve, CHUNKING_CONFIG.interChunkPauseMs)
+          );
+        }
+      } catch (err) {
+        console.error("Chunk playback error:", err);
+      }
+    }
+
+    isPlayingRef.current = false;
+    setCurrentChunkIndex(0);
+    
+    if (shouldContinueRef.current) {
+      setState("ready");
+    }
+  }, [speakChunk]);
+
+  /**
+   * Stop all speech and clear the queue
+   */
+  const stopSpeaking = useCallback(() => {
+    shouldContinueRef.current = false;
+    isPlayingRef.current = false;
+    chunkQueueRef.current = [];
+    setCurrentChunkIndex(0);
+    setTotalChunks(0);
+
+    if (typeof window !== "undefined" && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+
+    setState("ready");
   }, []);
 
   /**
-   * Speak the current stop's text
+   * Speak the current stop's text with chunking
    */
   const speakCurrentStop = useCallback(async () => {
     if (!currentStop) return;
@@ -101,12 +188,14 @@ export function useTour(): UseTourReturn {
     setState("speaking");
 
     try {
-      // Call TTS API (which currently signals browser TTS fallback)
+      // Call TTS API to get chunks
       const response = await fetch("/api/voice/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: currentStop.shortSpokenText,
+          voiceStyle,
+          pacing,
           stopId: currentStop.id,
         }),
       });
@@ -117,16 +206,52 @@ export function useTour(): UseTourReturn {
         throw new Error(data.error || "TTS failed");
       }
 
-      // Use browser TTS (audioData is null in scaffold mode)
-      await speakText(currentStop.shortSpokenText);
+      // Set up chunk queue
+      chunkQueueRef.current = data.chunks;
+      setTotalChunks(data.chunks.length);
+      setCurrentChunkIndex(0);
 
-      setState("ready");
+      // Process chunks sequentially
+      await processChunkQueue();
     } catch (err) {
       console.error("TTS error:", err);
-      // Don't set error state, just mark as ready - TTS is non-critical
       setState("ready");
     }
-  }, [currentStop, speakText]);
+  }, [currentStop, voiceStyle, pacing, processChunkQueue]);
+
+  /**
+   * Speak text directly (for auto-start)
+   */
+  const speakText = useCallback(async (text: string) => {
+    setState("speaking");
+
+    try {
+      const response = await fetch("/api/voice/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text,
+          voiceStyle,
+          pacing,
+        }),
+      });
+
+      const data: TTSResponse = await response.json();
+
+      if (!data.success) {
+        throw new Error(data.error || "TTS failed");
+      }
+
+      chunkQueueRef.current = data.chunks;
+      setTotalChunks(data.chunks.length);
+      setCurrentChunkIndex(0);
+
+      await processChunkQueue();
+    } catch (err) {
+      console.error("TTS error:", err);
+      setState("ready");
+    }
+  }, [voiceStyle, pacing, processChunkQueue]);
 
   /**
    * Generate a tour for a museum
@@ -153,18 +278,11 @@ export function useTour(): UseTourReturn {
       setState("ready");
 
       // Auto-start voice within 5 seconds (requirement from AGENTS.md)
-      // We use a short delay to let the UI render first
-      autoStartTimeoutRef.current = setTimeout(async () => {
+      autoStartTimeoutRef.current = setTimeout(() => {
         if (data.visitPlan && data.visitPlan.stops.length > 0) {
-          setState("speaking");
-          try {
-            await speakText(data.visitPlan.stops[0].shortSpokenText);
-            setState("ready");
-          } catch {
-            setState("ready");
-          }
+          speakText(data.visitPlan.stops[0].shortSpokenText);
         }
-      }, 500); // 500ms delay for UI to settle, well within 5s requirement
+      }, 500);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
       setState("error");
@@ -177,26 +295,17 @@ export function useTour(): UseTourReturn {
   const nextStop = useCallback(() => {
     if (!visitPlan) return;
 
-    // Cancel any ongoing speech
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
+    stopSpeaking();
 
     const nextIndex = currentStopIndex + 1;
     if (nextIndex < visitPlan.stops.length) {
       setCurrentStopIndex(nextIndex);
-      // Auto-speak the next stop
-      setTimeout(async () => {
-        setState("speaking");
-        try {
-          await speakText(visitPlan.stops[nextIndex].shortSpokenText);
-          setState("ready");
-        } catch {
-          setState("ready");
-        }
+      // Auto-speak the next stop after a brief delay
+      setTimeout(() => {
+        speakText(visitPlan.stops[nextIndex].shortSpokenText);
       }, 300);
     }
-  }, [visitPlan, currentStopIndex, speakText]);
+  }, [visitPlan, currentStopIndex, stopSpeaking, speakText]);
 
   /**
    * Go to previous stop
@@ -204,16 +313,13 @@ export function useTour(): UseTourReturn {
   const previousStop = useCallback(() => {
     if (!visitPlan) return;
 
-    // Cancel any ongoing speech
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
+    stopSpeaking();
 
     const prevIndex = currentStopIndex - 1;
     if (prevIndex >= 0) {
       setCurrentStopIndex(prevIndex);
     }
-  }, [visitPlan, currentStopIndex]);
+  }, [visitPlan, currentStopIndex, stopSpeaking]);
 
   /**
    * Toggle play/pause
@@ -232,16 +338,37 @@ export function useTour(): UseTourReturn {
     }
   }, [state, currentStop, speakCurrentStop]);
 
+  /**
+   * Set pacing (will apply to next speech)
+   */
+  const setPacing = useCallback((newPacing: VoicePacing) => {
+    setPacingState(newPacing);
+  }, []);
+
+  /**
+   * Set voice style (will apply to next speech)
+   */
+  const setVoiceStyle = useCallback((newStyle: VoiceStyle) => {
+    setVoiceStyleState(newStyle);
+  }, []);
+
   return {
     state,
     visitPlan,
     currentStopIndex,
     currentStop,
     error,
+    pacing,
+    voiceStyle,
+    currentChunkIndex,
+    totalChunks,
     generateTour,
     nextStop,
     previousStop,
     togglePlayPause,
     speakCurrentStop,
+    setPacing,
+    setVoiceStyle,
+    stopSpeaking,
   };
 }

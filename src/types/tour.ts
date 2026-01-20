@@ -1,3 +1,5 @@
+import type { VoiceStyle, VoicePacing } from "@/lib/voice-config";
+
 /**
  * A single stop in a museum tour
  */
@@ -48,15 +50,48 @@ export interface GenerateTourResponse {
 }
 
 /**
+ * TTS request body
+ */
+export interface TTSRequest {
+  /** The text to synthesize */
+  text: string;
+  /** Voice style for emotional tone */
+  voiceStyle?: VoiceStyle;
+  /** Pacing control */
+  pacing?: VoicePacing;
+  /** Stop ID for caching */
+  stopId?: string;
+  /** Request ID for continuity across clips */
+  requestId?: string;
+}
+
+/**
+ * A single audio chunk in the response
+ */
+export interface TTSChunk {
+  /** The text content of this chunk */
+  text: string;
+  /** Estimated duration in seconds */
+  durationSec: number;
+  /** Chunk index (0-based) */
+  index: number;
+}
+
+/**
  * API response for TTS
  */
 export interface TTSResponse {
   success: boolean;
-  /** Base64 encoded audio data, or null for browser TTS fallback */
-  audioData?: string | null;
-  /** Audio duration in seconds */
-  durationSec: number;
+  /** Audio chunks for sequential playback */
+  chunks: TTSChunk[];
+  /** Total estimated duration in seconds */
+  totalDurationSec: number;
   /** Whether this was served from cache */
   cached: boolean;
+  /** The pacing setting used */
+  pacing: VoicePacing;
+  /** The voice style used */
+  voiceStyle: VoiceStyle;
+  /** Error message if failed */
   error?: string;
 }

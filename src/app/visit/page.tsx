@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import React, { Suspense, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -16,8 +16,16 @@ import {
   Volume2,
   Loader2,
   AlertCircle,
+  Gauge,
 } from "lucide-react";
 import { useTour } from "@/hooks/use-tour";
+import type { VoicePacing } from "@/lib/voice-config";
+
+const PACING_LABELS: Record<VoicePacing, { label: string; description: string }> = {
+  calm: { label: "Calm", description: "Relaxed pace" },
+  normal: { label: "Normal", description: "Natural pace" },
+  fast: { label: "Fast", description: "Quicker pace" },
+};
 
 function GeneratingOverlay() {
   return (
@@ -99,6 +107,37 @@ function PocketMode({ onExit }: { onExit: () => void }) {
   );
 }
 
+function PacingSelector({
+  currentPacing,
+  onPacingChange,
+}: {
+  currentPacing: VoicePacing;
+  onPacingChange: (pacing: VoicePacing) => void;
+}) {
+  const pacingOptions: VoicePacing[] = ["calm", "normal", "fast"];
+
+  return (
+    <div className="flex items-center gap-2">
+      <Gauge className="w-4 h-4 text-muted-foreground" />
+      <div className="flex rounded-lg bg-muted p-1">
+        {pacingOptions.map((p) => (
+          <button
+            key={p}
+            onClick={() => onPacingChange(p)}
+            className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
+              currentPacing === p
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {PACING_LABELS[p].label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function VisitContent() {
   const searchParams = useSearchParams();
   const museumId = searchParams.get("museum") || "";
@@ -109,11 +148,15 @@ function VisitContent() {
     currentStopIndex,
     currentStop,
     error,
+    pacing,
+    currentChunkIndex,
+    totalChunks,
     generateTour,
     nextStop,
     previousStop,
     togglePlayPause,
     speakCurrentStop,
+    setPacing,
   } = useTour();
 
   // Generate tour on mount
@@ -228,6 +271,22 @@ function VisitContent() {
               </div>
             </div>
 
+            {/* Chunk progress indicator */}
+            {isPlaying && totalChunks > 1 && (
+              <div className="mt-4 flex justify-center gap-1">
+                {[...Array(totalChunks)].map((_, i) => (
+                  <div
+                    key={i}
+                    className={`w-2 h-2 rounded-full transition-colors ${
+                      i <= currentChunkIndex
+                        ? "bg-[var(--terracotta)]"
+                        : "bg-border"
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+
             {/* Playback control */}
             <div className="flex items-center justify-center mt-6 gap-4">
               {/* Replay button */}
@@ -274,12 +333,15 @@ function VisitContent() {
               </Button>
             </div>
 
-            {/* Duration info */}
-            {currentStop && (
-              <p className="text-center text-xs text-muted-foreground mt-4">
-                ~{currentStop.durationMin} min at this stop
-              </p>
-            )}
+            {/* Pacing control + Duration info */}
+            <div className="mt-4 flex items-center justify-between">
+              <PacingSelector currentPacing={pacing} onPacingChange={setPacing} />
+              {currentStop && (
+                <p className="text-xs text-muted-foreground">
+                  ~{currentStop.durationMin} min
+                </p>
+              )}
+            </div>
           </CardContent>
         </Card>
       </motion.div>
@@ -351,9 +413,6 @@ function VisitContent() {
     </main>
   );
 }
-
-// Need to import React for the useState in VisitContent
-import React from "react";
 
 export default function VisitPage() {
   return (
