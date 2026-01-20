@@ -1,7 +1,7 @@
 "use client";
 
-import React, { Suspense, useEffect } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { Suspense, useEffect, useState } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -17,61 +17,19 @@ import {
   Loader2,
   AlertCircle,
   Gauge,
+  X,
 } from "lucide-react";
 import { useTour } from "@/hooks/use-tour";
 import type { VoicePacing } from "@/lib/voice-config";
+import type { VisitPlan } from "@/types/tour";
 
-const PACING_LABELS: Record<VoicePacing, { label: string; description: string }> = {
-  calm: { label: "Calm", description: "Relaxed pace" },
-  normal: { label: "Normal", description: "Natural pace" },
-  fast: { label: "Fast", description: "Quicker pace" },
+const PACING_LABELS: Record<VoicePacing, { label: string }> = {
+  calm: { label: "Calm" },
+  normal: { label: "Normal" },
+  fast: { label: "Fast" },
 };
 
-function GeneratingOverlay() {
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-background z-50 flex flex-col items-center justify-center p-8"
-    >
-      <motion.div
-        animate={{ rotate: 360 }}
-        transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-        className="mb-6"
-      >
-        <Loader2 className="w-12 h-12 text-[var(--terracotta)]" />
-      </motion.div>
-      <h2 className="font-serif text-2xl text-foreground mb-2">
-        Creating Your Tour
-      </h2>
-      <p className="text-muted-foreground text-center max-w-xs">
-        Crafting a personalized journey through the museum...
-      </p>
-      <motion.div
-        className="mt-8 flex gap-1"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.5 }}
-      >
-        {[0, 1, 2].map((i) => (
-          <motion.div
-            key={i}
-            className="w-2 h-2 rounded-full bg-[var(--sage)]"
-            animate={{ scale: [1, 1.3, 1] }}
-            transition={{
-              duration: 0.8,
-              repeat: Infinity,
-              delay: i * 0.2,
-            }}
-          />
-        ))}
-      </motion.div>
-    </motion.div>
-  );
-}
-
-function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+function ErrorState({ message, onRetry, onBack }: { message: string; onRetry: () => void; onBack: () => void }) {
   return (
     <div className="min-h-dvh bg-background flex flex-col items-center justify-center p-8">
       <AlertCircle className="w-12 h-12 text-destructive mb-4" />
@@ -79,9 +37,14 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
         Something went wrong
       </h2>
       <p className="text-muted-foreground text-center mb-6 max-w-xs">{message}</p>
-      <Button onClick={onRetry} variant="outline">
-        Try Again
-      </Button>
+      <div className="flex gap-3">
+        <Button onClick={onBack} variant="outline">
+          Back
+        </Button>
+        <Button onClick={onRetry}>
+          Try Again
+        </Button>
+      </div>
     </div>
   );
 }
@@ -140,7 +103,33 @@ function PacingSelector({
 
 function VisitContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const museumId = searchParams.get("museum") || "";
+  
+  // Load visit plan from session storage
+  const [initialPlan, setInitialPlan] = useState<VisitPlan | null>(null);
+  const [planLoaded, setPlanLoaded] = useState(false);
+
+  useEffect(() => {
+    // Try to load plan from session storage (set by /start page)
+    if (typeof window !== "undefined") {
+      const storedPlan = sessionStorage.getItem("visitPlan");
+      if (storedPlan) {
+        try {
+          const plan = JSON.parse(storedPlan) as VisitPlan;
+          // Verify it's for the right museum
+          if (plan.museumId === museumId) {
+            setInitialPlan(plan);
+            // Clear it so it's not reused on refresh
+            sessionStorage.removeItem("visitPlan");
+          }
+        } catch {
+          // Invalid JSON, ignore
+        }
+      }
+      setPlanLoaded(true);
+    }
+  }, [museumId]);
 
   const {
     state,
@@ -152,21 +141,34 @@ function VisitContent() {
     currentChunkIndex,
     totalChunks,
     generateTour,
+    loadPlan,
     nextStop,
     previousStop,
     togglePlayPause,
     speakCurrentStop,
     setPacing,
-  } = useTour();
+  } = useTour({ initialPlan, autoStart: true });
 
-  // Generate tour on mount
+  // Load initial plan if we got one from storage
   useEffect(() => {
-    if (museumId && state === "idle") {
+    if (initialPlan && !visitPlan) {
+      loadPlan(initialPlan);
+    }
+  }, [initialPlan, visitPlan, loadPlan]);
+
+  // Generate tour if we don't have a plan and none was provided
+  useEffect(() => {
+    if (planLoaded && !initialPlan && museumId && state === "idle") {
       generateTour(museumId);
     }
-  }, [museumId, state, generateTour]);
+  }, [planLoaded, initialPlan, museumId, state, generateTour]);
 
-  const [pocketMode, setPocketMode] = React.useState(false);
+  const [pocketMode, setPocketMode] = useState(false);
+
+  // Handle back navigation
+  const handleBack = () => {
+    router.push("/start");
+  };
 
   // Handle error state
   if (state === "error") {
@@ -174,6 +176,7 @@ function VisitContent() {
       <ErrorState
         message={error || "Failed to generate tour"}
         onRetry={() => generateTour(museumId)}
+        onBack={handleBack}
       />
     );
   }
@@ -185,14 +188,36 @@ function VisitContent() {
 
   const isPlaying = state === "speaking";
   const isReady = state === "ready" || state === "paused";
+  const isLoading = state === "generating" || state === "idle";
   const hasNextStop = visitPlan && currentStopIndex < visitPlan.stops.length - 1;
   const hasPreviousStop = currentStopIndex > 0;
 
   return (
     <main className="min-h-dvh bg-background flex flex-col">
-      {/* Generating overlay */}
+      {/* Loading overlay */}
       <AnimatePresence>
-        {state === "generating" && <GeneratingOverlay />}
+        {isLoading && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-background z-50 flex flex-col items-center justify-center p-8"
+          >
+            <motion.div
+              animate={{ rotate: 360 }}
+              transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+              className="mb-6"
+            >
+              <Loader2 className="w-12 h-12 text-[var(--terracotta)]" />
+            </motion.div>
+            <h2 className="font-serif text-2xl text-foreground mb-2">
+              Preparing Your Tour
+            </h2>
+            <p className="text-muted-foreground text-center max-w-xs">
+              Getting everything ready...
+            </p>
+          </motion.div>
+        )}
       </AnimatePresence>
 
       {/* Header with current stop */}
@@ -200,17 +225,28 @@ function VisitContent() {
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
-        className="px-6 pt-12 pb-4"
+        className="px-6 pt-10 pb-4"
       >
-        <div className="flex items-center justify-between mb-1">
+        {/* Exit button */}
+        <div className="flex items-center justify-between mb-4">
+          <button
+            onClick={handleBack}
+            className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <X className="w-4 h-4" />
+            Exit
+          </button>
+          {visitPlan && (
+            <p className="text-xs text-muted-foreground">
+              ~{visitPlan.estimatedDurationMin} min
+            </p>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 mb-1">
           <p className="text-sm font-medium text-[var(--sage)] tracking-wide uppercase">
             Stop {currentStop?.order ?? "-"} of {visitPlan?.stops.length ?? "-"}
           </p>
-          {visitPlan && (
-            <p className="text-xs text-muted-foreground">
-              ~{visitPlan.estimatedDurationMin} min total
-            </p>
-          )}
         </div>
         <h1 className="font-serif text-3xl font-normal text-foreground tracking-tight">
           {currentStop?.title ?? "Loading..."}
@@ -218,8 +254,8 @@ function VisitContent() {
         <p className="text-xs text-muted-foreground mt-1">
           {currentStop?.sectionHint ?? ""}
         </p>
-        <p className="text-xs text-muted-foreground mt-0.5 capitalize">
-          {visitPlan?.museumName ?? museumId.replace(/-/g, " ")}
+        <p className="text-xs text-muted-foreground mt-0.5">
+          {visitPlan?.museumName ?? ""}
         </p>
       </motion.header>
 

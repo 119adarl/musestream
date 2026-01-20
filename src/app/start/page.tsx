@@ -7,374 +7,607 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import {
-  Headphones,
   MapPin,
-  Search,
-  ChevronRight,
+  Navigation,
+  Clock,
   Sparkles,
-  RefreshCw,
-  CheckCircle,
-  AlertCircle,
   Loader2,
+  Check,
+  ChevronRight,
+  Headphones,
 } from "lucide-react";
 
-interface MuseumSyncMeta {
-  lastSyncedAt: string;
-  sources: { type: string; name: string }[];
-  artworkCount: number;
-  sectionCount: number;
-  isStale: boolean;
-}
+// Types
+type Step = 1 | 2 | 3;
+type TourDuration = 30 | 60 | 120;
+type TourVibe = "highlights" | "deep" | "chill";
 
 interface Museum {
   id: string;
   name: string;
   city: string;
-  address?: string;
-  provenance: string;
-  hasLocalData: boolean;
-  syncMeta?: MuseumSyncMeta;
 }
 
-function isStale(lastSyncedAt: string | undefined): boolean {
-  if (!lastSyncedAt) return true;
-  const lastSync = new Date(lastSyncedAt).getTime();
-  const now = Date.now();
-  const staleThreshold = 24 * 60 * 60 * 1000; // 24 hours
-  return now - lastSync > staleThreshold;
+interface BuildState {
+  step: "idle" | "resolving" | "syncing" | "generating" | "done" | "error";
+  message: string;
 }
 
-function formatLastSync(lastSyncedAt: string): string {
-  const date = new Date(lastSyncedAt);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-  const diffDays = Math.floor(diffHours / 24);
+// Constants
+const DURATIONS: { value: TourDuration; label: string; desc: string }[] = [
+  { value: 30, label: "30 min", desc: "Quick visit" },
+  { value: 60, label: "60 min", desc: "Standard tour" },
+  { value: 120, label: "2 hours", desc: "Deep dive" },
+];
 
-  if (diffHours < 1) return "Just synced";
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays === 1) return "Yesterday";
-  return `${diffDays} days ago`;
+const VIBES: { value: TourVibe; label: string; desc: string }[] = [
+  { value: "highlights", label: "Highlights", desc: "Must-see masterpieces" },
+  { value: "deep", label: "Deep Dive", desc: "In-depth stories" },
+  { value: "chill", label: "Chill", desc: "Relaxed exploration" },
+];
+
+// Step indicator component
+function StepIndicator({ currentStep }: { currentStep: Step }) {
+  const steps = [
+    { num: 1, label: "Museum" },
+    { num: 2, label: "Personalize" },
+    { num: 3, label: "Start" },
+  ];
+
+  return (
+    <div className="flex items-center justify-center gap-2 mb-8">
+      {steps.map((step, idx) => (
+        <div key={step.num} className="flex items-center">
+          <div
+            className={`flex items-center justify-center w-8 h-8 rounded-full text-sm font-medium transition-colors ${
+              currentStep >= step.num
+                ? "bg-[var(--terracotta)] text-white"
+                : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {currentStep > step.num ? (
+              <Check className="w-4 h-4" />
+            ) : (
+              step.num
+            )}
+          </div>
+          <span
+            className={`ml-2 text-sm hidden sm:inline ${
+              currentStep >= step.num
+                ? "text-foreground font-medium"
+                : "text-muted-foreground"
+            }`}
+          >
+            {step.label}
+          </span>
+          {idx < steps.length - 1 && (
+            <div
+              className={`w-8 h-0.5 mx-3 transition-colors ${
+                currentStep > step.num ? "bg-[var(--terracotta)]" : "bg-muted"
+              }`}
+            />
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Building tour overlay
+function BuildingOverlay({ state }: { state: BuildState }) {
+  const messages: Record<BuildState["step"], string> = {
+    idle: "",
+    resolving: "Finding your museum...",
+    syncing: "Fetching latest exhibits...",
+    generating: "Crafting your personalized tour...",
+    done: "Tour ready!",
+    error: state.message,
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 bg-background/95 backdrop-blur-sm z-50 flex flex-col items-center justify-center p-8"
+    >
+      {state.step !== "error" ? (
+        <>
+          <motion.div
+            animate={{ rotate: 360 }}
+            transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+            className="mb-6"
+          >
+            <Loader2 className="w-12 h-12 text-[var(--terracotta)]" />
+          </motion.div>
+          <h2 className="font-serif text-2xl text-foreground mb-2">
+            Building Your Tour
+          </h2>
+          <p className="text-muted-foreground text-center max-w-xs">
+            {messages[state.step]}
+          </p>
+          
+          {/* Progress steps */}
+          <div className="mt-8 flex flex-col gap-3 w-full max-w-xs">
+            {(["resolving", "syncing", "generating"] as const).map((s) => {
+              const isActive = state.step === s;
+              const isDone =
+                (s === "resolving" && ["syncing", "generating", "done"].includes(state.step)) ||
+                (s === "syncing" && ["generating", "done"].includes(state.step)) ||
+                (s === "generating" && state.step === "done");
+
+              return (
+                <div key={s} className="flex items-center gap-3">
+                  <div
+                    className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
+                      isDone
+                        ? "bg-[var(--sage)] text-white"
+                        : isActive
+                        ? "bg-[var(--terracotta)] text-white"
+                        : "bg-muted"
+                    }`}
+                  >
+                    {isDone ? (
+                      <Check className="w-4 h-4" />
+                    ) : isActive ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : null}
+                  </div>
+                  <span
+                    className={`text-sm ${
+                      isActive || isDone ? "text-foreground" : "text-muted-foreground"
+                    }`}
+                  >
+                    {s === "resolving" && "Finding museum"}
+                    {s === "syncing" && "Syncing exhibits"}
+                    {s === "generating" && "Creating tour"}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mb-6">
+            <span className="text-2xl">😔</span>
+          </div>
+          <h2 className="font-serif text-2xl text-foreground mb-2">
+            Something went wrong
+          </h2>
+          <p className="text-muted-foreground text-center max-w-xs">
+            {state.message}
+          </p>
+        </>
+      )}
+    </motion.div>
+  );
 }
 
 export default function StartPage() {
   const router = useRouter();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedMuseum, setSelectedMuseum] = useState<string | null>(null);
-  const [museums, setMuseums] = useState<Museum[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [syncingMuseumId, setSyncingMuseumId] = useState<string | null>(null);
+  
+  // Step state
+  const [currentStep, setCurrentStep] = useState<Step>(1);
+  
+  // Step 1: Museum selection
+  const [museumInput, setMuseumInput] = useState("");
+  const [selectedMuseum, setSelectedMuseum] = useState<Museum | null>(null);
+  const [museumSuggestions, setMuseumSuggestions] = useState<Museum[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [loadingLocation, setLoadingLocation] = useState(false);
+  
+  // Step 2: Preferences
+  const [duration, setDuration] = useState<TourDuration>(60);
+  const [vibe, setVibe] = useState<TourVibe>("highlights");
+  
+  // Step 3: Building
+  const [buildState, setBuildState] = useState<BuildState>({ step: "idle", message: "" });
 
-  // Fetch museums on mount
+  // Fetch museum suggestions
   useEffect(() => {
-    async function fetchMuseums() {
+    async function fetchSuggestions() {
+      if (museumInput.length < 2) {
+        setMuseumSuggestions([]);
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/museum/resolve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: museumInput }),
+        });
+        const data = await res.json();
+        if (data.success) {
+          setMuseumSuggestions(data.museums);
+          setShowSuggestions(true);
+        }
+      } catch {
+        setMuseumSuggestions([]);
+      }
+    }
+
+    const debounce = setTimeout(fetchSuggestions, 300);
+    return () => clearTimeout(debounce);
+  }, [museumInput]);
+
+  // Load all museums on mount for autocomplete
+  useEffect(() => {
+    async function loadMuseums() {
       try {
         const res = await fetch("/api/museum/resolve", { method: "GET" });
         const data = await res.json();
         if (data.success) {
-          setMuseums(data.museums);
+          setMuseumSuggestions(data.museums);
         }
-      } catch (err) {
-        console.error("Failed to fetch museums:", err);
-      } finally {
-        setLoading(false);
+      } catch {
+        // Ignore
       }
     }
-    fetchMuseums();
+    loadMuseums();
   }, []);
 
-  // Filter museums by search query
-  const filteredMuseums = museums.filter(
-    (m) =>
-      m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.city.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // Handle museum selection
+  const selectMuseum = (museum: Museum) => {
+    setSelectedMuseum(museum);
+    setMuseumInput(`${museum.name}, ${museum.city}`);
+    setShowSuggestions(false);
+    setCurrentStep(2);
+  };
 
-  // Handle refresh/sync
-  const handleRefresh = useCallback(async (museumId: string, e: React.MouseEvent) => {
-    e.stopPropagation(); // Prevent card selection
-
-    setSyncingMuseumId(museumId);
-
-    try {
-      const res = await fetch("/api/museum/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ museumId, forceRefresh: true }),
-      });
-
-      const data = await res.json();
-
-      if (data.success && data.syncMeta) {
-        // Update museum in list
-        setMuseums((prev) =>
-          prev.map((m) =>
-            m.id === museumId
-              ? {
-                  ...m,
-                  syncMeta: data.syncMeta,
-                  provenance: "museum-verified",
-                }
-              : m
-          )
-        );
-      }
-    } catch (err) {
-      console.error("Sync failed:", err);
-    } finally {
-      setSyncingMuseumId(null);
-    }
+  // Handle location button
+  const handleUseLocation = useCallback(async () => {
+    setLoadingLocation(true);
+    
+    // In a real app, we'd use geolocation and reverse geocode
+    // For now, simulate with a default museum
+    setTimeout(() => {
+      const defaultMuseum = { id: "aic", name: "Art Institute of Chicago", city: "Chicago" };
+      selectMuseum(defaultMuseum);
+      setLoadingLocation(false);
+    }, 1000);
   }, []);
 
+  // Handle start tour
   const handleStartTour = async () => {
     if (!selectedMuseum) return;
 
-    // Sync before starting tour if needed
-    const museum = museums.find((m) => m.id === selectedMuseum);
-    if (museum && (!museum.syncMeta || isStale(museum.syncMeta.lastSyncedAt))) {
-      setSyncingMuseumId(selectedMuseum);
-      try {
-        await fetch("/api/museum/sync", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ museumId: selectedMuseum }),
-        });
-      } catch {
-        // Continue even if sync fails
-      }
-      setSyncingMuseumId(null);
-    }
+    setBuildState({ step: "resolving", message: "" });
 
-    router.push(`/visit?museum=${selectedMuseum}`);
+    try {
+      // Step 1: Resolve museum (already done but verify)
+      setBuildState({ step: "resolving", message: "" });
+      await new Promise((r) => setTimeout(r, 500));
+
+      // Step 2: Sync museum data
+      setBuildState({ step: "syncing", message: "" });
+      const syncRes = await fetch("/api/museum/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ museumId: selectedMuseum.id }),
+      });
+      const syncData = await syncRes.json();
+      
+      if (!syncData.success) {
+        throw new Error("Failed to sync museum data");
+      }
+
+      // Step 3: Generate tour
+      setBuildState({ step: "generating", message: "" });
+      const generateRes = await fetch("/api/tour/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          museumId: selectedMuseum.id,
+          preferences: { duration, vibe },
+        }),
+      });
+      const generateData = await generateRes.json();
+
+      if (!generateData.success || !generateData.visitPlan) {
+        throw new Error("Failed to generate tour");
+      }
+
+      // Success - navigate to visit
+      setBuildState({ step: "done", message: "" });
+      
+      // Store visit plan in session storage for the visit page
+      sessionStorage.setItem("visitPlan", JSON.stringify(generateData.visitPlan));
+      
+      // Brief delay to show success, then navigate
+      await new Promise((r) => setTimeout(r, 500));
+      router.push(`/visit?museum=${selectedMuseum.id}`);
+    } catch (err) {
+      setBuildState({
+        step: "error",
+        message: err instanceof Error ? err.message : "Something went wrong",
+      });
+      
+      // Reset after 3 seconds
+      setTimeout(() => {
+        setBuildState({ step: "idle", message: "" });
+      }, 3000);
+    }
   };
+
+  // Navigate steps
+  const canProceedStep1 = !!selectedMuseum;
+  const canProceedStep2 = true; // Always can proceed from preferences
 
   return (
     <main className="min-h-dvh bg-background flex flex-col">
+      {/* Building overlay */}
+      <AnimatePresence>
+        {buildState.step !== "idle" && <BuildingOverlay state={buildState} />}
+      </AnimatePresence>
+
       {/* Header */}
       <motion.header
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="px-6 pt-12 pb-6"
+        className="px-6 pt-10 pb-4 text-center"
       >
-        <div className="flex items-center gap-2 mb-2">
+        <div className="flex items-center justify-center gap-2 mb-2">
           <Sparkles className="w-5 h-5 text-[var(--terracotta)]" />
           <span className="text-sm font-medium text-muted-foreground tracking-wide uppercase">
-            Voice-First Tours
+            MuseStream
           </span>
         </div>
-        <h1 className="font-serif text-4xl font-normal text-foreground tracking-tight">
-          MuseStream
+        <h1 className="font-serif text-3xl font-normal text-foreground tracking-tight">
+          Start Your Tour
         </h1>
-        <p className="text-muted-foreground mt-2 text-base leading-relaxed">
-          Put on your headphones and let&apos;s explore a museum together.
-        </p>
       </motion.header>
 
-      {/* Headphones reminder */}
+      {/* Step indicator */}
       <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.4, delay: 0.2 }}
-        className="mx-6 mb-6"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.1 }}
+        className="px-6"
       >
-        <Card className="bg-[var(--sage)]/10 border-[var(--sage)]/20">
-          <CardContent className="flex items-center gap-4 p-4">
-            <div className="p-3 rounded-full bg-[var(--sage)]/20">
-              <Headphones className="w-6 h-6 text-[var(--sage)]" />
-            </div>
-            <div>
-              <p className="font-medium text-foreground">Headphones ready?</p>
-              <p className="text-sm text-muted-foreground">
-                For the best experience, wear headphones
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+        <StepIndicator currentStep={currentStep} />
       </motion.div>
 
-      {/* Search */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: 0.3 }}
-        className="px-6 mb-4"
-      >
-        <div className="relative">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-          <Input
-            type="text"
-            placeholder="Search museums by name or city..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-12 h-14 text-base rounded-xl border-border bg-card"
-          />
-        </div>
-      </motion.div>
+      {/* Step content */}
+      <div className="flex-1 px-6 pb-32">
+        <AnimatePresence mode="wait">
+          {/* Step 1: Select Museum */}
+          {currentStep === 1 && (
+            <motion.div
+              key="step1"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="space-y-6"
+            >
+              <div className="text-center mb-6">
+                <h2 className="text-xl font-medium text-foreground mb-1">
+                  Where are you visiting?
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  Enter a museum name or use your location
+                </p>
+              </div>
 
-      {/* Museum list */}
-      <div className="flex-1 px-6 pb-32 overflow-y-auto">
-        {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="w-8 h-8 animate-spin text-[var(--terracotta)]" />
-          </div>
-        ) : (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.4, delay: 0.4 }}
-            className="space-y-3"
-          >
-            {filteredMuseums.map((museum, index) => {
-              const stale = !museum.syncMeta || isStale(museum.syncMeta.lastSyncedAt);
-              const isSyncing = syncingMuseumId === museum.id;
-
-              return (
-                <motion.div
-                  key={museum.id}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.3, delay: 0.4 + index * 0.1 }}
-                >
-                  <Card
-                    className={`cursor-pointer transition-all duration-200 ${
-                      selectedMuseum === museum.id
-                        ? "ring-2 ring-[var(--terracotta)] bg-[var(--terracotta)]/5"
-                        : "hover:bg-card/80"
-                    }`}
-                    onClick={() => setSelectedMuseum(museum.id)}
-                  >
-                    <CardContent className="p-4">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-4">
-                          <div
-                            className={`p-3 rounded-full transition-colors ${
-                              selectedMuseum === museum.id
-                                ? "bg-[var(--terracotta)]/20"
-                                : "bg-muted"
-                            }`}
-                          >
-                            <MapPin
-                              className={`w-5 h-5 ${
-                                selectedMuseum === museum.id
-                                  ? "text-[var(--terracotta)]"
-                                  : "text-muted-foreground"
-                              }`}
-                            />
-                          </div>
+              {/* Museum input */}
+              <div className="relative">
+                <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                <Input
+                  type="text"
+                  placeholder="Museum name, city..."
+                  value={museumInput}
+                  onChange={(e) => {
+                    setMuseumInput(e.target.value);
+                    setSelectedMuseum(null);
+                  }}
+                  onFocus={() => setShowSuggestions(true)}
+                  className="pl-12 h-14 text-base rounded-xl border-border bg-card"
+                />
+                
+                {/* Suggestions dropdown */}
+                <AnimatePresence>
+                  {showSuggestions && museumSuggestions.length > 0 && !selectedMuseum && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -10 }}
+                      className="absolute top-full left-0 right-0 mt-2 bg-card border border-border rounded-xl shadow-lg overflow-hidden z-10"
+                    >
+                      {museumSuggestions.slice(0, 5).map((museum) => (
+                        <button
+                          key={museum.id}
+                          onClick={() => selectMuseum(museum)}
+                          className="w-full px-4 py-3 text-left hover:bg-muted transition-colors flex items-center gap-3"
+                        >
+                          <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
                           <div>
-                            <p className="font-medium text-foreground">
+                            <p className="font-medium text-foreground text-sm">
                               {museum.name}
                             </p>
-                            <p className="text-sm text-muted-foreground">
+                            <p className="text-xs text-muted-foreground">
                               {museum.city}
                             </p>
                           </div>
-                        </div>
-                        <ChevronRight
-                          className={`w-5 h-5 transition-colors ${
-                            selectedMuseum === museum.id
-                              ? "text-[var(--terracotta)]"
-                              : "text-muted-foreground"
-                          }`}
-                        />
+                        </button>
+                      ))}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* Use location button */}
+              <Button
+                variant="outline"
+                onClick={handleUseLocation}
+                disabled={loadingLocation}
+                className="w-full h-12 rounded-xl"
+              >
+                {loadingLocation ? (
+                  <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                ) : (
+                  <Navigation className="w-5 h-5 mr-2" />
+                )}
+                Use my location
+              </Button>
+
+              {/* Selected museum confirmation */}
+              {selectedMuseum && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                >
+                  <Card className="bg-[var(--sage)]/10 border-[var(--sage)]/20">
+                    <CardContent className="flex items-center gap-4 p-4">
+                      <div className="p-3 rounded-full bg-[var(--sage)]/20">
+                        <Check className="w-5 h-5 text-[var(--sage)]" />
                       </div>
-
-                      {/* Sync status row */}
-                      <div className="mt-3 pt-3 border-t border-border flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          {museum.syncMeta && !stale ? (
-                            <>
-                              <CheckCircle className="w-4 h-4 text-[var(--sage)]" />
-                              <span className="text-xs text-muted-foreground">
-                                Synced {formatLastSync(museum.syncMeta.lastSyncedAt)}
-                              </span>
-                              {museum.syncMeta.artworkCount > 0 && (
-                                <span className="text-xs text-muted-foreground">
-                                  • {museum.syncMeta.artworkCount} artworks
-                                </span>
-                              )}
-                            </>
-                          ) : (
-                            <>
-                              <AlertCircle className="w-4 h-4 text-amber-500" />
-                              <span className="text-xs text-amber-600 dark:text-amber-400">
-                                {museum.syncMeta
-                                  ? `Last synced ${formatLastSync(museum.syncMeta.lastSyncedAt)}`
-                                  : "Not synced"}
-                              </span>
-                            </>
-                          )}
-                        </div>
-
-                        {/* Refresh button - only show if stale or never synced */}
-                        {stale && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={(e) => handleRefresh(museum.id, e)}
-                            disabled={isSyncing}
-                            className="h-8 px-2 text-xs"
-                          >
-                            <AnimatePresence mode="wait">
-                              {isSyncing ? (
-                                <motion.div
-                                  key="loading"
-                                  initial={{ opacity: 0 }}
-                                  animate={{ opacity: 1 }}
-                                  exit={{ opacity: 0 }}
-                                >
-                                  <Loader2 className="w-4 h-4 animate-spin" />
-                                </motion.div>
-                              ) : (
-                                <motion.div
-                                  key="refresh"
-                                  initial={{ opacity: 0 }}
-                                  animate={{ opacity: 1 }}
-                                  exit={{ opacity: 0 }}
-                                  className="flex items-center gap-1"
-                                >
-                                  <RefreshCw className="w-4 h-4" />
-                                  <span>Refresh</span>
-                                </motion.div>
-                              )}
-                            </AnimatePresence>
-                          </Button>
-                        )}
+                      <div>
+                        <p className="font-medium text-foreground">
+                          {selectedMuseum.name}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          {selectedMuseum.city}
+                        </p>
                       </div>
                     </CardContent>
                   </Card>
                 </motion.div>
-              );
-            })}
-          </motion.div>
-        )}
+              )}
+            </motion.div>
+          )}
+
+          {/* Step 2: Preferences */}
+          {currentStep === 2 && (
+            <motion.div
+              key="step2"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="space-y-6"
+            >
+              <div className="text-center mb-6">
+                <h2 className="text-xl font-medium text-foreground mb-1">
+                  Personalize your tour
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  How much time do you have?
+                </p>
+              </div>
+
+              {/* Duration selector */}
+              <div className="space-y-3">
+                <label className="text-sm font-medium text-foreground flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-[var(--sage)]" />
+                  Tour Length
+                </label>
+                <div className="grid grid-cols-3 gap-3">
+                  {DURATIONS.map((d) => (
+                    <button
+                      key={d.value}
+                      onClick={() => setDuration(d.value)}
+                      className={`p-4 rounded-xl border-2 transition-all text-center ${
+                        duration === d.value
+                          ? "border-[var(--terracotta)] bg-[var(--terracotta)]/5"
+                          : "border-border hover:border-muted-foreground"
+                      }`}
+                    >
+                      <p className={`text-lg font-semibold ${
+                        duration === d.value ? "text-[var(--terracotta)]" : "text-foreground"
+                      }`}>
+                        {d.label}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {d.desc}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Vibe selector */}
+              <div className="space-y-3">
+                <label className="text-sm font-medium text-foreground flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[var(--sage)]" />
+                  Tour Style
+                </label>
+                <div className="space-y-2">
+                  {VIBES.map((v) => (
+                    <button
+                      key={v.value}
+                      onClick={() => setVibe(v.value)}
+                      className={`w-full p-4 rounded-xl border-2 transition-all text-left flex items-center justify-between ${
+                        vibe === v.value
+                          ? "border-[var(--terracotta)] bg-[var(--terracotta)]/5"
+                          : "border-border hover:border-muted-foreground"
+                      }`}
+                    >
+                      <div>
+                        <p className={`font-medium ${
+                          vibe === v.value ? "text-[var(--terracotta)]" : "text-foreground"
+                        }`}>
+                          {v.label}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          {v.desc}
+                        </p>
+                      </div>
+                      {vibe === v.value && (
+                        <Check className="w-5 h-5 text-[var(--terracotta)]" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Headphones reminder */}
+              <Card className="bg-muted/50 border-0">
+                <CardContent className="flex items-center gap-3 p-4">
+                  <Headphones className="w-5 h-5 text-muted-foreground" />
+                  <p className="text-sm text-muted-foreground">
+                    Put on your headphones for the best experience
+                  </p>
+                </CardContent>
+              </Card>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Fixed bottom CTA */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.6 }}
+        transition={{ delay: 0.3 }}
         className="fixed bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-background via-background to-transparent"
       >
-        <Button
-          onClick={handleStartTour}
-          disabled={!selectedMuseum || syncingMuseumId !== null}
-          className="w-full h-14 text-lg font-semibold rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white disabled:opacity-50 disabled:cursor-not-allowed touch-target"
-        >
-          {syncingMuseumId ? (
-            <>
-              <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-              Syncing...
-            </>
-          ) : (
-            <>
-              Start Tour
+        {currentStep === 1 ? (
+          <Button
+            onClick={() => setCurrentStep(2)}
+            disabled={!canProceedStep1}
+            className="w-full h-14 text-lg font-semibold rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white disabled:opacity-50 touch-target"
+          >
+            Continue
+            <ChevronRight className="w-5 h-5 ml-1" />
+          </Button>
+        ) : (
+          <div className="space-y-3">
+            <Button
+              onClick={handleStartTour}
+              disabled={!canProceedStep2}
+              className="w-full h-14 text-lg font-semibold rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white disabled:opacity-50 touch-target"
+            >
+              Start Guided Tour
               <ChevronRight className="w-5 h-5 ml-1" />
-            </>
-          )}
-        </Button>
+            </Button>
+            <button
+              onClick={() => setCurrentStep(1)}
+              className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors"
+            >
+              ← Change museum
+            </button>
+          </div>
+        )}
       </motion.div>
     </main>
   );

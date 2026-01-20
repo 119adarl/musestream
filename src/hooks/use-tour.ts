@@ -6,6 +6,13 @@ import { PACING_RATES, CHUNKING_CONFIG, type VoicePacing, type VoiceStyle } from
 
 export type TourState = "idle" | "generating" | "ready" | "speaking" | "paused" | "error";
 
+interface UseTourOptions {
+  /** Pre-loaded visit plan (from session storage) */
+  initialPlan?: VisitPlan | null;
+  /** Auto-start speaking on load */
+  autoStart?: boolean;
+}
+
 interface UseTourReturn {
   state: TourState;
   visitPlan: VisitPlan | null;
@@ -17,6 +24,7 @@ interface UseTourReturn {
   currentChunkIndex: number;
   totalChunks: number;
   generateTour: (museumId: string) => Promise<void>;
+  loadPlan: (plan: VisitPlan) => void;
   nextStop: () => void;
   previousStop: () => void;
   togglePlayPause: () => void;
@@ -26,9 +34,11 @@ interface UseTourReturn {
   stopSpeaking: () => void;
 }
 
-export function useTour(): UseTourReturn {
-  const [state, setState] = useState<TourState>("idle");
-  const [visitPlan, setVisitPlan] = useState<VisitPlan | null>(null);
+export function useTour(options: UseTourOptions = {}): UseTourReturn {
+  const { initialPlan, autoStart = true } = options;
+
+  const [state, setState] = useState<TourState>(initialPlan ? "ready" : "idle");
+  const [visitPlan, setVisitPlan] = useState<VisitPlan | null>(initialPlan || null);
   const [currentStopIndex, setCurrentStopIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pacing, setPacingState] = useState<VoicePacing>("normal");
@@ -41,6 +51,7 @@ export function useTour(): UseTourReturn {
   const chunkQueueRef = useRef<TTSChunk[]>([]);
   const isPlayingRef = useRef(false);
   const shouldContinueRef = useRef(true);
+  const hasAutoStartedRef = useRef(false);
 
   const currentStop = visitPlan?.stops[currentStopIndex] ?? null;
 
@@ -254,6 +265,32 @@ export function useTour(): UseTourReturn {
   }, [voiceStyle, pacing, processChunkQueue]);
 
   /**
+   * Auto-start speaking when plan is loaded
+   */
+  useEffect(() => {
+    if (visitPlan && autoStart && !hasAutoStartedRef.current && state === "ready") {
+      hasAutoStartedRef.current = true;
+      
+      // Auto-start voice within 5 seconds (requirement from AGENTS.md)
+      autoStartTimeoutRef.current = setTimeout(() => {
+        if (visitPlan.stops.length > 0) {
+          speakText(visitPlan.stops[0].shortSpokenText);
+        }
+      }, 500);
+    }
+  }, [visitPlan, autoStart, state, speakText]);
+
+  /**
+   * Load a pre-generated visit plan
+   */
+  const loadPlan = useCallback((plan: VisitPlan) => {
+    setVisitPlan(plan);
+    setCurrentStopIndex(0);
+    setState("ready");
+    hasAutoStartedRef.current = false; // Reset for new plan
+  }, []);
+
+  /**
    * Generate a tour for a museum
    */
   const generateTour = useCallback(async (museumId: string) => {
@@ -273,21 +310,12 @@ export function useTour(): UseTourReturn {
         throw new Error(data.error || "Failed to generate tour");
       }
 
-      setVisitPlan(data.visitPlan);
-      setCurrentStopIndex(0);
-      setState("ready");
-
-      // Auto-start voice within 5 seconds (requirement from AGENTS.md)
-      autoStartTimeoutRef.current = setTimeout(() => {
-        if (data.visitPlan && data.visitPlan.stops.length > 0) {
-          speakText(data.visitPlan.stops[0].shortSpokenText);
-        }
-      }, 500);
+      loadPlan(data.visitPlan);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
       setState("error");
     }
-  }, [speakText]);
+  }, [loadPlan]);
 
   /**
    * Go to next stop
@@ -363,6 +391,7 @@ export function useTour(): UseTourReturn {
     currentChunkIndex,
     totalChunks,
     generateTour,
+    loadPlan,
     nextStop,
     previousStop,
     togglePlayPause,

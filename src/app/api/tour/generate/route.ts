@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMuseum } from "@/lib/museum-data";
+import { getSyncedMuseum } from "@/lib/providers";
 import type { VisitPlan, VisitPlanStop, GenerateTourResponse } from "@/types/tour";
+
+type TourVibe = "highlights" | "deep" | "chill";
+
+interface TourPreferences {
+  duration?: number;
+  vibe?: TourVibe;
+}
 
 /**
  * POST /api/tour/generate
@@ -8,8 +16,7 @@ import type { VisitPlan, VisitPlanStop, GenerateTourResponse } from "@/types/tou
  *
  * Request body:
  * - museumId: string
- * - preferences?: object (user preferences from onboarding questions)
- * - duration?: number (target tour duration in minutes)
+ * - preferences?: { duration: 30|60|120, vibe: "highlights"|"deep"|"chill" }
  *
  * Response:
  * - visitPlan: VisitPlan object with ordered stops, time estimates, and spoken scripts
@@ -17,7 +24,8 @@ import type { VisitPlan, VisitPlanStop, GenerateTourResponse } from "@/types/tou
 export async function POST(request: NextRequest): Promise<NextResponse<GenerateTourResponse>> {
   try {
     const body = await request.json();
-    const { museumId } = body;
+    const { museumId, preferences = {} } = body;
+    const { duration = 60, vibe = "highlights" } = preferences as TourPreferences;
 
     if (!museumId) {
       return NextResponse.json(
@@ -26,90 +34,158 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       );
     }
 
-    const museum = getMuseum(museumId);
-    if (!museum) {
+    // Try synced data first, fall back to static data
+    const syncedMuseum = getSyncedMuseum(museumId);
+    const staticMuseum = getMuseum(museumId);
+    
+    if (!syncedMuseum && !staticMuseum) {
       return NextResponse.json(
         { success: false, error: `Museum not found: ${museumId}` },
         { status: 404 }
       );
     }
 
-    // Build the visit plan from museum data
+    // Calculate target stops based on duration
+    const targetStops = getTargetStops(duration, vibe);
+    
+    // Build the visit plan
     const stops: VisitPlanStop[] = [];
     let stopOrder = 1;
     let totalDuration = 0;
 
-    // Generate walking instructions based on section transitions
-    const walkingInstructions = [
-      "Enter through the main doors and pause in the center of the space.",
-      "Turn left and follow the main corridor to the next gallery.",
-      "Continue straight ahead through the archway.",
-      "Turn right at the end of this hall and take the stairs up one level.",
-      "Follow the signs to your left.",
-      "Walk through the connecting gallery ahead.",
-      "Turn around and head back, then take the first right.",
-      "Continue along the perimeter to the adjacent gallery.",
-      "Follow the natural flow of the space to the next room.",
-      "Head toward the large windows and enter the gallery on your right.",
-    ];
+    // Generate walking instructions
+    const walkingInstructions = getWalkingInstructions(vibe);
 
-    for (const section of museum.sections) {
-      for (const highlight of section.highlights) {
-        // Aim for 6-10 stops
-        if (stops.length >= 10) break;
+    // Use synced data if available (has artworks)
+    if (syncedMuseum) {
+      for (const section of syncedMuseum.sections) {
+        if (stops.length >= targetStops) break;
+        
+        // Process artworks in this section
+        if (section.artworks && section.artworks.length > 0) {
+          for (const artwork of section.artworks) {
+            if (stops.length >= targetStops) break;
+            
+            const durationMin = getStopDuration(stopOrder, vibe, duration);
+            totalDuration += durationMin;
 
-        const durationMin = section.id === "entrance" ? 3 : Math.floor(Math.random() * 4) + 5; // 5-8 minutes per stop
-        totalDuration += durationMin;
+            const stop: VisitPlanStop = {
+              id: `stop_${stopOrder}`,
+              order: stopOrder,
+              title: artwork.title,
+              sectionHint: `${section.name}${section.floor ? ` • ${section.floor}` : ""}`,
+              durationMin,
+              shortSpokenText: generateSpokenText(
+                artwork.title,
+                artwork.description || `A remarkable piece by ${artwork.artist || "an unknown artist"}.`,
+                stopOrder === 1,
+                vibe
+              ),
+              walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
+              dataProvenance: artwork.provenance,
+            };
 
-        const stop: VisitPlanStop = {
-          id: `stop_${stopOrder}`,
-          order: stopOrder,
-          title: highlight.title,
-          sectionHint: `${section.name} • ${section.floor}`,
-          durationMin,
-          shortSpokenText: generateSpokenText(highlight.title, highlight.description, stopOrder === 1),
-          walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
-          dataProvenance: "placeholder",
-        };
+            stops.push(stop);
+            stopOrder++;
+          }
+        } else if (section.description) {
+          // Section without artworks but with description
+          if (stops.length >= targetStops) break;
+          
+          const durationMin = getStopDuration(stopOrder, vibe, duration);
+          totalDuration += durationMin;
 
-        stops.push(stop);
-        stopOrder++;
+          const stop: VisitPlanStop = {
+            id: `stop_${stopOrder}`,
+            order: stopOrder,
+            title: section.name,
+            sectionHint: section.floor || "Gallery",
+            durationMin,
+            shortSpokenText: generateSpokenText(
+              section.name,
+              section.description,
+              stopOrder === 1,
+              vibe
+            ),
+            walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
+            dataProvenance: section.provenance,
+          };
+
+          stops.push(stop);
+          stopOrder++;
+        }
       }
-      if (stops.length >= 10) break;
+    }
+    
+    // Fall back to or supplement with static data
+    if (staticMuseum && stops.length < targetStops) {
+      for (const section of staticMuseum.sections) {
+        if (stops.length >= targetStops) break;
+        
+        for (const highlight of section.highlights) {
+          if (stops.length >= targetStops) break;
+          
+          // Skip if we already have a stop with this title
+          if (stops.some(s => s.title === highlight.title)) continue;
+
+          const durationMin = getStopDuration(stopOrder, vibe, duration);
+          totalDuration += durationMin;
+
+          const stop: VisitPlanStop = {
+            id: `stop_${stopOrder}`,
+            order: stopOrder,
+            title: highlight.title,
+            sectionHint: `${section.name} • ${section.floor}`,
+            durationMin,
+            shortSpokenText: generateSpokenText(
+              highlight.title,
+              highlight.description,
+              stopOrder === 1,
+              vibe
+            ),
+            walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
+            dataProvenance: "placeholder",
+          };
+
+          stops.push(stop);
+          stopOrder++;
+        }
+      }
     }
 
-    // Ensure we have at least 6 stops
-    if (stops.length < 6) {
-      // Add generic exploration stops if museum doesn't have enough data
-      while (stops.length < 6) {
-        const durationMin = 5;
-        totalDuration += durationMin;
-        const stop: VisitPlanStop = {
-          id: `stop_${stopOrder}`,
-          order: stopOrder,
-          title: `Gallery Exploration ${stopOrder}`,
-          sectionHint: "Main Gallery",
-          durationMin,
-          shortSpokenText: `Take your time to explore this area. Notice the works that catch your eye and feel free to linger on pieces that speak to you.`,
-          walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
-          dataProvenance: "placeholder",
-        };
-        stops.push(stop);
-        stopOrder++;
-      }
+    // Ensure minimum stops
+    const minStops = Math.max(4, Math.floor(targetStops / 2));
+    while (stops.length < minStops) {
+      const durationMin = getStopDuration(stopOrder, vibe, duration);
+      totalDuration += durationMin;
+      
+      const stop: VisitPlanStop = {
+        id: `stop_${stopOrder}`,
+        order: stopOrder,
+        title: `Gallery ${stopOrder}`,
+        sectionHint: "Exhibition Space",
+        durationMin,
+        shortSpokenText: generateExplorationText(vibe),
+        walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
+        dataProvenance: "placeholder",
+      };
+      stops.push(stop);
+      stopOrder++;
     }
+
+    const museumName = syncedMuseum?.name || staticMuseum?.name || "Museum";
 
     const visitPlan: VisitPlan = {
       id: `vp_${Date.now()}`,
-      museumId: museum.id,
-      museumName: museum.name,
+      museumId,
+      museumName,
       createdAt: new Date().toISOString(),
-      estimatedDurationMin: totalDuration,
+      estimatedDurationMin: Math.min(totalDuration, duration + 10), // Cap at slightly over target
       stops,
     };
 
-    // Simulate a brief generation delay (in production, this would be AI processing time)
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    // Simulate generation delay
+    await new Promise((resolve) => setTimeout(resolve, 600));
 
     return NextResponse.json({
       success: true,
@@ -124,21 +200,112 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
 }
 
 /**
- * Generate warm, human-like spoken text for a tour stop
+ * Calculate target number of stops based on duration and vibe
  */
-function generateSpokenText(title: string, description: string, isFirst: boolean): string {
+function getTargetStops(duration: number, vibe: TourVibe): number {
+  const baseStops = Math.floor(duration / 10); // ~10 min per stop base
+  
+  switch (vibe) {
+    case "highlights":
+      return Math.min(baseStops, 8); // Fewer stops, best pieces
+    case "deep":
+      return Math.min(baseStops - 1, 6); // Even fewer, more time each
+    case "chill":
+      return Math.min(baseStops + 2, 12); // More stops, leisurely
+    default:
+      return Math.min(baseStops, 8);
+  }
+}
+
+/**
+ * Get duration for a stop based on order and vibe
+ */
+function getStopDuration(order: number, vibe: TourVibe, totalDuration: number): number {
+  // First stop is always shorter (intro)
+  if (order === 1) return 3;
+  
+  switch (vibe) {
+    case "highlights":
+      return Math.floor(totalDuration / 8); // Even distribution
+    case "deep":
+      return Math.floor(totalDuration / 5); // Longer at each stop
+    case "chill":
+      return Math.floor(totalDuration / 12); // Quick stops
+    default:
+      return 6;
+  }
+}
+
+/**
+ * Get walking instructions based on vibe
+ */
+function getWalkingInstructions(vibe: TourVibe): string[] {
+  const base = [
+    "Enter through the main doors and pause in the center of the space.",
+    "Turn left and follow the main corridor to the next gallery.",
+    "Continue straight ahead through the archway.",
+    "Follow the signs to your left.",
+    "Walk through the connecting gallery ahead.",
+    "Continue along the perimeter to the adjacent gallery.",
+    "Follow the natural flow of the space to the next room.",
+    "Head toward the large windows and enter the gallery on your right.",
+  ];
+  
+  if (vibe === "chill") {
+    return base.map(i => i.replace(".", ". Take your time."));
+  }
+  
+  return base;
+}
+
+/**
+ * Generate spoken text based on vibe
+ */
+function generateSpokenText(
+  title: string,
+  description: string,
+  isFirst: boolean,
+  vibe: TourVibe
+): string {
   if (isFirst) {
-    return `Welcome! Let's begin our journey. ${description} Take a moment to let your eyes wander and get comfortable. When you're ready, I'll guide you to our first major stop.`;
+    const intros: Record<TourVibe, string> = {
+      highlights: `Welcome! I'm excited to show you the highlights. ${description} Let's begin our journey.`,
+      deep: `Welcome to your in-depth exploration. ${description} We'll take our time to truly understand each piece.`,
+      chill: `Hey, welcome! ${description} No rush today—let's just enjoy the art.`,
+    };
+    return intros[vibe];
   }
 
-  const intros = [
-    `Now we've arrived at ${title}.`,
-    `Here we have ${title}.`,
-    `Take a look at ${title}.`,
-    `This is ${title}.`,
-    `Let me show you ${title}.`,
-  ];
+  const prefixes: Record<TourVibe, string[]> = {
+    highlights: [
+      `One of the must-sees: ${title}.`,
+      `Here's ${title}.`,
+      `Don't miss ${title}.`,
+    ],
+    deep: [
+      `Let's spend some time with ${title}.`,
+      `Now, ${title} deserves close attention.`,
+      `Consider ${title}.`,
+    ],
+    chill: [
+      `Oh nice, here's ${title}.`,
+      `Check out ${title}.`,
+      `This is ${title}—pretty cool, right?`,
+    ],
+  };
 
-  const randomIntro = intros[Math.floor(Math.random() * intros.length)];
-  return `${randomIntro} ${description}`;
+  const prefix = prefixes[vibe][Math.floor(Math.random() * prefixes[vibe].length)];
+  return `${prefix} ${description}`;
+}
+
+/**
+ * Generate exploration text for filler stops
+ */
+function generateExplorationText(vibe: TourVibe): string {
+  const texts: Record<TourVibe, string> = {
+    highlights: "Take a moment to appreciate this space. What catches your eye?",
+    deep: "Pause here and let the artwork speak to you. What emotions or thoughts arise?",
+    chill: "Just wander around here—no rush. See what you like.",
+  };
+  return texts[vibe];
 }
