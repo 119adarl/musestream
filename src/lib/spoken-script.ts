@@ -1,9 +1,16 @@
 /**
  * Spoken Script Generator
  * Transforms structured stop data into natural, human-like spoken scripts
+ * Includes anti-hallucination guardrails for low-confidence content
  */
 
 import type { VoicePacing } from "./voice-config";
+import type { ProvenanceInfo, DataProvenance } from "@/types/tour";
+
+/**
+ * Low confidence threshold - below this, we add a spoken disclaimer
+ */
+export const LOW_CONFIDENCE_THRESHOLD = 0.6;
 
 /**
  * Structured spoken content for a tour stop
@@ -15,6 +22,8 @@ export interface SpokenStopContent {
   walkingSpoken: string;
   /** Deeper content for "tell me more" (2-4 sentences, ~20-30 seconds) */
   deeperSpoken?: string;
+  /** Whether a low-confidence disclaimer was added */
+  hasDisclaimer: boolean;
 }
 
 /**
@@ -29,6 +38,8 @@ export interface StopData {
   floor?: string;
   isFirstStop?: boolean;
   tourVibe?: "highlights" | "deep" | "chill";
+  /** Provenance info for adding guardrails */
+  provenanceInfo?: ProvenanceInfo;
 }
 
 /**
@@ -153,10 +164,23 @@ function shortenDescription(desc: string, maxSentences: number = 2): string {
 }
 
 /**
+ * Low-confidence disclaimers (spoken naturally)
+ */
+const LOW_CONFIDENCE_DISCLAIMERS = [
+  "I'm not fully sure about this—here's what public sources suggest.",
+  "Based on what I've gathered, though you might want to verify with museum staff.",
+  "I should mention this is based on general knowledge, not verified museum data.",
+];
+
+/**
  * Generate spoken content from stop data
+ * Adds spoken guardrails for low-confidence content
  */
 export function generateSpokenContent(data: StopData): SpokenStopContent {
-  const { title, artist, year, description, sectionName, floor, isFirstStop, tourVibe = "highlights" } = data;
+  const { title, artist, year, description, sectionName, floor, isFirstStop, tourVibe = "highlights", provenanceInfo } = data;
+  
+  // Check if we need a low-confidence disclaimer
+  const needsDisclaimer = provenanceInfo && provenanceInfo.confidence < LOW_CONFIDENCE_THRESHOLD;
   
   // Clean inputs
   const cleanTitle = cleanForSpeech(title);
@@ -181,17 +205,27 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     const opener = randomFrom(OPENERS[tourVibe] || OPENERS.highlights);
     shortSpoken = `${opener} ${cleanTitle}${attribution ? `, ${attribution}` : ""}. ${shortenDescription(cleanDesc, 1)}`;
   }
+  
+  // Add disclaimer for low-confidence content
+  if (needsDisclaimer) {
+    const disclaimer = randomFrom(LOW_CONFIDENCE_DISCLAIMERS);
+    shortSpoken = `${disclaimer} ${shortSpoken}`;
+  }
 
   // Generate walking direction
   const walkingSpoken = generateWalkingDirection(sectionName, floor);
 
-  // Generate deeper content
-  const deeperSpoken = generateDeeperContent(cleanTitle, cleanDesc, attribution, tourVibe);
+  // Generate deeper content (also add disclaimer if low confidence)
+  let deeperSpoken = generateDeeperContent(cleanTitle, cleanDesc, attribution, tourVibe);
+  if (needsDisclaimer) {
+    deeperSpoken = `Please note this is based on general knowledge. ${deeperSpoken}`;
+  }
 
   return {
     shortSpoken: cleanForSpeech(shortSpoken),
     walkingSpoken: cleanForSpeech(walkingSpoken),
     deeperSpoken: cleanForSpeech(deeperSpoken),
+    hasDisclaimer: needsDisclaimer || false,
   };
 }
 

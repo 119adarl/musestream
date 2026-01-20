@@ -3,7 +3,13 @@ import { getMuseum } from "@/lib/museum-data";
 import { getSyncedMuseum } from "@/lib/providers";
 import { prisma } from "@/lib/db";
 import { generateSpokenContent } from "@/lib/spoken-script";
-import type { VisitPlan, VisitPlanStop, GenerateTourResponse } from "@/types/tour";
+import {
+  createProvenanceInfo,
+  createPlaceholderProvenance,
+  serializeSources,
+  PROVENANCE_CONFIDENCE,
+} from "@/lib/provenance";
+import type { VisitPlan, VisitPlanStop, GenerateTourResponse, DataProvenance, ProvenanceInfo } from "@/types/tour";
 
 type TourVibe = "highlights" | "deep" | "chill";
 
@@ -71,6 +77,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             const durationMin = getStopDuration(stopOrder, vibe, duration);
             totalDuration += durationMin;
 
+            const artworkProvenance = artwork.provenance as DataProvenance;
+            // Use museum website as source if available
+            const museumSource = syncedMuseum.website ? 
+              [{ url: syncedMuseum.website, title: `${syncedMuseum.name} Collection` }] : [];
+            const provenanceInfo = createProvenanceInfo(artworkProvenance, {
+              sources: museumSource,
+            });
+
             const stop: VisitPlanStop = {
               id: `stop_${stopOrder}`,
               order: stopOrder,
@@ -84,7 +98,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
                 vibe
               ),
               walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
-              dataProvenance: artwork.provenance,
+              dataProvenance: artworkProvenance,
+              provenanceInfo,
             };
 
             stops.push(stop);
@@ -96,6 +111,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           
           const durationMin = getStopDuration(stopOrder, vibe, duration);
           totalDuration += durationMin;
+
+          const sectionProvenance = section.provenance as DataProvenance;
+          const provenanceInfo = createProvenanceInfo(sectionProvenance);
 
           const stop: VisitPlanStop = {
             id: `stop_${stopOrder}`,
@@ -110,7 +128,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               vibe
             ),
             walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
-            dataProvenance: section.provenance,
+            dataProvenance: sectionProvenance,
+            provenanceInfo,
           };
 
           stops.push(stop);
@@ -133,6 +152,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           const durationMin = getStopDuration(stopOrder, vibe, duration);
           totalDuration += durationMin;
 
+          // Static data is placeholder until verified
+          const provenanceInfo = createPlaceholderProvenance();
+
           const stop: VisitPlanStop = {
             id: `stop_${stopOrder}`,
             order: stopOrder,
@@ -147,6 +169,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             ),
             walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
             dataProvenance: "placeholder",
+            provenanceInfo,
           };
 
           stops.push(stop);
@@ -161,6 +184,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       const durationMin = getStopDuration(stopOrder, vibe, duration);
       totalDuration += durationMin;
       
+      // Filler stops get placeholder provenance with very low confidence
+      const provenanceInfo = createProvenanceInfo("general-context", {
+        note: "General exploration guidance",
+      });
+      
       const stop: VisitPlanStop = {
         id: `stop_${stopOrder}`,
         order: stopOrder,
@@ -169,7 +197,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         durationMin,
         shortSpokenText: generateExplorationText(vibe),
         walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
-        dataProvenance: "placeholder",
+        dataProvenance: "general-context",
+        provenanceInfo,
       };
       stops.push(stop);
       stopOrder++;
@@ -193,6 +222,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             shortSpokenText: stop.shortSpokenText,
             walkingInstruction: stop.walkingInstruction,
             dataProvenance: stop.dataProvenance,
+            provenanceSources: serializeSources(stop.provenanceInfo.sources),
+            provenanceConfidence: stop.provenanceInfo.confidence,
+            provenanceNote: stop.provenanceInfo.note,
           })),
         },
       },
@@ -231,7 +263,13 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         durationMin: s.durationMin,
         shortSpokenText: s.shortSpokenText,
         walkingInstruction: s.walkingInstruction,
-        dataProvenance: s.dataProvenance as VisitPlanStop["dataProvenance"],
+        dataProvenance: s.dataProvenance as DataProvenance,
+        provenanceInfo: {
+          provenance: s.dataProvenance as DataProvenance,
+          sources: JSON.parse(s.provenanceSources || "[]"),
+          confidence: s.provenanceConfidence,
+          note: s.provenanceNote || undefined,
+        },
       })),
     };
 

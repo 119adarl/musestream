@@ -27,15 +27,18 @@ model VisitPlan {
 
 // A single stop in a visit plan
 model VisitPlanStop {
-  id                String @id @default(cuid())
-  visitPlanId       String
-  order             Int
-  title             String
-  sectionHint       String
-  durationMin       Int
-  shortSpokenText   String
+  id                 String @id @default(cuid())
+  visitPlanId        String
+  order              Int
+  title              String
+  sectionHint        String
+  durationMin        Int
+  shortSpokenText    String
   walkingInstruction String
-  dataProvenance    String
+  dataProvenance     String  @default("placeholder") // "museum-verified" | "web-sourced" | "general-context" | "placeholder"
+  provenanceSources  String  @default("[]") // JSON array of source URLs
+  provenanceConfidence Float @default(0.5)
+  provenanceNote     String? // Optional note about data quality
   
   // Relations
   visitPlan VisitPlan @relation(fields: [visitPlanId], references: [id], onDelete: Cascade)

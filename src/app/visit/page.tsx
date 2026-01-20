@@ -24,6 +24,7 @@ import { useTour } from "@/hooks/use-tour";
 import { useSession } from "@/hooks/use-session";
 import { useAudioQueue } from "@/hooks/use-audio-queue";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
+import { ProvenanceBadge } from "@/components/provenance-badge";
 import type { VoicePacing } from "@/lib/voice-config";
 import type { VisitPlan } from "@/types/tour";
 
@@ -306,9 +307,17 @@ function VisitContent() {
         <h1 className="font-serif text-3xl font-normal text-foreground tracking-tight">
           {currentStop?.title ?? "Loading..."}
         </h1>
-        <p className="text-xs text-muted-foreground mt-1">
-          {currentStop?.sectionHint ?? ""}
-        </p>
+        <div className="flex items-center gap-2 mt-1">
+          <p className="text-xs text-muted-foreground">
+            {currentStop?.sectionHint ?? ""}
+          </p>
+          {currentStop?.provenanceInfo && (
+            <ProvenanceBadge 
+              provenanceInfo={currentStop.provenanceInfo}
+              size="sm"
+            />
+          )}
+        </div>
         <p className="text-xs text-muted-foreground mt-0.5">
           {visitPlan?.museumName ?? ""}
         </p>

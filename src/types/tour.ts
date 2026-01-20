@@ -1,6 +1,37 @@
 import type { VoiceStyle, VoicePacing } from "@/lib/voice-config";
 
 /**
+ * Data provenance types for grounding exhibit facts
+ */
+export type DataProvenance = "museum-verified" | "web-sourced" | "general-context" | "placeholder";
+
+/**
+ * Source reference for provenance tracking
+ */
+export interface SourceReference {
+  /** URL of the source */
+  url: string;
+  /** Display title of the source */
+  title?: string;
+  /** When the source was accessed */
+  accessedAt?: string;
+}
+
+/**
+ * Provenance metadata for grounded facts
+ */
+export interface ProvenanceInfo {
+  /** Data provenance classification */
+  provenance: DataProvenance;
+  /** Source URLs for verification */
+  sources: SourceReference[];
+  /** Confidence score (0.0 - 1.0) */
+  confidence: number;
+  /** Optional note about the data quality */
+  note?: string;
+}
+
+/**
  * A single stop in a museum tour
  */
 export interface VisitPlanStop {
@@ -18,8 +49,10 @@ export interface VisitPlanStop {
   shortSpokenText: string;
   /** Walking instruction to reach this stop */
   walkingInstruction: string;
-  /** Data provenance label */
-  dataProvenance: "museum-verified" | "web-sourced" | "general-context" | "placeholder";
+  /** Data provenance label (legacy, use provenanceInfo) */
+  dataProvenance: DataProvenance;
+  /** Full provenance metadata with sources and confidence */
+  provenanceInfo: ProvenanceInfo;
 }
 
 /**

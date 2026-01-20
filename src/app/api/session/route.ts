@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import type { VisitPlan, VisitPlanStop } from "@/types/tour";
+import type { VisitPlan, VisitPlanStop, DataProvenance } from "@/types/tour";
 
 interface SessionResponse {
   success: boolean;
@@ -27,6 +27,9 @@ type DbVisitPlanStop = {
   shortSpokenText: string;
   walkingInstruction: string;
   dataProvenance: string;
+  provenanceSources: string;
+  provenanceConfidence: number;
+  provenanceNote: string | null;
 };
 
 type DbVisitPlan = {
@@ -66,7 +69,13 @@ function mapSessionToResponse(session: DbSession): SessionResponse["session"] {
       durationMin: s.durationMin,
       shortSpokenText: s.shortSpokenText,
       walkingInstruction: s.walkingInstruction,
-      dataProvenance: s.dataProvenance as VisitPlanStop["dataProvenance"],
+      dataProvenance: s.dataProvenance as DataProvenance,
+      provenanceInfo: {
+        provenance: s.dataProvenance as DataProvenance,
+        sources: JSON.parse(s.provenanceSources || "[]"),
+        confidence: s.provenanceConfidence,
+        note: s.provenanceNote || undefined,
+      },
     })),
   };
 
