@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { useTour } from "@/hooks/use-tour";
+import { useSession } from "@/hooks/use-session";
 import type { VoicePacing } from "@/lib/voice-config";
 import type { VisitPlan } from "@/types/tour";
 
@@ -106,22 +107,53 @@ function VisitContent() {
   const router = useRouter();
   const museumId = searchParams.get("museum") || "";
   
-  // Load visit plan from session storage
+  // Session management
+  const {
+    session,
+    loading: sessionLoading,
+    updateStopIndex,
+    completeSession,
+    abandonSession,
+  } = useSession();
+  
+  // Load visit plan from session storage (for fresh navigations from /start)
   const [initialPlan, setInitialPlan] = useState<VisitPlan | null>(null);
+  const [initialStopIndex, setInitialStopIndex] = useState(0);
+  const [initialSessionId, setInitialSessionId] = useState<string | null>(null);
   const [planLoaded, setPlanLoaded] = useState(false);
 
+  // Handle stop index changes for session persistence
+  const handleStopIndexChange = useCallback((index: number) => {
+    updateStopIndex(index);
+  }, [updateStopIndex]);
+
   useEffect(() => {
-    // Try to load plan from session storage (set by /start page)
+    if (sessionLoading) return;
+
+    // First, check if we have a session from the database
+    if (session && session.visitPlan.museumId === museumId) {
+      setInitialPlan(session.visitPlan);
+      setInitialStopIndex(session.currentStopIndex);
+      setInitialSessionId(session.id);
+      setPlanLoaded(true);
+      return;
+    }
+
+    // Otherwise, try to load plan from session storage (set by /start page)
     if (typeof window !== "undefined") {
       const storedPlan = sessionStorage.getItem("visitPlan");
+      const storedSessionId = sessionStorage.getItem("sessionId");
+      
       if (storedPlan) {
         try {
           const plan = JSON.parse(storedPlan) as VisitPlan;
           // Verify it's for the right museum
           if (plan.museumId === museumId) {
             setInitialPlan(plan);
+            setInitialSessionId(storedSessionId);
             // Clear it so it's not reused on refresh
             sessionStorage.removeItem("visitPlan");
+            sessionStorage.removeItem("sessionId");
           }
         } catch {
           // Invalid JSON, ignore
@@ -129,7 +161,7 @@ function VisitContent() {
       }
       setPlanLoaded(true);
     }
-  }, [museumId]);
+  }, [museumId, session, sessionLoading]);
 
   const {
     state,
@@ -147,14 +179,20 @@ function VisitContent() {
     togglePlayPause,
     speakCurrentStop,
     setPacing,
-  } = useTour({ initialPlan, autoStart: true });
+  } = useTour({ 
+    initialPlan, 
+    initialStopIndex,
+    autoStart: true,
+    sessionId: initialSessionId,
+    onStopIndexChange: handleStopIndexChange,
+  });
 
-  // Load initial plan if we got one from storage
+  // Load initial plan if we got one from storage or session
   useEffect(() => {
     if (initialPlan && !visitPlan) {
-      loadPlan(initialPlan);
+      loadPlan(initialPlan, initialStopIndex);
     }
-  }, [initialPlan, visitPlan, loadPlan]);
+  }, [initialPlan, initialStopIndex, visitPlan, loadPlan]);
 
   // Generate tour if we don't have a plan and none was provided
   useEffect(() => {
@@ -166,9 +204,23 @@ function VisitContent() {
   const [pocketMode, setPocketMode] = useState(false);
 
   // Handle back navigation
-  const handleBack = () => {
+  const handleBack = useCallback(() => {
+    // Pause the session when leaving
+    abandonSession();
     router.push("/start");
-  };
+  }, [abandonSession, router]);
+
+  // Handle tour completion
+  const handleNextStop = useCallback(() => {
+    if (!visitPlan) return;
+    
+    if (currentStopIndex >= visitPlan.stops.length - 1) {
+      // Complete the tour
+      completeSession();
+    } else {
+      nextStop();
+    }
+  }, [visitPlan, currentStopIndex, nextStop, completeSession]);
 
   // Handle error state
   if (state === "error") {
@@ -188,7 +240,7 @@ function VisitContent() {
 
   const isPlaying = state === "speaking";
   const isReady = state === "ready" || state === "paused";
-  const isLoading = state === "generating" || state === "idle";
+  const isLoading = state === "generating" || state === "idle" || sessionLoading;
   const hasNextStop = visitPlan && currentStopIndex < visitPlan.stops.length - 1;
   const hasPreviousStop = currentStopIndex > 0;
 
@@ -211,10 +263,10 @@ function VisitContent() {
               <Loader2 className="w-12 h-12 text-[var(--terracotta)]" />
             </motion.div>
             <h2 className="font-serif text-2xl text-foreground mb-2">
-              Preparing Your Tour
+              {sessionLoading ? "Loading Your Session" : "Preparing Your Tour"}
             </h2>
             <p className="text-muted-foreground text-center max-w-xs">
-              Getting everything ready...
+              {sessionLoading ? "Restoring your progress..." : "Getting everything ready..."}
             </p>
           </motion.div>
         )}
@@ -438,8 +490,8 @@ function VisitContent() {
           {/* Next */}
           <Button
             className="flex-1 h-14 text-lg font-semibold rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white touch-target"
-            onClick={nextStop}
-            disabled={!hasNextStop}
+            onClick={handleNextStop}
+            disabled={!visitPlan}
           >
             {hasNextStop ? "Next Stop" : "Tour Complete"}
             {hasNextStop && <ChevronRight className="w-5 h-5 ml-1" />}

@@ -15,7 +15,11 @@ import {
   Check,
   ChevronRight,
   Headphones,
+  Play,
+  X,
 } from "lucide-react";
+import { useSession } from "@/hooks/use-session";
+import { getVisitorId } from "@/lib/visitor";
 
 // Types
 type Step = 1 | 2 | 3;
@@ -187,6 +191,14 @@ function BuildingOverlay({ state }: { state: BuildState }) {
 export default function StartPage() {
   const router = useRouter();
   
+  // Session management (check for active session)
+  const {
+    session: activeSession,
+    hasActiveSession,
+    loading: sessionLoading,
+    abandonSession,
+  } = useSession();
+  
   // Step state
   const [currentStep, setCurrentStep] = useState<Step>(1);
   
@@ -203,6 +215,9 @@ export default function StartPage() {
   
   // Step 3: Building
   const [buildState, setBuildState] = useState<BuildState>({ step: "idle", message: "" });
+  
+  // Dismiss active session banner
+  const [sessionBannerDismissed, setSessionBannerDismissed] = useState(false);
 
   // Fetch museum suggestions
   useEffect(() => {
@@ -269,6 +284,25 @@ export default function StartPage() {
     }, 1000);
   }, []);
 
+  // Handle resume existing tour
+  const handleResumeTour = useCallback(() => {
+    if (!activeSession) return;
+    
+    // Store the session in sessionStorage for the visit page
+    sessionStorage.setItem("visitPlan", JSON.stringify(activeSession.visitPlan));
+    sessionStorage.setItem("sessionId", activeSession.id);
+    
+    router.push(`/visit?museum=${activeSession.visitPlan.museumId}`);
+  }, [activeSession, router]);
+
+  // Handle abandon existing session to start new
+  const handleStartNewTour = useCallback(async () => {
+    if (activeSession) {
+      await abandonSession();
+    }
+    setSessionBannerDismissed(true);
+  }, [activeSession, abandonSession]);
+
   // Handle start tour
   const handleStartTour = async () => {
     if (!selectedMuseum) return;
@@ -295,9 +329,13 @@ export default function StartPage() {
 
       // Step 3: Generate tour
       setBuildState({ step: "generating", message: "" });
+      const visitorId = getVisitorId();
       const generateRes = await fetch("/api/tour/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { 
+          "Content-Type": "application/json",
+          "x-visitor-id": visitorId,
+        },
         body: JSON.stringify({
           museumId: selectedMuseum.id,
           preferences: { duration, vibe },
@@ -312,8 +350,11 @@ export default function StartPage() {
       // Success - navigate to visit
       setBuildState({ step: "done", message: "" });
       
-      // Store visit plan in session storage for the visit page
+      // Store visit plan and session ID in session storage for the visit page
       sessionStorage.setItem("visitPlan", JSON.stringify(generateData.visitPlan));
+      if (generateData.sessionId) {
+        sessionStorage.setItem("sessionId", generateData.sessionId);
+      }
       
       // Brief delay to show success, then navigate
       await new Promise((r) => setTimeout(r, 500));
@@ -358,6 +399,65 @@ export default function StartPage() {
           Start Your Tour
         </h1>
       </motion.header>
+
+      {/* Resume tour banner */}
+      <AnimatePresence>
+        {hasActiveSession && !sessionBannerDismissed && !sessionLoading && activeSession && (
+          <motion.div
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="px-6 mb-4"
+          >
+            <Card className="bg-[var(--sage)]/10 border-[var(--sage)]/30">
+              <CardContent className="p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 flex-1">
+                    <div className="p-2 rounded-full bg-[var(--sage)]/20 shrink-0 mt-0.5">
+                      <Play className="w-4 h-4 text-[var(--sage)]" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-foreground text-sm">
+                        Tour in progress
+                      </p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {activeSession.visitPlan.museumName}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Stop {activeSession.currentStopIndex + 1} of {activeSession.visitPlan.stops.length}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setSessionBannerDismissed(true)}
+                    className="text-muted-foreground hover:text-foreground p-1"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="flex gap-2 mt-3">
+                  <Button
+                    onClick={handleResumeTour}
+                    size="sm"
+                    className="flex-1 bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white"
+                  >
+                    <Play className="w-4 h-4 mr-1" />
+                    Resume
+                  </Button>
+                  <Button
+                    onClick={handleStartNewTour}
+                    size="sm"
+                    variant="outline"
+                    className="flex-1"
+                  >
+                    Start New
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Step indicator */}
       <motion.div

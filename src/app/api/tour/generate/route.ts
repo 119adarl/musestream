@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMuseum } from "@/lib/museum-data";
 import { getSyncedMuseum } from "@/lib/providers";
+import { prisma } from "@/lib/db";
 import type { VisitPlan, VisitPlanStop, GenerateTourResponse } from "@/types/tour";
 
 type TourVibe = "highlights" | "deep" | "chill";
@@ -175,21 +176,68 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
 
     const museumName = syncedMuseum?.name || staticMuseum?.name || "Museum";
 
-    const visitPlan: VisitPlan = {
-      id: `vp_${Date.now()}`,
-      museumId,
-      museumName,
-      createdAt: new Date().toISOString(),
-      estimatedDurationMin: Math.min(totalDuration, duration + 10), // Cap at slightly over target
-      stops,
-    };
+    // Persist to database
+    const dbVisitPlan = await prisma.visitPlan.create({
+      data: {
+        museumId,
+        museumName,
+        estimatedDurationMin: Math.min(totalDuration, duration + 10),
+        preferences: JSON.stringify({ duration, vibe }),
+        stops: {
+          create: stops.map((stop) => ({
+            order: stop.order,
+            title: stop.title,
+            sectionHint: stop.sectionHint,
+            durationMin: stop.durationMin,
+            shortSpokenText: stop.shortSpokenText,
+            walkingInstruction: stop.walkingInstruction,
+            dataProvenance: stop.dataProvenance,
+          })),
+        },
+      },
+      include: {
+        stops: {
+          orderBy: { order: "asc" },
+        },
+      },
+    });
 
-    // Simulate generation delay
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    // Get visitor ID from request (or generate one)
+    const visitorId = request.headers.get("x-visitor-id") || `visitor_${Date.now()}`;
+
+    // Create a session for this tour
+    const session = await prisma.visitSession.create({
+      data: {
+        visitorId,
+        visitPlanId: dbVisitPlan.id,
+        currentStopIndex: 0,
+        status: "active",
+      },
+    });
+
+    // Map DB result back to API types
+    const visitPlan: VisitPlan = {
+      id: dbVisitPlan.id,
+      museumId: dbVisitPlan.museumId,
+      museumName: dbVisitPlan.museumName,
+      createdAt: dbVisitPlan.createdAt.toISOString(),
+      estimatedDurationMin: dbVisitPlan.estimatedDurationMin,
+      stops: dbVisitPlan.stops.map((s): VisitPlanStop => ({
+        id: s.id,
+        order: s.order,
+        title: s.title,
+        sectionHint: s.sectionHint,
+        durationMin: s.durationMin,
+        shortSpokenText: s.shortSpokenText,
+        walkingInstruction: s.walkingInstruction,
+        dataProvenance: s.dataProvenance as VisitPlanStop["dataProvenance"],
+      })),
+    };
 
     return NextResponse.json({
       success: true,
       visitPlan,
+      sessionId: session.id,
     });
   } catch {
     return NextResponse.json(

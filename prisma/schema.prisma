@@ -1,0 +1,64 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// A generated tour plan for a museum visit
+model VisitPlan {
+  id                   String   @id @default(cuid())
+  museumId             String
+  museumName           String
+  estimatedDurationMin Int
+  preferences          String?  // JSON string of preferences (duration, vibe)
+  createdAt            DateTime @default(now())
+  
+  // Relations
+  stops    VisitPlanStop[]
+  sessions VisitSession[]
+  
+  @@index([museumId])
+}
+
+// A single stop in a visit plan
+model VisitPlanStop {
+  id                String @id @default(cuid())
+  visitPlanId       String
+  order             Int
+  title             String
+  sectionHint       String
+  durationMin       Int
+  shortSpokenText   String
+  walkingInstruction String
+  dataProvenance    String
+  
+  // Relations
+  visitPlan VisitPlan @relation(fields: [visitPlanId], references: [id], onDelete: Cascade)
+  
+  @@unique([visitPlanId, order])
+  @@index([visitPlanId])
+}
+
+// An active or completed visit session
+model VisitSession {
+  id               String    @id @default(cuid())
+  visitorId        String    // Anonymous visitor ID (from cookie/localStorage)
+  visitPlanId      String
+  currentStopIndex Int       @default(0)
+  status           String    @default("active") // "active" | "paused" | "completed" | "abandoned"
+  startedAt        DateTime  @default(now())
+  lastActiveAt     DateTime  @default(now())
+  completedAt      DateTime?
+  
+  // Relations
+  visitPlan VisitPlan @relation(fields: [visitPlanId], references: [id], onDelete: Cascade)
+  
+  @@index([visitorId])
+  @@index([visitPlanId])
+  @@index([status])
+}

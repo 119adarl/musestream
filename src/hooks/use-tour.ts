@@ -3,14 +3,21 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import type { VisitPlan, VisitPlanStop, GenerateTourResponse, TTSResponse, TTSChunk } from "@/types/tour";
 import { PACING_RATES, CHUNKING_CONFIG, type VoicePacing, type VoiceStyle } from "@/lib/voice-config";
+import { getVisitorId } from "@/lib/visitor";
 
 export type TourState = "idle" | "generating" | "ready" | "speaking" | "paused" | "error";
 
 interface UseTourOptions {
   /** Pre-loaded visit plan (from session storage) */
   initialPlan?: VisitPlan | null;
+  /** Initial stop index (from session) */
+  initialStopIndex?: number;
   /** Auto-start speaking on load */
   autoStart?: boolean;
+  /** Session ID for updates */
+  sessionId?: string | null;
+  /** Callback when stop index changes (for session updates) */
+  onStopIndexChange?: (index: number) => void;
 }
 
 interface UseTourReturn {
@@ -23,8 +30,9 @@ interface UseTourReturn {
   voiceStyle: VoiceStyle;
   currentChunkIndex: number;
   totalChunks: number;
-  generateTour: (museumId: string) => Promise<void>;
-  loadPlan: (plan: VisitPlan) => void;
+  sessionId: string | null;
+  generateTour: (museumId: string, preferences?: { duration?: number; vibe?: string }) => Promise<string | null>;
+  loadPlan: (plan: VisitPlan, stopIndex?: number) => void;
   nextStop: () => void;
   previousStop: () => void;
   togglePlayPause: () => void;
@@ -32,14 +40,16 @@ interface UseTourReturn {
   setPacing: (pacing: VoicePacing) => void;
   setVoiceStyle: (style: VoiceStyle) => void;
   stopSpeaking: () => void;
+  setStopIndex: (index: number) => void;
 }
 
 export function useTour(options: UseTourOptions = {}): UseTourReturn {
-  const { initialPlan, autoStart = true } = options;
+  const { initialPlan, initialStopIndex = 0, autoStart = true, sessionId: initialSessionId, onStopIndexChange } = options;
 
   const [state, setState] = useState<TourState>(initialPlan ? "ready" : "idle");
   const [visitPlan, setVisitPlan] = useState<VisitPlan | null>(initialPlan || null);
-  const [currentStopIndex, setCurrentStopIndex] = useState(0);
+  const [currentStopIndex, setCurrentStopIndex] = useState(initialStopIndex);
+  const [sessionId, setSessionId] = useState<string | null>(initialSessionId || null);
   const [error, setError] = useState<string | null>(null);
   const [pacing, setPacingState] = useState<VoicePacing>("normal");
   const [voiceStyle, setVoiceStyleState] = useState<VoiceStyle>("normal");
@@ -283,9 +293,9 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   /**
    * Load a pre-generated visit plan
    */
-  const loadPlan = useCallback((plan: VisitPlan) => {
+  const loadPlan = useCallback((plan: VisitPlan, stopIndex = 0) => {
     setVisitPlan(plan);
-    setCurrentStopIndex(0);
+    setCurrentStopIndex(stopIndex);
     setState("ready");
     hasAutoStartedRef.current = false; // Reset for new plan
   }, []);
@@ -293,15 +303,23 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   /**
    * Generate a tour for a museum
    */
-  const generateTour = useCallback(async (museumId: string) => {
+  const generateTour = useCallback(async (
+    museumId: string, 
+    preferences?: { duration?: number; vibe?: string }
+  ): Promise<string | null> => {
     setState("generating");
     setError(null);
 
     try {
+      const visitorId = getVisitorId();
+      
       const response = await fetch("/api/tour/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ museumId }),
+        headers: { 
+          "Content-Type": "application/json",
+          "x-visitor-id": visitorId,
+        },
+        body: JSON.stringify({ museumId, preferences }),
       });
 
       const data: GenerateTourResponse = await response.json();
@@ -311,11 +329,29 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       }
 
       loadPlan(data.visitPlan);
+      
+      if (data.sessionId) {
+        setSessionId(data.sessionId);
+      }
+      
+      return data.sessionId || null;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
       setState("error");
+      return null;
     }
   }, [loadPlan]);
+
+  /**
+   * Set stop index directly
+   */
+  const setStopIndex = useCallback((index: number) => {
+    if (!visitPlan) return;
+    if (index < 0 || index >= visitPlan.stops.length) return;
+    
+    setCurrentStopIndex(index);
+    onStopIndexChange?.(index);
+  }, [visitPlan, onStopIndexChange]);
 
   /**
    * Go to next stop
@@ -328,12 +364,13 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     const nextIndex = currentStopIndex + 1;
     if (nextIndex < visitPlan.stops.length) {
       setCurrentStopIndex(nextIndex);
+      onStopIndexChange?.(nextIndex);
       // Auto-speak the next stop after a brief delay
       setTimeout(() => {
         speakText(visitPlan.stops[nextIndex].shortSpokenText);
       }, 300);
     }
-  }, [visitPlan, currentStopIndex, stopSpeaking, speakText]);
+  }, [visitPlan, currentStopIndex, stopSpeaking, speakText, onStopIndexChange]);
 
   /**
    * Go to previous stop
@@ -346,8 +383,9 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     const prevIndex = currentStopIndex - 1;
     if (prevIndex >= 0) {
       setCurrentStopIndex(prevIndex);
+      onStopIndexChange?.(prevIndex);
     }
-  }, [visitPlan, currentStopIndex, stopSpeaking]);
+  }, [visitPlan, currentStopIndex, stopSpeaking, onStopIndexChange]);
 
   /**
    * Toggle play/pause
@@ -390,6 +428,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     voiceStyle,
     currentChunkIndex,
     totalChunks,
+    sessionId,
     generateTour,
     loadPlan,
     nextStop,
@@ -399,5 +438,6 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     setPacing,
     setVoiceStyle,
     stopSpeaking,
+    setStopIndex,
   };
 }

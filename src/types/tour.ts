@@ -46,7 +46,32 @@ export interface VisitPlan {
 export interface GenerateTourResponse {
   success: boolean;
   visitPlan?: VisitPlan;
+  sessionId?: string;
   error?: string;
+}
+
+/**
+ * A visit session representing an active or completed tour
+ */
+export interface VisitSession {
+  /** Unique session identifier */
+  id: string;
+  /** Anonymous visitor ID */
+  visitorId: string;
+  /** Associated visit plan ID */
+  visitPlanId: string;
+  /** Current stop index (0-based) */
+  currentStopIndex: number;
+  /** Session status */
+  status: "active" | "paused" | "completed" | "abandoned";
+  /** ISO timestamp when session started */
+  startedAt: string;
+  /** ISO timestamp of last activity */
+  lastActiveAt: string;
+  /** ISO timestamp when completed (null if not completed) */
+  completedAt: string | null;
+  /** The associated visit plan */
+  visitPlan: VisitPlan;
 }
 
 /**
