@@ -1,16 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { syncMuseum, getSyncedMuseum, isMuseumStale } from "@/lib/providers";
 
 /**
  * POST /api/museum/sync
- * Syncs museum data from external sources (APIs, IIIF, web)
- * 
+ * Syncs museum data from external sources
+ *
  * Request body:
  * - museumId: string
- * - forceRefresh?: boolean
- * 
+ * - forceRefresh?: boolean (bypass cache)
+ *
  * Response:
- * - museum: Updated museum data with provenance labels
- * - lastSyncedAt: ISO timestamp
+ * - museum: Museum data with provenance labels
+ * - syncMeta: Sync metadata including lastSyncedAt and sources
  */
 export async function POST(request: NextRequest) {
   try {
@@ -24,27 +25,84 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Placeholder response - will be implemented with MuseumProvider system
-    const lastSyncedAt = new Date().toISOString();
+    // Check if we need to sync
+    const existingData = getSyncedMuseum(museumId);
+    const needsSync = !existingData || forceRefresh || isMuseumStale(museumId);
+
+    if (!needsSync && existingData) {
+      console.log(`[/api/museum/sync] Using cached data for ${museumId}`);
+      return NextResponse.json({
+        success: true,
+        museum: existingData,
+        syncMeta: existingData.syncMeta,
+        cached: true,
+      });
+    }
+
+    console.log(`[/api/museum/sync] Syncing ${museumId} (force=${forceRefresh})`);
+
+    const startTime = Date.now();
+    const result = await syncMuseum(museumId, forceRefresh);
+    const syncDuration = Date.now() - startTime;
+
+    if (!result.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: result.error || "Failed to sync museum",
+        },
+        { status: 500 }
+      );
+    }
 
     return NextResponse.json({
       success: true,
-      museum: {
-        id: museumId,
-        name: "Museum Name (placeholder)",
-        lastSyncedAt,
-        dataProvenance: "placeholder",
-        sections: [],
-        exhibits: [],
-      },
+      museum: result.museum,
+      syncMeta: result.museum?.syncMeta,
+      cached: false,
       meta: {
+        syncDuration,
         forceRefresh,
-        syncDuration: 0,
       },
     });
-  } catch {
+  } catch (err) {
+    console.error("[/api/museum/sync] Error:", err);
     return NextResponse.json(
       { success: false, error: "Failed to sync museum data" },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * GET /api/museum/sync?museumId=xxx
+ * Get current sync status for a museum
+ */
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const museumId = searchParams.get("museumId");
+
+    if (!museumId) {
+      return NextResponse.json(
+        { success: false, error: "museumId query param required" },
+        { status: 400 }
+      );
+    }
+
+    const data = getSyncedMuseum(museumId);
+    const stale = isMuseumStale(museumId);
+
+    return NextResponse.json({
+      success: true,
+      hasSyncedData: !!data,
+      isStale: stale,
+      syncMeta: data?.syncMeta || null,
+    });
+  } catch (err) {
+    console.error("[/api/museum/sync] Error:", err);
+    return NextResponse.json(
+      { success: false, error: "Failed to get sync status" },
       { status: 500 }
     );
   }
