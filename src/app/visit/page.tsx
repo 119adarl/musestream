@@ -25,6 +25,7 @@ import { useSession } from "@/hooks/use-session";
 import { useAudioQueue } from "@/hooks/use-audio-queue";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
 import { ProvenanceBadge } from "@/components/provenance-badge";
+import { ScanButton } from "@/components/scan-button";
 import type { VoicePacing } from "@/lib/voice-config";
 import type { VisitPlan } from "@/types/tour";
 
@@ -182,6 +183,7 @@ function VisitContent() {
     previousStop,
     togglePlayPause,
     speakCurrentStop,
+    speakText,
     setPacing,
   } = useTour({ 
     initialPlan, 
@@ -387,6 +389,23 @@ function VisitContent() {
                   <RotateCcw className="w-4 h-4 mr-1" />
                   Replay
                 </Button>
+              )}
+
+              {/* Scan button */}
+              {visitPlan && (
+                <ScanButton
+                  museumId={visitPlan.museumId}
+                  visitPlanId={visitPlan.id}
+                  onMatchSelect={async (match) => {
+                    // Stop any current speech
+                    if (typeof window !== "undefined" && window.speechSynthesis) {
+                      window.speechSynthesis.cancel();
+                    }
+                    // Use the tour's TTS system to speak the match
+                    await speakText(match.description);
+                  }}
+                  disabled={!visitPlan}
+                />
               )}
 
               {/* Play/Pause */}

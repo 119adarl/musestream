@@ -37,6 +37,7 @@ interface UseTourReturn {
   previousStop: () => void;
   togglePlayPause: () => void;
   speakCurrentStop: () => void;
+  speakText: (text: string) => Promise<void>;
   setPacing: (pacing: VoicePacing) => void;
   setVoiceStyle: (style: VoiceStyle) => void;
   stopSpeaking: () => void;
@@ -435,6 +436,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     previousStop,
     togglePlayPause,
     speakCurrentStop,
+    speakText,
     setPacing,
     setVoiceStyle,
     stopSpeaking,
