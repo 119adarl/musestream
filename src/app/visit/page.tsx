@@ -1,58 +1,157 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   ChevronRight,
+  ChevronLeft,
   Mic,
   Camera,
   Moon,
   Pause,
   Play,
   Volume2,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
+import { useTour } from "@/hooks/use-tour";
+
+function GeneratingOverlay() {
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 bg-background z-50 flex flex-col items-center justify-center p-8"
+    >
+      <motion.div
+        animate={{ rotate: 360 }}
+        transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+        className="mb-6"
+      >
+        <Loader2 className="w-12 h-12 text-[var(--terracotta)]" />
+      </motion.div>
+      <h2 className="font-serif text-2xl text-foreground mb-2">
+        Creating Your Tour
+      </h2>
+      <p className="text-muted-foreground text-center max-w-xs">
+        Crafting a personalized journey through the museum...
+      </p>
+      <motion.div
+        className="mt-8 flex gap-1"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.5 }}
+      >
+        {[0, 1, 2].map((i) => (
+          <motion.div
+            key={i}
+            className="w-2 h-2 rounded-full bg-[var(--sage)]"
+            animate={{ scale: [1, 1.3, 1] }}
+            transition={{
+              duration: 0.8,
+              repeat: Infinity,
+              delay: i * 0.2,
+            }}
+          />
+        ))}
+      </motion.div>
+    </motion.div>
+  );
+}
+
+function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="min-h-dvh bg-background flex flex-col items-center justify-center p-8">
+      <AlertCircle className="w-12 h-12 text-destructive mb-4" />
+      <h2 className="font-serif text-2xl text-foreground mb-2">
+        Something went wrong
+      </h2>
+      <p className="text-muted-foreground text-center mb-6 max-w-xs">{message}</p>
+      <Button onClick={onRetry} variant="outline">
+        Try Again
+      </Button>
+    </div>
+  );
+}
+
+function PocketMode({ onExit }: { onExit: () => void }) {
+  return (
+    <motion.main
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      className="min-h-dvh bg-black flex flex-col items-center justify-center p-8"
+      onClick={onExit}
+    >
+      <motion.div
+        animate={{ scale: [1, 1.1, 1] }}
+        transition={{ duration: 2, repeat: Infinity }}
+        className="text-center"
+      >
+        <Volume2 className="w-16 h-16 text-white/50 mx-auto mb-6" />
+        <p className="text-white/70 text-lg">Tap anywhere to exit</p>
+        <p className="text-white/40 text-sm mt-2">Pocket Mode Active</p>
+      </motion.div>
+    </motion.main>
+  );
+}
 
 function VisitContent() {
   const searchParams = useSearchParams();
-  const museumId = searchParams.get("museum") || "unknown";
+  const museumId = searchParams.get("museum") || "";
 
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [pocketMode, setPocketMode] = useState(false);
+  const {
+    state,
+    visitPlan,
+    currentStopIndex,
+    currentStop,
+    error,
+    generateTour,
+    nextStop,
+    previousStop,
+    togglePlayPause,
+    speakCurrentStop,
+  } = useTour();
 
-  // Placeholder current stop data
-  const currentStop = {
-    number: 1,
-    title: "Main Entrance Hall",
-    description:
-      "Welcome to the museum. Take a moment to look around at the grand architecture surrounding you.",
-  };
+  // Generate tour on mount
+  useEffect(() => {
+    if (museumId && state === "idle") {
+      generateTour(museumId);
+    }
+  }, [museumId, state, generateTour]);
 
-  if (pocketMode) {
+  const [pocketMode, setPocketMode] = React.useState(false);
+
+  // Handle error state
+  if (state === "error") {
     return (
-      <motion.main
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="min-h-dvh bg-black flex flex-col items-center justify-center p-8"
-        onClick={() => setPocketMode(false)}
-      >
-        <motion.div
-          animate={{ scale: [1, 1.1, 1] }}
-          transition={{ duration: 2, repeat: Infinity }}
-          className="text-center"
-        >
-          <Volume2 className="w-16 h-16 text-white/50 mx-auto mb-6" />
-          <p className="text-white/70 text-lg">Tap anywhere to exit</p>
-          <p className="text-white/40 text-sm mt-2">Pocket Mode Active</p>
-        </motion.div>
-      </motion.main>
+      <ErrorState
+        message={error || "Failed to generate tour"}
+        onRetry={() => generateTour(museumId)}
+      />
     );
   }
 
+  // Pocket mode
+  if (pocketMode) {
+    return <PocketMode onExit={() => setPocketMode(false)} />;
+  }
+
+  const isPlaying = state === "speaking";
+  const isReady = state === "ready" || state === "paused";
+  const hasNextStop = visitPlan && currentStopIndex < visitPlan.stops.length - 1;
+  const hasPreviousStop = currentStopIndex > 0;
+
   return (
     <main className="min-h-dvh bg-background flex flex-col">
+      {/* Generating overlay */}
+      <AnimatePresence>
+        {state === "generating" && <GeneratingOverlay />}
+      </AnimatePresence>
+
       {/* Header with current stop */}
       <motion.header
         initial={{ opacity: 0, y: -20 }}
@@ -60,14 +159,24 @@ function VisitContent() {
         transition={{ duration: 0.4 }}
         className="px-6 pt-12 pb-4"
       >
-        <p className="text-sm font-medium text-[var(--sage)] tracking-wide uppercase mb-1">
-          Stop {currentStop.number}
-        </p>
+        <div className="flex items-center justify-between mb-1">
+          <p className="text-sm font-medium text-[var(--sage)] tracking-wide uppercase">
+            Stop {currentStop?.order ?? "-"} of {visitPlan?.stops.length ?? "-"}
+          </p>
+          {visitPlan && (
+            <p className="text-xs text-muted-foreground">
+              ~{visitPlan.estimatedDurationMin} min total
+            </p>
+          )}
+        </div>
         <h1 className="font-serif text-3xl font-normal text-foreground tracking-tight">
-          {currentStop.title}
+          {currentStop?.title ?? "Loading..."}
         </h1>
-        <p className="text-xs text-muted-foreground mt-1 capitalize">
-          {museumId.replace(/-/g, " ")}
+        <p className="text-xs text-muted-foreground mt-1">
+          {currentStop?.sectionHint ?? ""}
+        </p>
+        <p className="text-xs text-muted-foreground mt-0.5 capitalize">
+          {visitPlan?.museumName ?? museumId.replace(/-/g, " ")}
         </p>
       </motion.header>
 
@@ -76,22 +185,32 @@ function VisitContent() {
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.4, delay: 0.1 }}
-        className="px-6 mb-6"
+        className="px-6 mb-4"
       >
         <Card className="bg-card border-border overflow-hidden">
           <CardContent className="p-6">
+            {/* Walking instruction */}
+            {currentStop?.walkingInstruction && (
+              <div className="mb-4 pb-4 border-b border-border">
+                <p className="text-xs font-medium text-[var(--sage)] uppercase mb-1">
+                  Walking Direction
+                </p>
+                <p className="text-sm text-foreground">
+                  {currentStop.walkingInstruction}
+                </p>
+              </div>
+            )}
+
             <div className="flex items-start gap-4">
-              {/* Audio wave visualization placeholder */}
-              <div className="flex items-center gap-1 h-12">
+              {/* Audio wave visualization */}
+              <div className="flex items-center gap-1 h-12 shrink-0">
                 {[...Array(5)].map((_, i) => (
                   <motion.div
                     key={i}
                     className="w-1 bg-[var(--terracotta)] rounded-full"
                     animate={
                       isPlaying
-                        ? {
-                            height: [12, 28, 16, 32, 12],
-                          }
+                        ? { height: [12, 28, 16, 32, 12] }
                         : { height: 12 }
                     }
                     transition={{
@@ -102,20 +221,34 @@ function VisitContent() {
                   />
                 ))}
               </div>
-              <div className="flex-1">
+              <div className="flex-1 min-w-0">
                 <p className="text-sm text-muted-foreground leading-relaxed">
-                  {currentStop.description}
+                  {currentStop?.shortSpokenText ?? "Preparing your tour..."}
                 </p>
               </div>
             </div>
 
             {/* Playback control */}
-            <div className="flex items-center justify-center mt-6">
+            <div className="flex items-center justify-center mt-6 gap-4">
+              {/* Replay button */}
+              {isReady && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={speakCurrentStop}
+                  className="text-muted-foreground"
+                >
+                  Replay
+                </Button>
+              )}
+
+              {/* Play/Pause */}
               <Button
                 variant="outline"
                 size="icon"
                 className="w-14 h-14 rounded-full border-2 border-[var(--terracotta)]/30 hover:bg-[var(--terracotta)]/10"
-                onClick={() => setIsPlaying(!isPlaying)}
+                onClick={togglePlayPause}
+                disabled={!currentStop}
               >
                 <AnimatePresence mode="wait">
                   {isPlaying ? (
@@ -140,6 +273,13 @@ function VisitContent() {
                 </AnimatePresence>
               </Button>
             </div>
+
+            {/* Duration info */}
+            {currentStop && (
+              <p className="text-center text-xs text-muted-foreground mt-4">
+                ~{currentStop.durationMin} min at this stop
+              </p>
+            )}
           </CardContent>
         </Card>
       </motion.div>
@@ -185,22 +325,42 @@ function VisitContent() {
           </Button>
         </div>
 
-        {/* Primary action - Next */}
-        <Button className="w-full h-14 text-lg font-semibold rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white touch-target">
-          Next Stop
-          <ChevronRight className="w-5 h-5 ml-1" />
-        </Button>
+        {/* Navigation row */}
+        <div className="flex gap-3">
+          {/* Previous */}
+          <Button
+            variant="outline"
+            className="h-14 rounded-xl border-border touch-target"
+            onClick={previousStop}
+            disabled={!hasPreviousStop}
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </Button>
+
+          {/* Next */}
+          <Button
+            className="flex-1 h-14 text-lg font-semibold rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white touch-target"
+            onClick={nextStop}
+            disabled={!hasNextStop}
+          >
+            {hasNextStop ? "Next Stop" : "Tour Complete"}
+            {hasNextStop && <ChevronRight className="w-5 h-5 ml-1" />}
+          </Button>
+        </div>
       </motion.div>
     </main>
   );
 }
+
+// Need to import React for the useState in VisitContent
+import React from "react";
 
 export default function VisitPage() {
   return (
     <Suspense
       fallback={
         <div className="min-h-dvh bg-background flex items-center justify-center">
-          <div className="animate-pulse text-muted-foreground">Loading...</div>
+          <Loader2 className="w-8 h-8 animate-spin text-[var(--terracotta)]" />
         </div>
       }
     >
