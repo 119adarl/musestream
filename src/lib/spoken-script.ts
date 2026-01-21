@@ -9,6 +9,7 @@ import type { VoicePacing } from "./voice-config";
 import type { ProvenanceInfo, DataProvenance } from "@/types/tour";
 import type { Language } from "./i18n/languages";
 import { getPersonalityMoment, formatPersonalityMoment } from "./personality-moments";
+import { getBehindScenesInsight, formatBehindScenesInsight } from "./behind-scenes";
 
 /**
  * Low confidence threshold - below this, we add a spoken disclaimer
@@ -370,7 +371,7 @@ function addBreathingCues(text: string): string {
  * Creates a human companion feel with spatial language
  */
 export function generateSpokenContent(data: StopData): SpokenStopContent {
-  const { title, artist, year, description, sectionName, floor, isFirstStop, tourVibe = "highlights", provenanceInfo, language = "en" } = data;
+  const { title, artist, year, description, sectionName, floor, isFirstStop, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true } = data;
   
   // Check if we need a low-confidence disclaimer
   const needsDisclaimer = provenanceInfo && provenanceInfo.confidence < LOW_CONFIDENCE_THRESHOLD;
@@ -445,6 +446,30 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     } else {
       // If only one sentence, add at the end
       contextSpoken = `${contextSpoken} ${formattedMoment}`;
+    }
+  }
+
+  // Add behind-the-scenes insight (rare, contextual, labeled)
+  if (includeBehindScenes) {
+    const behindScenesInsight = getBehindScenesInsight(
+      cleanTitle,
+      cleanDesc,
+      sectionName,
+      floor,
+      language
+    );
+
+    if (behindScenesInsight) {
+      const formattedInsight = formatBehindScenesInsight(behindScenesInsight, language);
+      // Insert after main content, before disclaimer if present
+      const sentences = contextSpoken.match(/[^.!?]+[.!?]+/g) || [contextSpoken];
+      if (sentences.length > 1) {
+        // Insert after second sentence for natural flow
+        contextSpoken = `${sentences.slice(0, 2).join(" ")} ${formattedInsight} ${sentences.slice(2).join(" ")}`;
+      } else {
+        // If only one sentence, add at the end
+        contextSpoken = `${contextSpoken} ${formattedInsight}`;
+      }
     }
   }
   

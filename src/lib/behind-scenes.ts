@@ -1,0 +1,339 @@
+/**
+ * Behind-the-Scenes Knowledge System
+ * Provides insider access to curation, placement, and conservation insights
+ * Makes users feel they're getting knowledge humans can't normally provide
+ */
+
+export type BehindScenesType = "curation" | "placement" | "conservation" | "acquisition";
+
+export interface BehindScenesInsight {
+  type: BehindScenesType;
+  text: string;
+  /** Probability of this insight appearing (0.0 - 1.0) */
+  rarity: number;
+  /** Context keywords that should be present for this insight */
+  contextKeywords?: string[];
+}
+
+/**
+ * Generate curation insights (how curators choose exhibits)
+ */
+function generateCurationInsights(
+  title: string,
+  description: string,
+  sectionName?: string,
+  language: "en" | "es" = "en"
+): BehindScenesInsight[] {
+  const text = `${title} ${description} ${sectionName || ""}`.toLowerCase();
+  const insights: BehindScenesInsight[] = [];
+
+  // General curation insights
+  insights.push({
+    type: "curation",
+    text: language === "es"
+      ? "Detrás de escena, los curadores pasan meses decidiendo qué piezas mostrar juntas. Esta selección fue elegida específicamente para crear una narrativa visual."
+      : "Behind the scenes, curators spend months deciding which pieces to show together. This selection was specifically chosen to create a visual narrative.",
+    rarity: 0.12,
+    contextKeywords: [],
+  });
+
+  // For specific types of art
+  if (text.includes("impressionist") || text.includes("monet") || text.includes("renoir")) {
+    insights.push({
+      type: "curation",
+      text: language === "es"
+        ? "Los curadores eligieron estas obras impresionistas para mostrar cómo los artistas capturaron la luz en diferentes momentos del día. Es una decisión curatorial muy intencional."
+        : "Curators chose these Impressionist works to show how artists captured light at different times of day. It's a very intentional curatorial decision.",
+      rarity: 0.15,
+      contextKeywords: ["impressionist", "monet", "renoir", "light"],
+    });
+  }
+
+  if (text.includes("ancient") || text.includes("egypt") || text.includes("greek")) {
+    insights.push({
+      type: "curation",
+      text: language === "es"
+        ? "Estas piezas antiguas fueron seleccionadas para mostrar la evolución de las técnicas artísticas a lo largo de los siglos. Los curadores las organizaron cronológicamente para contar esa historia."
+        : "These ancient pieces were selected to show the evolution of artistic techniques across centuries. Curators organized them chronologically to tell that story.",
+      rarity: 0.15,
+      contextKeywords: ["ancient", "egypt", "greek", "rome", "classical"],
+    });
+  }
+
+  if (text.includes("modern") || text.includes("contemporary")) {
+    insights.push({
+      type: "curation",
+      text: language === "es"
+        ? "Los curadores a menudo eligen obras modernas que dialogan entre sí. Esta pieza fue seleccionada porque responde visualmente a las que la rodean."
+        : "Curators often choose modern works that speak to each other. This piece was selected because it visually responds to the ones around it.",
+      rarity: 0.12,
+      contextKeywords: ["modern", "contemporary", "abstract"],
+    });
+  }
+
+  return insights;
+}
+
+/**
+ * Generate placement insights (why objects are placed where they are)
+ */
+function generatePlacementInsights(
+  sectionName?: string,
+  floor?: string,
+  language: "en" | "es" = "en"
+): BehindScenesInsight[] {
+  const insights: BehindScenesInsight[] = [];
+
+  // General placement insights
+  insights.push({
+    type: "placement",
+    text: language === "es"
+      ? "Detrás de escena, la ubicación de cada pieza es cuidadosamente considerada. Esta galería fue diseñada para que la luz natural complemente estas obras."
+      : "Behind the scenes, the placement of each piece is carefully considered. This gallery was designed so natural light complements these works.",
+    rarity: 0.1,
+    contextKeywords: [],
+  });
+
+  if (floor && (floor.includes("2") || floor.includes("upper") || floor.includes("second"))) {
+    insights.push({
+      type: "placement",
+      text: language === "es"
+        ? "Las obras en el segundo piso suelen ser más delicadas o requieren condiciones de luz más controladas. Por eso están aquí, lejos de la luz directa del sol."
+        : "Works on the second floor are often more delicate or require more controlled lighting conditions. That's why they're up here, away from direct sunlight.",
+      rarity: 0.12,
+      contextKeywords: ["floor", "upper", "second", "2"],
+    });
+  }
+
+  if (sectionName && sectionName.toLowerCase().includes("gallery")) {
+    insights.push({
+      type: "placement",
+      text: language === "es"
+        ? "Esta galería fue diseñada específicamente para estas piezas. El tamaño de la sala, la altura de las paredes, todo fue pensado para crear la experiencia que estás teniendo ahora."
+        : "This gallery was designed specifically for these pieces. The room size, wall height—everything was thought through to create the experience you're having right now.",
+      rarity: 0.1,
+      contextKeywords: ["gallery", "room", "space"],
+    });
+  }
+
+  return insights;
+}
+
+/**
+ * Generate conservation insights (conservation challenges)
+ */
+function generateConservationInsights(
+  title: string,
+  description: string,
+  language: "en" | "es" = "en"
+): BehindScenesInsight[] {
+  const text = `${title} ${description}`.toLowerCase();
+  const insights: BehindScenesInsight[] = [];
+
+  // General conservation insights
+  insights.push({
+    type: "conservation",
+    text: language === "es"
+      ? "Detrás de escena, los conservadores monitorean constantemente estas piezas. La temperatura, la humedad, incluso la cantidad de luz que reciben, todo está cuidadosamente controlado."
+      : "Behind the scenes, conservators constantly monitor these pieces. Temperature, humidity, even the amount of light they receive—it's all carefully controlled.",
+    rarity: 0.1,
+    contextKeywords: [],
+  });
+
+  if (text.includes("painting") || text.includes("canvas") || text.includes("oil")) {
+    insights.push({
+      type: "conservation",
+      text: language === "es"
+        ? "Las pinturas al óleo requieren condiciones muy específicas. Los conservadores tienen que equilibrar permitir que las veas con protegerlas de la degradación."
+        : "Oil paintings require very specific conditions. Conservators have to balance letting you see them with protecting them from degradation.",
+      rarity: 0.12,
+      contextKeywords: ["painting", "canvas", "oil", "paint"],
+    });
+  }
+
+  if (text.includes("sculpture") || text.includes("marble") || text.includes("bronze")) {
+    insights.push({
+      type: "conservation",
+      text: language === "es"
+        ? "Las esculturas de mármol y bronce son increíblemente duraderas, pero aún así requieren cuidado constante. Los conservadores las limpian regularmente para prevenir la acumulación de polvo y ácidos del aire."
+        : "Marble and bronze sculptures are incredibly durable, but they still require constant care. Conservators clean them regularly to prevent dust and airborne acids from building up.",
+      rarity: 0.12,
+      contextKeywords: ["sculpture", "marble", "bronze", "statue"],
+    });
+  }
+
+  if (text.includes("ancient") || text.includes("fragile") || text.includes("delicate")) {
+    insights.push({
+      type: "conservation",
+      text: language === "es"
+        ? "Las piezas antiguas son especialmente desafiantes para conservar. Cada vez que se mueven, hay riesgo. Por eso muchas de estas piezas rara vez salen de esta galería."
+        : "Ancient pieces are especially challenging to conserve. Every time they're moved, there's risk. That's why many of these pieces rarely leave this gallery.",
+      rarity: 0.15,
+      contextKeywords: ["ancient", "fragile", "delicate", "old"],
+    });
+  }
+
+  if (text.includes("paper") || text.includes("drawing") || text.includes("print")) {
+    insights.push({
+      type: "conservation",
+      text: language === "es"
+        ? "Las obras en papel son extremadamente sensibles a la luz. Por eso muchas están en vitrinas con iluminación especial, y solo se exhiben por períodos limitados."
+        : "Works on paper are extremely light-sensitive. That's why many are in cases with special lighting, and only displayed for limited periods.",
+      rarity: 0.12,
+      contextKeywords: ["paper", "drawing", "print", "sketch"],
+    });
+  }
+
+  return insights;
+}
+
+/**
+ * Generate acquisition insights (how pieces came to the museum)
+ */
+function generateAcquisitionInsights(
+  title: string,
+  description: string,
+  language: "en" | "es" = "en"
+): BehindScenesInsight[] {
+  const insights: BehindScenesInsight[] = [];
+
+  // General acquisition insights
+  insights.push({
+    type: "acquisition",
+    text: language === "es"
+      ? "Detrás de escena, cada pieza tiene una historia de cómo llegó al museo. Algunas fueron donadas, otras compradas, algunas incluso fueron descubiertas durante excavaciones arqueológicas."
+      : "Behind the scenes, every piece has a story of how it came to the museum. Some were donated, others purchased, some were even discovered during archaeological excavations.",
+    rarity: 0.08,
+    contextKeywords: [],
+  });
+
+  return insights;
+}
+
+/**
+ * Get a random behind-the-scenes insight for a stop
+ * Returns null if no insight should be shown (based on rarity)
+ */
+export function getBehindScenesInsight(
+  title: string,
+  description: string,
+  sectionName?: string,
+  floor?: string,
+  language: "en" | "es" = "en"
+): BehindScenesInsight | null {
+  // Collect all possible insights
+  const allInsights: BehindScenesInsight[] = [
+    ...generateCurationInsights(title, description, sectionName, language),
+    ...generatePlacementInsights(sectionName, floor, language),
+    ...generateConservationInsights(title, description, language),
+    ...generateAcquisitionInsights(title, description, language),
+  ];
+
+  if (allInsights.length === 0) {
+    return null;
+  }
+
+  // Filter by context (if keywords are specified)
+  const contextualInsights = allInsights.filter((insight) => {
+    if (!insight.contextKeywords || insight.contextKeywords.length === 0) {
+      return true; // No context requirement
+    }
+
+    const searchText = `${title} ${description} ${sectionName || ""} ${floor || ""}`.toLowerCase();
+    return insight.contextKeywords.some((keyword) => searchText.includes(keyword.toLowerCase()));
+  });
+
+  if (contextualInsights.length === 0) {
+    return null;
+  }
+
+  // Select an insight based on rarity (weighted random)
+  const weightedInsights = contextualInsights.flatMap((insight) =>
+    Array(Math.ceil(insight.rarity * 100)).fill(insight)
+  );
+
+  if (weightedInsights.length === 0) {
+    return null;
+  }
+
+  // Random selection
+  const selected = weightedInsights[Math.floor(Math.random() * weightedInsights.length)];
+
+  // Final rarity check (only show if random roll passes)
+  if (Math.random() > selected.rarity) {
+    return null;
+  }
+
+  return selected;
+}
+
+/**
+ * Format a behind-the-scenes insight for speech
+ * Adds natural transitions and clear labeling
+ */
+export function formatBehindScenesInsight(
+  insight: BehindScenesInsight,
+  language: "en" | "es" = "en"
+): string {
+  const labels: Record<"en" | "es", string> = {
+    en: "Behind the scenes",
+    es: "Detrás de escena",
+  };
+
+  const transitions: Record<BehindScenesType, Record<"en" | "es", string[]>> = {
+    curation: {
+      en: [
+        "Here's something you might not know...",
+        "From a curatorial perspective...",
+        "What's interesting is how curators...",
+      ],
+      es: [
+        "Algo que quizás no sepas...",
+        "Desde una perspectiva curatorial...",
+        "Lo interesante es cómo los curadores...",
+      ],
+    },
+    placement: {
+      en: [
+        "You might wonder why this is here...",
+        "The placement of this piece is intentional...",
+        "There's a reason this is positioned here...",
+      ],
+      es: [
+        "Quizás te preguntes por qué está aquí...",
+        "La ubicación de esta pieza es intencional...",
+        "Hay una razón por la que está posicionada aquí...",
+      ],
+    },
+    conservation: {
+      en: [
+        "What most people don't see is...",
+        "Behind the scenes, conservators...",
+        "There's a lot that goes into preserving this...",
+      ],
+      es: [
+        "Lo que la mayoría de la gente no ve es...",
+        "Detrás de escena, los conservadores...",
+        "Hay mucho que se necesita para preservar esto...",
+      ],
+    },
+    acquisition: {
+      en: [
+        "The story of how this came here is interesting...",
+        "Behind the scenes, this piece has a history...",
+        "What's fascinating is how this arrived at the museum...",
+      ],
+      es: [
+        "La historia de cómo llegó aquí es interesante...",
+        "Detrás de escena, esta pieza tiene una historia...",
+        "Lo fascinante es cómo llegó al museo...",
+      ],
+    },
+  };
+
+  const transitionOptions = transitions[insight.type][language];
+  const transition = transitionOptions[Math.floor(Math.random() * transitionOptions.length)];
+
+  // Add the "Behind the scenes" label naturally
+  return `${transition} ${labels[language]}, ${insight.text}`;
+}
