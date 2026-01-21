@@ -2,10 +2,12 @@
  * Spoken Script Generator
  * Transforms structured stop data into natural, human-like spoken scripts
  * Includes anti-hallucination guardrails for low-confidence content
+ * Supports multiple languages
  */
 
 import type { VoicePacing } from "./voice-config";
 import type { ProvenanceInfo, DataProvenance } from "@/types/tour";
+import type { Language } from "./i18n/languages";
 
 /**
  * Low confidence threshold - below this, we add a spoken disclaimer
@@ -40,6 +42,8 @@ export interface StopData {
   tourVibe?: "highlights" | "deep" | "chill";
   /** Provenance info for adding guardrails */
   provenanceInfo?: ProvenanceInfo;
+  /** Language for generation */
+  language?: Language;
 }
 
 /**
@@ -61,40 +65,81 @@ export const SPOKEN_CHUNK_CONFIG = {
 };
 
 /**
- * Conversational openers for different contexts
+ * Conversational openers for different contexts (multilingual)
  */
-const OPENERS = {
-  firstStop: [
-    "Welcome! Let's begin with",
-    "Alright, let's start your tour with",
-    "Great to have you! First up,",
-    "Welcome aboard. We're starting with",
-  ],
-  highlights: [
-    "Here's",
-    "This is",
-    "You're looking at",
-    "Now this is",
-    "Take a look at",
-  ],
-  deep: [
-    "Let's spend some time with",
-    "Now here's something special.",
-    "This one deserves your attention.",
-    "Pause here a moment.",
-  ],
-  chill: [
-    "Oh nice,",
-    "Check this out—",
-    "Here's a good one.",
-    "This is pretty cool.",
-  ],
-  transition: [
-    "Next up,",
-    "Moving along,",
-    "Our next stop is",
-    "Now let's see",
-  ],
+const OPENERS: Record<Language, {
+  firstStop: string[];
+  highlights: string[];
+  deep: string[];
+  chill: string[];
+  transition: string[];
+}> = {
+  en: {
+    firstStop: [
+      "Welcome! Let's begin with",
+      "Alright, let's start your tour with",
+      "Great to have you! First up,",
+      "Welcome aboard. We're starting with",
+    ],
+    highlights: [
+      "Here's",
+      "This is",
+      "You're looking at",
+      "Now this is",
+      "Take a look at",
+    ],
+    deep: [
+      "Let's spend some time with",
+      "Now here's something special.",
+      "This one deserves your attention.",
+      "Pause here a moment.",
+    ],
+    chill: [
+      "Oh nice,",
+      "Check this out—",
+      "Here's a good one.",
+      "This is pretty cool.",
+    ],
+    transition: [
+      "Next up,",
+      "Moving along,",
+      "Our next stop is",
+      "Now let's see",
+    ],
+  },
+  es: {
+    firstStop: [
+      "¡Bienvenido! Comencemos con",
+      "Muy bien, iniciemos tu recorrido con",
+      "¡Qué gusto tenerte! Primero,",
+      "Bienvenido. Empezamos con",
+    ],
+    highlights: [
+      "Aquí está",
+      "Esto es",
+      "Estás viendo",
+      "Ahora esto es",
+      "Mira",
+    ],
+    deep: [
+      "Dediquemos tiempo a",
+      "Ahora aquí hay algo especial.",
+      "Esta pieza merece tu atención.",
+      "Pausa aquí un momento.",
+    ],
+    chill: [
+      "Qué bien,",
+      "Mira esto—",
+      "Aquí hay una buena.",
+      "Esto es bastante genial.",
+    ],
+    transition: [
+      "Siguiente,",
+      "Continuando,",
+      "Nuestra próxima parada es",
+      "Ahora veamos",
+    ],
+  },
 };
 
 /**
@@ -164,20 +209,27 @@ function shortenDescription(desc: string, maxSentences: number = 2): string {
 }
 
 /**
- * Low-confidence disclaimers (spoken naturally)
+ * Low-confidence disclaimers (spoken naturally, multilingual)
  */
-const LOW_CONFIDENCE_DISCLAIMERS = [
-  "I'm not fully sure about this—here's what public sources suggest.",
-  "Based on what I've gathered, though you might want to verify with museum staff.",
-  "I should mention this is based on general knowledge, not verified museum data.",
-];
+const LOW_CONFIDENCE_DISCLAIMERS: Record<Language, string[]> = {
+  en: [
+    "I'm not fully sure about this—here's what public sources suggest.",
+    "Based on what I've gathered, though you might want to verify with museum staff.",
+    "I should mention this is based on general knowledge, not verified museum data.",
+  ],
+  es: [
+    "No estoy completamente seguro de esto—esto es lo que sugieren las fuentes públicas.",
+    "Basado en lo que he recopilado, aunque podrías querer verificar con el personal del museo.",
+    "Debo mencionar que esto se basa en conocimiento general, no en datos verificados del museo.",
+  ],
+};
 
 /**
  * Generate spoken content from stop data
  * Adds spoken guardrails for low-confidence content
  */
 export function generateSpokenContent(data: StopData): SpokenStopContent {
-  const { title, artist, year, description, sectionName, floor, isFirstStop, tourVibe = "highlights", provenanceInfo } = data;
+  const { title, artist, year, description, sectionName, floor, isFirstStop, tourVibe = "highlights", provenanceInfo, language = "en" } = data;
   
   // Check if we need a low-confidence disclaimer
   const needsDisclaimer = provenanceInfo && provenanceInfo.confidence < LOW_CONFIDENCE_THRESHOLD;
@@ -186,12 +238,22 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   const cleanTitle = cleanForSpeech(title);
   const cleanDesc = cleanForSpeech(description);
   
-  // Build attribution string
+  // Get language-specific openers
+  const langOpeners = OPENERS[language];
+  
+  // Build attribution string (language-specific)
   let attribution = "";
   if (artist) {
-    attribution = `by ${artist}`;
-    if (year) {
-      attribution += `, from ${year}`;
+    if (language === "es") {
+      attribution = `de ${artist}`;
+      if (year) {
+        attribution += `, de ${year}`;
+      }
+    } else {
+      attribution = `by ${artist}`;
+      if (year) {
+        attribution += `, from ${year}`;
+      }
     }
   }
 
@@ -199,16 +261,16 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   let shortSpoken: string;
   
   if (isFirstStop) {
-    const opener = randomFrom(OPENERS.firstStop);
+    const opener = randomFrom(langOpeners.firstStop);
     shortSpoken = `${opener} ${cleanTitle}${attribution ? `, ${attribution}` : ""}. ${shortenDescription(cleanDesc, 1)}`;
   } else {
-    const opener = randomFrom(OPENERS[tourVibe] || OPENERS.highlights);
+    const opener = randomFrom(langOpeners[tourVibe] || langOpeners.highlights);
     shortSpoken = `${opener} ${cleanTitle}${attribution ? `, ${attribution}` : ""}. ${shortenDescription(cleanDesc, 1)}`;
   }
   
   // Add disclaimer for low-confidence content
   if (needsDisclaimer) {
-    const disclaimer = randomFrom(LOW_CONFIDENCE_DISCLAIMERS);
+    const disclaimer = randomFrom(LOW_CONFIDENCE_DISCLAIMERS[language]);
     shortSpoken = `${disclaimer} ${shortSpoken}`;
   }
 

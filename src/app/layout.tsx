@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, DM_Serif_Display } from "next/font/google";
 import "./globals.css";
+import { I18nProvider } from "@/lib/i18n/context";
 
 const dmSans = DM_Sans({
   variable: "--font-dm-sans",
@@ -42,7 +43,9 @@ export default function RootLayout({
       <body
         className={`${dmSans.variable} ${dmSerif.variable} font-sans antialiased`}
       >
-        {children}
+        <I18nProvider>
+          {children}
+        </I18nProvider>
       </body>
     </html>
   );

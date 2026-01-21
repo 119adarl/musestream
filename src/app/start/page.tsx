@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { getVisitorId } from "@/lib/visitor";
+import { useI18n, formatTranslation } from "@/lib/i18n/context";
+import { LanguageSelector } from "@/components/language-selector";
 
 // Types
 type Step = 1 | 2 | 3;
@@ -37,17 +39,17 @@ interface BuildState {
   message: string;
 }
 
-// Constants
-const DURATIONS: { value: TourDuration; label: string; desc: string }[] = [
-  { value: 30, label: "30 min", desc: "Quick visit" },
-  { value: 60, label: "60 min", desc: "Standard tour" },
-  { value: 120, label: "2 hours", desc: "Deep dive" },
+// Constants - will be populated with i18n in component
+const DURATIONS: { value: TourDuration; labelKey: string; descKey: string }[] = [
+  { value: 30, labelKey: "quickVisit", descKey: "quickVisit" },
+  { value: 60, labelKey: "standardTour", descKey: "standardTour" },
+  { value: 120, labelKey: "deepDive", descKey: "deepDive" },
 ];
 
-const VIBES: { value: TourVibe; label: string; desc: string }[] = [
-  { value: "highlights", label: "Highlights", desc: "Must-see masterpieces" },
-  { value: "deep", label: "Deep Dive", desc: "In-depth stories" },
-  { value: "chill", label: "Chill", desc: "Relaxed exploration" },
+const VIBES: { value: TourVibe; labelKey: string; descKey: string }[] = [
+  { value: "highlights", labelKey: "mustSee", descKey: "mustSee" },
+  { value: "deep", labelKey: "inDepth", descKey: "inDepth" },
+  { value: "chill", labelKey: "relaxed", descKey: "relaxed" },
 ];
 
 // Step indicator component
@@ -99,12 +101,13 @@ function StepIndicator({ currentStep }: { currentStep: Step }) {
 
 // Building tour overlay
 function BuildingOverlay({ state }: { state: BuildState }) {
+  const { t } = useI18n();
   const messages: Record<BuildState["step"], string> = {
     idle: "",
-    resolving: "Finding your museum...",
-    syncing: "Fetching latest exhibits...",
-    generating: "Crafting your personalized tour...",
-    done: "Tour ready!",
+    resolving: t.start.resolvingMuseum,
+    syncing: t.start.syncingData,
+    generating: t.start.generatingTour,
+    done: t.start.tourReady,
     error: state.message,
   };
 
@@ -125,7 +128,7 @@ function BuildingOverlay({ state }: { state: BuildState }) {
             <Loader2 className="w-12 h-12 text-[var(--terracotta)]" />
           </motion.div>
           <h2 className="font-serif text-2xl text-foreground mb-2">
-            Building Your Tour
+            {t.start.buildingTour}
           </h2>
           <p className="text-muted-foreground text-center max-w-xs">
             {messages[state.step]}
@@ -190,6 +193,7 @@ function BuildingOverlay({ state }: { state: BuildState }) {
 
 export default function StartPage() {
   const router = useRouter();
+  const { t, language } = useI18n();
   
   // Session management (check for active session)
   const {
@@ -314,17 +318,32 @@ export default function StartPage() {
       setBuildState({ step: "resolving", message: "" });
       await new Promise((r) => setTimeout(r, 500));
 
-      // Step 2: Sync museum data
+      // Step 2: Sync museum data (always force refresh for fresh data)
       setBuildState({ step: "syncing", message: "" });
       const syncRes = await fetch("/api/museum/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ museumId: selectedMuseum.id }),
+        body: JSON.stringify({ 
+          museumId: selectedMuseum.id,
+          forceRefresh: true, // Always get fresh data for new tours
+        }),
       });
       const syncData = await syncRes.json();
       
       if (!syncData.success) {
-        throw new Error("Failed to sync museum data");
+        // Try one more time without force refresh as fallback
+        const retryRes = await fetch("/api/museum/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: false }),
+        });
+        const retryData = await retryRes.json();
+        
+        if (!retryData.success) {
+          throw new Error(
+            syncData.error || retryData.error || "Failed to load museum data. Please check your internet connection and try again."
+          );
+        }
       }
 
       // Step 3: Generate tour
@@ -335,10 +354,11 @@ export default function StartPage() {
         headers: { 
           "Content-Type": "application/json",
           "x-visitor-id": visitorId,
+          "x-language": language,
         },
         body: JSON.stringify({
           museumId: selectedMuseum.id,
-          preferences: { duration, vibe },
+          preferences: { duration, vibe, language },
         }),
       });
       const generateData = await generateRes.json();
@@ -387,17 +407,23 @@ export default function StartPage() {
       <motion.header
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="px-6 pt-10 pb-4 text-center"
+        className="px-6 pt-10 pb-4"
       >
-        <div className="flex items-center justify-center gap-2 mb-2">
-          <Sparkles className="w-5 h-5 text-[var(--terracotta)]" />
-          <span className="text-sm font-medium text-muted-foreground tracking-wide uppercase">
-            MuseStream
-          </span>
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-center gap-2">
+            <Sparkles className="w-5 h-5 text-[var(--terracotta)]" />
+            <span className="text-sm font-medium text-muted-foreground tracking-wide uppercase">
+              MuseStream
+            </span>
+          </div>
+          <LanguageSelector size="sm" variant="dropdown" />
         </div>
-        <h1 className="font-serif text-3xl font-normal text-foreground tracking-tight">
-          Start Your Tour
+        <h1 className="font-serif text-3xl font-normal text-foreground tracking-tight text-center">
+          {t.start.title}
         </h1>
+        <p className="text-sm text-muted-foreground text-center mt-2">
+          {t.start.subtitle}
+        </p>
       </motion.header>
 
       {/* Resume tour banner */}
@@ -418,13 +444,13 @@ export default function StartPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-foreground text-sm">
-                        Tour in progress
+                        {t.start.resumeTour}
                       </p>
                       <p className="text-xs text-muted-foreground truncate">
                         {activeSession.visitPlan.museumName}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        Stop {activeSession.currentStopIndex + 1} of {activeSession.visitPlan.stops.length}
+                        {t.visit.stop} {activeSession.currentStopIndex + 1} {t.visit.of} {activeSession.visitPlan.stops.length}
                       </p>
                     </div>
                   </div>
@@ -442,7 +468,7 @@ export default function StartPage() {
                     className="flex-1 bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white"
                   >
                     <Play className="w-4 h-4 mr-1" />
-                    Resume
+                    {t.start.resumeTour}
                   </Button>
                   <Button
                     onClick={handleStartNewTour}
@@ -450,7 +476,7 @@ export default function StartPage() {
                     variant="outline"
                     className="flex-1"
                   >
-                    Start New
+                    {t.start.startTour}
                   </Button>
                 </div>
               </CardContent>
@@ -483,10 +509,10 @@ export default function StartPage() {
             >
               <div className="text-center mb-6">
                 <h2 className="text-xl font-medium text-foreground mb-1">
-                  Where are you visiting?
+                  {t.start.title}
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  Enter a museum name or use your location
+                  {t.start.subtitle}
                 </p>
               </div>
 
@@ -495,7 +521,7 @@ export default function StartPage() {
                 <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                 <Input
                   type="text"
-                  placeholder="Museum name, city..."
+                  placeholder={t.start.searchPlaceholder}
                   value={museumInput}
                   onChange={(e) => {
                     setMuseumInput(e.target.value);
@@ -548,7 +574,7 @@ export default function StartPage() {
                 ) : (
                   <Navigation className="w-5 h-5 mr-2" />
                 )}
-                Use my location
+                {t.start.subtitle}
               </Button>
 
               {/* Selected museum confirmation */}
@@ -588,10 +614,10 @@ export default function StartPage() {
             >
               <div className="text-center mb-6">
                 <h2 className="text-xl font-medium text-foreground mb-1">
-                  Personalize your tour
+                  {t.start.title}
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  How much time do you have?
+                  {t.start.subtitle}
                 </p>
               </div>
 
@@ -599,7 +625,7 @@ export default function StartPage() {
               <div className="space-y-3">
                 <label className="text-sm font-medium text-foreground flex items-center gap-2">
                   <Clock className="w-4 h-4 text-[var(--sage)]" />
-                  Tour Length
+                  {t.start.durationLabel}
                 </label>
                 <div className="grid grid-cols-3 gap-3">
                   {DURATIONS.map((d) => (
@@ -615,10 +641,10 @@ export default function StartPage() {
                       <p className={`text-lg font-semibold ${
                         duration === d.value ? "text-[var(--terracotta)]" : "text-foreground"
                       }`}>
-                        {d.label}
+                        {d.value === 30 ? "30 min" : d.value === 60 ? "60 min" : "2 hours"}
                       </p>
                       <p className="text-xs text-muted-foreground mt-1">
-                        {d.desc}
+                        {t.start[d.descKey as keyof typeof t.start] as string}
                       </p>
                     </button>
                   ))}
@@ -629,7 +655,7 @@ export default function StartPage() {
               <div className="space-y-3">
                 <label className="text-sm font-medium text-foreground flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[var(--sage)]" />
-                  Tour Style
+                  {t.start.vibeLabel}
                 </label>
                 <div className="space-y-2">
                   {VIBES.map((v) => (
@@ -646,10 +672,10 @@ export default function StartPage() {
                         <p className={`font-medium ${
                           vibe === v.value ? "text-[var(--terracotta)]" : "text-foreground"
                         }`}>
-                          {v.label}
+                          {t.start[v.labelKey as keyof typeof t.start] as string}
                         </p>
                         <p className="text-sm text-muted-foreground">
-                          {v.desc}
+                          {t.start[v.descKey as keyof typeof t.start] as string}
                         </p>
                       </div>
                       {vibe === v.value && (
@@ -687,7 +713,7 @@ export default function StartPage() {
             disabled={!canProceedStep1}
             className="w-full h-14 text-lg font-semibold rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white disabled:opacity-50 touch-target"
           >
-            Continue
+            {t.common.next}
             <ChevronRight className="w-5 h-5 ml-1" />
           </Button>
         ) : (
@@ -697,14 +723,14 @@ export default function StartPage() {
               disabled={!canProceedStep2}
               className="w-full h-14 text-lg font-semibold rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white disabled:opacity-50 touch-target"
             >
-              Start Guided Tour
+              {t.start.startTour}
               <ChevronRight className="w-5 h-5 ml-1" />
             </Button>
             <button
               onClick={() => setCurrentStep(1)}
               className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
-              ← Change museum
+              ← {t.common.back}
             </button>
           </div>
         )}

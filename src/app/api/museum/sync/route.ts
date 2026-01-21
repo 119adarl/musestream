@@ -29,8 +29,8 @@ export async function POST(request: NextRequest) {
     const existingData = getSyncedMuseum(museumId);
     const needsSync = !existingData || forceRefresh || isMuseumStale(museumId);
 
-    if (!needsSync && existingData) {
-      console.log(`[/api/museum/sync] Using cached data for ${museumId}`);
+    if (!needsSync && existingData && !forceRefresh) {
+      console.log(`[/api/museum/sync] Using cached data for ${museumId} (last synced: ${existingData.syncMeta.lastSyncedAt})`);
       return NextResponse.json({
         success: true,
         museum: existingData,
@@ -39,7 +39,8 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    console.log(`[/api/museum/sync] Syncing ${museumId} (force=${forceRefresh})`);
+    // Always fetch fresh data when forceRefresh is true or data is stale
+    console.log(`[/api/museum/sync] Fetching fresh data for ${museumId} (force=${forceRefresh}, stale=${isMuseumStale(museumId)})`);
 
     const startTime = Date.now();
     const result = await syncMuseum(museumId, forceRefresh);

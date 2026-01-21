@@ -26,6 +26,8 @@ import { useAudioQueue } from "@/hooks/use-audio-queue";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
 import { ProvenanceBadge } from "@/components/provenance-badge";
 import { ScanButton } from "@/components/scan-button";
+import { useI18n, formatTranslation } from "@/lib/i18n/context";
+import { LanguageSelector } from "@/components/language-selector";
 import type { VoicePacing } from "@/lib/voice-config";
 import type { VisitPlan } from "@/types/tour";
 
@@ -36,19 +38,20 @@ const PACING_LABELS: Record<VoicePacing, { label: string }> = {
 };
 
 function ErrorState({ message, onRetry, onBack }: { message: string; onRetry: () => void; onBack: () => void }) {
+  const { t } = useI18n();
   return (
     <div className="min-h-dvh bg-background flex flex-col items-center justify-center p-8">
       <AlertCircle className="w-12 h-12 text-destructive mb-4" />
       <h2 className="font-serif text-2xl text-foreground mb-2">
-        Something went wrong
+        {t.errors.somethingWentWrong}
       </h2>
       <p className="text-muted-foreground text-center mb-6 max-w-xs">{message}</p>
       <div className="flex gap-3">
         <Button onClick={onBack} variant="outline">
-          Back
+          {t.common.back}
         </Button>
         <Button onClick={onRetry}>
-          Try Again
+          {t.errors.tryAgain}
         </Button>
       </div>
     </div>
@@ -110,6 +113,7 @@ function PacingSelector({
 function VisitContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { t } = useI18n();
   const museumId = searchParams.get("museum") || "";
   
   // Session management
@@ -269,10 +273,10 @@ function VisitContent() {
               <Loader2 className="w-12 h-12 text-[var(--terracotta)]" />
             </motion.div>
             <h2 className="font-serif text-2xl text-foreground mb-2">
-              {sessionLoading ? "Loading Your Session" : "Preparing Your Tour"}
+              {sessionLoading ? t.session.loading : t.tour.preparing}
             </h2>
             <p className="text-muted-foreground text-center max-w-xs">
-              {sessionLoading ? "Restoring your progress..." : "Getting everything ready..."}
+              {sessionLoading ? t.session.restoring : t.common.loading}
             </p>
           </motion.div>
         )}
@@ -287,23 +291,26 @@ function VisitContent() {
       >
         {/* Exit button */}
         <div className="flex items-center justify-between mb-4">
-          <button
-            onClick={handleBack}
-            className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <X className="w-4 h-4" />
-            Exit
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleBack}
+              className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <X className="w-4 h-4" />
+              {t.visit.exit}
+            </button>
+            <LanguageSelector size="sm" variant="dropdown" />
+          </div>
           {visitPlan && (
             <p className="text-xs text-muted-foreground">
-              ~{visitPlan.estimatedDurationMin} min
+              ~{visitPlan.estimatedDurationMin} {t.visit.minutes}
             </p>
           )}
         </div>
 
         <div className="flex items-center gap-2 mb-1">
           <p className="text-sm font-medium text-[var(--sage)] tracking-wide uppercase">
-            Stop {currentStop?.order ?? "-"} of {visitPlan?.stops.length ?? "-"}
+            {t.visit.stop} {currentStop?.order ?? "-"} {t.visit.of} {visitPlan?.stops.length ?? "-"}
           </p>
         </div>
         <h1 className="font-serif text-3xl font-normal text-foreground tracking-tight">
@@ -338,7 +345,7 @@ function VisitContent() {
             {currentStop?.walkingInstruction && (
               <div className="mb-4 pb-4 border-b border-border">
                 <p className="text-xs font-medium text-[var(--sage)] uppercase mb-1">
-                  Walking Direction
+                  {t.visit.walkingDirection}
                 </p>
                 <p className="text-sm text-foreground">
                   {currentStop.walkingInstruction}
@@ -387,7 +394,7 @@ function VisitContent() {
                   className="text-muted-foreground"
                 >
                   <RotateCcw className="w-4 h-4 mr-1" />
-                  Replay
+                  {t.visit.replay}
                 </Button>
               )}
 

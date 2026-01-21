@@ -4,6 +4,8 @@ import { useState, useCallback, useRef, useEffect } from "react";
 import type { VisitPlan, VisitPlanStop, GenerateTourResponse, TTSResponse, TTSChunk } from "@/types/tour";
 import { PACING_RATES, CHUNKING_CONFIG, type VoicePacing, type VoiceStyle } from "@/lib/voice-config";
 import { getVisitorId } from "@/lib/visitor";
+import { useI18n } from "@/lib/i18n/context";
+import type { Language } from "@/lib/i18n/languages";
 
 export type TourState = "idle" | "generating" | "ready" | "speaking" | "paused" | "error";
 
@@ -46,6 +48,7 @@ interface UseTourReturn {
 
 export function useTour(options: UseTourOptions = {}): UseTourReturn {
   const { initialPlan, initialStopIndex = 0, autoStart = true, sessionId: initialSessionId, onStopIndexChange } = options;
+  const { language } = useI18n();
 
   const [state, setState] = useState<TourState>(initialPlan ? "ready" : "idle");
   const [visitPlan, setVisitPlan] = useState<VisitPlan | null>(initialPlan || null);
@@ -80,14 +83,35 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   }, []);
 
   /**
-   * Get the best available voice for natural speech
+   * Get the best available voice for natural speech (language-aware)
    */
-  const getBestVoice = useCallback((): SpeechSynthesisVoice | null => {
+  const getBestVoice = useCallback((language: Language = "en"): SpeechSynthesisVoice | null => {
     if (typeof window === "undefined" || !window.speechSynthesis) return null;
 
     const voices = window.speechSynthesis.getVoices();
     
-    // Priority order for natural-sounding voices
+    if (language === "es") {
+      // Spanish voices (priority order)
+      const spanishNames = [
+        "Paulina",      // macOS Spanish
+        "Diego",        // macOS Spanish
+        "Monica",       // macOS Spanish
+        "Google español", // Chrome
+        "Google español de España",
+        "Microsoft Sabina",
+        "Microsoft Pablo",
+      ];
+      
+      for (const name of spanishNames) {
+        const voice = voices.find((v) => v.name.includes(name) || v.lang.startsWith("es"));
+        if (voice) return voice;
+      }
+      
+      // Fallback to any Spanish voice
+      return voices.find((v) => v.lang.startsWith("es")) || null;
+    }
+    
+    // English voices (priority order)
     const preferredNames = [
       "Samantha", // macOS - very natural
       "Karen",    // macOS Australian
@@ -125,8 +149,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       utterance.pitch = 1.0;
       utterance.volume = 1.0;
 
-      // Set voice
-      const voice = getBestVoice();
+      // Set voice (language-aware)
+      const voice = getBestVoice(language);
       if (voice) {
         utterance.voice = voice;
       }

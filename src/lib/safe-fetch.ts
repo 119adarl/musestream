@@ -150,7 +150,7 @@ export async function safeFetch<T = unknown>(
     };
   }
 
-  // 4. Perform fetch with timeout
+  // 4. Perform fetch with timeout and retry logic
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
 
@@ -164,11 +164,50 @@ export async function safeFetch<T = unknown>(
         Accept: "application/json",
         ...headers,
       },
+      // Ensure we're not using cached responses
+      cache: "no-store",
     });
 
     clearTimeout(timeoutId);
 
     if (!response.ok) {
+      // Retry once for 5xx errors
+      if (response.status >= 500 && response.status < 600) {
+        console.log(`[SafeFetch] Server error ${response.status}, retrying...`);
+        await new Promise((resolve) => setTimeout(resolve, 1000)); // Wait 1s before retry
+        
+        const retryController = new AbortController();
+        const retryTimeoutId = setTimeout(() => retryController.abort(), timeout);
+        
+        try {
+          const retryResponse = await fetch(url, {
+            signal: retryController.signal,
+            headers: {
+              "User-Agent": "MuseStream/1.0 (Museum Tour Guide)",
+              Accept: "application/json",
+              ...headers,
+            },
+            cache: "no-store",
+          });
+          
+          clearTimeout(retryTimeoutId);
+          
+          if (!retryResponse.ok) {
+            return {
+              success: false,
+              error: `HTTP ${retryResponse.status}: ${retryResponse.statusText}. Please check your internet connection.`,
+            };
+          }
+          
+          const retryData = (await retryResponse.json()) as T;
+          responseCache.set(url, { data: retryData, expiresAt: Date.now() + CACHE_TTL });
+          return { success: true, data: retryData, cached: false };
+        } catch (retryErr) {
+          clearTimeout(retryTimeoutId);
+          throw retryErr;
+        }
+      }
+      
       return {
         success: false,
         error: `HTTP ${response.status}: ${response.statusText}`,
@@ -177,7 +216,7 @@ export async function safeFetch<T = unknown>(
 
     const data = (await response.json()) as T;
 
-    // Cache successful response
+    // Cache successful response (shorter TTL for fresh data preference)
     responseCache.set(url, { data, expiresAt: Date.now() + CACHE_TTL });
 
     return { success: true, data, cached: false };
@@ -185,7 +224,18 @@ export async function safeFetch<T = unknown>(
     clearTimeout(timeoutId);
 
     if (err instanceof Error && err.name === "AbortError") {
-      return { success: false, error: "Request timeout" };
+      return { 
+        success: false, 
+        error: "Request timeout. Please check your internet connection and try again." 
+      };
+    }
+
+    // Network errors
+    if (err instanceof TypeError && err.message.includes("fetch")) {
+      return {
+        success: false,
+        error: "Network error. Please check your internet connection and try again.",
+      };
     }
 
     return {

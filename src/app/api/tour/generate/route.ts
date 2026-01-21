@@ -10,12 +10,14 @@ import {
   PROVENANCE_CONFIDENCE,
 } from "@/lib/provenance";
 import type { VisitPlan, VisitPlanStop, GenerateTourResponse, DataProvenance, ProvenanceInfo } from "@/types/tour";
+import type { Language } from "@/lib/i18n/languages";
 
 type TourVibe = "highlights" | "deep" | "chill";
 
 interface TourPreferences {
   duration?: number;
   vibe?: TourVibe;
+  language?: Language;
 }
 
 /**
@@ -33,7 +35,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
   try {
     const body = await request.json();
     const { museumId, preferences = {} } = body;
-    const { duration = 60, vibe = "highlights" } = preferences as TourPreferences;
+    const { duration = 60, vibe = "highlights", language = "en" } = preferences as TourPreferences;
+    
+    // Get language from header if not in preferences
+    const headerLang = request.headers.get("x-language") as Language | null;
+    const tourLanguage = language || headerLang || "en";
 
     if (!museumId) {
       return NextResponse.json(
@@ -95,7 +101,10 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
                 artwork.title,
                 artwork.description || `A remarkable piece by ${artwork.artist || "an unknown artist"}.`,
                 stopOrder === 1,
-                vibe
+                vibe,
+                `${section.name}${section.floor ? ` • ${section.floor}` : ""}`,
+                artwork.artist,
+                tourLanguage
               ),
               walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
               dataProvenance: artworkProvenance,
@@ -125,7 +134,10 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               section.name,
               section.description,
               stopOrder === 1,
-              vibe
+              vibe,
+              section.floor || "Gallery",
+              undefined,
+              tourLanguage
             ),
             walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
             dataProvenance: sectionProvenance,
@@ -165,7 +177,10 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               highlight.title,
               highlight.description,
               stopOrder === 1,
-              vibe
+              vibe,
+              `${section.name} • ${section.floor}`,
+              undefined,
+              tourLanguage
             ),
             walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
             dataProvenance: "placeholder",
@@ -354,7 +369,8 @@ function generateSpokenText(
   isFirst: boolean,
   vibe: TourVibe,
   sectionName: string = "Gallery",
-  artist?: string
+  artist?: string,
+  language: Language = "en"
 ): string {
   // Use the new spoken content generator for human-like speech
   const spokenContent = generateSpokenContent({
@@ -364,6 +380,7 @@ function generateSpokenText(
     sectionName,
     isFirstStop: isFirst,
     tourVibe: vibe,
+    language,
   });
   
   return spokenContent.shortSpoken;

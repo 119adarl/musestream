@@ -114,11 +114,16 @@ export const aicProvider: MuseumProvider = {
     // Check cache unless force refresh
     const existing = syncedData.get("aic");
     if (existing && !forceRefresh && !isStale(existing.syncMeta.lastSyncedAt)) {
-      console.log("[AIC Provider] Using cached data");
-      return { success: true, museum: existing };
+      console.log("[AIC Provider] Using cached data (last synced:", existing.syncMeta.lastSyncedAt, ")");
+      // Still return cached, but log that fresh data would be better
+      if (forceRefresh) {
+        console.log("[AIC Provider] Force refresh requested, fetching fresh data...");
+      } else {
+        return { success: true, museum: existing };
+      }
     }
 
-    console.log("[AIC Provider] Syncing from API...");
+    console.log("[AIC Provider] Syncing from API (forceRefresh=", forceRefresh, ")...");
 
     try {
       // Fetch galleries first
@@ -127,12 +132,15 @@ export const aicProvider: MuseumProvider = {
       );
 
       if (!galleriesResult.success || !galleriesResult.data) {
-        // Use fallback data if API fails
-        console.warn("[AIC Provider] Galleries API failed, using fallback");
-        return createFallbackData();
+        // Use fallback data if API fails, but log the error
+        console.warn("[AIC Provider] Galleries API failed:", galleriesResult.error);
+        console.warn("[AIC Provider] Using fallback data. For best experience, ensure internet connection is available.");
+        // Still try to continue with artworks even if galleries fail
       }
 
-      const galleries = galleriesResult.data.data;
+      const galleries = galleriesResult.success && galleriesResult.data 
+        ? galleriesResult.data.data 
+        : [];
 
       // Fetch highlight artworks (on view, with images)
       const artworksResult = await safeFetch<AICArtworksResponse>(
@@ -140,7 +148,9 @@ export const aicProvider: MuseumProvider = {
       );
 
       if (!artworksResult.success || !artworksResult.data) {
-        console.warn("[AIC Provider] Artworks API failed, using fallback");
+        console.error("[AIC Provider] Artworks API failed:", artworksResult.error);
+        console.warn("[AIC Provider] Unable to fetch live data. Using fallback data.");
+        console.warn("[AIC Provider] For accurate, up-to-date tours, please ensure internet connection is available.");
         return createFallbackData();
       }
 
@@ -245,7 +255,8 @@ export const aicProvider: MuseumProvider = {
       // Store in cache
       syncedData.set("aic", museumData);
 
-      console.log(`[AIC Provider] Synced ${sections.length} sections, ${artworks.length} artworks`);
+      console.log(`[AIC Provider] Successfully synced fresh data: ${sections.length} sections, ${artworks.length} artworks`);
+      console.log(`[AIC Provider] Data source: ${sources[0].url}, fetched at: ${museumData.syncMeta.lastSyncedAt}`);
 
       return { success: true, museum: museumData };
     } catch (err) {
