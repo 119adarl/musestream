@@ -240,7 +240,6 @@ export function useVisitorMemory(): UseVisitorMemoryReturn {
       const updated = { ...prev, ...updates };
       
       // Recalculate emotional context
-      const { detectEmotionalState, calculateEmotionalConfidence } = require("@/lib/emotional-awareness");
       const detectedState = detectEmotionalState(updated);
       const confidence = calculateEmotionalConfidence(updated, detectedState);
       
