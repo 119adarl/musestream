@@ -23,6 +23,7 @@ import {
 import { useTour } from "@/hooks/use-tour";
 import { useSession } from "@/hooks/use-session";
 import { useAudioQueue } from "@/hooks/use-audio-queue";
+import { useVisitorMemory } from "@/hooks/use-visitor-memory";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
 import { ProvenanceBadge } from "@/components/provenance-badge";
 import { ScanButton } from "@/components/scan-button";
@@ -209,6 +210,28 @@ function VisitContent() {
     }
   }, [initialPlan, initialStopIndex, visitPlan, loadPlan]);
 
+  // Track behavior: start lingering timer when stop changes
+  useEffect(() => {
+    if (currentStop && initialSessionId) {
+      // Stop tracking previous stop
+      if (currentStopIndex > 0) {
+        const prevStop = visitPlan?.stops[currentStopIndex - 1];
+        if (prevStop) {
+          stopLingerTracking(prevStop.id);
+        }
+      }
+
+      // Start tracking current stop
+      startLingerTracking(currentStop.id, initialSessionId);
+    }
+
+    return () => {
+      if (currentStop) {
+        stopLingerTracking(currentStop.id);
+      }
+    };
+  }, [currentStop, currentStopIndex, initialSessionId, visitPlan, startLingerTracking, stopLingerTracking]);
+
   // Generate tour if we don't have a plan and none was provided
   useEffect(() => {
     if (planLoaded && !initialPlan && museumId && state === "idle") {
@@ -225,9 +248,20 @@ function VisitContent() {
     router.push("/start");
   }, [abandonSession, router]);
 
-  // Handle tour completion
+  // Handle tour completion and track skip behavior
   const handleNextStop = useCallback(() => {
     if (!visitPlan) return;
+    
+    // Track skip behavior if user didn't spend much time at current stop
+    if (currentStop && initialSessionId && currentStopIndex < visitPlan.stops.length - 1) {
+      trackBehavior(
+        {
+          type: "skip",
+          stopId: currentStop.id,
+        },
+        initialSessionId
+      );
+    }
     
     if (currentStopIndex >= visitPlan.stops.length - 1) {
       // Complete the tour
@@ -235,7 +269,7 @@ function VisitContent() {
     } else {
       nextStop();
     }
-  }, [visitPlan, currentStopIndex, nextStop, completeSession]);
+  }, [visitPlan, currentStopIndex, currentStop, initialSessionId, nextStop, completeSession, trackBehavior]);
 
   // Handle error state
   if (state === "error") {

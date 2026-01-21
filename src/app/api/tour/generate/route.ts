@@ -9,6 +9,7 @@ import {
   serializeSources,
   PROVENANCE_CONFIDENCE,
 } from "@/lib/provenance";
+import { generatePersonalizedGreeting } from "@/lib/visitor-memory";
 import type { VisitPlan, VisitPlanStop, GenerateTourResponse, DataProvenance, ProvenanceInfo } from "@/types/tour";
 import type { Language } from "@/lib/i18n/languages";
 
@@ -59,8 +60,34 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       );
     }
 
+    // Get visitor preferences if available
+    const visitorId = request.headers.get("x-visitor-id");
+    let visitorPreferences = null;
+    if (visitorId) {
+      try {
+        const prefs = await prisma.visitorPreferences.findUnique({
+          where: { visitorId },
+        });
+        if (prefs) {
+          visitorPreferences = {
+            topics: JSON.parse(prefs.topics || "[]"),
+            interests: JSON.parse(prefs.interests || "{}"),
+            preferredDuration: prefs.preferredDuration,
+            preferredPacing: prefs.preferredPacing as "slow" | "normal" | "fast" | null,
+            skippedTopics: JSON.parse(prefs.skippedTopics || "[]"),
+          };
+        }
+      } catch (err) {
+        console.error("Error loading visitor preferences:", err);
+        // Continue without preferences
+      }
+    }
+
+    // Use preferred duration if available
+    const effectiveDuration = visitorPreferences?.preferredDuration || duration;
+    
     // Calculate target stops based on duration
-    const targetStops = getTargetStops(duration, vibe);
+    const targetStops = getTargetStops(effectiveDuration, vibe);
     
     // Build the visit plan
     const stops: VisitPlanStop[] = [];
@@ -291,18 +318,29 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       },
     });
 
-    // Get visitor ID from request (or generate one)
-    const visitorId = request.headers.get("x-visitor-id") || `visitor_${Date.now()}`;
+    // visitorId already retrieved above for preferences
+    const finalVisitorId = visitorId || `visitor_${Date.now()}`;
 
     // Create a session for this tour
     const session = await prisma.visitSession.create({
       data: {
-        visitorId,
+        visitorId: finalVisitorId,
         visitPlanId: dbVisitPlan.id,
         currentStopIndex: 0,
         status: "active",
       },
     });
+    
+    // Add personalized greeting to first stop if preferences exist
+    if (visitorPreferences && visitorPreferences.topics.length > 0 && stops.length > 0) {
+      const greeting = generatePersonalizedGreeting(
+        visitorPreferences,
+        museumName,
+        tourLanguage
+      );
+      // Prepend greeting to first stop's arrival text
+      stops[0].arrivalSpoken = `${greeting} ${stops[0].arrivalSpoken || stops[0].shortSpokenText}`;
+    }
 
     // Map DB result back to API types
     const visitPlan: VisitPlan = {

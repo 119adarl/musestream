@@ -60,8 +60,46 @@ model VisitSession {
   
   // Relations
   visitPlan VisitPlan @relation(fields: [visitPlanId], references: [id], onDelete: Cascade)
+  behaviors VisitBehavior[]
   
   @@index([visitorId])
   @@index([visitPlanId])
   @@index([status])
+}
+
+// Visitor preferences and interests (learned from behavior)
+model VisitorPreferences {
+  id                String   @id @default(cuid())
+  visitorId         String   @unique // One preference record per visitor
+  topics            String   @default("[]") // JSON array of topic strings (e.g., ["ancient history", "impressionism"])
+  interests         String   @default("{}") // JSON object mapping topics to interest scores (0.0-1.0)
+  preferredDuration Int?     // Preferred tour duration in minutes
+  preferredPacing   String?  // "slow" | "normal" | "fast"
+  skippedTopics     String   @default("[]") // JSON array of topics user tends to skip
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  @@index([visitorId])
+}
+
+// Behavior tracking during visits
+model VisitBehavior {
+  id                String   @id @default(cuid())
+  visitorId         String
+  visitSessionId    String
+  stopId            String?  // VisitPlanStop ID if applicable
+  behaviorType      String   // "linger" | "question" | "skip" | "favorite"
+  topic             String?  // Extracted topic/keyword
+  durationSeconds   Int?     // Time spent (for linger)
+  questionText      String?  // Question asked (for question type)
+  metadata          String   @default("{}") // JSON object for additional data
+  timestamp         DateTime @default(now())
+  
+  // Relations
+  session VisitSession @relation(fields: [visitSessionId], references: [id], onDelete: Cascade)
+  
+  @@index([visitorId])
+  @@index([visitSessionId])
+  @@index([behaviorType])
+  @@index([timestamp])
 }

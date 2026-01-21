@@ -17,11 +17,15 @@ import {
   Headphones,
   Play,
   X,
+  Settings,
 } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
+import { useVisitorMemory } from "@/hooks/use-visitor-memory";
 import { getVisitorId } from "@/lib/visitor";
 import { useI18n, formatTranslation } from "@/lib/i18n/context";
 import { LanguageSelector } from "@/components/language-selector";
+import { PreferencesDialog } from "@/components/preferences-dialog";
+import { generatePersonalizedGreeting } from "@/lib/visitor-memory";
 
 // Types
 type Step = 1 | 2 | 3;
@@ -222,6 +226,12 @@ export default function StartPage() {
   
   // Dismiss active session banner
   const [sessionBannerDismissed, setSessionBannerDismissed] = useState(false);
+  
+  // Preferences dialog
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  
+  // Visitor memory
+  const { preferences } = useVisitorMemory();
 
   // Fetch museum suggestions
   useEffect(() => {
@@ -416,7 +426,17 @@ export default function StartPage() {
               MuseStream
             </span>
           </div>
-          <LanguageSelector size="sm" variant="dropdown" />
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setPreferencesOpen(true)}
+              className="h-8 w-8 p-0"
+            >
+              <Settings className="w-4 h-4" />
+            </Button>
+            <LanguageSelector size="sm" variant="dropdown" />
+          </div>
         </div>
         <h1 className="font-serif text-3xl font-normal text-foreground tracking-tight text-center">
           {t.start.title}
