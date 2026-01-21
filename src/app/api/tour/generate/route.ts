@@ -166,7 +166,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           const provenanceInfo = createProvenanceInfo(sectionProvenance);
 
           // Generate embodied spoken content
-          const spokenContent = generateEmbodiedContent(
+          const spokenContent = await generateEmbodiedContent(
             section.name,
             section.description,
             stopOrder === 1,
@@ -176,7 +176,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             tourLanguage,
             provenanceInfo,
             section.floor,
-            socialMode
+            socialMode,
+            museum.name
           );
 
           const stop: VisitPlanStop = {
@@ -219,7 +220,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           const provenanceInfo = createPlaceholderProvenance();
 
           // Generate embodied spoken content
-          const spokenContent = generateEmbodiedContent(
+          const spokenContent = await generateEmbodiedContent(
             highlight.title,
             highlight.description,
             stopOrder === 1,
@@ -229,7 +230,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             tourLanguage,
             provenanceInfo,
             section.floor,
-            socialMode
+            socialMode,
+            museum.name
           );
 
           const stop: VisitPlanStop = {
@@ -267,7 +269,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
 
       // Generate embodied spoken content for exploration
       const explorationDesc = generateExplorationText(vibe);
-      const spokenContent = generateEmbodiedContent(
+      const spokenContent = await generateEmbodiedContent(
         `Gallery ${stopOrder}`,
         explorationDesc,
         false,
@@ -277,7 +279,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         tourLanguage,
         provenanceInfo,
         undefined,
-        socialMode
+        socialMode,
+        museum.name
       );
       
       const stop: VisitPlanStop = {
@@ -454,7 +457,7 @@ function getWalkingInstructions(vibe: TourVibe): string[] {
 /**
  * Generate embodied spoken content using the spoken script generator
  */
-function generateEmbodiedContent(
+async function generateEmbodiedContent(
   title: string,
   description: string,
   isFirst: boolean,
@@ -464,10 +467,11 @@ function generateEmbodiedContent(
   language: Language = "en",
   provenanceInfo?: ProvenanceInfo,
   floor?: string,
-  socialMode: SocialMode = "solo"
-): SpokenStopContent {
+  socialMode: SocialMode = "solo",
+  museumName?: string
+): Promise<SpokenStopContent> {
   // Use the new spoken content generator for embodied, spatial guide
-  return generateSpokenContent({
+  return await generateSpokenContent({
     title,
     artist,
     description,
@@ -479,6 +483,7 @@ function generateEmbodiedContent(
     provenanceInfo,
     includeBehindScenes: true,
     socialMode,
+    museumName,
   });
 }
 
