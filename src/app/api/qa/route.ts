@@ -2,6 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSyncedMuseum } from "@/lib/providers";
 import { prisma } from "@/lib/db";
 import type { VisitPlan, VisitPlanStop } from "@/types/tour";
+import {
+  shouldUseUncertaintyHandling,
+  generateUncertaintyResponse,
+  formatUncertaintyResponse,
+  asksForSpecifics,
+  generateGeneralContextForType,
+} from "@/lib/uncertainty-handling";
 
 interface QARequest {
   question: string;
@@ -61,12 +68,44 @@ function generateAnswer(
   
   // Determine provenance for authoritative phrasing
   const provenance = currentStop?.provenanceInfo?.provenance || "web-sourced";
+  const confidence = currentStop?.provenanceInfo?.confidence || 0.5;
   
-  // Add authoritative phrase if appropriate (probabilistic)
+  // Check if question asks for specific details
+  const specificQuestion = asksForSpecifics(question, language);
+  
+  // Check if we should use uncertainty handling
+  const hasSpecificDetails = currentStop?.title && currentStop?.contextSpoken;
+  const useUncertainty = shouldUseUncertaintyHandling(
+    confidence,
+    provenance,
+    !hasSpecificDetails || specificQuestion.asksForSpecifics
+  );
+  
+  // Add authoritative phrase if appropriate (probabilistic, but not if using uncertainty)
   const { getAuthoritativePhrase, shouldAddAuthoritativePhrase } = require("@/lib/credibility");
-  const shouldAddAuth = shouldAddAuthoritativePhrase(provenance);
+  const shouldAddAuth = !useUncertainty && shouldAddAuthoritativePhrase(provenance);
   const authPhrase = shouldAddAuth ? getAuthoritativePhrase(provenance, language) : "";
   
+  // Handle uncertainty if needed
+  if (useUncertainty) {
+    const generalContext = generateGeneralContextForType(
+      specificQuestion.type,
+      currentStop?.title || "",
+      language
+    );
+    
+    const uncertaintyResponse = generateUncertaintyResponse(
+      question,
+      confidence,
+      provenance,
+      museumName,
+      false, // TODO: Check if there are related objects in the same section
+      language
+    );
+    
+    return formatUncertaintyResponse(uncertaintyResponse, generalContext, language);
+  }
+
   // Common question patterns and responses
   if (lowerQuestion.includes("what does that mean") || lowerQuestion.includes("qué significa")) {
     if (currentStop) {
@@ -82,6 +121,22 @@ function generateAnswer(
   
   if (lowerQuestion.includes("who") || lowerQuestion.includes("quién")) {
     if (currentStop?.title) {
+      // Check if we have specific artist information
+      const hasArtistInfo = currentStop.contextSpoken?.includes("by") || currentStop.contextSpoken?.includes("de");
+      
+      if (!hasArtistInfo && useUncertainty) {
+        const uncertaintyResponse = generateUncertaintyResponse(
+          question,
+          confidence,
+          provenance,
+          museumName,
+          false,
+          language
+        );
+        const generalContext = generateGeneralContextForType("name", currentStop.title, language);
+        return formatUncertaintyResponse(uncertaintyResponse, generalContext, language);
+      }
+      
       return language === "es"
         ? `Esta pieza, "${currentStop.title}", ${currentStop.contextSpoken || "es parte de la colección permanente."}`
         : `This piece, "${currentStop.title}", ${currentStop.contextSpoken || "is part of the permanent collection."}`;
@@ -90,6 +145,22 @@ function generateAnswer(
   
   if (lowerQuestion.includes("when") || lowerQuestion.includes("cuándo")) {
     if (currentStop?.title) {
+      // Check if we have specific date information
+      const hasDateInfo = currentStop.contextSpoken?.match(/\d{4}/) || currentStop.contextSpoken?.includes("century");
+      
+      if (!hasDateInfo && useUncertainty) {
+        const uncertaintyResponse = generateUncertaintyResponse(
+          question,
+          confidence,
+          provenance,
+          museumName,
+          false,
+          language
+        );
+        const generalContext = generateGeneralContextForType("date", currentStop.title, language);
+        return formatUncertaintyResponse(uncertaintyResponse, generalContext, language);
+      }
+      
       return language === "es"
         ? `"${currentStop.title}" ${currentStop.contextSpoken || "fue creado en un período histórico significativo."}`
         : `"${currentStop.title}" ${currentStop.contextSpoken || "was created during a significant historical period."}`;
@@ -97,6 +168,19 @@ function generateAnswer(
   }
   
   if (lowerQuestion.includes("why") || lowerQuestion.includes("por qué")) {
+    if (useUncertainty && !currentStop?.contextSpoken) {
+      const uncertaintyResponse = generateUncertaintyResponse(
+        question,
+        confidence,
+        provenance,
+        museumName,
+        false,
+        language
+      );
+      const generalContext = generateGeneralContextForType("meaning", currentStop?.title || "", language);
+      return formatUncertaintyResponse(uncertaintyResponse, generalContext, language);
+    }
+    
     return language === "es"
       ? `Es una excelente pregunta. ${currentStop?.contextSpoken || "Esta pieza es importante porque representa un momento clave en la historia del arte."}`
       : `That's a great question. ${currentStop?.contextSpoken || "This piece is important because it represents a key moment in art history."}`;
