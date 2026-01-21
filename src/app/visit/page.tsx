@@ -25,6 +25,7 @@ import { useSession } from "@/hooks/use-session";
 import { useAudioQueue } from "@/hooks/use-audio-queue";
 import { useVisitorMemory } from "@/hooks/use-visitor-memory";
 import { useProactiveHelper } from "@/hooks/use-proactive-helper";
+import type { TourContext } from "@/lib/proactive-helper";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
 import { ProvenanceBadge } from "@/components/provenance-badge";
 import { ScanButton } from "@/components/scan-button";
