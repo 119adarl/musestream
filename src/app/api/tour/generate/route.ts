@@ -119,15 +119,17 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             });
 
             // Generate embodied spoken content
+            const sectionName = `${section.name}${section.floor ? ` • ${section.floor}` : ""}`;
             const spokenContent = generateEmbodiedContent(
               artwork.title,
               artwork.description || `A remarkable piece by ${artwork.artist || "an unknown artist"}.`,
               stopOrder === 1,
               vibe,
-              `${section.name}${section.floor ? ` • ${section.floor}` : ""}`,
+              sectionName,
               artwork.artist,
               tourLanguage,
-              provenanceInfo
+              provenanceInfo,
+              section.floor
             );
 
             const stop: VisitPlanStop = {
@@ -219,7 +221,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             `${section.name} • ${section.floor}`,
             undefined,
             tourLanguage,
-            provenanceInfo
+            provenanceInfo,
+            section.floor
           );
 
           const stop: VisitPlanStop = {
@@ -450,7 +453,8 @@ function generateEmbodiedContent(
   sectionName: string = "Gallery",
   artist?: string,
   language: Language = "en",
-  provenanceInfo?: ProvenanceInfo
+  provenanceInfo?: ProvenanceInfo,
+  floor?: string
 ): SpokenStopContent {
   // Use the new spoken content generator for embodied, spatial guide
   return generateSpokenContent({
@@ -458,10 +462,12 @@ function generateEmbodiedContent(
     artist,
     description,
     sectionName,
+    floor,
     isFirstStop: isFirst,
     tourVibe: vibe,
     language,
     provenanceInfo,
+    includeBehindScenes: true,
   });
 }
 
