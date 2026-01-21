@@ -173,6 +173,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
 
   /**
    * Process the chunk queue sequentially with pauses
+   * Handles ellipses as natural breathing pauses
    */
   const processChunkQueue = useCallback(async () => {
     if (isPlayingRef.current) return;
@@ -187,12 +188,20 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       setCurrentChunkIndex(i);
       
       try {
-        await speakChunk(queue[i].text);
+        const chunkText = queue[i].text;
         
-        // Add inter-chunk pause for natural rhythm (except for last chunk)
+        // Check if chunk ends with ellipses (natural pause)
+        const hasEllipsisPause = chunkText.trim().endsWith("...");
+        
+        await speakChunk(chunkText);
+        
+        // Add pause: longer if ellipsis, standard inter-chunk pause otherwise
         if (i < queue.length - 1 && shouldContinueRef.current) {
+          const pauseMs = hasEllipsisPause 
+            ? CHUNKING_CONFIG.interChunkPauseMs * 1.5 // Longer pause for ellipses
+            : CHUNKING_CONFIG.interChunkPauseMs;
           await new Promise((resolve) => 
-            setTimeout(resolve, CHUNKING_CONFIG.interChunkPauseMs)
+            setTimeout(resolve, pauseMs)
           );
         }
       } catch (err) {
@@ -226,7 +235,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   }, []);
 
   /**
-   * Speak the current stop's text with chunking
+   * Speak the current stop's text with chunking (embodied, spatial guide)
+   * Plays: arrival -> lookAt -> context -> (transition on next)
    */
   const speakCurrentStop = useCallback(async () => {
     if (!currentStop) return;
@@ -234,12 +244,28 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     setState("speaking");
 
     try {
+      // Build the full embodied script sequence
+      const segments: string[] = [];
+      
+      // Use embodied structure if available, otherwise fall back to legacy
+      if (currentStop.arrivalSpoken && currentStop.lookAtSpoken && currentStop.contextSpoken) {
+        segments.push(currentStop.arrivalSpoken);
+        segments.push(currentStop.lookAtSpoken);
+        segments.push(currentStop.contextSpoken);
+      } else {
+        // Legacy: use shortSpokenText
+        segments.push(currentStop.shortSpokenText);
+      }
+
+      // Join segments with natural pauses (ellipses create pauses in TTS)
+      const fullText = segments.join("... ");
+
       // Call TTS API to get chunks
       const response = await fetch("/api/voice/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          text: currentStop.shortSpokenText,
+          text: fullText,
           voiceStyle,
           pacing,
           stopId: currentStop.id,
@@ -300,7 +326,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   }, [voiceStyle, pacing, processChunkQueue]);
 
   /**
-   * Auto-start speaking when plan is loaded
+   * Auto-start speaking when plan is loaded (embodied arrival)
    */
   useEffect(() => {
     if (visitPlan && autoStart && !hasAutoStartedRef.current && state === "ready") {
@@ -309,11 +335,12 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       // Auto-start voice within 5 seconds (requirement from AGENTS.md)
       autoStartTimeoutRef.current = setTimeout(() => {
         if (visitPlan.stops.length > 0) {
-          speakText(visitPlan.stops[0].shortSpokenText);
+          // Use embodied structure if available
+          speakCurrentStop();
         }
       }, 500);
     }
-  }, [visitPlan, autoStart, state, speakText]);
+  }, [visitPlan, autoStart, state, speakCurrentStop]);
 
   /**
    * Load a pre-generated visit plan
@@ -379,7 +406,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   }, [visitPlan, onStopIndexChange]);
 
   /**
-   * Go to next stop
+   * Go to next stop (with embodied transition)
    */
   const nextStop = useCallback(() => {
     if (!visitPlan) return;
@@ -388,14 +415,32 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
 
     const nextIndex = currentStopIndex + 1;
     if (nextIndex < visitPlan.stops.length) {
-      setCurrentStopIndex(nextIndex);
-      onStopIndexChange?.(nextIndex);
-      // Auto-speak the next stop after a brief delay
-      setTimeout(() => {
-        speakText(visitPlan.stops[nextIndex].shortSpokenText);
-      }, 300);
+      const currentStop = visitPlan.stops[currentStopIndex];
+      const nextStop = visitPlan.stops[nextIndex];
+      
+      // Play transition from current stop if available
+      if (currentStop?.transitionSpoken) {
+        speakText(currentStop.transitionSpoken).then(() => {
+          // Brief pause before arrival at next stop
+          setTimeout(() => {
+            setCurrentStopIndex(nextIndex);
+            onStopIndexChange?.(nextIndex);
+            // Auto-speak the next stop
+            setTimeout(() => {
+              speakCurrentStop();
+            }, 500);
+          }, 800);
+        });
+      } else {
+        setCurrentStopIndex(nextIndex);
+        onStopIndexChange?.(nextIndex);
+        // Auto-speak the next stop after a brief delay
+        setTimeout(() => {
+          speakCurrentStop();
+        }, 500);
+      }
     }
-  }, [visitPlan, currentStopIndex, stopSpeaking, speakText, onStopIndexChange]);
+  }, [visitPlan, currentStopIndex, stopSpeaking, speakText, speakCurrentStop, onStopIndexChange]);
 
   /**
    * Go to previous stop

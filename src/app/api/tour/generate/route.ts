@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getMuseum } from "@/lib/museum-data";
 import { getSyncedMuseum } from "@/lib/providers";
 import { prisma } from "@/lib/db";
-import { generateSpokenContent } from "@/lib/spoken-script";
+import { generateSpokenContent, type SpokenStopContent } from "@/lib/spoken-script";
 import {
   createProvenanceInfo,
   createPlaceholderProvenance,
@@ -91,22 +91,30 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               sources: museumSource,
             });
 
+            // Generate embodied spoken content
+            const spokenContent = generateEmbodiedContent(
+              artwork.title,
+              artwork.description || `A remarkable piece by ${artwork.artist || "an unknown artist"}.`,
+              stopOrder === 1,
+              vibe,
+              `${section.name}${section.floor ? ` • ${section.floor}` : ""}`,
+              artwork.artist,
+              tourLanguage,
+              provenanceInfo
+            );
+
             const stop: VisitPlanStop = {
               id: `stop_${stopOrder}`,
               order: stopOrder,
               title: artwork.title,
               sectionHint: `${section.name}${section.floor ? ` • ${section.floor}` : ""}`,
               durationMin,
-              shortSpokenText: generateSpokenText(
-                artwork.title,
-                artwork.description || `A remarkable piece by ${artwork.artist || "an unknown artist"}.`,
-                stopOrder === 1,
-                vibe,
-                `${section.name}${section.floor ? ` • ${section.floor}` : ""}`,
-                artwork.artist,
-                tourLanguage
-              ),
-              walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
+              shortSpokenText: spokenContent.shortSpoken,
+              walkingInstruction: spokenContent.transitionSpoken,
+              arrivalSpoken: spokenContent.arrivalSpoken,
+              lookAtSpoken: spokenContent.lookAtSpoken,
+              contextSpoken: spokenContent.contextSpoken,
+              transitionSpoken: spokenContent.transitionSpoken,
               dataProvenance: artworkProvenance,
               provenanceInfo,
             };
@@ -124,22 +132,30 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           const sectionProvenance = section.provenance as DataProvenance;
           const provenanceInfo = createProvenanceInfo(sectionProvenance);
 
+          // Generate embodied spoken content
+          const spokenContent = generateEmbodiedContent(
+            section.name,
+            section.description,
+            stopOrder === 1,
+            vibe,
+            section.floor || "Gallery",
+            undefined,
+            tourLanguage,
+            provenanceInfo
+          );
+
           const stop: VisitPlanStop = {
             id: `stop_${stopOrder}`,
             order: stopOrder,
             title: section.name,
             sectionHint: section.floor || "Gallery",
             durationMin,
-            shortSpokenText: generateSpokenText(
-              section.name,
-              section.description,
-              stopOrder === 1,
-              vibe,
-              section.floor || "Gallery",
-              undefined,
-              tourLanguage
-            ),
-            walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
+            shortSpokenText: spokenContent.shortSpoken,
+            walkingInstruction: spokenContent.transitionSpoken,
+            arrivalSpoken: spokenContent.arrivalSpoken,
+            lookAtSpoken: spokenContent.lookAtSpoken,
+            contextSpoken: spokenContent.contextSpoken,
+            transitionSpoken: spokenContent.transitionSpoken,
             dataProvenance: sectionProvenance,
             provenanceInfo,
           };
@@ -167,22 +183,30 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           // Static data is placeholder until verified
           const provenanceInfo = createPlaceholderProvenance();
 
+          // Generate embodied spoken content
+          const spokenContent = generateEmbodiedContent(
+            highlight.title,
+            highlight.description,
+            stopOrder === 1,
+            vibe,
+            `${section.name} • ${section.floor}`,
+            undefined,
+            tourLanguage,
+            provenanceInfo
+          );
+
           const stop: VisitPlanStop = {
             id: `stop_${stopOrder}`,
             order: stopOrder,
             title: highlight.title,
             sectionHint: `${section.name} • ${section.floor}`,
             durationMin,
-            shortSpokenText: generateSpokenText(
-              highlight.title,
-              highlight.description,
-              stopOrder === 1,
-              vibe,
-              `${section.name} • ${section.floor}`,
-              undefined,
-              tourLanguage
-            ),
-            walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
+            shortSpokenText: spokenContent.shortSpoken,
+            walkingInstruction: spokenContent.transitionSpoken,
+            arrivalSpoken: spokenContent.arrivalSpoken,
+            lookAtSpoken: spokenContent.lookAtSpoken,
+            contextSpoken: spokenContent.contextSpoken,
+            transitionSpoken: spokenContent.transitionSpoken,
             dataProvenance: "placeholder",
             provenanceInfo,
           };
@@ -203,6 +227,19 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       const provenanceInfo = createProvenanceInfo("general-context", {
         note: "General exploration guidance",
       });
+
+      // Generate embodied spoken content for exploration
+      const explorationDesc = generateExplorationText(vibe);
+      const spokenContent = generateEmbodiedContent(
+        `Gallery ${stopOrder}`,
+        explorationDesc,
+        false,
+        vibe,
+        "Exhibition Space",
+        undefined,
+        tourLanguage,
+        provenanceInfo
+      );
       
       const stop: VisitPlanStop = {
         id: `stop_${stopOrder}`,
@@ -210,8 +247,12 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         title: `Gallery ${stopOrder}`,
         sectionHint: "Exhibition Space",
         durationMin,
-        shortSpokenText: generateExplorationText(vibe),
-        walkingInstruction: walkingInstructions[(stopOrder - 1) % walkingInstructions.length],
+        shortSpokenText: spokenContent.shortSpoken,
+        walkingInstruction: spokenContent.transitionSpoken,
+        arrivalSpoken: spokenContent.arrivalSpoken,
+        lookAtSpoken: spokenContent.lookAtSpoken,
+        contextSpoken: spokenContent.contextSpoken,
+        transitionSpoken: spokenContent.transitionSpoken,
         dataProvenance: "general-context",
         provenanceInfo,
       };
@@ -361,7 +402,33 @@ function getWalkingInstructions(vibe: TourVibe): string[] {
 }
 
 /**
- * Generate spoken text based on vibe using the spoken script generator
+ * Generate embodied spoken content using the spoken script generator
+ */
+function generateEmbodiedContent(
+  title: string,
+  description: string,
+  isFirst: boolean,
+  vibe: TourVibe,
+  sectionName: string = "Gallery",
+  artist?: string,
+  language: Language = "en",
+  provenanceInfo?: ProvenanceInfo
+): SpokenStopContent {
+  // Use the new spoken content generator for embodied, spatial guide
+  return generateSpokenContent({
+    title,
+    artist,
+    description,
+    sectionName,
+    isFirstStop: isFirst,
+    tourVibe: vibe,
+    language,
+    provenanceInfo,
+  });
+}
+
+/**
+ * Generate spoken text based on vibe (legacy function for backward compatibility)
  */
 function generateSpokenText(
   title: string,
@@ -372,16 +439,15 @@ function generateSpokenText(
   artist?: string,
   language: Language = "en"
 ): string {
-  // Use the new spoken content generator for human-like speech
-  const spokenContent = generateSpokenContent({
+  const spokenContent = generateEmbodiedContent(
     title,
-    artist,
     description,
+    isFirst,
+    vibe,
     sectionName,
-    isFirstStop: isFirst,
-    tourVibe: vibe,
-    language,
-  });
+    artist,
+    language
+  );
   
   return spokenContent.shortSpoken;
 }

@@ -15,12 +15,20 @@ import type { Language } from "./i18n/languages";
 export const LOW_CONFIDENCE_THRESHOLD = 0.6;
 
 /**
- * Structured spoken content for a tour stop
+ * Structured spoken content for a tour stop (embodied, spatial guide)
  */
 export interface SpokenStopContent {
-  /** Short intro (1-2 sentences, ~10-15 seconds) */
+  /** When arriving at the stop - spatial positioning */
+  arrivalSpoken: string;
+  /** Directing attention - where to look */
+  lookAtSpoken: string;
+  /** Context and information about what they're seeing */
+  contextSpoken: string;
+  /** Transition to next stop - spatial movement */
+  transitionSpoken: string;
+  /** Legacy: Short intro (deprecated, use arrivalSpoken + lookAtSpoken) */
   shortSpoken: string;
-  /** Walking direction (1 sentence, ~5-8 seconds) */
+  /** Legacy: Walking direction (deprecated, use transitionSpoken) */
   walkingSpoken: string;
   /** Deeper content for "tell me more" (2-4 sentences, ~20-30 seconds) */
   deeperSpoken?: string;
@@ -143,34 +151,131 @@ const OPENERS: Record<Language, {
 };
 
 /**
- * Walking direction templates
+ * Spatial arrival phrases (embodied, like standing together)
  */
-const WALKING_TEMPLATES = {
-  straight: [
-    "Head straight through to the next gallery.",
-    "Continue straight ahead.",
-    "Keep going forward through the archway.",
+const ARRIVAL_PHRASES: Record<Language, string[]> = {
+  en: [
+    "Stand here with me...",
+    "Let's pause here for a moment.",
+    "Come stand right here...",
+    "Let's stop here together.",
+    "Right here... take a moment.",
   ],
-  left: [
-    "Turn left and follow the corridor.",
-    "Take a left here and you'll see it.",
-    "Head left through the doorway.",
+  es: [
+    "Párate aquí conmigo...",
+    "Pausemos aquí un momento.",
+    "Ven, párate aquí...",
+    "Detengámonos aquí juntos.",
+    "Aquí mismo... toma un momento.",
   ],
-  right: [
-    "Turn right into the next room.",
-    "Go right and it's just ahead.",
-    "Take a right and follow the wall.",
+};
+
+/**
+ * Spatial look-at phrases (directing attention)
+ */
+const LOOK_AT_PHRASES: Record<Language, string[]> = {
+  en: [
+    "Turn slightly to your left...",
+    "Look straight ahead...",
+    "Turn your gaze to the right...",
+    "Look up there...",
+    "Direct your attention here...",
+    "See that piece in front of you?",
   ],
-  stairs: [
-    "Head up the stairs to the next level.",
-    "Take the stairs and turn right at the top.",
-    "Go down one floor and follow the signs.",
+  es: [
+    "Gira ligeramente a tu izquierda...",
+    "Mira directamente al frente...",
+    "Dirige tu mirada a la derecha...",
+    "Mira ahí arriba...",
+    "Dirige tu atención aquí...",
+    "¿Ves esa pieza frente a ti?",
   ],
-  nearby: [
-    "Just a few steps ahead.",
-    "It's right nearby.",
-    "You'll see it just around the corner.",
+};
+
+/**
+ * Spatial transition phrases (moving together)
+ */
+const TRANSITION_PHRASES: Record<Language, string[]> = {
+  en: [
+    "Let's walk together to the next piece...",
+    "Come with me this way...",
+    "Follow me over here...",
+    "Let's move to the next gallery...",
+    "Walk with me to...",
   ],
+  es: [
+    "Caminemos juntos a la siguiente pieza...",
+    "Ven conmigo por aquí...",
+    "Sígueme por aquí...",
+    "Movámonos a la siguiente galería...",
+    "Camina conmigo hacia...",
+  ],
+};
+
+/**
+ * Walking direction templates (spatial, embodied)
+ */
+const WALKING_TEMPLATES: Record<Language, {
+  straight: string[];
+  left: string[];
+  right: string[];
+  stairs: string[];
+  nearby: string[];
+}> = {
+  en: {
+    straight: [
+      "Let's head straight through... you'll see it ahead.",
+      "Continue straight with me...",
+      "Keep walking forward... I'm right here with you.",
+    ],
+    left: [
+      "Turn left with me... follow this way.",
+      "Let's take a left here... come along.",
+      "Turn left... I'll guide you.",
+    ],
+    right: [
+      "Turn right... it's just ahead.",
+      "Let's go right here... follow me.",
+      "Turn right with me... this way.",
+    ],
+    stairs: [
+      "Let's head up the stairs together...",
+      "Come with me up these stairs...",
+      "Let's go up one level... I'm with you.",
+    ],
+    nearby: [
+      "Just a few steps ahead... I'm right here.",
+      "It's right nearby... come with me.",
+      "Just around the corner... follow me.",
+    ],
+  },
+  es: {
+    straight: [
+      "Vamos directo... lo verás adelante.",
+      "Continúa directo conmigo...",
+      "Sigue caminando hacia adelante... estoy aquí contigo.",
+    ],
+    left: [
+      "Gira a la izquierda conmigo... sigue por aquí.",
+      "Tomemos la izquierda aquí... ven.",
+      "Gira a la izquierda... te guío.",
+    ],
+    right: [
+      "Gira a la derecha... está justo adelante.",
+      "Vamos a la derecha aquí... sígueme.",
+      "Gira a la derecha conmigo... por aquí.",
+    ],
+    stairs: [
+      "Subamos las escaleras juntos...",
+      "Ven conmigo por estas escaleras...",
+      "Subamos un nivel... estoy contigo.",
+    ],
+    nearby: [
+      "Solo unos pasos adelante... estoy aquí.",
+      "Está muy cerca... ven conmigo.",
+      "Justo a la vuelta de la esquina... sígueme.",
+    ],
+  },
 };
 
 /**
@@ -225,8 +330,43 @@ const LOW_CONFIDENCE_DISCLAIMERS: Record<Language, string[]> = {
 };
 
 /**
- * Generate spoken content from stop data
- * Adds spoken guardrails for low-confidence content
+ * Add breathing cues and pauses to make speech feel natural
+ * Ellipses create natural pauses in speech synthesis
+ */
+function addBreathingCues(text: string): string {
+  // Don't double-add ellipses
+  if (text.includes("...")) {
+    return text;
+  }
+  
+  return text
+    // Add pause after spatial positioning phrases
+    .replace(/(Stand here|Let's pause|Come stand|Right here|Párate aquí|Pausemos aquí)([^.!?])/g, "$1...$2")
+    // Add pause after spatial direction phrases
+    .replace(/(Turn slightly|Look straight|Turn your gaze|Look up|Direct your attention|Gira ligeramente|Mira directamente)([^.!?])/g, "$1...$2")
+    // Add pause after "Let's" / "Vamos" phrases for natural flow
+    .replace(/(Let's [^.!?]{10,40})([.!?])/g, "$1...$2")
+    .replace(/(Vamos [^.!?]{10,40})([.!?])/g, "$1...$2")
+    // Add pause between short sentences for breathing
+    .replace(/\. ([A-Z][^.!?]{0,40})\./g, "... $1.")
+    // Add pause after questions
+    .replace(/\? ([A-Z])/g, "?... $1")
+    // Ensure natural pauses in longer sentences (mid-sentence break)
+    .replace(/([^.!?]{60,})([.!?])/g, (match, before, punct) => {
+      const midPoint = Math.floor(before.length / 2);
+      const lastComma = before.lastIndexOf(",", midPoint);
+      const lastSpace = before.lastIndexOf(" ", midPoint);
+      const breakPoint = lastComma > 0 ? lastComma : lastSpace;
+      if (breakPoint > 20 && breakPoint < before.length - 20) {
+        return before.slice(0, breakPoint + 1) + "..." + before.slice(breakPoint + 1) + punct;
+      }
+      return match;
+    });
+}
+
+/**
+ * Generate spoken content from stop data (embodied, spatial guide)
+ * Creates a human companion feel with spatial language
  */
 export function generateSpokenContent(data: StopData): SpokenStopContent {
   const { title, artist, year, description, sectionName, floor, isFirstStop, tourVibe = "highlights", provenanceInfo, language = "en" } = data;
@@ -238,8 +378,11 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   const cleanTitle = cleanForSpeech(title);
   const cleanDesc = cleanForSpeech(description);
   
-  // Get language-specific openers
+  // Get language-specific patterns
   const langOpeners = OPENERS[language];
+  const arrivalPhrases = ARRIVAL_PHRASES[language];
+  const lookAtPhrases = LOOK_AT_PHRASES[language];
+  const transitionPhrases = TRANSITION_PHRASES[language];
   
   // Build attribution string (language-specific)
   let attribution = "";
@@ -257,80 +400,123 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     }
   }
 
-  // Generate short spoken (1-2 sentences)
-  let shortSpoken: string;
-  
+  // 1. ARRIVAL SPOKEN - Spatial positioning, like standing together
+  let arrivalSpoken: string;
   if (isFirstStop) {
-    const opener = randomFrom(langOpeners.firstStop);
-    shortSpoken = `${opener} ${cleanTitle}${attribution ? `, ${attribution}` : ""}. ${shortenDescription(cleanDesc, 1)}`;
+    arrivalSpoken = language === "en" 
+      ? "Welcome... stand here with me for a moment."
+      : "Bienvenido... párate aquí conmigo un momento.";
   } else {
-    const opener = randomFrom(langOpeners[tourVibe] || langOpeners.highlights);
-    shortSpoken = `${opener} ${cleanTitle}${attribution ? `, ${attribution}` : ""}. ${shortenDescription(cleanDesc, 1)}`;
+    arrivalSpoken = randomFrom(arrivalPhrases);
   }
   
-  // Add disclaimer for low-confidence content
+  // 2. LOOK AT SPOKEN - Directing attention spatially
+  const lookAtSpoken = `${randomFrom(lookAtPhrases)} ${cleanTitle}${attribution ? `, ${attribution}` : ""}.`;
+  
+  // 3. CONTEXT SPOKEN - Information about what they're seeing (with breathing cues)
+  let contextSpoken = shortenDescription(cleanDesc, 2);
+  // Add natural pauses in the middle of longer descriptions
+  if (contextSpoken.length > 80) {
+    const midPoint = Math.floor(contextSpoken.length / 2);
+    const lastSpace = contextSpoken.lastIndexOf(" ", midPoint);
+    if (lastSpace > 0) {
+      contextSpoken = contextSpoken.slice(0, lastSpace) + "..." + contextSpoken.slice(lastSpace + 1);
+    }
+  }
+  
+  // Add disclaimer if needed
   if (needsDisclaimer) {
     const disclaimer = randomFrom(LOW_CONFIDENCE_DISCLAIMERS[language]);
-    shortSpoken = `${disclaimer} ${shortSpoken}`;
+    contextSpoken = `${disclaimer} ${contextSpoken}`;
   }
-
-  // Generate walking direction
-  const walkingSpoken = generateWalkingDirection(sectionName, floor);
-
-  // Generate deeper content (also add disclaimer if low confidence)
-  let deeperSpoken = generateDeeperContent(cleanTitle, cleanDesc, attribution, tourVibe);
-  if (needsDisclaimer) {
+  
+  // 4. TRANSITION SPOKEN - Moving to next stop (spatial movement)
+  const transitionSpoken = generateWalkingDirection(sectionName, floor, language);
+  
+  // Legacy fields for backward compatibility
+  const shortSpoken = `${arrivalSpoken} ${lookAtSpoken}`;
+  const walkingSpoken = transitionSpoken;
+  
+  // Generate deeper content
+  let deeperSpoken = generateDeeperContent(cleanTitle, cleanDesc, attribution, tourVibe, language);
+  if (needsDisclaimer && language === "en") {
     deeperSpoken = `Please note this is based on general knowledge. ${deeperSpoken}`;
+  } else if (needsDisclaimer && language === "es") {
+    deeperSpoken = `Ten en cuenta que esto se basa en conocimiento general. ${deeperSpoken}`;
   }
 
+  // Add breathing cues to all spoken segments
   return {
-    shortSpoken: cleanForSpeech(shortSpoken),
-    walkingSpoken: cleanForSpeech(walkingSpoken),
-    deeperSpoken: cleanForSpeech(deeperSpoken),
+    arrivalSpoken: addBreathingCues(cleanForSpeech(arrivalSpoken)),
+    lookAtSpoken: addBreathingCues(cleanForSpeech(lookAtSpoken)),
+    contextSpoken: addBreathingCues(cleanForSpeech(contextSpoken)),
+    transitionSpoken: addBreathingCues(cleanForSpeech(transitionSpoken)),
+    shortSpoken: addBreathingCues(cleanForSpeech(shortSpoken)),
+    walkingSpoken: addBreathingCues(cleanForSpeech(walkingSpoken)),
+    deeperSpoken: deeperSpoken ? addBreathingCues(cleanForSpeech(deeperSpoken)) : undefined,
     hasDisclaimer: needsDisclaimer || false,
   };
 }
 
 /**
- * Generate a walking direction based on section hints
+ * Generate a walking direction based on section hints (spatial, embodied)
  */
-function generateWalkingDirection(sectionName: string, floor?: string): string {
+function generateWalkingDirection(sectionName: string, floor?: string, language: Language = "en"): string {
+  const templates = WALKING_TEMPLATES[language];
+  
   // Simple heuristics based on common section naming patterns
   const lowerSection = sectionName.toLowerCase();
   
   if (lowerSection.includes("entrance") || lowerSection.includes("lobby")) {
-    return randomFrom(WALKING_TEMPLATES.straight);
+    return randomFrom(templates.straight);
   }
   if (lowerSection.includes("wing") || lowerSection.includes("gallery")) {
     if (lowerSection.includes("east") || lowerSection.includes("right")) {
-      return randomFrom(WALKING_TEMPLATES.right);
+      return randomFrom(templates.right);
     }
     if (lowerSection.includes("west") || lowerSection.includes("left")) {
-      return randomFrom(WALKING_TEMPLATES.left);
+      return randomFrom(templates.left);
     }
   }
   if (floor && (floor.includes("2") || floor.includes("upper") || floor.includes("second"))) {
-    return randomFrom(WALKING_TEMPLATES.stairs);
+    return randomFrom(templates.stairs);
   }
   
   // Default to nearby
-  return randomFrom(WALKING_TEMPLATES.nearby);
+  return randomFrom(templates.nearby);
 }
 
 /**
- * Generate deeper exploration content
+ * Generate deeper exploration content (multilingual)
  */
 function generateDeeperContent(
   title: string, 
   description: string, 
   attribution: string,
-  vibe: string
+  vibe: string,
+  language: Language = "en"
 ): string {
   // Use the full description for deeper content
   const sentences = description.match(/[^.!?]+[.!?]+/g) || [description];
   
+  const endings: Record<Language, Record<string, string[]>> = {
+    en: {
+      highlights: ["Notice how the artist captured this moment.", "What stands out to you?"],
+      deep: ["Consider the historical context here.", "There's so much depth to explore."],
+      chill: ["Pretty fascinating, right?", "Take your time with this one."],
+    },
+    es: {
+      highlights: ["Observa cómo el artista capturó este momento.", "¿Qué te llama la atención?"],
+      deep: ["Considera el contexto histórico aquí.", "Hay tanta profundidad por explorar."],
+      chill: ["Bastante fascinante, ¿verdad?", "Tómate tu tiempo con esta."],
+    },
+  };
+  
   if (sentences.length <= 2) {
     // If description is short, add some context
+    if (language === "es") {
+      return `${title} ${attribution ? `fue creado ${attribution}. ` : "es "}${description} Tómate tu tiempo para notar los detalles que llamen tu atención.`;
+    }
     return `${title} ${attribution ? `was created ${attribution}. ` : "is "}${description} Take your time to notice the details that catch your eye.`;
   }
   
@@ -338,13 +524,7 @@ function generateDeeperContent(
   const deepContent = sentences.slice(0, Math.min(4, sentences.length)).join(" ");
   
   // Add a reflective ending based on vibe
-  const endings: Record<string, string[]> = {
-    highlights: ["Notice how the artist captured this moment.", "What stands out to you?"],
-    deep: ["Consider the historical context here.", "There's so much depth to explore."],
-    chill: ["Pretty fascinating, right?", "Take your time with this one."],
-  };
-  
-  const ending = randomFrom(endings[vibe] || endings.highlights);
+  const ending = randomFrom(endings[language][vibe] || endings[language].highlights);
   return `${deepContent} ${ending}`;
 }
 

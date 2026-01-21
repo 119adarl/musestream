@@ -45,10 +45,18 @@ export interface VisitPlanStop {
   sectionHint: string;
   /** Estimated duration at this stop in minutes */
   durationMin: number;
-  /** Short spoken text for TTS (1-3 sentences, auto-played) */
+  /** Short spoken text for TTS (legacy, use embodied fields) */
   shortSpokenText: string;
-  /** Walking instruction to reach this stop */
+  /** Walking instruction to reach this stop (legacy, use transitionSpoken) */
   walkingInstruction: string;
+  /** Embodied arrival - spatial positioning when arriving at stop */
+  arrivalSpoken?: string;
+  /** Embodied look-at - directing attention spatially */
+  lookAtSpoken?: string;
+  /** Context about what they're seeing */
+  contextSpoken?: string;
+  /** Transition to next stop - spatial movement */
+  transitionSpoken?: string;
   /** Data provenance label (legacy, use provenanceInfo) */
   dataProvenance: DataProvenance;
   /** Full provenance metadata with sources and confidence */
