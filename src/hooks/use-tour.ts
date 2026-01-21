@@ -22,6 +22,12 @@ interface UseTourOptions {
   onStopIndexChange?: (index: number) => void;
 }
 
+interface ConversationMessage {
+  role: "user" | "assistant";
+  content: string;
+  timestamp: string;
+}
+
 interface UseTourReturn {
   state: TourState;
   visitPlan: VisitPlan | null;
@@ -33,6 +39,10 @@ interface UseTourReturn {
   currentChunkIndex: number;
   totalChunks: number;
   sessionId: string | null;
+  /** Conversation history for Q&A context */
+  conversationHistory: ConversationMessage[];
+  /** Whether tour is currently interrupted by Q&A */
+  isInterrupted: boolean;
   generateTour: (museumId: string, preferences?: { duration?: number; vibe?: string }) => Promise<string | null>;
   loadPlan: (plan: VisitPlan, stopIndex?: number) => void;
   nextStop: () => void;
@@ -40,6 +50,10 @@ interface UseTourReturn {
   togglePlayPause: () => void;
   speakCurrentStop: () => void;
   speakText: (text: string) => Promise<void>;
+  /** Interrupt current narration to answer a question */
+  interruptForQuestion: (question: string) => Promise<void>;
+  /** Resume tour after Q&A */
+  resumeAfterQuestion: () => Promise<void>;
   setPacing: (pacing: VoicePacing) => void;
   setVoiceStyle: (style: VoiceStyle) => void;
   stopSpeaking: () => void;
@@ -59,6 +73,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   const [voiceStyle, setVoiceStyleState] = useState<VoiceStyle>("normal");
   const [currentChunkIndex, setCurrentChunkIndex] = useState(0);
   const [totalChunks, setTotalChunks] = useState(0);
+  const [conversationHistory, setConversationHistory] = useState<ConversationMessage[]>([]);
+  const [isInterrupted, setIsInterrupted] = useState(false);
 
   const speechSynthRef = useRef<SpeechSynthesisUtterance | null>(null);
   const autoStartTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -66,6 +82,9 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   const isPlayingRef = useRef(false);
   const shouldContinueRef = useRef(true);
   const hasAutoStartedRef = useRef(false);
+  // Store interrupted state for resuming
+  const interruptedChunkIndexRef = useRef(0);
+  const interruptedQueueRef = useRef<TTSChunk[]>([]);
 
   const currentStop = visitPlan?.stops[currentStopIndex] ?? null;
 
@@ -174,15 +193,16 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   /**
    * Process the chunk queue sequentially with pauses
    * Handles ellipses as natural breathing pauses
+   * @param startIndex - Index to start from (for resuming after interruption)
    */
-  const processChunkQueue = useCallback(async () => {
-    if (isPlayingRef.current) return;
+  const processChunkQueue = useCallback(async (startIndex: number = 0) => {
+    if (isPlayingRef.current && startIndex === 0) return;
     isPlayingRef.current = true;
     shouldContinueRef.current = true;
 
     const queue = chunkQueueRef.current;
     
-    for (let i = 0; i < queue.length; i++) {
+    for (let i = startIndex; i < queue.length; i++) {
       if (!shouldContinueRef.current) break;
 
       setCurrentChunkIndex(i);
@@ -210,9 +230,9 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     }
 
     isPlayingRef.current = false;
-    setCurrentChunkIndex(0);
     
     if (shouldContinueRef.current) {
+      setCurrentChunkIndex(0);
       setState("ready");
     }
   }, [speakChunk]);
@@ -226,6 +246,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     chunkQueueRef.current = [];
     setCurrentChunkIndex(0);
     setTotalChunks(0);
+    setIsInterrupted(false);
 
     if (typeof window !== "undefined" && window.speechSynthesis) {
       window.speechSynthesis.cancel();
@@ -233,6 +254,111 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
 
     setState("ready");
   }, []);
+
+  /**
+   * Interrupt current narration to answer a question
+   */
+  const interruptForQuestion = useCallback(async (question: string) => {
+    // Pause current speech
+    if (typeof window !== "undefined" && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+
+    // Save current state for resuming
+    interruptedChunkIndexRef.current = currentChunkIndex;
+    interruptedQueueRef.current = [...chunkQueueRef.current];
+
+    setIsInterrupted(true);
+    setState("paused");
+    shouldContinueRef.current = false;
+    isPlayingRef.current = false;
+
+    // Add user question to conversation history
+    const userMessage: ConversationMessage = {
+      role: "user",
+      content: question,
+      timestamp: new Date().toISOString(),
+    };
+    setConversationHistory((prev) => [...prev, userMessage]);
+
+    try {
+      // Get answer from Q&A API
+      const response = await fetch("/api/qa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question,
+          museumId: visitPlan?.museumId || "",
+          visitPlanId: visitPlan?.id,
+          currentStopId: currentStop?.id,
+          conversationHistory: conversationHistory.map((m) => ({
+            role: m.role,
+            content: m.content,
+          })),
+          language,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!data.success || !data.answer) {
+        throw new Error(data.error || "Failed to get answer");
+      }
+
+      // Add assistant answer to conversation history
+      const assistantMessage: ConversationMessage = {
+        role: "assistant",
+        content: data.answer,
+        timestamp: new Date().toISOString(),
+      };
+      setConversationHistory((prev) => [...prev, assistantMessage]);
+
+      // Speak the answer
+      await speakText(data.answer);
+    } catch (err) {
+      console.error("Q&A error:", err);
+      const errorMsg = language === "es"
+        ? "Lo siento, no pude procesar tu pregunta. ¿Puedes repetirla?"
+        : "Sorry, I couldn't process your question. Can you repeat it?";
+      await speakText(errorMsg);
+    }
+  }, [visitPlan, currentStop, conversationHistory, language, currentChunkIndex, speakText]);
+
+  /**
+   * Resume tour after Q&A with smooth transition
+   */
+  const resumeAfterQuestion = useCallback(async () => {
+    setIsInterrupted(false);
+
+    // Get return phrase
+    try {
+      const returnPhraseRes = await fetch(`/api/qa/return-phrase?language=${language}`);
+      const returnPhraseData = await returnPhraseRes.json();
+      const returnPhrase = returnPhraseData.phrase || (language === "es" ? "Como decía..." : "As I was saying...");
+
+      // Speak return phrase
+      await speakText(returnPhrase);
+
+      // Brief pause before resuming
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    } catch (err) {
+      console.error("Error getting return phrase:", err);
+      // Continue anyway
+    }
+
+    // Resume from where we left off
+    if (interruptedQueueRef.current.length > 0 && interruptedChunkIndexRef.current < interruptedQueueRef.current.length) {
+      chunkQueueRef.current = interruptedQueueRef.current;
+      setTotalChunks(interruptedQueueRef.current.length);
+      setState("speaking");
+      
+      // Resume from the interrupted chunk
+      await processChunkQueue(interruptedChunkIndexRef.current);
+    } else {
+      // If we can't resume, restart the current stop
+      await speakCurrentStop();
+    }
+  }, [language, speakText, processChunkQueue, speakCurrentStop]);
 
   /**
    * Speak the current stop's text with chunking (embodied, spatial guide)
@@ -283,8 +409,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       setTotalChunks(data.chunks.length);
       setCurrentChunkIndex(0);
 
-      // Process chunks sequentially
-      await processChunkQueue();
+      // Process chunks sequentially (start from beginning)
+      await processChunkQueue(0);
     } catch (err) {
       console.error("TTS error:", err);
       setState("ready");
@@ -318,7 +444,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       setTotalChunks(data.chunks.length);
       setCurrentChunkIndex(0);
 
-      await processChunkQueue();
+      await processChunkQueue(0);
     } catch (err) {
       console.error("TTS error:", err);
       setState("ready");
@@ -499,6 +625,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     currentChunkIndex,
     totalChunks,
     sessionId,
+    conversationHistory,
+    isInterrupted,
     generateTour,
     loadPlan,
     nextStop,
@@ -506,6 +634,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     togglePlayPause,
     speakCurrentStop,
     speakText,
+    interruptForQuestion,
+    resumeAfterQuestion,
     setPacing,
     setVoiceStyle,
     stopSpeaking,

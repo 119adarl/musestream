@@ -26,6 +26,7 @@ import { useAudioQueue } from "@/hooks/use-audio-queue";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
 import { ProvenanceBadge } from "@/components/provenance-badge";
 import { ScanButton } from "@/components/scan-button";
+import { QAButton } from "@/components/qa-button";
 import { useI18n, formatTranslation } from "@/lib/i18n/context";
 import { LanguageSelector } from "@/components/language-selector";
 import type { VoicePacing } from "@/lib/voice-config";
@@ -181,6 +182,8 @@ function VisitContent() {
     pacing,
     currentChunkIndex,
     totalChunks,
+    conversationHistory,
+    isInterrupted,
     generateTour,
     loadPlan,
     nextStop,
@@ -188,6 +191,8 @@ function VisitContent() {
     togglePlayPause,
     speakCurrentStop,
     speakText,
+    interruptForQuestion,
+    resumeAfterQuestion,
     setPacing,
   } = useTour({ 
     initialPlan, 
@@ -253,6 +258,22 @@ function VisitContent() {
   const isLoading = state === "generating" || state === "idle" || sessionLoading;
   const hasNextStop = visitPlan && currentStopIndex < visitPlan.stops.length - 1;
   const hasPreviousStop = currentStopIndex > 0;
+
+  // Auto-resume after Q&A if interrupted and answer is complete
+  useEffect(() => {
+    if (isInterrupted && state === "ready" && !isPlaying && conversationHistory.length > 0) {
+      // Check if the last message was from the assistant (answer complete)
+      const lastMessage = conversationHistory[conversationHistory.length - 1];
+      if (lastMessage.role === "assistant") {
+        // User finished asking, auto-resume tour after a brief pause
+        const timer = setTimeout(() => {
+          resumeAfterQuestion();
+        }, 2000); // 2 second pause after answer before resuming
+        
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [isInterrupted, state, isPlaying, conversationHistory, resumeAfterQuestion]);
 
   return (
     <main className="min-h-dvh bg-background flex flex-col">
@@ -472,14 +493,15 @@ function VisitContent() {
       >
         {/* Secondary actions row */}
         <div className="grid grid-cols-3 gap-3 mb-4">
-          {/* Ask / Mic */}
-          <Button
-            variant="outline"
-            className="h-16 flex-col gap-1 rounded-xl border-border hover:bg-accent/50 touch-target"
-          >
-            <Mic className="w-6 h-6 text-[var(--sage)]" />
-            <span className="text-xs font-medium">Ask</span>
-          </Button>
+          {/* Ask / Mic - Q&A with voice interruption */}
+          <QAButton
+            onQuestion={async (question) => {
+              await interruptForQuestion(question);
+            }}
+            isActive={isInterrupted}
+            isSpeaking={isPlaying}
+            className="h-16"
+          />
 
           {/* Scan */}
           <Button

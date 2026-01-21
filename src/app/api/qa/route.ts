@@ -1,0 +1,260 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSyncedMuseum } from "@/lib/providers";
+import { prisma } from "@/lib/db";
+import type { VisitPlan, VisitPlanStop } from "@/types/tour";
+
+interface QARequest {
+  question: string;
+  museumId: string;
+  visitPlanId?: string;
+  currentStopId?: string;
+  conversationHistory?: Array<{ role: "user" | "assistant"; content: string }>;
+  language?: "en" | "es";
+}
+
+interface QAResponse {
+  success: boolean;
+  answer?: string;
+  /** Whether this was a follow-up question */
+  isFollowUp?: boolean;
+  error?: string;
+}
+
+/**
+ * Generate conversational return phrases (multilingual)
+ */
+const RETURN_PHRASES: Record<string, string[]> = {
+  en: [
+    "As I was saying...",
+    "Let me continue...",
+    "Back to what we were looking at...",
+    "Where were we? Right...",
+  ],
+  es: [
+    "Como decía...",
+    "Déjame continuar...",
+    "Volvamos a lo que estábamos viendo...",
+    "¿Dónde estábamos? Ah sí...",
+  ],
+};
+
+/**
+ * Generate contextual answer based on question and current tour context
+ * In production, this would use an LLM with the museum data as context
+ */
+function generateAnswer(
+  question: string,
+  museumId: string,
+  currentStop: VisitPlanStop | null,
+  visitPlan: VisitPlan | null,
+  conversationHistory: Array<{ role: "user" | "assistant"; content: string }> = [],
+  language: "en" | "es" = "en"
+): string {
+  const lowerQuestion = question.toLowerCase();
+  
+  // Check if this is a follow-up question
+  const isFollowUp = conversationHistory.length > 0;
+  
+  // Get museum context
+  const museum = getSyncedMuseum(museumId);
+  const museumName = museum?.name || visitPlan?.museumName || "this museum";
+  
+  // Common question patterns and responses
+  if (lowerQuestion.includes("what does that mean") || lowerQuestion.includes("qué significa")) {
+    if (currentStop) {
+      return language === "es"
+        ? `"${currentStop.title}" se refiere a ${currentStop.contextSpoken || currentStop.shortSpokenText}. Es una pieza importante en la colección de ${museumName}.`
+        : `"${currentStop.title}" refers to ${currentStop.contextSpoken || currentStop.shortSpokenText}. It's an important piece in ${museumName}'s collection.`;
+    }
+    return language === "es"
+      ? "Me refiero a la pieza que estamos viendo ahora. ¿Hay algo específico que te gustaría saber más?"
+      : "I'm referring to the piece we're looking at now. Is there something specific you'd like to know more about?";
+  }
+  
+  if (lowerQuestion.includes("who") || lowerQuestion.includes("quién")) {
+    if (currentStop?.title) {
+      return language === "es"
+        ? `Esta pieza, "${currentStop.title}", ${currentStop.contextSpoken || "es parte de la colección permanente."}`
+        : `This piece, "${currentStop.title}", ${currentStop.contextSpoken || "is part of the permanent collection."}`;
+    }
+  }
+  
+  if (lowerQuestion.includes("when") || lowerQuestion.includes("cuándo")) {
+    if (currentStop?.title) {
+      return language === "es"
+        ? `"${currentStop.title}" ${currentStop.contextSpoken || "fue creado en un período histórico significativo."}`
+        : `"${currentStop.title}" ${currentStop.contextSpoken || "was created during a significant historical period."}`;
+    }
+  }
+  
+  if (lowerQuestion.includes("why") || lowerQuestion.includes("por qué")) {
+    return language === "es"
+      ? `Es una excelente pregunta. ${currentStop?.contextSpoken || "Esta pieza es importante porque representa un momento clave en la historia del arte."}`
+      : `That's a great question. ${currentStop?.contextSpoken || "This piece is important because it represents a key moment in art history."}`;
+  }
+  
+  if (lowerQuestion.includes("tell me more") || lowerQuestion.includes("cuéntame más")) {
+    if (currentStop?.contextSpoken) {
+      return language === "es"
+        ? `${currentStop.contextSpoken} Hay mucho más que explorar aquí. ¿Qué te interesa más?`
+        : `${currentStop.contextSpoken} There's so much more to explore here. What interests you most?`;
+    }
+  }
+  
+  // Default contextual response
+  if (currentStop) {
+    return language === "es"
+      ? `Sobre "${currentStop.title}"... ${currentStop.contextSpoken || currentStop.shortSpokenText}. ¿Hay algo más específico que te gustaría saber?`
+      : `About "${currentStop.title}"... ${currentStop.contextSpoken || currentStop.shortSpokenText}. Is there something more specific you'd like to know?`;
+  }
+  
+  return language === "es"
+    ? "Estoy aquí para ayudarte. ¿Qué te gustaría saber sobre la colección?"
+    : "I'm here to help. What would you like to know about the collection?";
+}
+
+/**
+ * Get return phrase for smooth transition back to tour
+ */
+function getReturnPhrase(language: "en" | "es" = "en"): string {
+  const phrases = RETURN_PHRASES[language] || RETURN_PHRASES.en;
+  return phrases[Math.floor(Math.random() * phrases.length)];
+}
+
+/**
+ * POST /api/qa
+ * Process a question and return a conversational answer
+ * 
+ * Request:
+ * - question: string
+ * - museumId: string
+ * - visitPlanId?: string
+ * - currentStopId?: string
+ * - conversationHistory?: Array<{role, content}>
+ * - language?: "en" | "es"
+ * 
+ * Response:
+ * - answer: string (conversational response)
+ * - isFollowUp: boolean
+ */
+export async function POST(request: NextRequest): Promise<NextResponse<QAResponse>> {
+  try {
+    const body: QARequest = await request.json();
+    const {
+      question,
+      museumId,
+      visitPlanId,
+      currentStopId,
+      conversationHistory = [],
+      language = "en",
+    } = body;
+
+    if (!question || !question.trim()) {
+      return NextResponse.json(
+        { success: false, error: "Question is required" },
+        { status: 400 }
+      );
+    }
+
+    if (!museumId) {
+      return NextResponse.json(
+        { success: false, error: "museumId is required" },
+        { status: 400 }
+      );
+    }
+
+    // Get current stop context if available
+    let currentStop: VisitPlanStop | null = null;
+    let visitPlan: VisitPlan | null = null;
+
+    if (visitPlanId && currentStopId) {
+      try {
+        // Fetch visit plan and stop from database
+        const dbPlan = await prisma.visitPlan.findUnique({
+          where: { id: visitPlanId },
+          include: {
+            stops: {
+              where: { id: currentStopId },
+              orderBy: { order: "asc" },
+            },
+          },
+        });
+
+        if (dbPlan && dbPlan.stops.length > 0) {
+          const dbStop = dbPlan.stops[0];
+          currentStop = {
+            id: dbStop.id,
+            visitPlanId: dbStop.visitPlanId,
+            order: dbStop.order,
+            title: dbStop.title,
+            sectionHint: dbStop.sectionHint,
+            durationMin: dbStop.durationMin,
+            shortSpokenText: dbStop.shortSpokenText,
+            walkingInstruction: dbStop.walkingInstruction,
+            arrivalSpoken: dbStop.shortSpokenText, // Fallback
+            lookAtSpoken: dbStop.shortSpokenText, // Fallback
+            contextSpoken: dbStop.shortSpokenText, // Fallback
+            transitionSpoken: dbStop.walkingInstruction, // Fallback
+            dataProvenance: dbStop.dataProvenance as VisitPlanStop["dataProvenance"],
+            provenanceInfo: {
+              provenance: dbStop.dataProvenance as VisitPlanStop["dataProvenance"],
+              sources: JSON.parse(dbStop.provenanceSources || "[]"),
+              confidence: dbStop.provenanceConfidence,
+              note: dbStop.provenanceNote || undefined,
+            },
+          };
+
+          visitPlan = {
+            id: dbPlan.id,
+            museumId: dbPlan.museumId,
+            museumName: dbPlan.museumName,
+            durationMin: dbPlan.durationMin,
+            stops: [], // We don't need all stops for Q&A
+          };
+        }
+      } catch (err) {
+        console.error("Error fetching visit plan:", err);
+        // Continue without DB context
+      }
+    }
+
+    // Generate conversational answer
+    const answer = generateAnswer(
+      question,
+      museumId,
+      currentStop,
+      visitPlan,
+      conversationHistory,
+      language
+    );
+
+    // Check if this is a follow-up question
+    const isFollowUp = conversationHistory.length > 0;
+
+    return NextResponse.json({
+      success: true,
+      answer,
+      isFollowUp,
+    });
+  } catch (error) {
+    console.error("[/api/qa] Error:", error);
+    return NextResponse.json(
+      {
+        success: false,
+        error: error instanceof Error ? error.message : "Failed to process question",
+      },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * GET /api/qa/return-phrase
+ * Get a random return phrase for smooth tour continuation
+ */
+export async function GET(request: NextRequest): Promise<NextResponse<{ phrase: string }>> {
+  const language = (request.nextUrl.searchParams.get("language") || "en") as "en" | "es";
+  const phrase = getReturnPhrase(language);
+  
+  return NextResponse.json({ phrase });
+}
