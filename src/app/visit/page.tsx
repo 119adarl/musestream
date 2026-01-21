@@ -154,8 +154,8 @@ function VisitContent() {
 
   // Proactive helper for practical suggestions
   const proactiveHelper = useProactiveHelper();
-  const tourStartTimeRef = useRef<number>(Date.now());
-  const lastBreakTimeRef = useRef<number>(Date.now());
+  const tourStartTimeRef = useRef<number>(0); // Will be initialized when tour starts
+  const lastBreakTimeRef = useRef<number>(0); // Will be initialized when tour starts
   const stopStartTimesRef = useRef<number[]>([]);
 
   useEffect(() => {
