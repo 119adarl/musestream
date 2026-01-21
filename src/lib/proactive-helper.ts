@@ -1,0 +1,212 @@
+/**
+ * Proactive Helper System
+ * Suggests practical things like bathroom breaks, rest spots, café timing
+ * Based on time and movement data to feel experienced and caring
+ */
+
+export type SuggestionType = "bathroom" | "rest" | "cafe" | "quieter" | "gift_shop";
+
+export interface ProactiveSuggestion {
+  type: SuggestionType;
+  text: string;
+  /** Priority (0.0 - 1.0), higher = more urgent */
+  priority: number;
+  /** When this suggestion should be shown (in seconds from tour start) */
+  suggestedAt: number;
+}
+
+export interface TourContext {
+  /** Total time spent in tour (seconds) */
+  tourDuration: number;
+  /** Number of stops visited */
+  stopsVisited: number;
+  /** Average time per stop (seconds) */
+  averageStopTime: number;
+  /** Time since last break (seconds) */
+  timeSinceLastBreak: number;
+  /** Current stop index */
+  currentStopIndex: number;
+  /** Total stops in tour */
+  totalStops: number;
+  /** Whether user seems tired (from emotional awareness) */
+  seemsTired?: boolean;
+  /** Whether user seems rushed (from emotional awareness) */
+  seemsRushed?: boolean;
+}
+
+/**
+ * Generate proactive suggestions based on tour context
+ */
+export function generateProactiveSuggestions(
+  context: TourContext,
+  language: "en" | "es" = "en"
+): ProactiveSuggestion[] {
+  const suggestions: ProactiveSuggestion[] = [];
+  const { tourDuration, stopsVisited, averageStopTime, timeSinceLastBreak, currentStopIndex, totalStops, seemsTired, seemsRushed } = context;
+
+  // 1. BATHROOM BREAKS
+  // Suggest after 45 minutes or if tour is >60 minutes and at a good stopping point
+  if (tourDuration > 45 * 60 && timeSinceLastBreak > 30 * 60) {
+    // Only suggest at natural stopping points (not in middle of a section)
+    if (currentStopIndex > 0 && currentStopIndex % 3 === 0) {
+      suggestions.push({
+        type: "bathroom",
+        text: language === "es"
+          ? "Por cierto, si necesitas un descanso, los baños están cerca de la entrada principal. Podemos pausar aquí cuando quieras."
+          : "By the way, if you need a break, the restrooms are near the main entrance. We can pause here whenever you'd like.",
+        priority: tourDuration > 60 * 60 ? 0.8 : 0.5,
+        suggestedAt: tourDuration,
+      });
+    }
+  }
+
+  // 2. REST SPOTS
+  // Suggest if user seems tired or has been touring for >90 minutes
+  if ((seemsTired || tourDuration > 90 * 60) && timeSinceLastBreak > 45 * 60) {
+    suggestions.push({
+      type: "rest",
+      text: language === "es"
+        ? "Hay bancos justo aquí si quieres sentarte un momento. No hay prisa—tómate tu tiempo."
+        : "There are benches right here if you'd like to sit for a moment. No rush—take your time.",
+      priority: seemsTired ? 0.9 : 0.6,
+      suggestedAt: tourDuration,
+    });
+  }
+
+  // 3. CAFÉ SUGGESTIONS
+  // Suggest around 60-75% through tour, or if tour is >2 hours
+  const tourProgress = totalStops > 0 ? currentStopIndex / totalStops : 0;
+  if ((tourProgress >= 0.6 && tourProgress <= 0.75) || tourDuration > 120 * 60) {
+    if (timeSinceLastBreak > 60 * 60) {
+      suggestions.push({
+        type: "cafe",
+        text: language === "es"
+          ? "Si te apetece un café o un pequeño descanso, el café está en el segundo piso. Podemos continuar después."
+          : "If you'd like a coffee or a quick break, the café is on the second floor. We can continue after.",
+        priority: tourDuration > 120 * 60 ? 0.7 : 0.5,
+        suggestedAt: tourDuration,
+      });
+    }
+  }
+
+  // 4. QUIETER SECTIONS
+  // Suggest if user seems rushed or if we're in a busy area (heuristic: many stops in short time)
+  if (seemsRushed || (averageStopTime < 30 && stopsVisited > 5)) {
+    // Only suggest if we're not already near the end
+    if (tourProgress < 0.8) {
+      suggestions.push({
+        type: "quieter",
+        text: language === "es"
+          ? "La galería del segundo piso suele estar más tranquila si buscas un espacio más silencioso."
+          : "The second-floor gallery is usually quieter if you're looking for a more peaceful space.",
+        priority: seemsRushed ? 0.6 : 0.4,
+        suggestedAt: tourDuration,
+      });
+    }
+  }
+
+  // 5. GIFT SHOP
+  // Suggest near the end of tour (last 20% of stops)
+  if (tourProgress >= 0.8 && tourProgress < 0.95) {
+    suggestions.push({
+      type: "gift_shop",
+      text: language === "es"
+        ? "La tienda de regalos está cerca de la salida. Si quieres, podemos pasar por ahí al final del recorrido."
+        : "The gift shop is near the exit. If you'd like, we can stop by there at the end of the tour.",
+      priority: 0.4,
+      suggestedAt: tourDuration,
+    });
+  }
+
+  return suggestions;
+}
+
+/**
+ * Check if a suggestion should be shown now
+ * Returns the highest priority suggestion that's ready
+ */
+export function getNextSuggestion(
+  context: TourContext,
+  lastSuggestionTime: number,
+  language: "en" | "es" = "en"
+): ProactiveSuggestion | null {
+  // Don't suggest too frequently (min 5 minutes between suggestions)
+  const timeSinceLastSuggestion = (Date.now() / 1000) - lastSuggestionTime;
+  if (timeSinceLastSuggestion < 5 * 60) {
+    return null;
+  }
+
+  const suggestions = generateProactiveSuggestions(context, language);
+  
+  if (suggestions.length === 0) {
+    return null;
+  }
+
+  // Sort by priority (highest first)
+  suggestions.sort((a, b) => b.priority - a.priority);
+
+  // Return highest priority suggestion
+  return suggestions[0];
+}
+
+/**
+ * Format suggestion for natural speech
+ */
+export function formatSuggestion(suggestion: ProactiveSuggestion, language: "en" | "es" = "en"): string {
+  // Add natural transitions based on type
+  const transitions: Record<SuggestionType, Record<"en" | "es", string[]>> = {
+    bathroom: {
+      en: ["Just so you know...", "By the way...", "Quick note..."],
+      es: ["Solo para que sepas...", "Por cierto...", "Nota rápida..."],
+    },
+    rest: {
+      en: ["If you need a moment...", "Feel free to...", "Just a heads up..."],
+      es: ["Si necesitas un momento...", "Siéntete libre de...", "Solo para avisarte..."],
+    },
+    cafe: {
+      en: ["If you'd like a break...", "Just letting you know...", "In case you're interested..."],
+      es: ["Si quieres un descanso...", "Solo para informarte...", "Por si te interesa..."],
+    },
+    quieter: {
+      en: ["If it's getting busy...", "Just a tip...", "In case you want some quiet..."],
+      es: ["Si se está poniendo ocupado...", "Solo un consejo...", "Por si quieres algo de tranquilidad..."],
+    },
+    gift_shop: {
+      en: ["Before we finish...", "Just so you know...", "In case you're interested..."],
+      es: ["Antes de terminar...", "Solo para que sepas...", "Por si te interesa..."],
+    },
+  };
+
+  const transitionOptions = transitions[suggestion.type][language];
+  const transition = transitionOptions[Math.floor(Math.random() * transitionOptions.length)];
+
+  return `${transition} ${suggestion.text}`;
+}
+
+/**
+ * Check if we're at a good stopping point for a suggestion
+ * (Not in the middle of explaining something important)
+ */
+export function isGoodStoppingPoint(
+  currentStopIndex: number,
+  totalStops: number,
+  timeSinceLastStop: number
+): boolean {
+  // Good stopping points:
+  // - After completing a stop (not mid-explanation)
+  // - At natural breaks (every 3-4 stops)
+  // - Not at the very beginning (first 2 stops)
+  // - Not at the very end (last stop)
+
+  if (currentStopIndex < 2 || currentStopIndex >= totalStops - 1) {
+    return false;
+  }
+
+  // Good if we've been at current stop for at least 30 seconds
+  if (timeSinceLastStop < 30) {
+    return false;
+  }
+
+  // Good if we're at a natural break point
+  return currentStopIndex % 3 === 0 || currentStopIndex % 4 === 0;
+}

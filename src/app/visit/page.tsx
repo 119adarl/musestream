@@ -24,6 +24,7 @@ import { useTour } from "@/hooks/use-tour";
 import { useSession } from "@/hooks/use-session";
 import { useAudioQueue } from "@/hooks/use-audio-queue";
 import { useVisitorMemory } from "@/hooks/use-visitor-memory";
+import { useProactiveHelper } from "@/hooks/use-proactive-helper";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
 import { ProvenanceBadge } from "@/components/provenance-badge";
 import { ScanButton } from "@/components/scan-button";
@@ -150,6 +151,12 @@ function VisitContent() {
     updateEmotionalSignals,
   } = useVisitorMemory();
 
+  // Proactive helper for practical suggestions
+  const proactiveHelper = useProactiveHelper();
+  const tourStartTimeRef = useRef<number>(Date.now());
+  const lastBreakTimeRef = useRef<number>(Date.now());
+  const stopStartTimesRef = useRef<number[]>([]);
+
   useEffect(() => {
     if (sessionLoading) return;
 
@@ -235,6 +242,11 @@ function VisitContent() {
           stopLingerTracking(prevStop.id);
           const lingerDuration = Math.floor((Date.now() - stopStartTimeRef.current) / 1000);
           trackLingerForEmotion(lingerDuration);
+          stopStartTimesRef.current.push(lingerDuration);
+          // Keep only last 10 stop times
+          if (stopStartTimesRef.current.length > 10) {
+            stopStartTimesRef.current.shift();
+          }
         }
       }
 
@@ -332,6 +344,41 @@ function VisitContent() {
       }
     }
   }, [isInterrupted, state, isPlaying, conversationHistory, resumeAfterQuestion]);
+
+  // Check for proactive suggestions when stop completes
+  useEffect(() => {
+    if (!visitPlan || !currentStop || state !== "ready" || isPlaying) {
+      return;
+    }
+
+    // Calculate tour context
+    const tourDuration = Math.floor((Date.now() - tourStartTimeRef.current) / 1000);
+    const averageStopTime = stopStartTimesRef.current.length > 0
+      ? stopStartTimesRef.current.reduce((a, b) => a + b, 0) / stopStartTimesRef.current.length
+      : 60;
+    const timeSinceLastBreak = Math.floor((Date.now() - lastBreakTimeRef.current) / 1000);
+
+    const tourContext: TourContext = {
+      tourDuration,
+      stopsVisited: currentStopIndex + 1,
+      averageStopTime,
+      timeSinceLastBreak,
+      currentStopIndex,
+      totalStops: visitPlan.stops.length,
+      seemsTired: emotionalContext?.state === "tired",
+      seemsRushed: emotionalContext?.state === "bored",
+    };
+
+    // Check for suggestion
+    const suggestion = proactiveHelper.checkForSuggestion(tourContext, (text) => {
+      // Speak the suggestion naturally
+      speakText(text);
+    });
+
+    if (suggestion) {
+      proactiveHelper.markSuggestionShown();
+    }
+  }, [currentStopIndex, state, isPlaying, visitPlan, currentStop, emotionalContext, proactiveHelper, speakText]);
 
   return (
     <main className="min-h-dvh bg-background flex flex-col">
