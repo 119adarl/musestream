@@ -28,6 +28,7 @@ import { useProactiveHelper } from "@/hooks/use-proactive-helper";
 import type { TourContext } from "@/lib/proactive-helper";
 import { ShareableCard } from "@/components/shareable-card";
 import { determineMuseumPersonality, extractMemorableFacts, type VisitSummary } from "@/lib/museum-personality";
+import { generateTourEnding, formatTourEnding, type TourEndingData } from "@/lib/tour-ending";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
 import { ProvenanceBadge } from "@/components/provenance-badge";
 import { ScanButton } from "@/components/scan-button";
@@ -388,6 +389,26 @@ function VisitContent() {
         language,
       };
 
+      // Generate and speak tour ending
+      const endingData: TourEndingData = {
+        museumName: visitPlan.museumName,
+        stopsVisited: currentStopIndex + 1,
+        totalStops: visitPlan.stops.length,
+        topicsExplored: Array.from(topicsExploredRef.current),
+        questionsAsked: questionsAskedRef.current,
+        duration: tourDuration,
+        language,
+        socialMode: "solo", // Default, could be stored in visit plan in future
+      };
+
+      const ending = generateTourEnding(endingData);
+      const endingScript = formatTourEnding(ending, language);
+      
+      // Speak the ending
+      setTimeout(() => {
+        speakText(endingScript, "calm");
+      }, 1000); // Small delay after completion
+
       setVisitSummary(summary);
       setShowShareCard(true);
     } else {
@@ -746,9 +767,9 @@ function VisitContent() {
           <Button
             className="flex-1 h-14 text-lg font-semibold rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white touch-target"
             onClick={handleNextStop}
-            disabled={!visitPlan}
+            disabled={!visitPlan || (!hasNextStop && showShareCard)}
           >
-            {hasNextStop ? "Next Stop" : "Tour Complete"}
+            {hasNextStop ? "Next Stop" : showShareCard ? "View Summary" : "Tour Complete"}
             {hasNextStop && <ChevronRight className="w-5 h-5 ml-1" />}
           </Button>
         </div>
