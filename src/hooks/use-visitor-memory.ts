@@ -3,11 +3,14 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { getVisitorId } from "@/lib/visitor";
 import type { VisitorPreferences, BehaviorEvent } from "@/lib/visitor-memory";
+import type { EmotionalContext, EmotionalSignals } from "@/lib/emotional-awareness";
 
 interface UseVisitorMemoryReturn {
   preferences: VisitorPreferences | null;
   loading: boolean;
   error: string | null;
+  /** Current emotional context */
+  emotionalContext: EmotionalContext | null;
   /** Track a behavior event */
   trackBehavior: (behavior: BehaviorEvent, sessionId: string) => Promise<void>;
   /** Update preferences manually */
@@ -16,6 +19,10 @@ interface UseVisitorMemoryReturn {
   clearPreferences: () => Promise<void>;
   /** Refresh preferences from server */
   refreshPreferences: () => Promise<void>;
+  /** Update emotional signals */
+  updateEmotionalSignals: (signals: Partial<EmotionalSignals>) => void;
+  /** Get current emotional state */
+  getEmotionalState: () => EmotionalState | null;
 }
 
 /**
@@ -26,6 +33,20 @@ export function useVisitorMemory(): UseVisitorMemoryReturn {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const stopTimersRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
+  
+  // Emotional awareness state
+  const [emotionalSignals, setEmotionalSignals] = useState<EmotionalSignals>({
+    rapidSkips: 0,
+    recentQuestions: 0,
+    averageLingerTime: 0,
+    timeSinceLastInteraction: 0,
+    stopsVisited: 0,
+  });
+  const [emotionalContext, setEmotionalContext] = useState<EmotionalContext | null>(null);
+  const lastInteractionTimeRef = useRef<number>(Date.now());
+  const recentSkipsRef = useRef<number[]>([]); // Timestamps of recent skips
+  const recentQuestionsRef = useRef<number[]>([]); // Timestamps of recent questions
+  const lingerTimesRef = useRef<number[]>([]); // Recent linger durations
 
   /**
    * Get headers with visitor ID
@@ -211,19 +232,121 @@ export function useVisitorMemory(): UseVisitorMemoryReturn {
     };
   }, []);
 
+  /**
+   * Update emotional signals
+   */
+  const updateEmotionalSignals = useCallback((updates: Partial<EmotionalSignals>) => {
+    setEmotionalSignals((prev) => {
+      const updated = { ...prev, ...updates };
+      
+      // Recalculate emotional context
+      const { detectEmotionalState, calculateEmotionalConfidence } = require("@/lib/emotional-awareness");
+      const detectedState = detectEmotionalState(updated);
+      const confidence = calculateEmotionalConfidence(updated, detectedState);
+      
+      setEmotionalContext({
+        state: detectedState,
+        confidence,
+        signals: updated,
+        lastDetectedAt: new Date().toISOString(),
+      });
+      
+      return updated;
+    });
+  }, []);
+
+  /**
+   * Track skip behavior and update emotional signals
+   */
+  const trackSkipForEmotion = useCallback(() => {
+    const now = Date.now();
+    recentSkipsRef.current.push(now);
+    
+    // Keep only skips from last 5 stops (roughly 5-10 minutes)
+    recentSkipsRef.current = recentSkipsRef.current.filter((time) => now - time < 10 * 60 * 1000);
+    
+    // Count rapid skips (within 2 minutes of each other)
+    const rapidSkips = recentSkipsRef.current.filter((time, idx) => {
+      if (idx === 0) return true;
+      return time - recentSkipsRef.current[idx - 1] < 2 * 60 * 1000;
+    }).length;
+    
+    updateEmotionalSignals({ rapidSkips });
+    lastInteractionTimeRef.current = now;
+  }, [updateEmotionalSignals]);
+
+  /**
+   * Track question behavior and update emotional signals
+   */
+  const trackQuestionForEmotion = useCallback(() => {
+    const now = Date.now();
+    recentQuestionsRef.current.push(now);
+    
+    // Keep only questions from last 10 minutes
+    recentQuestionsRef.current = recentQuestionsRef.current.filter((time) => now - time < 10 * 60 * 1000);
+    
+    updateEmotionalSignals({ recentQuestions: recentQuestionsRef.current.length });
+    lastInteractionTimeRef.current = now;
+  }, [updateEmotionalSignals]);
+
+  /**
+   * Track linger time and update emotional signals
+   */
+  const trackLingerForEmotion = useCallback((durationSeconds: number) => {
+    lingerTimesRef.current.push(durationSeconds);
+    
+    // Keep only last 10 linger times
+    if (lingerTimesRef.current.length > 10) {
+      lingerTimesRef.current.shift();
+    }
+    
+    const average = lingerTimesRef.current.reduce((a, b) => a + b, 0) / lingerTimesRef.current.length;
+    updateEmotionalSignals({ averageLingerTime: average });
+    lastInteractionTimeRef.current = Date.now();
+  }, [updateEmotionalSignals]);
+
+  /**
+   * Update time since last interaction
+   */
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const timeSince = Math.floor((Date.now() - lastInteractionTimeRef.current) / 1000);
+      updateEmotionalSignals({ timeSinceLastInteraction: timeSince });
+    }, 5000); // Update every 5 seconds
+    
+    return () => clearInterval(interval);
+  }, [updateEmotionalSignals]);
+
+  /**
+   * Get current emotional state
+   */
+  const getEmotionalState = useCallback((): EmotionalState | null => {
+    return emotionalContext?.state || null;
+  }, [emotionalContext]);
+
   return {
     preferences,
     loading,
     error,
+    emotionalContext,
     trackBehavior,
     updatePreferences,
     clearPreferences,
     refreshPreferences: loadPreferences,
+    updateEmotionalSignals,
+    getEmotionalState,
     // Expose linger tracking helpers
     startLingerTracking,
     stopLingerTracking,
+    // Expose emotional tracking helpers
+    trackSkipForEmotion,
+    trackQuestionForEmotion,
+    trackLingerForEmotion,
   } as UseVisitorMemoryReturn & {
     startLingerTracking: (stopId: string, sessionId: string) => void;
     stopLingerTracking: (stopId: string) => void;
+    trackSkipForEmotion: () => void;
+    trackQuestionForEmotion: () => void;
+    trackLingerForEmotion: (durationSeconds: number) => void;
   };
 }

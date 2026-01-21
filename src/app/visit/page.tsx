@@ -201,6 +201,7 @@ function VisitContent() {
     autoStart: true,
     sessionId: initialSessionId,
     onStopIndexChange: handleStopIndexChange,
+    emotionalState: emotionalContext?.state || null,
   });
 
   // Load initial plan if we got one from storage or session
@@ -211,26 +212,33 @@ function VisitContent() {
   }, [initialPlan, initialStopIndex, visitPlan, loadPlan]);
 
   // Track behavior: start lingering timer when stop changes
+  const stopStartTimeRef = useRef<number>(Date.now());
+  
   useEffect(() => {
     if (currentStop && initialSessionId) {
-      // Stop tracking previous stop
+      // Calculate linger time for previous stop
       if (currentStopIndex > 0) {
         const prevStop = visitPlan?.stops[currentStopIndex - 1];
         if (prevStop) {
           stopLingerTracking(prevStop.id);
+          const lingerDuration = Math.floor((Date.now() - stopStartTimeRef.current) / 1000);
+          trackLingerForEmotion(lingerDuration);
         }
       }
 
       // Start tracking current stop
+      stopStartTimeRef.current = Date.now();
       startLingerTracking(currentStop.id, initialSessionId);
     }
 
     return () => {
       if (currentStop) {
         stopLingerTracking(currentStop.id);
+        const lingerDuration = Math.floor((Date.now() - stopStartTimeRef.current) / 1000);
+        trackLingerForEmotion(lingerDuration);
       }
     };
-  }, [currentStop, currentStopIndex, initialSessionId, visitPlan, startLingerTracking, stopLingerTracking]);
+  }, [currentStop, currentStopIndex, initialSessionId, visitPlan, startLingerTracking, stopLingerTracking, trackLingerForEmotion]);
 
   // Generate tour if we don't have a plan and none was provided
   useEffect(() => {
@@ -261,6 +269,10 @@ function VisitContent() {
         },
         initialSessionId
       );
+      
+      // Track for emotional awareness
+      trackSkipForEmotion();
+      updateEmotionalSignals({ stopsVisited: currentStopIndex + 1 });
     }
     
     if (currentStopIndex >= visitPlan.stops.length - 1) {
@@ -269,7 +281,7 @@ function VisitContent() {
     } else {
       nextStop();
     }
-  }, [visitPlan, currentStopIndex, currentStop, initialSessionId, nextStop, completeSession, trackBehavior]);
+  }, [visitPlan, currentStopIndex, currentStop, initialSessionId, nextStop, completeSession, trackBehavior, trackSkipForEmotion, updateEmotionalSignals]);
 
   // Handle error state
   if (state === "error") {

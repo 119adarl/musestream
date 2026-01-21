@@ -6,6 +6,7 @@ import { PACING_RATES, CHUNKING_CONFIG, type VoicePacing, type VoiceStyle } from
 import { getVisitorId } from "@/lib/visitor";
 import { useI18n } from "@/lib/i18n/context";
 import type { Language } from "@/lib/i18n/languages";
+import { getEmotionalAdjustments, generateEmotionalPrompt, shouldOfferEmotionalPrompt, type EmotionalState } from "@/lib/emotional-awareness";
 
 export type TourState = "idle" | "generating" | "ready" | "speaking" | "paused" | "error";
 
@@ -20,6 +21,8 @@ interface UseTourOptions {
   sessionId?: string | null;
   /** Callback when stop index changes (for session updates) */
   onStopIndexChange?: (index: number) => void;
+  /** Current emotional state for adaptive behavior */
+  emotionalState?: EmotionalState | null;
 }
 
 interface ConversationMessage {
@@ -61,7 +64,7 @@ interface UseTourReturn {
 }
 
 export function useTour(options: UseTourOptions = {}): UseTourReturn {
-  const { initialPlan, initialStopIndex = 0, autoStart = true, sessionId: initialSessionId, onStopIndexChange } = options;
+  const { initialPlan, initialStopIndex = 0, autoStart = true, sessionId: initialSessionId, onStopIndexChange, emotionalState } = options;
   const { language } = useI18n();
 
   const [state, setState] = useState<TourState>(initialPlan ? "ready" : "idle");
@@ -216,10 +219,18 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         await speakChunk(chunkText);
         
         // Add pause: longer if ellipsis, standard inter-chunk pause otherwise
+        // Adjust pause based on emotional state
         if (i < queue.length - 1 && shouldContinueRef.current) {
-          const pauseMs = hasEllipsisPause 
+          let pauseMs = hasEllipsisPause 
             ? CHUNKING_CONFIG.interChunkPauseMs * 1.5 // Longer pause for ellipses
             : CHUNKING_CONFIG.interChunkPauseMs;
+          
+          // Apply emotional adjustment to pause duration
+          if (emotionalState) {
+            const adjustments = getEmotionalAdjustments(emotionalState);
+            pauseMs = Math.floor(pauseMs * adjustments.pauseMultiplier);
+          }
+          
           await new Promise((resolve) => 
             setTimeout(resolve, pauseMs)
           );
@@ -408,6 +419,32 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       chunkQueueRef.current = data.chunks;
       setTotalChunks(data.chunks.length);
       setCurrentChunkIndex(0);
+
+      // Check if we should offer an emotional prompt
+      if (emotionalState && shouldOfferEmotionalPrompt(
+        {
+          state: emotionalState,
+          confidence: 0.7, // Assume good confidence if state is provided
+          signals: {
+            rapidSkips: 0,
+            recentQuestions: 0,
+            averageLingerTime: 0,
+            timeSinceLastInteraction: 0,
+            stopsVisited: 0,
+          },
+          lastDetectedAt: new Date().toISOString(),
+        },
+        lastEmotionalPromptTimeRef.current
+      )) {
+        const prompt = generateEmotionalPrompt(emotionalState, language);
+        if (prompt) {
+          // Speak the emotional prompt before the stop content
+          await speakText(prompt);
+          lastEmotionalPromptTimeRef.current = Date.now();
+          // Brief pause after prompt
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+      }
 
       // Process chunks sequentially (start from beginning)
       await processChunkQueue(0);
