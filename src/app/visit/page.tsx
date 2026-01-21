@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState, useCallback } from "react";
+import React, { Suspense, useEffect, useState, useCallback, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,8 @@ import { useAudioQueue } from "@/hooks/use-audio-queue";
 import { useVisitorMemory } from "@/hooks/use-visitor-memory";
 import { useProactiveHelper } from "@/hooks/use-proactive-helper";
 import type { TourContext } from "@/lib/proactive-helper";
+import { ShareableCard } from "@/components/shareable-card";
+import { determineMuseumPersonality, extractMemorableFacts, type VisitSummary } from "@/lib/museum-personality";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
 import { ProvenanceBadge } from "@/components/provenance-badge";
 import { ScanButton } from "@/components/scan-button";
@@ -117,7 +119,7 @@ function PacingSelector({
 function VisitContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const museumId = searchParams.get("museum") || "";
   
   // Session management
@@ -285,6 +287,41 @@ function VisitContent() {
 
   const [pocketMode, setPocketMode] = useState(false);
 
+  // Track visit data for summary
+  const [showShareCard, setShowShareCard] = useState(false);
+  const [visitSummary, setVisitSummary] = useState<VisitSummary | null>(null);
+  const questionsAskedRef = useRef<number>(0);
+  const topicsExploredRef = useRef<Set<string>>(new Set());
+
+  // Track questions asked
+  useEffect(() => {
+    if (conversationHistory.length > 0) {
+      const userMessages = conversationHistory.filter((m) => m.role === "user");
+      questionsAskedRef.current = userMessages.length;
+    }
+  }, [conversationHistory]);
+
+  // Track topics explored from current stop
+  useEffect(() => {
+    if (currentStop) {
+      // Extract topics from stop (simple keyword matching)
+      const stopText = `${currentStop.title} ${currentStop.sectionHint}`.toLowerCase();
+      const topicKeywords: Record<string, string> = {
+        "ancient history": "ancient history",
+        "impressionism": "impressionism",
+        "modern art": "modern art",
+        "sculpture": "sculpture",
+        "painting": "painting",
+      };
+
+      for (const [topic, keyword] of Object.entries(topicKeywords)) {
+        if (stopText.includes(keyword)) {
+          topicsExploredRef.current.add(topic);
+        }
+      }
+    }
+  }, [currentStop]);
+
   // Handle back navigation
   const handleBack = useCallback(() => {
     // Pause the session when leaving
@@ -312,12 +349,51 @@ function VisitContent() {
     }
     
     if (currentStopIndex >= visitPlan.stops.length - 1) {
-      // Complete the tour
+      // Complete the tour and generate summary
       completeSession();
+      
+      // Generate visit summary
+      const tourStart = tourStartTimeRef.current || Date.now();
+      const tourDuration = Math.floor((Date.now() - tourStart) / 1000 / 60);
+      const averageStopTime = stopStartTimesRef.current.length > 0
+        ? stopStartTimesRef.current.reduce((a, b) => a + b, 0) / stopStartTimesRef.current.length
+        : 60;
+
+      const personality = determineMuseumPersonality(
+        tourDuration,
+        currentStopIndex + 1,
+        averageStopTime,
+        questionsAskedRef.current,
+        Array.from(topicsExploredRef.current),
+        language
+      );
+
+      const memorableFacts = extractMemorableFacts(
+        Array.from(topicsExploredRef.current),
+        questionsAskedRef.current,
+        visitPlan.museumName,
+        language
+      );
+
+      const summary: VisitSummary = {
+        museumName: visitPlan.museumName,
+        duration: tourDuration,
+        stopsVisited: currentStopIndex + 1,
+        totalStops: visitPlan.stops.length,
+        averageStopTime,
+        questionsAsked: questionsAskedRef.current,
+        topicsExplored: Array.from(topicsExploredRef.current),
+        personality,
+        memorableFacts,
+        language,
+      };
+
+      setVisitSummary(summary);
+      setShowShareCard(true);
     } else {
       nextStop();
     }
-  }, [visitPlan, currentStopIndex, currentStop, initialSessionId, nextStop, completeSession, trackBehavior, trackSkipForEmotion, updateEmotionalSignals]);
+  }, [visitPlan, currentStopIndex, currentStop, initialSessionId, nextStop, completeSession, trackBehavior, trackSkipForEmotion, updateEmotionalSignals, language, tourStartTimeRef, stopStartTimesRef]);
 
   // Handle error state
   if (state === "error") {
@@ -677,6 +753,16 @@ function VisitContent() {
           </Button>
         </div>
       </motion.div>
+
+      {/* Shareable Card Modal */}
+      <AnimatePresence>
+        {showShareCard && visitSummary && (
+          <ShareableCard
+            summary={visitSummary}
+            onClose={() => setShowShareCard(false)}
+          />
+        )}
+      </AnimatePresence>
     </main>
   );
 }
