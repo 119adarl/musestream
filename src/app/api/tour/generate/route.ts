@@ -170,7 +170,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             section.floor || "Gallery",
             undefined,
             tourLanguage,
-            provenanceInfo
+            provenanceInfo,
+            section.floor
           );
 
           const stop: VisitPlanStop = {
@@ -268,7 +269,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         "Exhibition Space",
         undefined,
         tourLanguage,
-        provenanceInfo
+        provenanceInfo,
+        undefined
       );
       
       const stop: VisitPlanStop = {
