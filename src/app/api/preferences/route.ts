@@ -23,34 +23,50 @@ export async function GET(request: NextRequest): Promise<NextResponse<Preference
       );
     }
 
-    const dbPrefs = await prisma.visitorPreferences.findUnique({
-      where: { visitorId },
-    });
+    try {
+      const dbPrefs = await prisma.visitorPreferences.findUnique({
+        where: { visitorId },
+      });
 
-    if (!dbPrefs) {
-      // Return default preferences
+      if (!dbPrefs) {
+        // Return default preferences
+        return NextResponse.json({
+          success: true,
+          preferences: {
+            topics: [],
+            interests: {},
+            skippedTopics: [],
+          },
+        });
+      }
+
+      const preferences: VisitorPreferences = {
+        topics: JSON.parse(dbPrefs.topics || "[]"),
+        interests: JSON.parse(dbPrefs.interests || "{}"),
+        preferredDuration: dbPrefs.preferredDuration || undefined,
+        preferredPacing: (dbPrefs.preferredPacing as "slow" | "normal" | "fast") || undefined,
+        skippedTopics: JSON.parse(dbPrefs.skippedTopics || "[]"),
+      };
+
       return NextResponse.json({
         success: true,
-        preferences: {
-          topics: [],
-          interests: {},
-          skippedTopics: [],
-        },
+        preferences,
       });
+    } catch (dbError: any) {
+      // If table doesn't exist yet (migration not run), return default preferences
+      if (dbError?.code === "P2021" || dbError?.message?.includes("does not exist")) {
+        console.warn("VisitorPreferences table not found, returning defaults:", dbError.message);
+        return NextResponse.json({
+          success: true,
+          preferences: {
+            topics: [],
+            interests: {},
+            skippedTopics: [],
+          },
+        });
+      }
+      throw dbError;
     }
-
-    const preferences: VisitorPreferences = {
-      topics: JSON.parse(dbPrefs.topics || "[]"),
-      interests: JSON.parse(dbPrefs.interests || "{}"),
-      preferredDuration: dbPrefs.preferredDuration || undefined,
-      preferredPacing: (dbPrefs.preferredPacing as "slow" | "normal" | "fast") || undefined,
-      skippedTopics: JSON.parse(dbPrefs.skippedTopics || "[]"),
-    };
-
-    return NextResponse.json({
-      success: true,
-      preferences,
-    });
   } catch (error) {
     console.error("Error fetching preferences:", error);
     return NextResponse.json(

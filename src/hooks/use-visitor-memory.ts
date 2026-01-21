@@ -72,14 +72,21 @@ export function useVisitorMemory(): UseVisitorMemoryReturn {
         headers: getHeaders(),
       });
 
-      if (!response.ok) {
-        throw new Error("Failed to fetch preferences");
-      }
-
       const data = await response.json();
+      
+      // Handle both success and error responses gracefully
       if (data.success && data.preferences) {
         setPreferences(data.preferences);
+      } else if (!response.ok) {
+        // If API returns error, use defaults
+        console.warn("Preferences API returned error, using defaults:", data.error);
+        setPreferences({
+          topics: [],
+          interests: {},
+          skippedTopics: [],
+        });
       } else {
+        // Default preferences if no data
         setPreferences({
           topics: [],
           interests: {},
@@ -88,6 +95,7 @@ export function useVisitorMemory(): UseVisitorMemoryReturn {
       }
     } catch (err) {
       console.error("Error loading preferences:", err);
+      // On any error, use default preferences (don't block the app)
       setError(err instanceof Error ? err.message : "Failed to load preferences");
       setPreferences({
         topics: [],
