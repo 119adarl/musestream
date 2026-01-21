@@ -220,6 +220,7 @@ export default function StartPage() {
   // Step 2: Preferences
   const [duration, setDuration] = useState<TourDuration>(60);
   const [vibe, setVibe] = useState<TourVibe>("highlights");
+  const [socialMode, setSocialMode] = useState<SocialMode>("solo");
   
   // Step 3: Building
   const [buildState, setBuildState] = useState<BuildState>({ step: "idle", message: "" });
@@ -368,7 +369,7 @@ export default function StartPage() {
         },
         body: JSON.stringify({
           museumId: selectedMuseum.id,
-          preferences: { duration, vibe, language },
+          preferences: { duration, vibe, language, socialMode },
         }),
       });
       const generateData = await generateRes.json();
@@ -640,6 +641,12 @@ export default function StartPage() {
                   {t.start.subtitle}
                 </p>
               </div>
+
+              {/* Social Mode Selector */}
+              <SocialModeSelector
+                currentMode={socialMode}
+                onModeChange={setSocialMode}
+              />
 
               {/* Duration selector */}
               <div className="space-y-3">

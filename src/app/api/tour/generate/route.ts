@@ -19,7 +19,10 @@ interface TourPreferences {
   duration?: number;
   vibe?: TourVibe;
   language?: Language;
+  socialMode?: SocialMode;
 }
+
+import type { SocialMode } from "@/lib/social-context";
 
 /**
  * POST /api/tour/generate
@@ -36,7 +39,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
   try {
     const body = await request.json();
     const { museumId, preferences = {} } = body;
-    const { duration = 60, vibe = "highlights", language = "en" } = preferences as TourPreferences;
+    const { duration = 60, vibe = "highlights", language = "en", socialMode = "solo" } = preferences as TourPreferences;
     
     // Get language from header if not in preferences
     const headerLang = request.headers.get("x-language") as Language | null;
@@ -129,7 +132,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               artwork.artist,
               tourLanguage,
               provenanceInfo,
-              section.floor
+              section.floor,
+              socialMode
             );
 
             const stop: VisitPlanStop = {
@@ -171,7 +175,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             undefined,
             tourLanguage,
             provenanceInfo,
-            section.floor
+            section.floor,
+            socialMode
           );
 
           const stop: VisitPlanStop = {
@@ -223,7 +228,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             undefined,
             tourLanguage,
             provenanceInfo,
-            section.floor
+            section.floor,
+            socialMode
           );
 
           const stop: VisitPlanStop = {
@@ -270,7 +276,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         undefined,
         tourLanguage,
         provenanceInfo,
-        undefined
+        undefined,
+        socialMode
       );
       
       const stop: VisitPlanStop = {
@@ -456,7 +463,8 @@ function generateEmbodiedContent(
   artist?: string,
   language: Language = "en",
   provenanceInfo?: ProvenanceInfo,
-  floor?: string
+  floor?: string,
+  socialMode: SocialMode = "solo"
 ): SpokenStopContent {
   // Use the new spoken content generator for embodied, spatial guide
   return generateSpokenContent({
@@ -470,6 +478,7 @@ function generateEmbodiedContent(
     language,
     provenanceInfo,
     includeBehindScenes: true,
+    socialMode,
   });
 }
 

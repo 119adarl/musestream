@@ -10,6 +10,16 @@ import type { ProvenanceInfo, DataProvenance } from "@/types/tour";
 import type { Language } from "./i18n/languages";
 import { getPersonalityMoment, formatPersonalityMoment } from "./personality-moments";
 import { getBehindScenesInsight, formatBehindScenesInsight } from "./behind-scenes";
+import type { SocialMode } from "./social-context";
+import {
+  getSocialContext,
+  generateKidQuestions,
+  generateDateConversationStarters,
+  generateDebateQuestions,
+  generateFunFacts,
+  shortenForKids,
+  adjustToneForSocialMode,
+} from "./social-context";
 
 /**
  * Low confidence threshold - below this, we add a spoken disclaimer
@@ -371,7 +381,10 @@ function addBreathingCues(text: string): string {
  * Creates a human companion feel with spatial language
  */
 export function generateSpokenContent(data: StopData): SpokenStopContent {
-  const { title, artist, year, description, sectionName, floor, isFirstStop, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true } = data;
+  const { title, artist, year, description, sectionName, floor, isFirstStop, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true, socialMode = "solo" } = data;
+  
+  // Get social context adjustments
+  const socialContext = getSocialContext(socialMode);
   
   // Check if we need a low-confidence disclaimer
   const needsDisclaimer = provenanceInfo && provenanceInfo.confidence < LOW_CONFIDENCE_THRESHOLD;
@@ -417,12 +430,64 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   
   // 3. CONTEXT SPOKEN - Information about what they're seeing (with breathing cues)
   let contextSpoken = shortenDescription(cleanDesc, 2);
+  
+  // Adjust for social mode
+  if (socialContext.adjustments.sentenceLength === "short") {
+    // Kids mode: shorten sentences
+    contextSpoken = shortenForKids(contextSpoken, language);
+  }
+  
+  // Adjust tone for social mode
+  contextSpoken = adjustToneForSocialMode(contextSpoken, socialMode, language);
+  
   // Add natural pauses in the middle of longer descriptions
   if (contextSpoken.length > 80) {
     const midPoint = Math.floor(contextSpoken.length / 2);
     const lastSpace = contextSpoken.lastIndexOf(" ", midPoint);
     if (lastSpace > 0) {
       contextSpoken = contextSpoken.slice(0, lastSpace) + "..." + contextSpoken.slice(lastSpace + 1);
+    }
+  }
+  
+  // Add social mode specific content
+  if (socialContext.adjustments.includeQuestions && socialMode === "kids") {
+    // Add kid-friendly questions
+    const kidQuestions = generateKidQuestions(cleanTitle, cleanDesc, language);
+    if (kidQuestions.length > 0 && Math.random() < 0.3) {
+      // 30% chance to add a question
+      const question = kidQuestions[Math.floor(Math.random() * kidQuestions.length)];
+      contextSpoken = `${contextSpoken} ${question}`;
+    }
+  }
+  
+  if (socialContext.adjustments.includeFunFacts) {
+    // Add fun facts for kids/friends
+    const facts = generateFunFacts(cleanTitle, cleanDesc, artist, language);
+    if (facts.length > 0 && Math.random() < 0.25) {
+      // 25% chance to add a fun fact
+      const fact = facts[Math.floor(Math.random() * facts.length)];
+      const prefix = language === "es" ? "¡Dato curioso!" : "Fun fact!";
+      contextSpoken = `${contextSpoken} ${prefix} ${fact}`;
+    }
+  }
+  
+  if (socialContext.adjustments.includeDebates && socialMode === "friends") {
+    // Add debate questions for friends
+    const debateQuestions = generateDebateQuestions(cleanTitle, cleanDesc, language);
+    if (debateQuestions.length > 0 && Math.random() < 0.2) {
+      // 20% chance to add a debate question
+      const question = debateQuestions[Math.floor(Math.random() * debateQuestions.length)];
+      contextSpoken = `${contextSpoken} ${question}`;
+    }
+  }
+  
+  if (socialMode === "date") {
+    // Add conversation starters for date mode
+    const starters = generateDateConversationStarters(cleanTitle, cleanDesc, language);
+    if (starters.length > 0 && Math.random() < 0.25) {
+      // 25% chance to add a conversation starter
+      const starter = starters[Math.floor(Math.random() * starters.length)];
+      contextSpoken = `${contextSpoken} ${starter}`;
     }
   }
   
