@@ -24,7 +24,7 @@ export const PROVENANCE_CONFIDENCE: Record<DataProvenance, number> = {
  * Display labels for provenance types
  */
 export const PROVENANCE_LABELS: Record<DataProvenance, string> = {
-  "museum-verified": "Museum Verified",
+  "museum-verified": "Verified knowledge",
   "web-sourced": "Web Sourced",
   "general-context": "General Context",
   "placeholder": "Placeholder",
