@@ -59,12 +59,21 @@ function generateAnswer(
   const museum = getSyncedMuseum(museumId);
   const museumName = museum?.name || visitPlan?.museumName || "this museum";
   
+  // Determine provenance for authoritative phrasing
+  const provenance = currentStop?.provenanceInfo?.provenance || "web-sourced";
+  
+  // Add authoritative phrase if appropriate (probabilistic)
+  const { getAuthoritativePhrase, shouldAddAuthoritativePhrase } = require("@/lib/credibility");
+  const shouldAddAuth = shouldAddAuthoritativePhrase(provenance);
+  const authPhrase = shouldAddAuth ? getAuthoritativePhrase(provenance, language) : "";
+  
   // Common question patterns and responses
   if (lowerQuestion.includes("what does that mean") || lowerQuestion.includes("qué significa")) {
     if (currentStop) {
-      return language === "es"
+      const baseAnswer = language === "es"
         ? `"${currentStop.title}" se refiere a ${currentStop.contextSpoken || currentStop.shortSpokenText}. Es una pieza importante en la colección de ${museumName}.`
         : `"${currentStop.title}" refers to ${currentStop.contextSpoken || currentStop.shortSpokenText}. It's an important piece in ${museumName}'s collection.`;
+      return authPhrase ? `${authPhrase} ${baseAnswer}` : baseAnswer;
     }
     return language === "es"
       ? "Me refiero a la pieza que estamos viendo ahora. ¿Hay algo específico que te gustaría saber más?"
@@ -103,9 +112,10 @@ function generateAnswer(
   
   // Default contextual response
   if (currentStop) {
-    return language === "es"
+    const baseAnswer = language === "es"
       ? `Sobre "${currentStop.title}"... ${currentStop.contextSpoken || currentStop.shortSpokenText}. ¿Hay algo más específico que te gustaría saber?`
       : `About "${currentStop.title}"... ${currentStop.contextSpoken || currentStop.shortSpokenText}. Is there something more specific you'd like to know?`;
+    return authPhrase ? `${authPhrase} ${baseAnswer}` : baseAnswer;
   }
   
   return language === "es"
