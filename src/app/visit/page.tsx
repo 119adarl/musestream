@@ -227,8 +227,19 @@ function VisitContent() {
   useEffect(() => {
     if (initialPlan && !visitPlan) {
       loadPlan(initialPlan, initialStopIndex);
+      // Initialize tour start time when plan is loaded
+      tourStartTimeRef.current = Date.now();
+      lastBreakTimeRef.current = Date.now();
     }
   }, [initialPlan, initialStopIndex, visitPlan, loadPlan]);
+
+  // Initialize tour start time when tour begins
+  useEffect(() => {
+    if (visitPlan && state === "speaking" && tourStartTimeRef.current === 0) {
+      tourStartTimeRef.current = Date.now();
+      lastBreakTimeRef.current = Date.now();
+    }
+  }, [visitPlan, state]);
 
   // Track behavior: start lingering timer when stop changes
   const stopStartTimeRef = useRef<number>(Date.now());
@@ -345,39 +356,49 @@ function VisitContent() {
     }
   }, [isInterrupted, state, isPlaying, conversationHistory, resumeAfterQuestion]);
 
-  // Check for proactive suggestions when stop completes
+  // Check for proactive suggestions when stop completes (with debounce)
   useEffect(() => {
     if (!visitPlan || !currentStop || state !== "ready" || isPlaying) {
       return;
     }
 
-    // Calculate tour context
-    const tourDuration = Math.floor((Date.now() - tourStartTimeRef.current) / 1000);
-    const averageStopTime = stopStartTimesRef.current.length > 0
-      ? stopStartTimesRef.current.reduce((a, b) => a + b, 0) / stopStartTimesRef.current.length
-      : 60;
-    const timeSinceLastBreak = Math.floor((Date.now() - lastBreakTimeRef.current) / 1000);
+    // Only check after a brief delay to avoid checking too frequently
+    const timer = setTimeout(() => {
+      // Calculate tour context
+      const tourStart = tourStartTimeRef.current || Date.now();
+      const tourDuration = Math.floor((Date.now() - tourStart) / 1000);
+      const averageStopTime = stopStartTimesRef.current.length > 0
+        ? stopStartTimesRef.current.reduce((a, b) => a + b, 0) / stopStartTimesRef.current.length
+        : 60;
+      const timeSinceLastBreak = Math.floor((Date.now() - lastBreakTimeRef.current) / 1000);
 
-    const tourContext: TourContext = {
-      tourDuration,
-      stopsVisited: currentStopIndex + 1,
-      averageStopTime,
-      timeSinceLastBreak,
-      currentStopIndex,
-      totalStops: visitPlan.stops.length,
-      seemsTired: emotionalContext?.state === "tired",
-      seemsRushed: emotionalContext?.state === "bored",
-    };
+      const tourContext: TourContext = {
+        tourDuration,
+        stopsVisited: currentStopIndex + 1,
+        averageStopTime,
+        timeSinceLastBreak,
+        currentStopIndex,
+        totalStops: visitPlan.stops.length,
+        seemsTired: emotionalContext?.state === "tired",
+        seemsRushed: emotionalContext?.state === "bored",
+      };
 
-    // Check for suggestion
-    const suggestion = proactiveHelper.checkForSuggestion(tourContext, (text) => {
-      // Speak the suggestion naturally
-      speakText(text);
-    });
+      // Check for suggestion
+      const suggestion = proactiveHelper.checkForSuggestion(tourContext, (text) => {
+        // Speak the suggestion naturally
+        speakText(text);
+        // Update break time if it's a break-related suggestion
+        if (suggestion.type === "bathroom" || suggestion.type === "rest" || suggestion.type === "cafe") {
+          lastBreakTimeRef.current = Date.now();
+        }
+      });
 
-    if (suggestion) {
-      proactiveHelper.markSuggestionShown();
-    }
+      if (suggestion) {
+        proactiveHelper.markSuggestionShown();
+      }
+    }, 3000); // Wait 3 seconds after stop completes before checking
+
+    return () => clearTimeout(timer);
   }, [currentStopIndex, state, isPlaying, visitPlan, currentStop, emotionalContext, proactiveHelper, speakText]);
 
   return (
