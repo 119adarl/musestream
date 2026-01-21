@@ -8,6 +8,7 @@
 import type { VoicePacing } from "./voice-config";
 import type { ProvenanceInfo, DataProvenance } from "@/types/tour";
 import type { Language } from "./i18n/languages";
+import { getPersonalityMoment, formatPersonalityMoment } from "./personality-moments";
 
 /**
  * Low confidence threshold - below this, we add a spoken disclaimer
@@ -424,7 +425,30 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     }
   }
   
-  // Add disclaimer if needed
+  // Add personality moment (rare, contextual)
+  const personalityMoment = getPersonalityMoment(
+    cleanTitle,
+    cleanDesc,
+    sectionName,
+    artist,
+    provenanceInfo,
+    language
+  );
+  
+  if (personalityMoment) {
+    const formattedMoment = formatPersonalityMoment(personalityMoment, language);
+    // Insert personality moment naturally (after first sentence or at the end)
+    const sentences = contextSpoken.match(/[^.!?]+[.!?]+/g) || [contextSpoken];
+    if (sentences.length > 1) {
+      // Insert after first sentence for natural flow
+      contextSpoken = `${sentences[0]} ${formattedMoment} ${sentences.slice(1).join(" ")}`;
+    } else {
+      // If only one sentence, add at the end
+      contextSpoken = `${contextSpoken} ${formattedMoment}`;
+    }
+  }
+  
+  // Add disclaimer if needed (after personality moment)
   if (needsDisclaimer) {
     const disclaimer = randomFrom(LOW_CONFIDENCE_DISCLAIMERS[language]);
     contextSpoken = `${disclaimer} ${contextSpoken}`;
