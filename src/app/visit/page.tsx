@@ -236,7 +236,7 @@ function VisitContent() {
 
   // Initialize tour start time when tour begins
   useEffect(() => {
-    if (visitPlan && state === "speaking" && tourStartTimeRef.current === 0) {
+    if (visitPlan && (state === "speaking" || state === "ready") && tourStartTimeRef.current === 0) {
       tourStartTimeRef.current = Date.now();
       lastBreakTimeRef.current = Date.now();
     }
@@ -365,9 +365,13 @@ function VisitContent() {
 
     // Only check after a brief delay to avoid checking too frequently
     const timer = setTimeout(() => {
+      // Skip if tour hasn't started yet
+      if (tourStartTimeRef.current === 0) {
+        return;
+      }
+
       // Calculate tour context
-      const tourStart = tourStartTimeRef.current || Date.now();
-      const tourDuration = Math.floor((Date.now() - tourStart) / 1000);
+      const tourDuration = Math.floor((Date.now() - tourStartTimeRef.current) / 1000);
       const averageStopTime = stopStartTimesRef.current.length > 0
         ? stopStartTimesRef.current.reduce((a, b) => a + b, 0) / stopStartTimesRef.current.length
         : 60;
