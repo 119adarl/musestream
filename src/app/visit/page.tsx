@@ -138,6 +138,18 @@ function VisitContent() {
     updateStopIndex(index);
   }, [updateStopIndex]);
 
+  // Visitor memory for behavior tracking
+  const {
+    trackBehavior,
+    startLingerTracking,
+    stopLingerTracking,
+    emotionalContext,
+    trackSkipForEmotion,
+    trackQuestionForEmotion,
+    trackLingerForEmotion,
+    updateEmotionalSignals,
+  } = useVisitorMemory();
+
   useEffect(() => {
     if (sessionLoading) return;
 

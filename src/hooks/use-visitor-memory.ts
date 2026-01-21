@@ -3,7 +3,8 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { getVisitorId } from "@/lib/visitor";
 import type { VisitorPreferences, BehaviorEvent } from "@/lib/visitor-memory";
-import type { EmotionalContext, EmotionalSignals } from "@/lib/emotional-awareness";
+import type { EmotionalContext, EmotionalSignals, EmotionalState } from "@/lib/emotional-awareness";
+import { detectEmotionalState, calculateEmotionalConfidence } from "@/lib/emotional-awareness";
 
 interface UseVisitorMemoryReturn {
   preferences: VisitorPreferences | null;
