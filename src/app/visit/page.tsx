@@ -239,8 +239,19 @@ function VisitContent() {
       // Initialize tour start time when plan is loaded
       tourStartTimeRef.current = Date.now();
       lastBreakTimeRef.current = Date.now();
+      // Cache the visit plan for offline access
+      cacheVisitPlan(initialPlan);
+      // Pre-cache upcoming stops
+      precacheUpcomingStops(initialPlan, initialStopIndex);
     }
   }, [initialPlan, initialStopIndex, visitPlan, loadPlan]);
+  
+  // Pre-cache upcoming stops when stop changes
+  useEffect(() => {
+    if (visitPlan && currentStopIndex >= 0) {
+      precacheUpcomingStops(visitPlan, currentStopIndex);
+    }
+  }, [visitPlan, currentStopIndex]);
 
   // Initialize tour start time when tour begins
   useEffect(() => {
