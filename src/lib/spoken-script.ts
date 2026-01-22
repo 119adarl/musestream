@@ -83,6 +83,12 @@ export interface StopData {
   provenanceInfo?: ProvenanceInfo;
   /** Language for generation */
   language?: Language;
+  /** Museum name for credibility introduction */
+  museumName?: string;
+  /** Include behind the scenes content */
+  includeBehindScenes?: boolean;
+  /** Social mode for tour */
+  socialMode?: SocialMode;
 }
 
 /**
@@ -400,7 +406,7 @@ function addBreathingCues(text: string): string {
  * Creates a human companion feel with spatial language
  */
 export function generateSpokenContent(data: StopData): SpokenStopContent {
-  const { title, artist, year, description, sectionName, floor, isFirstStop, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true, socialMode = "solo" } = data;
+  const { title, artist, year, description, sectionName, floor, isFirstStop, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true, socialMode = "solo", museumName } = data;
   
   // Get social context adjustments
   const socialContext = getSocialContext(socialMode);
