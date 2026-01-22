@@ -443,7 +443,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   // 1. ARRIVAL SPOKEN - Spatial positioning, like standing together
   let arrivalSpoken: string;
   if (isFirstStop) {
-    // Generate credibility introduction for first stop
+    // Generate credibility introduction using static imports (no await needed)
     const museumNameForIntro = museumName || (sectionName.includes("•") 
       ? sectionName.split("•")[0].trim() 
       : sectionName || "this museum");
