@@ -9,6 +9,10 @@ import {
   asksForSpecifics,
   generateGeneralContextForType,
 } from "@/lib/uncertainty-handling";
+import {
+  createSimplerExplanation,
+  createDeeperExplanation,
+} from "@/lib/micro-learning";
 
 interface QARequest {
   question: string;
@@ -186,12 +190,41 @@ function generateAnswer(
       : `That's a great question. ${currentStop?.contextSpoken || "This piece is important because it represents a key moment in art history."}`;
   }
   
-  if (lowerQuestion.includes("tell me more") || lowerQuestion.includes("cuéntame más")) {
+  if (lowerQuestion.includes("tell me more") || lowerQuestion.includes("cuéntame más") || lowerQuestion.includes("go deeper") || lowerQuestion.includes("más profundo")) {
     if (currentStop?.contextSpoken) {
-      return language === "es"
-        ? `${currentStop.contextSpoken} Hay mucho más que explorar aquí. ¿Qué te interesa más?`
-        : `${currentStop.contextSpoken} There's so much more to explore here. What interests you most?`;
+      const deeperExplanation = createDeeperExplanation(
+        currentStop.contextSpoken,
+        currentStop.title,
+        undefined, // Artist info not always available
+        language
+      );
+      return deeperExplanation;
     }
+    return language === "es"
+      ? "Hay mucho más que explorar aquí. ¿Qué te interesa más?"
+      : "There's so much more to explore here. What interests you most?";
+  }
+  
+  if (lowerQuestion.includes("simpler") || lowerQuestion.includes("más simple") || lowerQuestion.includes("explica más simple")) {
+    if (currentStop?.contextSpoken) {
+      const simplerExplanation = createSimplerExplanation(currentStop.contextSpoken, language);
+      return simplerExplanation;
+    }
+    return language === "es"
+      ? "En términos simples, esta pieza es importante en la historia del arte."
+      : "In simple terms, this piece is important in art history.";
+  }
+  
+  if (lowerQuestion.includes("recap") || lowerQuestion.includes("resumen") || lowerQuestion.includes("resumir")) {
+    if (currentStop?.contextSpoken) {
+      const mainIdea = currentStop.contextSpoken.split(".")[0] || currentStop.contextSpoken;
+      return language === "es"
+        ? `Para resumir: ${mainIdea}`
+        : `To recap: ${mainIdea}`;
+    }
+    return language === "es"
+      ? "No hay mucho que resumir en este momento. ¿Hay algo específico que te gustaría que repasara?"
+      : "There's not much to recap right now. Is there something specific you'd like me to go over?";
   }
   
   // Default contextual response

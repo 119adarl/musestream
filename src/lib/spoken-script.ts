@@ -20,6 +20,12 @@ import {
   shortenForKids,
   adjustToneForSocialMode,
 } from "./social-context";
+import {
+  createMicroLearningChunk,
+  formatMicroLearningChunk,
+  isComplexStop,
+  generateRecapOffer,
+} from "./micro-learning";
 
 /**
  * Low confidence threshold - below this, we add a spoken disclaimer
@@ -46,6 +52,10 @@ export interface SpokenStopContent {
   deeperSpoken?: string;
   /** Whether a low-confidence disclaimer was added */
   hasDisclaimer: boolean;
+  /** Recap offer for complex stops */
+  recapOffer?: string;
+  /** Main idea for recap */
+  mainIdea?: string;
 }
 
 /**
@@ -553,6 +563,17 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     contextSpoken = `${disclaimer} ${contextSpoken}`;
   }
   
+  // Check if this is a complex stop that needs a recap
+  const needsRecap = isComplexStop(cleanDesc, contextSpoken);
+  let recapOffer: string | undefined;
+  let mainIdeaForRecap: string | undefined;
+  
+  if (needsRecap && !isFirstStop) {
+    const recap = generateRecapOffer(cleanTitle, microChunk.mainIdea, language);
+    recapOffer = recap.question;
+    mainIdeaForRecap = recap.summary;
+  }
+  
   // 4. TRANSITION SPOKEN - Moving to next stop (spatial movement)
   const transitionSpoken = generateWalkingDirection(sectionName, floor, language);
   
@@ -578,6 +599,8 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     walkingSpoken: addBreathingCues(cleanForSpeech(walkingSpoken)),
     deeperSpoken: deeperSpoken ? addBreathingCues(cleanForSpeech(deeperSpoken)) : undefined,
     hasDisclaimer: needsDisclaimer || false,
+    recapOffer: recapOffer ? addBreathingCues(cleanForSpeech(recapOffer)) : undefined,
+    mainIdea: mainIdeaForRecap,
   };
 }
 
