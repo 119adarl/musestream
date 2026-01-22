@@ -39,6 +39,22 @@ export const PACING_RATES: Record<VoicePacing, number> = {
   calm: 0.85,   // Slower, more contemplative
   normal: 0.95, // Natural speaking pace
   fast: 1.1,    // Slightly faster for experienced visitors
+  noisy: 0.80,  // Slower for clarity in noisy environments
+};
+
+/**
+ * Configuration for each pacing option (rate, pause multiplier, volume, pitch)
+ */
+export const PACING_CONFIG: Record<VoicePacing, {
+  rate: number;
+  pauseMultiplier: number;
+  volume?: number;
+  pitch?: number;
+}> = {
+  calm: { rate: 0.85, pauseMultiplier: 1.5 },
+  normal: { rate: 0.95, pauseMultiplier: 1.0 },
+  fast: { rate: 1.1, pauseMultiplier: 0.7 },
+  noisy: { rate: 0.80, pauseMultiplier: 1.8, volume: 0.95, pitch: 1.0 }, // Slower, clearer, louder for noisy environments
 };
 
 /**

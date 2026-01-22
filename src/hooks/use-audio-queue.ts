@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useRef, useEffect } from "react";
 import type { TTSChunk, TTSResponse } from "@/types/tour";
-import { CHUNKING_CONFIG, PACING_RATES, type VoicePacing } from "@/lib/voice-config";
+import { CHUNKING_CONFIG, PACING_CONFIG, type VoicePacing } from "@/lib/voice-config";
 
 /**
  * Audio queue state
@@ -138,10 +138,11 @@ export function useAudioQueue(): UseAudioQueueReturn {
       const utterance = new SpeechSynthesisUtterance(chunk.text);
       utteranceRef.current = utterance;
 
-      // Apply pacing
-      utterance.rate = PACING_RATES[pacing];
-      utterance.pitch = 1.0;
-      utterance.volume = 1.0;
+      // Apply pacing (including noisy environment settings)
+      const pacingConfig = PACING_CONFIG[pacing] || PACING_CONFIG.normal;
+      utterance.rate = pacingConfig.rate;
+      utterance.pitch = pacingConfig.pitch || 1.0;
+      utterance.volume = pacingConfig.volume || 1.0;
 
       // Set voice
       const voice = getBestVoice();

@@ -46,7 +46,7 @@ const PACING_LABELS: Record<VoicePacing, { label: string }> = {
   calm: { label: "Calm" },
   normal: { label: "Normal" },
   fast: { label: "Fast" },
-  noisy: { label: "Noisy" },
+  noisy: { label: "Clear" }, // "Clear" is more user-friendly than "Noisy"
 };
 
 function ErrorState({ message, onRetry, onBack }: { message: string; onRetry: () => void; onBack: () => void }) {
@@ -98,7 +98,7 @@ function PacingSelector({
   currentPacing: VoicePacing;
   onPacingChange: (pacing: VoicePacing) => void;
 }) {
-  const pacingOptions: VoicePacing[] = ["calm", "normal", "fast"];
+  const pacingOptions: VoicePacing[] = ["calm", "normal", "fast", "noisy"];
 
   return (
     <div className="flex items-center gap-2">

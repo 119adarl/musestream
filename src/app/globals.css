@@ -150,3 +150,45 @@
     @apply min-h-[44px] min-w-[44px];
   }
 }
+
+/* High contrast mode for museum environments with screen glare */
+.high-contrast {
+  --background: 0 0% 100%;
+  --foreground: 0 0% 0%;
+  --card: 0 0% 100%;
+  --card-foreground: 0 0% 0%;
+  --border: 0 0% 20%;
+  --muted: 0 0% 95%;
+  --muted-foreground: 0 0% 30%;
+}
+
+.high-contrast.dark {
+  --background: 0 0% 0%;
+  --foreground: 0 0% 100%;
+  --card: 0 0% 5%;
+  --card-foreground: 0 0% 100%;
+  --border: 0 0% 80%;
+  --muted: 0 0% 10%;
+  --muted-foreground: 0 0% 80%;
+}
+
+/* High contrast text and borders */
+.high-contrast * {
+  border-color: hsl(var(--border)) !important;
+}
+
+.high-contrast .text-muted-foreground {
+  color: hsl(var(--muted-foreground)) !important;
+  font-weight: 500;
+}
+
+.high-contrast button,
+.high-contrast .button {
+  border-width: 2px;
+  font-weight: 600;
+}
+
+.high-contrast .bg-card {
+  background-color: hsl(var(--card)) !important;
+  border: 2px solid hsl(var(--border)) !important;
+}
