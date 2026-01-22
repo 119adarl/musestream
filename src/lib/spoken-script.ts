@@ -31,6 +31,10 @@ import {
   generateDelightMoment,
   formatDelightMoment,
 } from "./delight-moments";
+import {
+  generateCredibilityIntro,
+  formatCredibilityIntro,
+} from "./credibility";
 
 /**
  * Low confidence threshold - below this, we add a spoken disclaimer
@@ -433,8 +437,6 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   // 1. ARRIVAL SPOKEN - Spatial positioning, like standing together
   let arrivalSpoken: string;
   if (isFirstStop) {
-    // Import credibility intro for first stop
-    const { generateCredibilityIntro, formatCredibilityIntro } = await import("./credibility");
     // Use provided museum name or extract from section name
     const museumNameForIntro = museumName || (sectionName.includes("•") 
       ? sectionName.split("•")[0].trim() 
