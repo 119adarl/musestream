@@ -30,7 +30,7 @@ export type VoiceStyle = "calm" | "normal" | "expressive";
 /**
  * Pacing options for speech rate control
  */
-export type VoicePacing = "calm" | "normal" | "fast";
+export type VoicePacing = "calm" | "normal" | "fast" | "noisy"; // "noisy" for noisy environments
 
 /**
  * Speech rate multipliers for each pacing option

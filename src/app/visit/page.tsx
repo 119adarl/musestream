@@ -29,6 +29,10 @@ import type { TourContext } from "@/lib/proactive-helper";
 import { ShareableCard } from "@/components/shareable-card";
 import { determineMuseumPersonality, extractMemorableFacts, type VisitSummary } from "@/lib/museum-personality";
 import { generateTourEnding, formatTourEnding, type TourEndingData } from "@/lib/tour-ending";
+import { ConnectivityIndicator } from "@/components/connectivity-indicator";
+import { HighContrastToggle } from "@/components/high-contrast-toggle";
+import { cacheVisitPlan, precacheUpcomingStops, areLiveFeaturesAvailable } from "@/lib/connectivity";
+import { detectOffRoute, generateReorientationMessage, formatReorientationMessage } from "@/lib/off-route";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
 import { ProvenanceBadge } from "@/components/provenance-badge";
 import { ScanButton } from "@/components/scan-button";
@@ -42,6 +46,7 @@ const PACING_LABELS: Record<VoicePacing, { label: string }> = {
   calm: { label: "Calm" },
   normal: { label: "Normal" },
   fast: { label: "Fast" },
+  noisy: { label: "Noisy" },
 };
 
 function ErrorState({ message, onRetry, onBack }: { message: string; onRetry: () => void; onBack: () => void }) {
@@ -322,6 +327,20 @@ function VisitContent() {
       }
     }
   }, [currentStop]);
+
+  // Check for off-route and offer gentle re-orientation
+  useEffect(() => {
+    if (!currentStop || !visitPlan || state !== "ready") return;
+    
+    // In a real implementation, you'd use location services or QR code scanning
+    // For now, we'll check if user scanned a different section
+    // This would be triggered by the scan button matching a different section
+    
+    // Check connectivity and warn if live features unavailable
+    if (!areLiveFeaturesAvailable() && state === "ready" && !isPlaying) {
+      // This would show a subtle warning, but we'll handle it via ConnectivityIndicator
+    }
+  }, [currentStop, visitPlan, state, isPlaying]);
 
   // Handle back navigation
   const handleBack = useCallback(() => {
