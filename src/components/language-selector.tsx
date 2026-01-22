@@ -40,7 +40,7 @@ export function LanguageSelector({
             key={lang}
             onClick={() => setLanguage(lang)}
             className={`
-              flex items-center gap-1.5 rounded-lg border transition-colors
+              flex items-center gap-1.5 rounded-lg border transition-colors touch-target
               ${sizeClasses[size]}
               ${
                 language === lang
@@ -92,7 +92,7 @@ export function LanguageSelector({
                     setIsOpen(false);
                   }}
                   className={`
-                    w-full flex items-center gap-2 px-3 py-2 text-left transition-colors
+                    w-full flex items-center gap-2 px-3 py-2 text-left transition-colors touch-target
                     ${
                       language === lang
                         ? "bg-[var(--terracotta)]/10 text-[var(--terracotta)]"

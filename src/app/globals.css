@@ -151,6 +151,83 @@
   }
 }
 
+/* iOS Safe Area Support */
+@supports (padding: max(0px)) {
+  .safe-area-top {
+    padding-top: max(env(safe-area-inset-top), 0px);
+  }
+  .safe-area-bottom {
+    padding-bottom: max(env(safe-area-inset-bottom), 0px);
+  }
+  .safe-area-left {
+    padding-left: max(env(safe-area-inset-left), 0px);
+  }
+  .safe-area-right {
+    padding-right: max(env(safe-area-inset-right), 0px);
+  }
+}
+
+/* iOS Viewport Height Fix (for address bar) */
+:root {
+  --vh: 1vh;
+}
+
+/* Prevent iOS bounce scrolling */
+body {
+  overscroll-behavior-y: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Prevent text selection on mobile (except for text content) */
+@media (max-width: 768px) {
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  
+  /* Allow text selection for content areas */
+  p, span, div[role="textbox"], .selectable {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+}
+
+/* Prevent zoom on double tap (iOS) */
+@media (max-width: 768px) {
+  * {
+    touch-action: manipulation;
+  }
+  
+  /* Allow pinch zoom for images */
+  img {
+    touch-action: pan-x pan-y pinch-zoom;
+  }
+}
+
+/* Android specific optimizations */
+@media (max-width: 768px) {
+  /* Improve touch responsiveness */
+  button, a, [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+    tap-highlight-color: transparent;
+  }
+  
+  /* Better scrolling on Android */
+  * {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* High DPI display optimizations */
+@media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 192dpi) {
+  img, canvas {
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: crisp-edges;
+  }
+}
+
 /* High contrast mode for museum environments with screen glare */
 .high-contrast {
   --background: 0 0% 100%;

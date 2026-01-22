@@ -566,7 +566,7 @@ function VisitContent() {
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
-        className="px-6 pt-10 pb-4"
+        className="px-6 pt-10 pb-4 safe-area-top"
       >
         {/* Exit button */}
         <div className="flex items-center justify-between mb-4">
@@ -747,7 +747,7 @@ function VisitContent() {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.3 }}
-        className="px-6 pb-8"
+        className="px-6 pb-8 safe-area-bottom"
       >
         {/* Secondary actions row */}
         <div className="grid grid-cols-3 gap-3 mb-4">

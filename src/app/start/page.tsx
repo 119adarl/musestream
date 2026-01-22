@@ -418,7 +418,7 @@ export default function StartPage() {
       <motion.header
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="px-6 pt-10 pb-4"
+        className="px-6 pt-10 pb-4 safe-area-top"
       >
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center justify-center gap-2">
@@ -432,7 +432,7 @@ export default function StartPage() {
               variant="ghost"
               size="sm"
               onClick={() => setPreferencesOpen(true)}
-              className="h-8 w-8 p-0"
+              className="h-8 w-8 p-0 touch-target"
             >
               <Settings className="w-4 h-4" />
             </Button>
@@ -732,7 +732,7 @@ export default function StartPage() {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.3 }}
-        className="fixed bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-background via-background to-transparent"
+        className="fixed bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-background via-background to-transparent safe-area-bottom"
       >
         {currentStep === 1 ? (
           <Button
