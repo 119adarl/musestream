@@ -26,6 +26,8 @@ import { useI18n, formatTranslation } from "@/lib/i18n/context";
 import { LanguageSelector } from "@/components/language-selector";
 import { PreferencesDialog } from "@/components/preferences-dialog";
 import { generatePersonalizedGreeting } from "@/lib/visitor-memory";
+import { SocialModeSelector } from "@/components/social-mode-selector";
+import type { SocialMode } from "@/lib/social-context";
 
 // Types
 type Step = 1 | 2 | 3;
@@ -239,6 +241,7 @@ export default function StartPage() {
     async function fetchSuggestions() {
       if (museumInput.length < 2) {
         setMuseumSuggestions([]);
+        setShowSuggestions(false);
         return;
       }
 
@@ -248,13 +251,26 @@ export default function StartPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ query: museumInput }),
         });
+        
+        if (!res.ok) {
+          console.error("Museum search failed:", res.status, res.statusText);
+          setMuseumSuggestions([]);
+          setShowSuggestions(false);
+          return;
+        }
+        
         const data = await res.json();
-        if (data.success) {
+        if (data.success && data.museums) {
           setMuseumSuggestions(data.museums);
           setShowSuggestions(true);
+        } else {
+          setMuseumSuggestions([]);
+          setShowSuggestions(false);
         }
-      } catch {
+      } catch (err) {
+        console.error("Museum search error:", err);
         setMuseumSuggestions([]);
+        setShowSuggestions(false);
       }
     }
 
@@ -539,7 +555,7 @@ export default function StartPage() {
 
               {/* Museum input */}
               <div className="relative">
-                <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground z-10" />
                 <Input
                   type="text"
                   placeholder={t.start.searchPlaceholder}
@@ -548,37 +564,48 @@ export default function StartPage() {
                     setMuseumInput(e.target.value);
                     setSelectedMuseum(null);
                   }}
-                  onFocus={() => setShowSuggestions(true)}
+                  onFocus={() => {
+                    if (museumSuggestions.length > 0) {
+                      setShowSuggestions(true);
+                    }
+                  }}
                   className="pl-12 h-14 text-base rounded-xl border-border bg-card"
                 />
                 
                 {/* Suggestions dropdown */}
                 <AnimatePresence>
                   {showSuggestions && museumSuggestions.length > 0 && !selectedMuseum && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -10 }}
-                      className="absolute top-full left-0 right-0 mt-2 bg-card border border-border rounded-xl shadow-lg overflow-hidden z-10"
-                    >
-                      {museumSuggestions.slice(0, 5).map((museum) => (
-                        <button
-                          key={museum.id}
-                          onClick={() => selectMuseum(museum)}
-                          className="w-full px-4 py-3 text-left hover:bg-muted transition-colors flex items-center gap-3"
-                        >
-                          <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
-                          <div>
-                            <p className="font-medium text-foreground text-sm">
-                              {museum.name}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {museum.city}
-                            </p>
-                          </div>
-                        </button>
-                      ))}
-                    </motion.div>
+                    <>
+                      {/* Click outside to close */}
+                      <div
+                        className="fixed inset-0 z-40"
+                        onClick={() => setShowSuggestions(false)}
+                      />
+                      <motion.div
+                        initial={{ opacity: 0, y: -10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -10 }}
+                        className="absolute top-full left-0 right-0 mt-2 bg-card border border-border rounded-xl shadow-lg overflow-hidden z-50"
+                      >
+                        {museumSuggestions.slice(0, 5).map((museum) => (
+                          <button
+                            key={museum.id}
+                            onClick={() => selectMuseum(museum)}
+                            className="w-full px-4 py-3 text-left hover:bg-muted transition-colors flex items-center gap-3 touch-target"
+                          >
+                            <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
+                            <div>
+                              <p className="font-medium text-foreground text-sm">
+                                {museum.name}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {museum.city}
+                              </p>
+                            </div>
+                          </button>
+                        ))}
+                      </motion.div>
+                    </>
                   )}
                 </AnimatePresence>
               </div>
