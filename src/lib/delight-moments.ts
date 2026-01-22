@@ -1,0 +1,250 @@
+/**
+ * Subtle Moments of Delight
+ * Poetic lines, silence prompts, and reflective questions
+ * that feel human and thoughtful, not gimmicky
+ */
+
+import type { Language } from "./i18n/languages";
+
+export type DelightMomentType = "poetic" | "silence" | "reflection";
+
+export interface DelightMoment {
+  type: DelightMomentType;
+  content: string;
+  pauseAfter?: number; // milliseconds to pause after speaking
+}
+
+/**
+ * Determine if a delight moment should be included
+ * Returns true with a low probability (5-10% chance)
+ */
+export function shouldIncludeDelightMoment(
+  stopIndex: number,
+  totalStops: number,
+  isFirstStop: boolean,
+  isLastStop: boolean
+): boolean {
+  // Never on first or last stop (too important)
+  if (isFirstStop || isLastStop) return false;
+  
+  // Slightly higher chance in middle stops (where people are more relaxed)
+  const isMiddleStop = stopIndex > 1 && stopIndex < totalStops - 2;
+  const baseProbability = isMiddleStop ? 0.10 : 0.05;
+  
+  return Math.random() < baseProbability;
+}
+
+/**
+ * Generate a poetic line based on context
+ */
+function generatePoeticLine(
+  title: string,
+  description: string,
+  language: Language = "en"
+): string | null {
+  const text = `${title} ${description}`.toLowerCase();
+  
+  const poeticLines: Record<Language, string[]> = {
+    en: [
+      "There's something quietly profound about standing before a work that has outlived its creator.",
+      "Art has a way of making time feel both infinite and fleeting.",
+      "In this moment, you're part of a conversation that spans centuries.",
+      "Sometimes the most powerful stories are the ones left untold.",
+      "This piece holds a silence that speaks volumes.",
+      "Every brushstroke here was a decision, every detail a choice.",
+      "What you're seeing is someone's entire world, captured in stillness.",
+    ],
+    es: [
+      "Hay algo profundamente silencioso en estar frente a una obra que ha sobrevivido a su creador.",
+      "El arte tiene una forma de hacer que el tiempo se sienta infinito y efímero a la vez.",
+      "En este momento, eres parte de una conversación que abarca siglos.",
+      "A veces las historias más poderosas son las que quedan sin contar.",
+      "Esta pieza guarda un silencio que habla volúmenes.",
+      "Cada pincelada aquí fue una decisión, cada detalle una elección.",
+      "Lo que estás viendo es el mundo entero de alguien, capturado en quietud.",
+    ],
+  };
+
+  // Context-aware selection
+  if (text.includes("ancient") || text.includes("old") || text.includes("antiguo")) {
+    return language === "es"
+      ? "Esta pieza ha visto pasar generaciones enteras. Imagina las historias que podría contar."
+      : "This piece has seen entire generations pass. Imagine the stories it could tell.";
+  }
+
+  if (text.includes("portrait") || text.includes("retrato")) {
+    return language === "es"
+      ? "Mira a los ojos de esta persona. ¿Qué estaban pensando en el momento en que se creó esta imagen?"
+      : "Look into this person's eyes. What were they thinking in the moment this image was created?";
+  }
+
+  if (text.includes("landscape") || text.includes("paisaje")) {
+    return language === "es"
+      ? "Este lugar existía mucho antes de que existieras, y seguirá existiendo mucho después."
+      : "This place existed long before you did, and will exist long after.";
+  }
+
+  if (text.includes("sculpture") || text.includes("escultura")) {
+    return language === "es"
+      ? "Piensa en las manos que dieron forma a esto, el tiempo que tomó, la paciencia que requirió."
+      : "Think of the hands that shaped this, the time it took, the patience it required.";
+  }
+
+  // Random poetic line if no specific match
+  const options = poeticLines[language];
+  return options[Math.floor(Math.random() * options.length)];
+}
+
+/**
+ * Generate a silence prompt
+ */
+function generateSilencePrompt(
+  title: string,
+  language: Language = "en"
+): string {
+  const silencePrompts: Record<Language, string[]> = {
+    en: [
+      "Take a moment to just look.",
+      "Pause here for a second.",
+      "Let your eyes wander for a moment.",
+      "Take this in quietly.",
+      "Just... look.",
+      "Give yourself a moment with this.",
+    ],
+    es: [
+      "Tómate un momento para simplemente mirar.",
+      "Pausa aquí por un segundo.",
+      "Deja que tus ojos deambulen por un momento.",
+      "Absorbe esto en silencio.",
+      "Simplemente... mira.",
+      "Date un momento con esto.",
+    ],
+  };
+
+  const options = silencePrompts[language];
+  return options[Math.floor(Math.random() * options.length)];
+}
+
+/**
+ * Generate a reflective question
+ */
+function generateReflectiveQuestion(
+  title: string,
+  description: string,
+  language: Language = "en"
+): string | null {
+  const text = `${title} ${description}`.toLowerCase();
+  
+  const reflectiveQuestions: Record<Language, string[]> = {
+    en: [
+      "What draws your eye first?",
+      "What emotion does this evoke in you?",
+      "If this piece could speak, what would it say?",
+      "What do you think the artist was feeling when they created this?",
+      "How does this make you feel?",
+      "What story does this tell you?",
+    ],
+    es: [
+      "¿Qué llama tu atención primero?",
+      "¿Qué emoción te evoca esto?",
+      "Si esta pieza pudiera hablar, ¿qué diría?",
+      "¿Qué crees que sentía el artista cuando creó esto?",
+      "¿Cómo te hace sentir esto?",
+      "¿Qué historia te cuenta esto?",
+    ],
+  };
+
+  // Context-aware questions
+  if (text.includes("portrait") || text.includes("retrato")) {
+    return language === "es"
+      ? "¿Qué ves en la expresión de esta persona?"
+      : "What do you see in this person's expression?";
+  }
+
+  if (text.includes("color") || text.includes("color")) {
+    return language === "es"
+      ? "¿Cómo te afectan estos colores?"
+      : "How do these colors affect you?";
+  }
+
+  if (text.includes("light") || text.includes("luz")) {
+    return language === "es"
+      ? "Observa cómo la luz juega aquí. ¿Qué te dice?"
+      : "Notice how the light plays here. What does it tell you?";
+  }
+
+  // Random reflective question
+  const options = reflectiveQuestions[language];
+  return options[Math.floor(Math.random() * options.length)];
+}
+
+/**
+ * Generate a delight moment based on context
+ */
+export function generateDelightMoment(
+  title: string,
+  description: string,
+  language: Language = "en",
+  stopIndex: number,
+  totalStops: number
+): DelightMoment | null {
+  // Determine which type of moment to use
+  const momentType = Math.random();
+  
+  let content: string | null = null;
+  let type: DelightMomentType;
+  let pauseAfter: number | undefined;
+
+  if (momentType < 0.4) {
+    // 40% chance: Poetic line
+    type = "poetic";
+    content = generatePoeticLine(title, description, language);
+  } else if (momentType < 0.7) {
+    // 30% chance: Silence prompt
+    type = "silence";
+    content = generateSilencePrompt(title, language);
+    pauseAfter = 3000; // 3 second pause after silence prompt
+  } else {
+    // 30% chance: Reflective question
+    type = "reflection";
+    content = generateReflectiveQuestion(title, description, language);
+    pauseAfter = 2000; // 2 second pause after question
+  }
+
+  if (!content) return null;
+
+  return {
+    type,
+    content,
+    pauseAfter,
+  };
+}
+
+/**
+ * Format a delight moment for speech
+ * Returns the formatted text and pause duration
+ */
+export function formatDelightMoment(
+  moment: DelightMoment,
+  language: Language = "en"
+): { text: string; pauseAfter: number } {
+  let text = moment.content;
+  
+  // Add gentle transitions based on type
+  if (moment.type === "poetic") {
+    // Poetic lines stand alone, no transition needed
+    text = moment.content;
+  } else if (moment.type === "silence") {
+    // Silence prompts are gentle pauses
+    text = moment.content;
+  } else if (moment.type === "reflection") {
+    // Reflective questions are gentle invitations
+    const prefix = language === "es" ? "Piénsalo:" : "Consider this:";
+    text = `${prefix} ${moment.content}`;
+  }
+
+  return {
+    text,
+    pauseAfter: moment.pauseAfter || 0,
+  };
+}

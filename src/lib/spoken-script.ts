@@ -26,6 +26,11 @@ import {
   isComplexStop,
   generateRecapOffer,
 } from "./micro-learning";
+import {
+  shouldIncludeDelightMoment,
+  generateDelightMoment,
+  formatDelightMoment,
+} from "./delight-moments";
 
 /**
  * Low confidence threshold - below this, we add a spoken disclaimer
@@ -572,6 +577,32 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     const recap = generateRecapOffer(cleanTitle, microChunk.mainIdea, language);
     recapOffer = recap.question;
     mainIdeaForRecap = recap.summary;
+  }
+  
+  // Add subtle delight moment (rare, context-aware)
+  // Only add after main content, before transition
+  if (shouldIncludeDelightMoment(stopIndex, totalStops, isFirstStop, isLastStop)) {
+    const delightMoment = generateDelightMoment(
+      cleanTitle,
+      cleanDesc,
+      language,
+      stopIndex,
+      totalStops
+    );
+    
+    if (delightMoment) {
+      const formatted = formatDelightMoment(delightMoment, language);
+      
+      // Insert delight moment after context, before transition
+      // Add a natural pause before it (represented by ellipsis)
+      contextSpoken = `${contextSpoken}... ${formatted.text}`;
+      
+      // Note: The pause will be handled by the TTS system via breathing cues
+      // We add extra ellipsis to indicate a longer pause
+      if (formatted.pauseAfter > 0) {
+        contextSpoken = `${contextSpoken}...`;
+      }
+    }
   }
   
   // 4. TRANSITION SPOKEN - Moving to next stop (spatial movement)
