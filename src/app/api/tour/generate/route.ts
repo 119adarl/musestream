@@ -123,17 +123,21 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
 
             // Generate embodied spoken content
             const sectionName = `${section.name}${section.floor ? ` • ${section.floor}` : ""}`;
-            const spokenContent = generateEmbodiedContent(
+            const spokenContent = await generateEmbodiedContent(
               artwork.title,
               artwork.description || `A remarkable piece by ${artwork.artist || "an unknown artist"}.`,
               stopOrder === 1,
+              stopOrder === targetStops,
+              stopOrder - 1,
+              targetStops,
               vibe,
               sectionName,
               artwork.artist,
               tourLanguage,
               provenanceInfo,
               section.floor,
-              socialMode
+              socialMode,
+              museum.name
             );
 
             const stop: VisitPlanStop = {
@@ -170,6 +174,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             section.name,
             section.description,
             stopOrder === 1,
+            stopOrder === targetStops,
+            stopOrder - 1,
+            targetStops,
             vibe,
             section.floor || "Gallery",
             undefined,
@@ -224,6 +231,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             highlight.title,
             highlight.description,
             stopOrder === 1,
+            stopOrder === targetStops,
+            stopOrder - 1,
+            targetStops,
             vibe,
             `${section.name} • ${section.floor}`,
             undefined,
@@ -273,6 +283,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         `Gallery ${stopOrder}`,
         explorationDesc,
         false,
+        stopOrder === targetStops,
+        stopOrder - 1,
+        targetStops,
         vibe,
         "Exhibition Space",
         undefined,
