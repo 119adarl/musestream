@@ -503,7 +503,7 @@ async function generateEmbodiedContent(
 /**
  * Generate spoken text based on vibe (legacy function for backward compatibility)
  */
-function generateSpokenText(
+async function generateSpokenText(
   title: string,
   description: string,
   isFirst: boolean,
@@ -511,11 +511,14 @@ function generateSpokenText(
   sectionName: string = "Gallery",
   artist?: string,
   language: Language = "en"
-): string {
-  const spokenContent = generateEmbodiedContent(
+): Promise<string> {
+  const spokenContent = await generateEmbodiedContent(
     title,
     description,
     isFirst,
+    false, // isLast - not applicable for legacy function
+    0, // stopIndex - not applicable
+    10, // totalStops - not applicable
     vibe,
     sectionName,
     artist,
