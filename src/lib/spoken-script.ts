@@ -35,6 +35,10 @@ import {
   generateCredibilityIntro,
   formatCredibilityIntro,
 } from "./credibility";
+import {
+  generateRichTourContent,
+  type ContentGenerationInput,
+} from "./tour-content-generator";
 
 /**
  * Low confidence threshold - below this, we add a spoken disclaimer
@@ -81,6 +85,8 @@ export interface StopData {
   isLastStop?: boolean;
   stopIndex?: number;
   totalStops?: number;
+  /** Duration allocated for this stop in minutes */
+  durationMin?: number;
   tourVibe?: "highlights" | "deep" | "chill";
   /** Provenance info for adding guardrails */
   provenanceInfo?: ProvenanceInfo;
@@ -409,7 +415,7 @@ function addBreathingCues(text: string): string {
  * Creates a human companion feel with spatial language
  */
 export function generateSpokenContent(data: StopData): SpokenStopContent {
-  const { title, artist, year, description, sectionName, floor, isFirstStop = false, isLastStop = false, stopIndex = 0, totalStops = 1, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true, socialMode = "solo", museumName } = data;
+  const { title, artist, year, description, sectionName, floor, isFirstStop = false, isLastStop = false, stopIndex = 0, totalStops = 1, durationMin = 3, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true, socialMode = "solo", museumName } = data;
   
   // Get social context adjustments
   const socialContext = getSocialContext(socialMode);
@@ -463,8 +469,25 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   // 2. LOOK AT SPOKEN - Directing attention spatially
   const lookAtSpoken = `${randomFrom(lookAtPhrases)} ${cleanTitle}${attribution ? `, ${attribution}` : ""}.`;
   
-  // 3. CONTEXT SPOKEN - Information about what they're seeing (with breathing cues)
-  let contextSpoken = shortenDescription(cleanDesc, 2);
+  // 3. CONTEXT SPOKEN - Generate rich, engaging tour guide content
+  // Use the rich content generator for substantial, interesting narration
+  const richContentInput: ContentGenerationInput = {
+    title: cleanTitle,
+    artist,
+    year,
+    description: cleanDesc,
+    durationMin,
+    language,
+    isFirstStop,
+    isLastStop,
+    stopIndex,
+    totalStops,
+  };
+  
+  const richContent = generateRichTourContent(richContentInput);
+  
+  // Use the full rich script as the base context
+  let contextSpoken = richContent.fullScript;
   
   // Adjust for social mode
   if (socialContext.adjustments.sentenceLength === "short") {
