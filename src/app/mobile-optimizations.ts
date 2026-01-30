@@ -57,7 +57,7 @@ export function preventIOSBounce(): void {
   if (typeof window === "undefined" || !isIOS()) return;
 
   document.body.style.overscrollBehavior = "none";
-  document.body.style.webkitOverflowScrolling = "touch";
+  (document.body.style as unknown as Record<string, string>).webkitOverflowScrolling = "touch";
 }
 
 /**
@@ -76,6 +76,11 @@ export function fixIOSViewportHeight(): void {
   window.addEventListener("orientationchange", setViewportHeight);
 }
 
+// Helper to set vendor-specific CSS properties
+function setVendorStyle(element: HTMLElement, property: string, value: string): void {
+  (element.style as unknown as Record<string, string>)[property] = value;
+}
+
 /**
  * Disable text selection on mobile (for better touch UX)
  */
@@ -83,8 +88,8 @@ export function disableTextSelection(): void {
   if (typeof window === "undefined" || !isMobile()) return;
 
   document.body.style.userSelect = "none";
-  document.body.style.webkitUserSelect = "none";
-  document.body.style.webkitTouchCallout = "none";
+  setVendorStyle(document.body, "webkitUserSelect", "none");
+  setVendorStyle(document.body, "webkitTouchCallout", "none");
 }
 
 /**
@@ -94,8 +99,8 @@ export function enableTextSelection(element: HTMLElement): void {
   if (typeof window === "undefined" || !isMobile()) return;
 
   element.style.userSelect = "text";
-  element.style.webkitUserSelect = "text";
-  element.style.webkitTouchCallout = "default";
+  setVendorStyle(element, "webkitUserSelect", "text");
+  setVendorStyle(element, "webkitTouchCallout", "default");
 }
 
 /**
@@ -148,11 +153,11 @@ export function setupAndroidOptimizations(): void {
   if (typeof window === "undefined" || !isAndroid()) return;
 
   // Improve touch responsiveness on Android
-  document.body.style.webkitTapHighlightColor = "transparent";
-  document.body.style.tapHighlightColor = "transparent";
+  setVendorStyle(document.body, "webkitTapHighlightColor", "transparent");
+  setVendorStyle(document.body, "tapHighlightColor", "transparent");
 
   // Better scrolling on Android
-  document.body.style.webkitOverflowScrolling = "touch";
+  setVendorStyle(document.body, "webkitOverflowScrolling", "touch");
 
   // Fix viewport height for Android Chrome address bar
   const setViewportHeight = () => {

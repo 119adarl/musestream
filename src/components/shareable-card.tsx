@@ -173,7 +173,7 @@ export function ShareableCard({ summary, onClose }: ShareableCardProps) {
 
           {/* Share Actions */}
           <div className="mt-6 space-y-2">
-            {navigator.share && (
+            {"share" in navigator && (
               <Button
                 onClick={handleNativeShare}
                 className="w-full h-12 bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white"

@@ -75,8 +75,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           visitorPreferences = {
             topics: JSON.parse(prefs.topics || "[]"),
             interests: JSON.parse(prefs.interests || "{}"),
-            preferredDuration: prefs.preferredDuration,
-            preferredPacing: prefs.preferredPacing as "slow" | "normal" | "fast" | null,
+            preferredDuration: prefs.preferredDuration ?? undefined,
+            preferredPacing: (prefs.preferredPacing as "slow" | "normal" | "fast") ?? undefined,
             skippedTopics: JSON.parse(prefs.skippedTopics || "[]"),
           };
         }
@@ -127,9 +127,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               artwork.title,
               artwork.description || `A remarkable piece by ${artwork.artist || "an unknown artist"}.`,
               stopOrder === 1,
-              stopOrder === targetStops,
-              stopOrder - 1,
-              targetStops,
               vibe,
               sectionName,
               artwork.artist,
@@ -137,7 +134,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               provenanceInfo,
               section.floor,
               socialMode,
-              museum.name
+              syncedMuseum.name
             );
 
             const stop: VisitPlanStop = {
@@ -174,9 +171,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             section.name,
             section.description,
             stopOrder === 1,
-            stopOrder === targetStops,
-            stopOrder - 1,
-            targetStops,
             vibe,
             section.floor || "Gallery",
             undefined,
@@ -184,7 +178,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             provenanceInfo,
             section.floor,
             socialMode,
-            museum.name
+            syncedMuseum?.name || staticMuseum?.name || "Museum"
           );
 
           const stop: VisitPlanStop = {
@@ -231,9 +225,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             highlight.title,
             highlight.description,
             stopOrder === 1,
-            stopOrder === targetStops,
-            stopOrder - 1,
-            targetStops,
             vibe,
             `${section.name} • ${section.floor}`,
             undefined,
@@ -241,7 +232,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             provenanceInfo,
             section.floor,
             socialMode,
-            museum.name
+            staticMuseum?.name || "Museum"
           );
 
           const stop: VisitPlanStop = {
@@ -283,9 +274,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         `Gallery ${stopOrder}`,
         explorationDesc,
         false,
-        stopOrder === targetStops,
-        stopOrder - 1,
-        targetStops,
         vibe,
         "Exhibition Space",
         undefined,
@@ -293,7 +281,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         provenanceInfo,
         undefined,
         socialMode,
-        museum.name
+        syncedMuseum?.name || staticMuseum?.name || "Museum"
       );
       
       const stop: VisitPlanStop = {
@@ -516,9 +504,6 @@ async function generateSpokenText(
     title,
     description,
     isFirst,
-    false, // isLast - not applicable for legacy function
-    0, // stopIndex - not applicable
-    10, // totalStops - not applicable
     vibe,
     sectionName,
     artist,

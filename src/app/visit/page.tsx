@@ -349,10 +349,10 @@ function VisitContent() {
     // This would be triggered by the scan button matching a different section
     
     // Check connectivity and warn if live features unavailable
-    if (!areLiveFeaturesAvailable() && state === "ready" && !isPlaying) {
+    if (!areLiveFeaturesAvailable() && state === "ready") {
       // This would show a subtle warning, but we'll handle it via ConnectivityIndicator
     }
-  }, [currentStop, visitPlan, state, isPlaying]);
+  }, [currentStop, visitPlan, state]);
 
   // Handle back navigation
   const handleBack = useCallback(() => {
@@ -437,7 +437,7 @@ function VisitContent() {
       
       // Speak the ending
       setTimeout(() => {
-        speakText(endingScript, "calm");
+        speakText(endingScript);
       }, 1000); // Small delay after completion
 
       setVisitSummary(summary);
@@ -546,13 +546,13 @@ function VisitContent() {
       const suggestion = proactiveHelper.checkForSuggestion(tourContext, (text) => {
         // Speak the suggestion naturally
         speakText(text);
+      });
+
+      if (suggestion) {
         // Update break time if it's a break-related suggestion
         if (suggestion.type === "bathroom" || suggestion.type === "rest" || suggestion.type === "cafe") {
           lastBreakTimeRef.current = Date.now();
         }
-      });
-
-      if (suggestion) {
         proactiveHelper.markSuggestionShown();
       }
     }, 3000); // Wait 3 seconds after stop completes before checking

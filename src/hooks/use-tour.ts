@@ -88,6 +88,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   // Store interrupted state for resuming
   const interruptedChunkIndexRef = useRef(0);
   const interruptedQueueRef = useRef<TTSChunk[]>([]);
+  const lastEmotionalPromptTimeRef = useRef(0);
 
   const currentStop = visitPlan?.stops[currentStopIndex] ?? null;
 
@@ -267,6 +268,40 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   }, []);
 
   /**
+   * Speak text directly (for Q&A and auto-start)
+   */
+  const speakText = useCallback(async (text: string, customPacing?: string) => {
+    setState("speaking");
+
+    try {
+      const response = await fetch("/api/voice/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text,
+          voiceStyle,
+          pacing: customPacing || pacing,
+        }),
+      });
+
+      const data: TTSResponse = await response.json();
+
+      if (!data.success) {
+        throw new Error(data.error || "TTS failed");
+      }
+
+      chunkQueueRef.current = data.chunks;
+      setTotalChunks(data.chunks.length);
+      setCurrentChunkIndex(0);
+
+      await processChunkQueue(0);
+    } catch (err) {
+      console.error("TTS error:", err);
+      setState("ready");
+    }
+  }, [voiceStyle, pacing, processChunkQueue]);
+
+  /**
    * Interrupt current narration to answer a question
    */
   const interruptForQuestion = useCallback(async (question: string) => {
@@ -366,10 +401,10 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       // Resume from the interrupted chunk
       await processChunkQueue(interruptedChunkIndexRef.current);
     } else {
-      // If we can't resume, restart the current stop
-      await speakCurrentStop();
+      // If we can't resume, just set state to ready (user can manually restart)
+      setState("ready");
     }
-  }, [language, speakText, processChunkQueue, speakCurrentStop]);
+  }, [language, speakText, processChunkQueue]);
 
   /**
    * Speak the current stop's text with chunking (embodied, spatial guide)
@@ -453,40 +488,6 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       setState("ready");
     }
   }, [currentStop, voiceStyle, pacing, processChunkQueue]);
-
-  /**
-   * Speak text directly (for auto-start)
-   */
-  const speakText = useCallback(async (text: string) => {
-    setState("speaking");
-
-    try {
-      const response = await fetch("/api/voice/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text,
-          voiceStyle,
-          pacing,
-        }),
-      });
-
-      const data: TTSResponse = await response.json();
-
-      if (!data.success) {
-        throw new Error(data.error || "TTS failed");
-      }
-
-      chunkQueueRef.current = data.chunks;
-      setTotalChunks(data.chunks.length);
-      setCurrentChunkIndex(0);
-
-      await processChunkQueue(0);
-    } catch (err) {
-      console.error("TTS error:", err);
-      setState("ready");
-    }
-  }, [voiceStyle, pacing, processChunkQueue]);
 
   /**
    * Auto-start speaking when plan is loaded (embodied arrival)

@@ -78,6 +78,9 @@ export interface StopData {
   sectionName: string;
   floor?: string;
   isFirstStop?: boolean;
+  isLastStop?: boolean;
+  stopIndex?: number;
+  totalStops?: number;
   tourVibe?: "highlights" | "deep" | "chill";
   /** Provenance info for adding guardrails */
   provenanceInfo?: ProvenanceInfo;
@@ -406,7 +409,7 @@ function addBreathingCues(text: string): string {
  * Creates a human companion feel with spatial language
  */
 export function generateSpokenContent(data: StopData): SpokenStopContent {
-  const { title, artist, year, description, sectionName, floor, isFirstStop, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true, socialMode = "solo", museumName } = data;
+  const { title, artist, year, description, sectionName, floor, isFirstStop = false, isLastStop = false, stopIndex = 0, totalStops = 1, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true, socialMode = "solo", museumName } = data;
   
   // Get social context adjustments
   const socialContext = getSocialContext(socialMode);
@@ -582,6 +585,8 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   let mainIdeaForRecap: string | undefined;
   
   if (needsRecap && !isFirstStop) {
+    // Create micro-learning chunk to extract main idea
+    const microChunk = createMicroLearningChunk(cleanTitle, cleanDesc, language);
     const recap = generateRecapOffer(cleanTitle, microChunk.mainIdea, language);
     recapOffer = recap.question;
     mainIdeaForRecap = recap.summary;
@@ -722,6 +727,7 @@ export function estimateSpokenDuration(text: string, pacing: VoicePacing = "norm
     calm: 0.85,
     normal: 1.0,
     fast: 1.15,
+    noisy: 0.8, // Slower for noisy environments
   };
   const adjustedWPS = SPOKEN_CHUNK_CONFIG.wordsPerSecond * pacingMultipliers[pacing];
   return Math.ceil(wordCount / adjustedWPS);
@@ -748,6 +754,7 @@ export function chunkForSpeech(text: string, pacing: VoicePacing = "normal"): Sp
     calm: 0.85,
     normal: 1.0,
     fast: 1.15,
+    noisy: 0.8, // Slower for noisy environments
   };
   const adjustedWPS = wordsPerSecond * pacingMultipliers[pacing];
   const targetWords = Math.floor(targetDurationSec * adjustedWPS);

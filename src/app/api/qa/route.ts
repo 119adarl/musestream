@@ -311,7 +311,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
           const dbStop = dbPlan.stops[0];
           currentStop = {
             id: dbStop.id,
-            visitPlanId: dbStop.visitPlanId,
             order: dbStop.order,
             title: dbStop.title,
             sectionHint: dbStop.sectionHint,
@@ -335,7 +334,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
             id: dbPlan.id,
             museumId: dbPlan.museumId,
             museumName: dbPlan.museumName,
-            durationMin: dbPlan.durationMin,
+            estimatedDurationMin: dbPlan.estimatedDurationMin,
+            createdAt: dbPlan.createdAt.toISOString(),
             stops: [], // We don't need all stops for Q&A
           };
         }

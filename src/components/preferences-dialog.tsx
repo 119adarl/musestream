@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -12,10 +11,8 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { X, Trash2, Loader2 } from "lucide-react";
+import { Trash2, Loader2 } from "lucide-react";
 import { useVisitorMemory } from "@/hooks/use-visitor-memory";
-import { useI18n } from "@/lib/i18n/context";
-import type { VisitorPreferences } from "@/lib/visitor-memory";
 
 interface PreferencesDialogProps {
   open: boolean;
@@ -27,12 +24,11 @@ interface PreferencesDialogProps {
  * Shows learned topics, interests, and allows clearing memory
  */
 export function PreferencesDialog({ open, onOpenChange }: PreferencesDialogProps) {
-  const { t } = useI18n();
-  const { preferences, loading, updatePreferences, clearPreferences } = useVisitorMemory();
+  const { preferences, loading, clearPreferences } = useVisitorMemory();
   const [isClearing, setIsClearing] = useState(false);
 
   const handleClear = async () => {
-    if (!confirm(t("Are you sure you want to clear all preferences? This cannot be undone."))) {
+    if (!confirm("Are you sure you want to clear all preferences? This cannot be undone.")) {
       return;
     }
 
@@ -42,7 +38,7 @@ export function PreferencesDialog({ open, onOpenChange }: PreferencesDialogProps
       onOpenChange(false);
     } catch (err) {
       console.error("Error clearing preferences:", err);
-      alert(t("Failed to clear preferences. Please try again."));
+      alert("Failed to clear preferences. Please try again.");
     } finally {
       setIsClearing(false);
     }
@@ -69,18 +65,18 @@ export function PreferencesDialog({ open, onOpenChange }: PreferencesDialogProps
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[500px] rounded-xl max-h-[80vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{t("Your Preferences")}</DialogTitle>
+          <DialogTitle>Your Preferences</DialogTitle>
           <DialogDescription>
-            {t("The guide learns your interests from your visits. You can view and edit them here.")}
+            The guide learns your interests from your visits. You can view and edit them here.
           </DialogDescription>
         </DialogHeader>
 
         <div className="py-4 space-y-6">
           {!hasPreferences ? (
             <div className="text-center py-8 text-muted-foreground">
-              <p>{t("No preferences learned yet.")}</p>
+              <p>No preferences learned yet.</p>
               <p className="text-sm mt-2">
-                {t("The guide will learn your interests as you explore museums.")}
+                The guide will learn your interests as you explore museums.
               </p>
             </div>
           ) : (
@@ -88,7 +84,7 @@ export function PreferencesDialog({ open, onOpenChange }: PreferencesDialogProps
               {/* Topics */}
               {preferences.topics.length > 0 && (
                 <div>
-                  <h3 className="font-semibold text-sm mb-2">{t("Topics You Enjoy")}</h3>
+                  <h3 className="font-semibold text-sm mb-2">Topics You Enjoy</h3>
                   <div className="flex flex-wrap gap-2">
                     {preferences.topics.map((topic) => {
                       const interestScore = preferences.interests[topic] || 0;
@@ -114,7 +110,7 @@ export function PreferencesDialog({ open, onOpenChange }: PreferencesDialogProps
               {/* Skipped Topics */}
               {preferences.skippedTopics.length > 0 && (
                 <div>
-                  <h3 className="font-semibold text-sm mb-2">{t("Topics You Tend to Skip")}</h3>
+                  <h3 className="font-semibold text-sm mb-2">Topics You Tend to Skip</h3>
                   <div className="flex flex-wrap gap-2">
                     {preferences.skippedTopics.map((topic) => (
                       <Badge
@@ -132,16 +128,16 @@ export function PreferencesDialog({ open, onOpenChange }: PreferencesDialogProps
               {/* Preferences */}
               {(preferences.preferredDuration || preferences.preferredPacing) && (
                 <div>
-                  <h3 className="font-semibold text-sm mb-2">{t("Tour Preferences")}</h3>
+                  <h3 className="font-semibold text-sm mb-2">Tour Preferences</h3>
                   <div className="space-y-1 text-sm">
                     {preferences.preferredDuration && (
                       <p>
-                        {t("Preferred Duration")}: {preferences.preferredDuration} {t("minutes")}
+                        Preferred Duration: {preferences.preferredDuration} minutes
                       </p>
                     )}
                     {preferences.preferredPacing && (
                       <p>
-                        {t("Preferred Pacing")}: {t(preferences.preferredPacing)}
+                        Preferred Pacing: {preferences.preferredPacing}
                       </p>
                     )}
                   </div>
@@ -162,12 +158,12 @@ export function PreferencesDialog({ open, onOpenChange }: PreferencesDialogProps
               {isClearing ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  {t("Clearing...")}
+                  Clearing...
                 </>
               ) : (
                 <>
                   <Trash2 className="w-4 h-4 mr-2" />
-                  {t("Clear All Preferences")}
+                  Clear All Preferences
                 </>
               )}
             </Button>
@@ -177,7 +173,7 @@ export function PreferencesDialog({ open, onOpenChange }: PreferencesDialogProps
             onClick={() => onOpenChange(false)}
             className="w-full sm:w-auto"
           >
-            {t("Close")}
+            Close
           </Button>
         </DialogFooter>
       </DialogContent>

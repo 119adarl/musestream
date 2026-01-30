@@ -24,6 +24,16 @@ interface UseVisitorMemoryReturn {
   updateEmotionalSignals: (signals: Partial<EmotionalSignals>) => void;
   /** Get current emotional state */
   getEmotionalState: () => EmotionalState | null;
+  /** Start tracking linger time at a stop */
+  startLingerTracking: (stopId: string, sessionId: string) => void;
+  /** Stop tracking linger time at a stop */
+  stopLingerTracking: (stopId: string) => void;
+  /** Track a skip for emotional awareness */
+  trackSkipForEmotion: () => void;
+  /** Track a question for emotional awareness */
+  trackQuestionForEmotion: () => void;
+  /** Track linger duration for emotional awareness */
+  trackLingerForEmotion: (durationSeconds: number) => void;
 }
 
 /**
@@ -350,11 +360,5 @@ export function useVisitorMemory(): UseVisitorMemoryReturn {
     trackSkipForEmotion,
     trackQuestionForEmotion,
     trackLingerForEmotion,
-  } as UseVisitorMemoryReturn & {
-    startLingerTracking: (stopId: string, sessionId: string) => void;
-    stopLingerTracking: (stopId: string) => void;
-    trackSkipForEmotion: () => void;
-    trackQuestionForEmotion: () => void;
-    trackLingerForEmotion: (durationSeconds: number) => void;
   };
 }
