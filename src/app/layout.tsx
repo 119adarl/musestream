@@ -3,6 +3,8 @@ import { DM_Sans, DM_Serif_Display } from "next/font/google";
 import "./globals.css";
 import { I18nProvider } from "@/lib/i18n/context";
 import { MobileProvider } from "@/components/mobile-provider";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { OfflineIndicator } from "@/components/offline-indicator";
 
 const dmSans = DM_Sans({
   variable: "--font-dm-sans",
@@ -44,11 +46,14 @@ export default function RootLayout({
       <body
         className={`${dmSans.variable} ${dmSerif.variable} font-sans antialiased`}
       >
-        <MobileProvider>
-          <I18nProvider>
-            {children}
-          </I18nProvider>
-        </MobileProvider>
+        <ErrorBoundary>
+          <MobileProvider>
+            <I18nProvider>
+              <OfflineIndicator />
+              {children}
+            </I18nProvider>
+          </MobileProvider>
+        </ErrorBoundary>
       </body>
     </html>
   );

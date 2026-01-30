@@ -41,6 +41,7 @@ import { useI18n, formatTranslation } from "@/lib/i18n/context";
 import { LanguageSelector } from "@/components/language-selector";
 import type { VoicePacing } from "@/lib/voice-config";
 import type { VisitPlan } from "@/types/tour";
+import { useKeyboardNavigation } from "@/hooks/use-keyboard-navigation";
 
 const PACING_LABELS: Record<VoicePacing, { label: string }> = {
   calm: { label: "Calm" },
@@ -446,6 +447,32 @@ function VisitContent() {
     }
   }, [visitPlan, currentStopIndex, currentStop, initialSessionId, nextStop, completeSession, trackBehavior, trackSkipForEmotion, updateEmotionalSignals, language, tourStartTimeRef, stopStartTimesRef]);
 
+  // Keyboard navigation shortcuts
+  useKeyboardNavigation({
+    " ": () => {
+      // Spacebar: Play/Pause
+      if (visitPlan && currentStop && (state === "ready" || state === "paused" || state === "speaking")) {
+        togglePlayPause();
+      }
+    },
+    arrowright: () => {
+      // Right arrow: Next stop
+      if (visitPlan && currentStopIndex < visitPlan.stops.length - 1) {
+        handleNextStop();
+      }
+    },
+    arrowleft: () => {
+      // Left arrow: Previous stop
+      if (visitPlan && currentStopIndex > 0) {
+        previousStop();
+      }
+    },
+    escape: () => {
+      // Escape: Exit tour
+      handleBack();
+    },
+  });
+
   // Handle error state
   if (state === "error") {
     return (
@@ -701,6 +728,8 @@ function VisitContent() {
                 className="w-14 h-14 rounded-full border-2 border-[var(--terracotta)]/30 hover:bg-[var(--terracotta)]/10"
                 onClick={togglePlayPause}
                 disabled={!currentStop}
+                aria-label={isPlaying ? "Pause tour (Space)" : "Play tour (Space)"}
+                title={isPlaying ? "Pause (Space)" : "Play (Space)"}
               >
                 <AnimatePresence mode="wait">
                   {isPlaying ? (
