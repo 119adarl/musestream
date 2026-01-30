@@ -6,7 +6,20 @@ import { PACING_RATES, CHUNKING_CONFIG, type VoicePacing, type VoiceStyle } from
 import { getVisitorId } from "@/lib/visitor";
 import { useI18n } from "@/lib/i18n/context";
 import type { Language } from "@/lib/i18n/languages";
+import { LANGUAGE_TTS_CODES } from "@/lib/i18n/languages";
 import { getEmotionalAdjustments, generateEmotionalPrompt, shouldOfferEmotionalPrompt, type EmotionalState } from "@/lib/emotional-awareness";
+import { getBestBrowserVoice } from "@/lib/tts/browser-provider";
+import type { GuideCharacterType } from "@/lib/tts/types";
+
+/**
+ * Extended TTS Response with audio support
+ */
+interface ExtendedTTSResponse extends TTSResponse {
+  audio?: string;
+  audioFormat?: "mp3" | "wav" | "ogg" | "pcm";
+  isAudioUrl?: boolean;
+  isPremiumVoice?: boolean;
+}
 
 export type TourState = "idle" | "generating" | "ready" | "speaking" | "paused" | "error";
 
@@ -78,8 +91,12 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   const [totalChunks, setTotalChunks] = useState(0);
   const [conversationHistory, setConversationHistory] = useState<ConversationMessage[]>([]);
   const [isInterrupted, setIsInterrupted] = useState(false);
+  
+  // Guide character for TTS voice selection (loaded from session storage)
+  const [guideCharacter, setGuideCharacter] = useState<GuideCharacterType | null>(null);
 
   const speechSynthRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const autoStartTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const chunkQueueRef = useRef<TTSChunk[]>([]);
   const isPlayingRef = useRef(false);
@@ -89,6 +106,9 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   const interruptedChunkIndexRef = useRef(0);
   const interruptedQueueRef = useRef<TTSChunk[]>([]);
   const lastEmotionalPromptTimeRef = useRef(0);
+  // Premium TTS audio cache
+  const premiumAudioRef = useRef<string | null>(null);
+  const lastRequestIdRef = useRef<string | null>(null);
 
   const currentStop = visitPlan?.stops[currentStopIndex] ?? null;
 
@@ -105,53 +125,83 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     };
   }, []);
 
+  // Load guide character from session storage
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const storedCharacter = sessionStorage.getItem("guideCharacter");
+      if (storedCharacter) {
+        setGuideCharacter(storedCharacter as GuideCharacterType);
+        console.log("[Tour] Loaded guide character:", storedCharacter);
+      }
+    }
+  }, []);
+
   /**
    * Get the best available voice for natural speech (language-aware)
+   * Now uses the centralized browser provider for consistent voice selection
    */
-  const getBestVoice = useCallback((language: Language = "en"): SpeechSynthesisVoice | null => {
-    if (typeof window === "undefined" || !window.speechSynthesis) return null;
+  const getBestVoice = useCallback((lang: Language = "en"): SpeechSynthesisVoice | null => {
+    return getBestBrowserVoice(lang);
+  }, []);
 
-    const voices = window.speechSynthesis.getVoices();
-    
-    if (language === "es") {
-      // Spanish voices (priority order)
-      const spanishNames = [
-        "Paulina",      // macOS Spanish
-        "Diego",        // macOS Spanish
-        "Monica",       // macOS Spanish
-        "Google español", // Chrome
-        "Google español de España",
-        "Microsoft Sabina",
-        "Microsoft Pablo",
-      ];
-      
-      for (const name of spanishNames) {
-        const voice = voices.find((v) => v.name.includes(name) || v.lang.startsWith("es"));
-        if (voice) return voice;
+  /**
+   * Play audio from base64 data (for ElevenLabs/premium TTS)
+   */
+  const playAudioFromBase64 = useCallback((audioBase64: string, format: string = "mp3"): Promise<void> => {
+    return new Promise((resolve, reject) => {
+      try {
+        // Create audio element if not exists
+        if (!audioPlayerRef.current) {
+          audioPlayerRef.current = new Audio();
+        }
+
+        const audio = audioPlayerRef.current;
+        
+        // Create blob URL from base64
+        const byteCharacters = atob(audioBase64);
+        const byteNumbers = new Array(byteCharacters.length);
+        for (let i = 0; i < byteCharacters.length; i++) {
+          byteNumbers[i] = byteCharacters.charCodeAt(i);
+        }
+        const byteArray = new Uint8Array(byteNumbers);
+        const blob = new Blob([byteArray], { type: `audio/${format}` });
+        const audioUrl = URL.createObjectURL(blob);
+
+        // Clean up previous URL
+        if (audio.src && audio.src.startsWith("blob:")) {
+          URL.revokeObjectURL(audio.src);
+        }
+
+        audio.src = audioUrl;
+        
+        audio.onended = () => {
+          URL.revokeObjectURL(audioUrl);
+          resolve();
+        };
+
+        audio.onerror = (e) => {
+          URL.revokeObjectURL(audioUrl);
+          reject(new Error("Audio playback failed"));
+        };
+
+        audio.play().catch(reject);
+      } catch (error) {
+        reject(error);
       }
-      
-      // Fallback to any Spanish voice
-      return voices.find((v) => v.lang.startsWith("es")) || null;
-    }
-    
-    // English voices (priority order)
-    const preferredNames = [
-      "Samantha", // macOS - very natural
-      "Karen",    // macOS Australian
-      "Daniel",   // macOS British
-      "Google US English", // Chrome
-      "Google UK English Female",
-      "Microsoft Zira",
-      "Microsoft David",
-    ];
+    });
+  }, []);
 
-    for (const name of preferredNames) {
-      const voice = voices.find((v) => v.name.includes(name));
-      if (voice) return voice;
+  /**
+   * Stop audio playback
+   */
+  const stopAudioPlayback = useCallback(() => {
+    if (audioPlayerRef.current) {
+      audioPlayerRef.current.pause();
+      audioPlayerRef.current.currentTime = 0;
+      if (audioPlayerRef.current.src && audioPlayerRef.current.src.startsWith("blob:")) {
+        URL.revokeObjectURL(audioPlayerRef.current.src);
+      }
     }
-
-    // Fallback to any English voice
-    return voices.find((v) => v.lang.startsWith("en")) || null;
   }, []);
 
   /**
@@ -260,15 +310,20 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     setTotalChunks(0);
     setIsInterrupted(false);
 
+    // Stop browser TTS
     if (typeof window !== "undefined" && window.speechSynthesis) {
       window.speechSynthesis.cancel();
     }
 
+    // Stop premium audio playback
+    stopAudioPlayback();
+
     setState("ready");
-  }, []);
+  }, [stopAudioPlayback]);
 
   /**
    * Speak text directly (for Q&A and auto-start)
+   * Uses ElevenLabs for high-quality speech when available
    */
   const speakText = useCallback(async (text: string, customPacing?: string) => {
     setState("speaking");
@@ -279,17 +334,39 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text,
+          language,
           voiceStyle,
           pacing: customPacing || pacing,
+          usePremium: true,
+          previousRequestId: lastRequestIdRef.current,
+          // Include guide character for natural voice selection
+          guideCharacter: guideCharacter || undefined,
         }),
       });
 
-      const data: TTSResponse = await response.json();
+      const data: ExtendedTTSResponse = await response.json();
 
       if (!data.success) {
         throw new Error(data.error || "TTS failed");
       }
 
+      // If we got premium audio (ElevenLabs), play it directly
+      if (data.audio && data.audioFormat) {
+        console.log("[Tour] Playing premium TTS audio");
+        premiumAudioRef.current = data.audio;
+        
+        // Still set chunks for progress tracking
+        chunkQueueRef.current = data.chunks;
+        setTotalChunks(data.chunks.length);
+        setCurrentChunkIndex(0);
+
+        await playAudioFromBase64(data.audio, data.audioFormat);
+        setState("ready");
+        return;
+      }
+
+      // Fallback: Use browser TTS with chunks
+      console.log("[Tour] Using browser TTS fallback");
       chunkQueueRef.current = data.chunks;
       setTotalChunks(data.chunks.length);
       setCurrentChunkIndex(0);
@@ -299,16 +376,19 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       console.error("TTS error:", err);
       setState("ready");
     }
-  }, [voiceStyle, pacing, processChunkQueue]);
+  }, [language, voiceStyle, pacing, guideCharacter, processChunkQueue, playAudioFromBase64]);
 
   /**
    * Interrupt current narration to answer a question
    */
   const interruptForQuestion = useCallback(async (question: string) => {
-    // Pause current speech
+    // Pause current speech (browser TTS)
     if (typeof window !== "undefined" && window.speechSynthesis) {
       window.speechSynthesis.cancel();
     }
+    
+    // Pause premium audio
+    stopAudioPlayback();
 
     // Save current state for resuming
     interruptedChunkIndexRef.current = currentChunkIndex;

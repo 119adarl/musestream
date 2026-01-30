@@ -22,7 +22,7 @@ function generateAnecdotes(
   title: string,
   description: string,
   artist?: string,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): PersonalityMoment[] {
   const text = `${title} ${description} ${artist || ""}`.toLowerCase();
   const moments: PersonalityMoment[] = [];
@@ -93,7 +93,7 @@ function generateHumor(
   title: string,
   description: string,
   sectionName?: string,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): PersonalityMoment[] {
   const text = `${title} ${description} ${sectionName || ""}`.toLowerCase();
   const moments: PersonalityMoment[] = [];
@@ -152,7 +152,7 @@ function generateHumor(
 function generateUncertainty(
   description: string,
   provenanceInfo?: { confidence: number },
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): PersonalityMoment[] {
   const moments: PersonalityMoment[] = [];
 
@@ -193,7 +193,7 @@ export function getPersonalityMoment(
   sectionName?: string,
   artist?: string,
   provenanceInfo?: { confidence: number },
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): PersonalityMoment | null {
   // Collect all possible moments
   const allMoments: PersonalityMoment[] = [
@@ -246,20 +246,23 @@ export function getPersonalityMoment(
  */
 export function formatPersonalityMoment(
   moment: PersonalityMoment,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): string {
-  const transitions: Record<PersonalityMomentType, Record<"en" | "es", string[]>> = {
+  const transitions: Record<PersonalityMomentType, Record<"en" | "es" | "he", string[]>> = {
     anecdote: {
       en: ["Here's something interesting...", "Fun fact...", "You know what's fascinating?"],
       es: ["Algo interesante...", "Dato curioso...", "¿Sabes qué es fascinante?"],
+      he: ["הנה משהו מעניין...", "עובדה מעניינת...", "אתה יודע מה מרתק?"],
     },
     humor: {
       en: ["You know what's funny?", "This always makes me smile...", "Here's a thought..."],
       es: ["¿Sabes qué es gracioso?", "Esto siempre me hace sonreír...", "Aquí hay un pensamiento..."],
+      he: ["אתה יודע מה מצחיק?", "זה תמיד גורם לי לחייך...", "הנה מחשבה..."],
     },
     uncertainty: {
       en: ["I should be honest...", "Here's the thing...", "I want to be transparent with you..."],
       es: ["Debo ser honesto...", "La cosa es...", "Quiero ser transparente contigo..."],
+      he: ["אני צריך להיות כנה...", "הדבר הוא...", "אני רוצה להיות שקוף איתך..."],
     },
   };
 

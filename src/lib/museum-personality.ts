@@ -30,7 +30,7 @@ export interface VisitSummary {
   topicsExplored: string[];
   personality: MuseumPersonalityProfile;
   memorableFacts: string[];
-  language: "en" | "es";
+  language: "en" | "es" | "he";
 }
 
 /**
@@ -42,9 +42,9 @@ export function determineMuseumPersonality(
   averageStopTime: number,
   questionsAsked: number,
   topicsExplored: string[],
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): MuseumPersonalityProfile {
-  const profiles: Record<MuseumPersonality, { en: Omit<MuseumPersonalityProfile, "type" | "traits">; es: Omit<MuseumPersonalityProfile, "type" | "traits"> }> = {
+  const profiles: Record<MuseumPersonality, { en: Omit<MuseumPersonalityProfile, "type" | "traits">; es: Omit<MuseumPersonalityProfile, "type" | "traits">; he: Omit<MuseumPersonalityProfile, "type" | "traits"> }> = {
     "The Scholar": {
       en: {
         description: "You dive deep, ask questions, and seek understanding. Knowledge is your treasure.",
@@ -52,6 +52,10 @@ export function determineMuseumPersonality(
       },
       es: {
         description: "Te sumerges profundamente, haces preguntas y buscas comprensión. El conocimiento es tu tesoro.",
+        emoji: "📚",
+      },
+      he: {
+        description: "אתה צולל לעומק, שואל שאלות ומחפש הבנה. הידע הוא האוצר שלך.",
         emoji: "📚",
       },
     },
@@ -64,6 +68,10 @@ export function determineMuseumPersonality(
         description: "Cubres terreno, lo ves todo y descubres conexiones que otros pasan por alto. ¡La aventura te espera!",
         emoji: "🗺️",
       },
+      he: {
+        description: "אתה מכסה שטח, רואה הכול ומגלה קשרים שאחרים מפספסים. הרפתקה מחכה!",
+        emoji: "🗺️",
+      },
     },
     "The Contemplator": {
       en: {
@@ -72,6 +80,10 @@ export function determineMuseumPersonality(
       },
       es: {
         description: "Te tomas tu tiempo, reflexionas profundamente y encuentras significado en cada detalle. La paciencia es tu don.",
+        emoji: "🧘",
+      },
+      he: {
+        description: "אתה לוקח את הזמן, מהרהר לעומק ומוצא משמעות בכל פרט. הסבלנות היא המתנה שלך.",
         emoji: "🧘",
       },
     },
@@ -84,6 +96,10 @@ export function determineMuseumPersonality(
         description: "Te mueves con propósito, ves lo más destacado y aprovechas al máximo tu tiempo. ¡La eficiencia es clave!",
         emoji: "⚡",
       },
+      he: {
+        description: "אתה נע עם מטרה, רואה את הדגשים ומנצל את הזמן שלך. יעילות היא המפתח!",
+        emoji: "⚡",
+      },
     },
     "The Curator": {
       en: {
@@ -92,6 +108,10 @@ export function determineMuseumPersonality(
       },
       es: {
         description: "Tienes un gusto exquisito, te enfocas en la calidad sobre la cantidad y aprecias el arte de la curaduría en sí.",
+        emoji: "🎨",
+      },
+      he: {
+        description: "יש לך טעם מבחין, אתה מתמקד באיכות על פני כמות ומעריך את אמנות האוצרות עצמה.",
         emoji: "🎨",
       },
     },
@@ -104,6 +124,10 @@ export function determineMuseumPersonality(
         description: "Sigues tu curiosidad, dejas que la serendipidad te guíe y encuentras belleza en lugares inesperados.",
         emoji: "🌸",
       },
+      he: {
+        description: "אתה עוקב אחרי הסקרנות שלך, נותן למזל להנחות אותך ומוצא יופי במקומות בלתי צפויים.",
+        emoji: "🌸",
+      },
     },
   };
 
@@ -111,44 +135,51 @@ export function determineMuseumPersonality(
   let personality: MuseumPersonality;
   const traits: string[] = [];
 
+  // Helper for trilingual traits
+  const getTrait = (en: string, es: string, he: string): string => {
+    if (language === "he") return he;
+    if (language === "es") return es;
+    return en;
+  };
+
   // High questions = Scholar
   if (questionsAsked >= 3) {
     personality = "The Scholar";
-    traits.push(language === "es" ? "Hizo muchas preguntas" : "Asked many questions");
-    traits.push(language === "es" ? "Buscó comprensión profunda" : "Sought deep understanding");
+    traits.push(getTrait("Asked many questions", "Hizo muchas preguntas", "שאל שאלות רבות"));
+    traits.push(getTrait("Sought deep understanding", "Buscó comprensión profunda", "חיפש הבנה עמוקה"));
   }
   // Long average stop time = Contemplator
   else if (averageStopTime > 120) {
     personality = "The Contemplator";
-    traits.push(language === "es" ? "Pasó mucho tiempo en cada pieza" : "Spent long time at each piece");
-    traits.push(language === "es" ? "Reflexionó profundamente" : "Reflected deeply");
+    traits.push(getTrait("Spent long time at each piece", "Pasó mucho tiempo en cada pieza", "בילה זמן רב בכל יצירה"));
+    traits.push(getTrait("Reflected deeply", "Reflexionó profundamente", "הרהר לעומק"));
   }
   // Many stops, short time = Speed Walker
   else if (stopsVisited > 8 && averageStopTime < 45) {
     personality = "The Speed Walker";
-    traits.push(language === "es" ? "Visitó muchas piezas" : "Visited many pieces");
-    traits.push(language === "es" ? "Se movió con propósito" : "Moved with purpose");
+    traits.push(getTrait("Visited many pieces", "Visitó muchas piezas", "ביקר ביצירות רבות"));
+    traits.push(getTrait("Moved with purpose", "Se movió con propósito", "נע עם מטרה"));
   }
   // Many topics explored = Explorer
   else if (topicsExplored.length >= 4) {
     personality = "The Explorer";
-    traits.push(language === "es" ? "Exploró múltiples temas" : "Explored multiple topics");
-    traits.push(language === "es" ? "Cubrió mucho terreno" : "Covered lots of ground");
+    traits.push(getTrait("Explored multiple topics", "Exploró múltiples temas", "חקר נושאים מרובים"));
+    traits.push(getTrait("Covered lots of ground", "Cubrió mucho terreno", "כיסה שטח רב"));
   }
   // Selective stops, good time = Curator
   else if (stopsVisited <= 6 && averageStopTime > 60) {
     personality = "The Curator";
-    traits.push(language === "es" ? "Selección cuidadosa" : "Careful selection");
-    traits.push(language === "es" ? "Enfocado en calidad" : "Focused on quality");
+    traits.push(getTrait("Careful selection", "Selección cuidadosa", "בחירה קפדנית"));
+    traits.push(getTrait("Focused on quality", "Enfocado en calidad", "מתמקד באיכות"));
   }
   // Default = Wanderer
   else {
     personality = "The Wanderer";
-    traits.push(language === "es" ? "Siguió su curiosidad" : "Followed curiosity");
-    traits.push(language === "es" ? "Encontró belleza inesperada" : "Found unexpected beauty");
+    traits.push(getTrait("Followed curiosity", "Siguió su curiosidad", "עקב אחרי הסקרנות"));
+    traits.push(getTrait("Found unexpected beauty", "Encontró belleza inesperada", "מצא יופי בלתי צפוי"));
   }
 
-  const profile = profiles[personality][language];
+  const profile = profiles[personality][language] || profiles[personality]["en"];
 
   return {
     type: personality,
@@ -166,73 +197,84 @@ export function extractMemorableFacts(
   topicsExplored: string[],
   questionsAsked: number,
   museumName: string,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): string[] {
   const facts: string[] = [];
+
+  // Helper for trilingual text
+  const getText = (en: string, es: string, he: string): string => {
+    if (language === "he") return he;
+    if (language === "es") return es;
+    return en;
+  };
 
   // Fact 1: Based on most explored topic
   if (topicsExplored.length > 0) {
     const topTopic = topicsExplored[0];
-    const topicFacts: Record<string, { en: string; es: string }> = {
+    const topicFacts: Record<string, { en: string; es: string; he: string }> = {
       "ancient history": {
         en: `Explored ancient history at ${museumName}—discovering stories from thousands of years ago.`,
         es: `Exploré historia antigua en ${museumName}—descubriendo historias de hace miles de años.`,
+        he: `חקרתי היסטוריה עתיקה ב${museumName}—גיליתי סיפורים מלפני אלפי שנים.`,
       },
       "impressionism": {
         en: `Dove into Impressionism at ${museumName}—learning how artists captured light and movement.`,
         es: `Me sumergí en el Impresionismo en ${museumName}—aprendiendo cómo los artistas capturaron la luz y el movimiento.`,
+        he: `צללתי לאימפרסיוניזם ב${museumName}—למדתי איך אמנים לכדו אור ותנועה.`,
       },
       "modern art": {
         en: `Explored modern art at ${museumName}—seeing how artists broke boundaries and redefined expression.`,
         es: `Exploré arte moderno en ${museumName}—viendo cómo los artistas rompieron límites y redefinieron la expresión.`,
+        he: `חקרתי אמנות מודרנית ב${museumName}—ראיתי איך אמנים שברו גבולות והגדירו מחדש ביטוי.`,
       },
       "sculpture": {
         en: `Studied sculpture at ${museumName}—appreciating how artists shaped stone, bronze, and space itself.`,
         es: `Estudié escultura en ${museumName}—apreciando cómo los artistas dieron forma a la piedra, el bronce y el espacio mismo.`,
+        he: `למדתי פיסול ב${museumName}—הערכתי איך אמנים עיצבו אבן, ברונזה והחלל עצמו.`,
       },
     };
 
     const fact = topicFacts[topTopic.toLowerCase()];
     if (fact) {
-      facts.push(fact[language]);
+      facts.push(fact[language] || fact["en"]);
     } else {
-      facts.push(
-        language === "es"
-          ? `Exploré ${topTopic} en ${museumName}—descubriendo nuevas perspectivas.`
-          : `Explored ${topTopic} at ${museumName}—discovering new perspectives.`
-      );
+      facts.push(getText(
+        `Explored ${topTopic} at ${museumName}—discovering new perspectives.`,
+        `Exploré ${topTopic} en ${museumName}—descubriendo nuevas perspectivas.`,
+        `חקרתי ${topTopic} ב${museumName}—גיליתי פרספקטיבות חדשות.`
+      ));
     }
   }
 
   // Fact 2: Based on engagement level
   if (questionsAsked >= 2) {
-    facts.push(
-      language === "es"
-        ? `Hice ${questionsAsked} preguntas durante mi visita—siempre buscando entender más.`
-        : `Asked ${questionsAsked} questions during my visit—always seeking to understand more.`
-    );
+    facts.push(getText(
+      `Asked ${questionsAsked} questions during my visit—always seeking to understand more.`,
+      `Hice ${questionsAsked} preguntas durante mi visita—siempre buscando entender más.`,
+      `שאלתי ${questionsAsked} שאלות במהלך הביקור—תמיד מחפש להבין יותר.`
+    ));
   } else if (topicsExplored.length >= 3) {
-    facts.push(
-      language === "es"
-        ? `Exploré ${topicsExplored.length} temas diferentes—cada uno con su propia historia.`
-        : `Explored ${topicsExplored.length} different topics—each with its own story.`
-    );
+    facts.push(getText(
+      `Explored ${topicsExplored.length} different topics—each with its own story.`,
+      `Exploré ${topicsExplored.length} temas diferentes—cada uno con su propia historia.`,
+      `חקרתי ${topicsExplored.length} נושאים שונים—לכל אחד הסיפור שלו.`
+    ));
   }
 
   // Fact 3: General museum fact
-  facts.push(
-    language === "es"
-      ? `Cada pieza en ${museumName} tiene una historia única esperando ser descubierta.`
-      : `Every piece at ${museumName} has a unique story waiting to be discovered.`
-  );
+  facts.push(getText(
+    `Every piece at ${museumName} has a unique story waiting to be discovered.`,
+    `Cada pieza en ${museumName} tiene una historia única esperando ser descubierta.`,
+    `לכל יצירה ב${museumName} יש סיפור ייחודי שמחכה להתגלות.`
+  ));
 
   // Ensure we have exactly 3 facts
   while (facts.length < 3) {
-    facts.push(
-      language === "es"
-        ? `Mi visita a ${museumName} fue una experiencia memorable.`
-        : `My visit to ${museumName} was a memorable experience.`
-    );
+    facts.push(getText(
+      `My visit to ${museumName} was a memorable experience.`,
+      `Mi visita a ${museumName} fue una experiencia memorable.`,
+      `הביקור שלי ב${museumName} היה חוויה בלתי נשכחת.`
+    ));
   }
 
   return facts.slice(0, 3);

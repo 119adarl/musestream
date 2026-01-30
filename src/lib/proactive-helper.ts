@@ -39,10 +39,17 @@ export interface TourContext {
  */
 export function generateProactiveSuggestions(
   context: TourContext,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): ProactiveSuggestion[] {
   const suggestions: ProactiveSuggestion[] = [];
   const { tourDuration, stopsVisited, averageStopTime, timeSinceLastBreak, currentStopIndex, totalStops, seemsTired, seemsRushed } = context;
+
+  // Helper for trilingual text
+  const getText = (en: string, es: string, he: string): string => {
+    if (language === "he") return he;
+    if (language === "es") return es;
+    return en;
+  };
 
   // 1. BATHROOM BREAKS
   // Suggest after 45 minutes or if tour is >60 minutes and at a good stopping point
@@ -51,9 +58,11 @@ export function generateProactiveSuggestions(
     if (currentStopIndex > 0 && currentStopIndex % 3 === 0) {
       suggestions.push({
         type: "bathroom",
-        text: language === "es"
-          ? "Por cierto, si necesitas un descanso, los baños están cerca de la entrada principal. Podemos pausar aquí cuando quieras."
-          : "By the way, if you need a break, the restrooms are near the main entrance. We can pause here whenever you'd like.",
+        text: getText(
+          "By the way, if you need a break, the restrooms are near the main entrance. We can pause here whenever you'd like.",
+          "Por cierto, si necesitas un descanso, los baños están cerca de la entrada principal. Podemos pausar aquí cuando quieras.",
+          "אגב, אם אתה צריך הפסקה, השירותים ליד הכניסה הראשית. נוכל לעצור כשתרצה."
+        ),
         priority: tourDuration > 60 * 60 ? 0.8 : 0.5,
         suggestedAt: tourDuration,
       });
@@ -65,9 +74,11 @@ export function generateProactiveSuggestions(
   if ((seemsTired || tourDuration > 90 * 60) && timeSinceLastBreak > 45 * 60) {
     suggestions.push({
       type: "rest",
-      text: language === "es"
-        ? "Hay bancos justo aquí si quieres sentarte un momento. No hay prisa—tómate tu tiempo."
-        : "There are benches right here if you'd like to sit for a moment. No rush—take your time.",
+      text: getText(
+        "There are benches right here if you'd like to sit for a moment. No rush—take your time.",
+        "Hay bancos justo aquí si quieres sentarte un momento. No hay prisa—tómate tu tiempo.",
+        "יש ספסלים ממש כאן אם תרצה לשבת רגע. אין לחץ—קח את הזמן שלך."
+      ),
       priority: seemsTired ? 0.9 : 0.6,
       suggestedAt: tourDuration,
     });
@@ -80,9 +91,11 @@ export function generateProactiveSuggestions(
     if (timeSinceLastBreak > 60 * 60) {
       suggestions.push({
         type: "cafe",
-        text: language === "es"
-          ? "Si te apetece un café o un pequeño descanso, el café está en el segundo piso. Podemos continuar después."
-          : "If you'd like a coffee or a quick break, the café is on the second floor. We can continue after.",
+        text: getText(
+          "If you'd like a coffee or a quick break, the café is on the second floor. We can continue after.",
+          "Si te apetece un café o un pequeño descanso, el café está en el segundo piso. Podemos continuar después.",
+          "אם בא לך קפה או הפסקה קצרה, בית הקפה בקומה השנייה. נוכל להמשיך אחרי."
+        ),
         priority: tourDuration > 120 * 60 ? 0.7 : 0.5,
         suggestedAt: tourDuration,
       });
@@ -96,9 +109,11 @@ export function generateProactiveSuggestions(
     if (tourProgress < 0.8) {
       suggestions.push({
         type: "quieter",
-        text: language === "es"
-          ? "La galería del segundo piso suele estar más tranquila si buscas un espacio más silencioso."
-          : "The second-floor gallery is usually quieter if you're looking for a more peaceful space.",
+        text: getText(
+          "The second-floor gallery is usually quieter if you're looking for a more peaceful space.",
+          "La galería del segundo piso suele estar más tranquila si buscas un espacio más silencioso.",
+          "הגלריה בקומה השנייה בדרך כלל שקטה יותר אם אתה מחפש מקום רגוע יותר."
+        ),
         priority: seemsRushed ? 0.6 : 0.4,
         suggestedAt: tourDuration,
       });
@@ -110,9 +125,11 @@ export function generateProactiveSuggestions(
   if (tourProgress >= 0.8 && tourProgress < 0.95) {
     suggestions.push({
       type: "gift_shop",
-      text: language === "es"
-        ? "La tienda de regalos está cerca de la salida. Si quieres, podemos pasar por ahí al final del recorrido."
-        : "The gift shop is near the exit. If you'd like, we can stop by there at the end of the tour.",
+      text: getText(
+        "The gift shop is near the exit. If you'd like, we can stop by there at the end of the tour.",
+        "La tienda de regalos está cerca de la salida. Si quieres, podemos pasar por ahí al final del recorrido.",
+        "חנות המזכרות ליד היציאה. אם תרצה, נוכל לעבור שם בסוף הסיור."
+      ),
       priority: 0.4,
       suggestedAt: tourDuration,
     });
@@ -128,7 +145,7 @@ export function generateProactiveSuggestions(
 export function getNextSuggestion(
   context: TourContext,
   lastSuggestionTime: number,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): ProactiveSuggestion | null {
   // Don't suggest too frequently (min 5 minutes between suggestions)
   const timeSinceLastSuggestion = (Date.now() / 1000) - lastSuggestionTime;
@@ -152,32 +169,37 @@ export function getNextSuggestion(
 /**
  * Format suggestion for natural speech
  */
-export function formatSuggestion(suggestion: ProactiveSuggestion, language: "en" | "es" = "en"): string {
+export function formatSuggestion(suggestion: ProactiveSuggestion, language: "en" | "es" | "he" = "en"): string {
   // Add natural transitions based on type
-  const transitions: Record<SuggestionType, Record<"en" | "es", string[]>> = {
+  const transitions: Record<SuggestionType, Record<"en" | "es" | "he", string[]>> = {
     bathroom: {
       en: ["Just so you know...", "By the way...", "Quick note..."],
       es: ["Solo para que sepas...", "Por cierto...", "Nota rápida..."],
+      he: ["רק שתדע...", "אגב...", "הערה קצרה..."],
     },
     rest: {
       en: ["If you need a moment...", "Feel free to...", "Just a heads up..."],
       es: ["Si necesitas un momento...", "Siéntete libre de...", "Solo para avisarte..."],
+      he: ["אם אתה צריך רגע...", "הרגש חופשי...", "רק שתדע..."],
     },
     cafe: {
       en: ["If you'd like a break...", "Just letting you know...", "In case you're interested..."],
       es: ["Si quieres un descanso...", "Solo para informarte...", "Por si te interesa..."],
+      he: ["אם בא לך הפסקה...", "רק לידיעתך...", "למקרה שמעניין אותך..."],
     },
     quieter: {
       en: ["If it's getting busy...", "Just a tip...", "In case you want some quiet..."],
       es: ["Si se está poniendo ocupado...", "Solo un consejo...", "Por si quieres algo de tranquilidad..."],
+      he: ["אם נהיה עמוס...", "טיפ קטן...", "למקרה שאתה רוצה קצת שקט..."],
     },
     gift_shop: {
       en: ["Before we finish...", "Just so you know...", "In case you're interested..."],
       es: ["Antes de terminar...", "Solo para que sepas...", "Por si te interesa..."],
+      he: ["לפני שנסיים...", "רק שתדע...", "למקרה שמעניין אותך..."],
     },
   };
 
-  const transitionOptions = transitions[suggestion.type][language];
+  const transitionOptions = transitions[suggestion.type][language] || transitions[suggestion.type]["en"];
   const transition = transitionOptions[Math.floor(Math.random() * transitionOptions.length)];
 
   return `${transition} ${suggestion.text}`;

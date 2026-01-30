@@ -1,19 +1,35 @@
 /**
  * Supported languages
  */
-export type Language = "en" | "es";
+export type Language = "en" | "es" | "he";
 
-export const SUPPORTED_LANGUAGES: Language[] = ["en", "es"];
+export const SUPPORTED_LANGUAGES: Language[] = ["en", "es", "he"];
 
 export const LANGUAGE_NAMES: Record<Language, string> = {
   en: "English",
   es: "Español",
+  he: "עברית",
 };
 
 export const LANGUAGE_FLAGS: Record<Language, string> = {
   en: "🇺🇸",
   es: "🇪🇸",
+  he: "🇮🇱",
 };
+
+/**
+ * Language codes for TTS providers (BCP 47)
+ */
+export const LANGUAGE_TTS_CODES: Record<Language, string> = {
+  en: "en-US",
+  es: "es-ES",
+  he: "he-IL",
+};
+
+/**
+ * RTL languages
+ */
+export const RTL_LANGUAGES: Language[] = ["he"];
 
 /**
  * Translation keys and their values for each language
@@ -74,6 +90,28 @@ export interface Translations {
     settings: string;
     switchLanguage: string;
     language: string;
+    playTour: string;
+    pauseTour: string;
+  };
+  
+  // Voice settings
+  voice: {
+    selectVoice: string;
+    voiceStyle: string;
+    calm: string;
+    warm: string;
+    narrator: string;
+    professional: string;
+    energetic: string;
+    male: string;
+    female: string;
+    neutral: string;
+    pacing: string;
+    slow: string;
+    normal: string;
+    fast: string;
+    premiumVoice: string;
+    browserVoice: string;
   };
   
   // Tour generation
@@ -165,6 +203,26 @@ export const translations: Record<Language, Translations> = {
       settings: "Settings",
       switchLanguage: "Switch Language",
       language: "Language",
+      playTour: "Play tour",
+      pauseTour: "Pause tour",
+    },
+    voice: {
+      selectVoice: "Select Voice",
+      voiceStyle: "Voice Style",
+      calm: "Calm",
+      warm: "Warm",
+      narrator: "Storyteller",
+      professional: "Professional",
+      energetic: "Energetic",
+      male: "Male",
+      female: "Female",
+      neutral: "Neutral",
+      pacing: "Pacing",
+      slow: "Slow",
+      normal: "Normal",
+      fast: "Fast",
+      premiumVoice: "Premium Voice",
+      browserVoice: "Browser Voice",
     },
     tour: {
       generating: "Generating tour...",
@@ -246,6 +304,26 @@ export const translations: Record<Language, Translations> = {
       settings: "Configuración",
       switchLanguage: "Cambiar Idioma",
       language: "Idioma",
+      playTour: "Reproducir recorrido",
+      pauseTour: "Pausar recorrido",
+    },
+    voice: {
+      selectVoice: "Seleccionar Voz",
+      voiceStyle: "Estilo de Voz",
+      calm: "Tranquilo",
+      warm: "Cálido",
+      narrator: "Narrador",
+      professional: "Profesional",
+      energetic: "Enérgico",
+      male: "Masculino",
+      female: "Femenino",
+      neutral: "Neutral",
+      pacing: "Ritmo",
+      slow: "Lento",
+      normal: "Normal",
+      fast: "Rápido",
+      premiumVoice: "Voz Premium",
+      browserVoice: "Voz del Navegador",
     },
     tour: {
       generating: "Generando recorrido...",
@@ -274,6 +352,107 @@ export const translations: Record<Language, Translations> = {
       somethingWentWrong: "Algo salió mal",
       tryAgain: "Intentar de Nuevo",
       failedToLoad: "Error al cargar",
+    },
+  },
+  he: {
+    common: {
+      loading: "טוען...",
+      error: "שגיאה",
+      retry: "נסה שוב",
+      close: "סגור",
+      back: "חזרה",
+      next: "הבא",
+      previous: "הקודם",
+      cancel: "בטל",
+      confirm: "אשר",
+      save: "שמור",
+      done: "סיום",
+    },
+    start: {
+      title: "התחל את הסיור שלך",
+      subtitle: "מצא מוזיאון ונייצר לך מדריך אודיו מותאם אישית",
+      searchPlaceholder: "חפש מוזיאונים...",
+      durationLabel: "משך",
+      vibeLabel: "סגנון הסיור",
+      startTour: "התחל סיור",
+      resumeTour: "המשך סיור",
+      buildingTour: "בונה את הסיור שלך...",
+      resolvingMuseum: "מחפש מוזיאון...",
+      syncingData: "טוען תערוכות...",
+      generatingTour: "יוצר את הסיור שלך...",
+      tourReady: "הסיור מוכן!",
+      quickVisit: "ביקור קצר",
+      standardTour: "סיור רגיל",
+      deepDive: "סיור מעמיק",
+      mustSee: "יצירות מופת חובה",
+      inDepth: "סיפורים מעמיקים",
+      relaxed: "חקירה רגועה",
+      selectLanguage: "שפה",
+    },
+    visit: {
+      stop: "תחנה",
+      of: "מתוך",
+      walkingDirection: "הוראות הליכה",
+      replay: "נגן שוב",
+      scan: "סרוק",
+      scanResults: "תוצאות סריקה",
+      detectedText: "טקסט שזוהה",
+      foundMatches: "נמצאו {count} התאמות",
+      noMatches: "לא נמצאו התאמות. נסה לסרוק תמונה ברורה יותר או תווית אחרת.",
+      scanError: "שגיאת סריקה",
+      exit: "יציאה",
+      minutes: "דקות",
+      settings: "הגדרות",
+      switchLanguage: "החלף שפה",
+      language: "שפה",
+      playTour: "נגן סיור",
+      pauseTour: "השהה סיור",
+    },
+    voice: {
+      selectVoice: "בחר קול",
+      voiceStyle: "סגנון קול",
+      calm: "רגוע",
+      warm: "חם",
+      narrator: "מספר סיפורים",
+      professional: "מקצועי",
+      energetic: "אנרגטי",
+      male: "גברי",
+      female: "נשי",
+      neutral: "ניטרלי",
+      pacing: "קצב",
+      slow: "איטי",
+      normal: "רגיל",
+      fast: "מהיר",
+      premiumVoice: "קול פרימיום",
+      browserVoice: "קול דפדפן",
+    },
+    tour: {
+      generating: "מייצר סיור...",
+      failed: "יצירת הסיור נכשלה",
+      preparing: "מכין את הסיור שלך...",
+    },
+    session: {
+      loading: "טוען את ההפעלה שלך",
+      restoring: "משחזר את ההתקדמות שלך...",
+    },
+    provenance: {
+      museumVerified: "מאומת על ידי המוזיאון",
+      webSourced: "מקור אינטרנטי",
+      generalContext: "הקשר כללי",
+      placeholder: "מציין מקום",
+      confidence: "רמת ביטחון",
+      sources: "מקורות",
+      noSources: "אין מקורות זמינים לתוכן זה.",
+      whatThisMeans: "מה זה אומר",
+      verifiedInfo: "מידע זה מגיע ישירות ממקורות רשמיים של המוזיאון ואומת.",
+      webInfo: "מידע זה נאסף ממקורות אינטרנטיים אמינים אך ייתכן שלא אומת רשמית על ידי המוזיאון.",
+      generalInfo: "זהו מידע כללי המבוסס על ידע בהיסטוריה של האמנות. ייתכן שאינו משקף את הפרשנות הרשמית של המוזיאון.",
+      placeholderInfo: "זהו תוכן זמני. המידע האמיתי נמצא בתהליך השגה.",
+    },
+    errors: {
+      somethingWentWrong: "משהו השתבש",
+      tryAgain: "נסה שוב",
+      failedToLoad: "הטעינה נכשלה",
     },
   },
 };

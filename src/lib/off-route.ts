@@ -78,6 +78,23 @@ export function generateReorientationMessage(
         tone: "gentle",
       },
     ],
+    he: [
+      {
+        message: "נראה שאנחנו אולי באזור אחר מהצפוי.",
+        suggestion: `התכוונו להגיע ל-${currentStop.sectionHint}. תרצה שאנחה אותך לשם, או שתעדיף לחקור את המקום שאתה בו עכשיו?`,
+        tone: "gentle",
+      },
+      {
+        message: "אני שם לב שאנחנו לא בדיוק במקום שציפיתי.",
+        suggestion: `התחנה הבאה נמצאת ב-${currentStop.sectionHint}. אני יכול לעזור לך למצוא את הדרך, או שנתאים את הסיור למקום שאתה בו.`,
+        tone: "helpful",
+      },
+      {
+        message: "נראה שלקחנו נתיב שונה מהמתוכנן.",
+        suggestion: `אל דאגה! נוכל להמשיך מ-${currentStop.sectionHint} כשתהיה מוכן, או לחקור מה שיש סביבך עכשיו.`,
+        tone: "gentle",
+      },
+    ],
   };
 
   const options = messages[language];

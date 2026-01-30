@@ -29,6 +29,11 @@ export function generateCredibilityIntro(
       sources: `Mi información proviene de múltiples fuentes confiables: los registros propios del museo, bases de datos de historia del arte verificadas e información del equipo curatorial. Cuando no estoy seguro de algo, te lo haré saber.`,
       updates: `Me mantengo actualizado sincronizando regularmente con las últimas actualizaciones de la colección y cambios de exposiciones de ${museumName}. Esto asegura que la información que comparto refleje el estado más actual del museo.`,
     },
+    he: {
+      howWeKnow: `יש לי גישה למאגר האוסף הרשמי של ${museumName}, הכולל מידע מפורט על כל יצירה, ההיסטוריה שלה והערות האוצרים.`,
+      sources: `המידע שלי מגיע ממספר מקורות אמינים: הרשומות של המוזיאון עצמו, מאגרי היסטוריית אמנות מאומתים ותובנות מצוות האוצרות. כשאני לא בטוח במשהו, אודיע לך.`,
+      updates: `אני מתעדכן באופן קבוע עם העדכונים האחרונים של אוסף ${museumName} ושינויי התערוכות. כך המידע שאני משתף משקף את המצב העדכני ביותר של המוזיאון.`,
+    },
   };
 
   return intros[language];
@@ -41,11 +46,13 @@ export function formatCredibilityIntro(
   intro: CredibilityIntro,
   language: Language = "en"
 ): string {
-  const opener = language === "es"
-    ? "Antes de comenzar, déjame contarte cómo conozco este museo."
-    : "Before we begin, let me tell you how I know this museum.";
+  const openers: Record<Language, string> = {
+    en: "Before we begin, let me tell you how I know this museum.",
+    es: "Antes de comenzar, déjame contarte cómo conozco este museo.",
+    he: "לפני שנתחיל, הרשה לי לספר לך איך אני מכיר את המוזיאון הזה.",
+  };
 
-  return `${opener} ${intro.howWeKnow} ${intro.sources} ${intro.updates}`;
+  return `${openers[language]} ${intro.howWeKnow} ${intro.sources} ${intro.updates}`;
 }
 
 /**
@@ -74,6 +81,13 @@ export function getAuthoritativePhrase(
         "La base de datos de la colección del museo muestra que",
         "Los curadores creen que",
       ],
+      he: [
+        "לפי הרשומות של המוזיאון עצמו,",
+        "אוצרי המוזיאון מציינים ש",
+        "על סמך התיעוד של המוזיאון,",
+        "מאגר האוסף של המוזיאון מראה ש",
+        "האוצרים מאמינים ש",
+      ],
     },
     "web-sourced": {
       en: [
@@ -88,6 +102,12 @@ export function getAuthoritativePhrase(
         "Los historiadores del arte señalan que",
         "Fuentes académicas sugieren que",
       ],
+      he: [
+        "לפי מקורות היסטוריית האמנות,",
+        "מחקר מראה ש",
+        "היסטוריוני האמנות מציינים ש",
+        "מקורות אקדמיים מציעים ש",
+      ],
     },
     "general-context": {
       en: [
@@ -100,6 +120,11 @@ export function getAuthoritativePhrase(
         "En el contexto de la historia del arte,",
         "Es comúnmente entendido que",
       ],
+      he: [
+        "באופן כללי,",
+        "בהקשר של היסטוריית האמנות,",
+        "מקובל להבין ש",
+      ],
     },
     placeholder: {
       en: [
@@ -109,6 +134,10 @@ export function getAuthoritativePhrase(
       es: [
         "Basado en lo que sé,",
         "Según mi comprensión,",
+      ],
+      he: [
+        "על סמך מה שאני יודע,",
+        "לפי הבנתי,",
       ],
     },
   };

@@ -54,6 +54,13 @@ function generateAcknowledgment(language: Language = "en"): string {
       "Eso es algo de lo que no estoy completamente seguro,",
       "No tengo detalles verificados sobre ese punto particular,",
     ],
+    he: [
+      "אין לי תשובה מוחלטת לזה,",
+      "אני לא בטוח בפרטים הספציפיים,",
+      "אין לי מידע מלא על זה,",
+      "זה משהו שאני לא לגמרי בטוח לגביו,",
+      "אין לי פרטים מאומתים על הנקודה הספציפית הזו,",
+    ],
   };
 
   const options = acknowledgments[language];
@@ -113,6 +120,28 @@ function generateReliableContext(
         "pero esto es lo que los académicos típicamente dicen sobre obras como esta.",
       ],
     },
+    he: {
+      "museum-verified": [
+        "אבל הנה מה שרשומות המוזיאון מציינות לגבי יצירות דומות.",
+        "אבל על סמך מה שאנחנו יודעים על התקופה והסגנון הזה,",
+        "אבל הנה מה שהיסטוריונים בדרך כלל מסכימים לגבי סוג זה של יצירה.",
+      ],
+      "web-sourced": [
+        "אבל הנה מה שהיסטוריוני אמנות בדרך כלל מסכימים לגבי התקופה הזו.",
+        "אבל על סמך מחקר אקדמי על יצירות דומות,",
+        "אבל הנה הקונצנזוס הכללי בין המומחים.",
+      ],
+      "general-context": [
+        "אבל הנה מה שהיסטוריונים בדרך כלל מסכימים לגבי התקופה הזו.",
+        "אבל על סמך מה שאנחנו יודעים על אמנות מתקופה זו,",
+        "אבל הנה ההבנה הכללית של סוג זה של יצירה.",
+      ],
+      "placeholder": [
+        "אבל הנה מה שאנחנו בדרך כלל יודעים על התקופה הזו בהיסטוריה של האמנות.",
+        "אבל על סמך ההקשר הרחב יותר של התנועה האמנותית הזו,",
+        "אבל הנה מה שחוקרים בדרך כלל אומרים על יצירות כאלה.",
+      ],
+    },
   };
 
   const options = contexts[language][provenance];
@@ -142,6 +171,13 @@ function generateSuggestion(
       `La biblioteca o archivos del museo podrían tener registros más detallados sobre esta pieza.`,
       `Un curador o guía del museo sería la mejor fuente para los detalles específicos que buscas.`,
     ],
+    he: [
+      `אולי תמצא מידע ספציפי יותר במאגר האוסף של ${museumName} או על ידי שאלת מדריך במוזיאון.`,
+      `לצוות האוצרות של המוזיאון יהיה המידע המפורט ביותר על זה.`,
+      `אם אתה מעוניין ללמוד עוד, אני מציע להסתכל על יצירות אחרות מאותה תקופה—הן לעתים קרובות מספקות הקשר מועיל.`,
+      `לספריית המוזיאון או לארכיון יכולות להיות רשומות מפורטות יותר על היצירה הזו.`,
+      `אוצר או מדריך במוזיאון יהיו המקור הטוב ביותר לפרטים הספציפיים שאתה מחפש.`,
+    ],
   };
 
   if (hasRelatedObjects) {
@@ -155,6 +191,11 @@ function generateSuggestion(
         `Hay otras piezas en esta sección que podrían proporcionar más contexto. ¿Te gustaría explorarlas?`,
         `Puedo señalarte obras similares en la colección que tienen documentación más detallada.`,
         `Otras obras cercanas del mismo período podrían darte el contexto que buscas.`,
+      ],
+      he: [
+        `יש יצירות אחרות בחלק זה שעשויות לספק יותר הקשר. תרצה לחקור אותן?`,
+        `אני יכול להפנות אותך ליצירות דומות באוסף שיש להן תיעוד מפורט יותר.`,
+        `יצירות אחרות קרובות מאותה תקופה עשויות לתת לך את ההקשר שאתה מחפש.`,
       ],
     };
     return relatedSuggestions[language][Math.floor(Math.random() * relatedSuggestions[language].length)];
@@ -226,24 +267,32 @@ export function asksForSpecifics(question: string, language: Language = "en"): {
   const lowerQuestion = question.toLowerCase();
   
   // Date-related
-  const datePatterns = language === "es" 
-    ? ["cuándo", "año", "fecha", "período específico"]
-    : ["when", "year", "date", "specific period", "exact date"];
+  const datePatterns = language === "he"
+    ? ["מתי", "שנה", "תאריך", "תקופה ספציפית"]
+    : language === "es" 
+      ? ["cuándo", "año", "fecha", "período específico"]
+      : ["when", "year", "date", "specific period", "exact date"];
   
   // Name-related
-  const namePatterns = language === "es"
-    ? ["nombre", "quién", "artista específico", "autor"]
-    : ["name", "who", "specific artist", "author", "creator"];
+  const namePatterns = language === "he"
+    ? ["שם", "מי", "אמן ספציפי", "מחבר", "יוצר"]
+    : language === "es"
+      ? ["nombre", "quién", "artista específico", "autor"]
+      : ["name", "who", "specific artist", "author", "creator"];
   
   // Meaning-related
-  const meaningPatterns = language === "es"
-    ? ["significado", "qué significa", "representa", "símbolo"]
-    : ["meaning", "what does it mean", "represents", "symbol", "significance"];
+  const meaningPatterns = language === "he"
+    ? ["משמעות", "מה זה אומר", "מייצג", "סמל"]
+    : language === "es"
+      ? ["significado", "qué significa", "representa", "símbolo"]
+      : ["meaning", "what does it mean", "represents", "symbol", "significance"];
   
   // Technique-related
-  const techniquePatterns = language === "es"
-    ? ["técnica", "cómo se hizo", "método", "proceso"]
-    : ["technique", "how was it made", "method", "process", "how did they"];
+  const techniquePatterns = language === "he"
+    ? ["טכניקה", "איך נעשה", "שיטה", "תהליך"]
+    : language === "es"
+      ? ["técnica", "cómo se hizo", "método", "proceso"]
+      : ["technique", "how was it made", "method", "process", "how did they"];
 
   if (datePatterns.some(pattern => lowerQuestion.includes(pattern))) {
     return { asksForSpecifics: true, type: "date" };
@@ -317,12 +366,37 @@ export function generateGeneralContextForType(
         "El proceso de creación involucró técnicas estándar del período, aunque los artistas individuales habrían tenido sus propios enfoques.",
       ],
     },
+    he: {
+      date: [
+        "יצירות מתקופה זו בדרך כלל מתוארכות לתקופה ההיסטורית הרחבה יותר, אם כי תאריכים מדויקים דורשים לעתים קרובות מחקר ארכיוני.",
+        "יצירות כאלה מיוחסות בדרך כלל למאה או לתנועה אמנותית ספציפית ולא לשנים מדויקות.",
+        "היסטוריוני אמנות בדרך כלל ממקמים יצירות בסגנון זה בטווח של עשורים ולא קובעים תאריכים מדויקים.",
+      ],
+      name: [
+        "יצירות רבות מתקופה זו נוצרו על ידי אמנים ששמותיהם אבדו בהיסטוריה, או מיוחסות לסדנאות ולא ליחידים.",
+        "ייחוס בהיסטוריה של האמנות הוא לעתים קרובות מורכב, עם יצירות רבות שיש להן ייחוס לא ברור או שנוי במחלוקת.",
+        "היוצר הספציפי של יצירות היסטוריות רבות נשאר לא ידוע, אם כי אנחנו יכולים לדון בסגנון ובתקופה.",
+      ],
+      meaning: [
+        "הפרשנות של אמנות היא לעתים קרובות סובייקטיבית, וחוקרים שונים מחזיקים בדעות שונות על מה שיצירות מייצגות.",
+        "היסטוריוני אמנות מתווכחים על המשמעויות של יצירות רבות, עם מספר פרשנויות תקפות אפשריות.",
+        "הסמליות והמשמעות באמנות יכולות להיות מורכבות, עם שכבות של פרשנות שמתפתחות לאורך זמן.",
+      ],
+      technique: [
+        "הטכניקות שהשתמשו בהן ביצירת אמנות מתקופה זו עקבו אחר הנהלים המקובלים של התקופה, אם כי שיטות ספציפיות השתנו לפי אמן וסדנה.",
+        "אמנים מתקופה זו בדרך כלל השתמשו בשיטות מסורתיות שהועברו לאורך דורות, עם וריאציות על פי נהגים אזוריים.",
+        "תהליך היצירה כלל טכניקות סטנדרטיות של התקופה, אם כי לאמנים בודדים היו גישות משלהם.",
+      ],
+    },
   };
 
   if (type === "none") {
-    return language === "es"
-      ? "Aquí hay información general sobre este tipo de obra."
-      : "Here's some general information about this type of work.";
+    const noneResponses: Record<Language, string> = {
+      en: "Here's some general information about this type of work.",
+      es: "Aquí hay información general sobre este tipo de obra.",
+      he: "הנה מידע כללי על סוג זה של יצירה.",
+    };
+    return noneResponses[language];
   }
 
   const options = contexts[language][type];

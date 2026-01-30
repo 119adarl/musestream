@@ -27,7 +27,9 @@ import { LanguageSelector } from "@/components/language-selector";
 import { PreferencesDialog } from "@/components/preferences-dialog";
 import { generatePersonalizedGreeting } from "@/lib/visitor-memory";
 import { SocialModeSelector } from "@/components/social-mode-selector";
+import { GuideCharacterSelector } from "@/components/guide-character-selector";
 import type { SocialMode } from "@/lib/social-context";
+import type { GuideCharacter } from "@/lib/tts";
 
 // Types
 type Step = 1 | 2 | 3;
@@ -224,6 +226,7 @@ export default function StartPage() {
   const [duration, setDuration] = useState<TourDuration>(60);
   const [vibe, setVibe] = useState<TourVibe>("highlights");
   const [socialMode, setSocialMode] = useState<SocialMode>("solo");
+  const [guideCharacter, setGuideCharacter] = useState<GuideCharacter>("warm");
   
   // Step 3: Building
   const [buildState, setBuildState] = useState<BuildState>({ step: "idle", message: "" });
@@ -386,7 +389,7 @@ export default function StartPage() {
         },
         body: JSON.stringify({
           museumId: selectedMuseum.id,
-          preferences: { duration, vibe, language, socialMode },
+          preferences: { duration, vibe, language, socialMode, guideCharacter },
         }),
       });
       const generateData = await generateRes.json();
@@ -403,6 +406,8 @@ export default function StartPage() {
       if (generateData.sessionId) {
         sessionStorage.setItem("sessionId", generateData.sessionId);
       }
+      // Store guide character preference for TTS
+      sessionStorage.setItem("guideCharacter", guideCharacter);
       
       // Brief delay to show success, then navigate
       await new Promise((r) => setTimeout(r, 500));
@@ -679,6 +684,12 @@ export default function StartPage() {
               <SocialModeSelector
                 currentMode={socialMode}
                 onModeChange={setSocialMode}
+              />
+
+              {/* Guide Character Selector */}
+              <GuideCharacterSelector
+                currentCharacter={guideCharacter}
+                onCharacterChange={setGuideCharacter}
               />
 
               {/* Duration selector */}

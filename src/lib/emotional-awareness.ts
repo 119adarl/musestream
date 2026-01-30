@@ -146,9 +146,9 @@ export function getEmotionalAdjustments(state: EmotionalState): {
  */
 export function generateEmotionalPrompt(
   state: EmotionalState,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): string | null {
-  const prompts: Record<EmotionalState, Record<"en" | "es", string[]>> = {
+  const prompts: Record<EmotionalState, Record<"en" | "es" | "he", string[]>> = {
     bored: {
       en: [
         "Want to speed things up? We can move faster if you'd like.",
@@ -159,6 +159,11 @@ export function generateEmotionalPrompt(
         "¿Quieres acelerar? Podemos ir más rápido si quieres.",
         "Noto que vamos rápido. ¿Quieres saltar a algo más interesante?",
         "Podemos aumentar el ritmo si estás listo para continuar.",
+      ],
+      he: [
+        "רוצה להאיץ קצת? נוכל לנוע מהר יותר אם תרצה.",
+        "אני מבחין שאנחנו נעים מהר. רוצה לדלג למשהו מעניין יותר?",
+        "נוכל להגביר את הקצב אם אתה מוכן להמשיך.",
       ],
     },
     curious: {
@@ -172,6 +177,11 @@ export function generateEmotionalPrompt(
         "Pareces curioso sobre esto. ¿Quieres explorar más?",
         "Puedo profundizar más en esto si quieres.",
       ],
+      he: [
+        "רוצה להעמיק כאן? אני יכול לספר לך יותר אם מעניין.",
+        "אתה נראה סקרן לגבי זה. רוצה לחקור יותר?",
+        "אני יכול לצלול עמוק יותר לזה אם תרצה.",
+      ],
     },
     reflective: {
       en: [
@@ -183,6 +193,11 @@ export function generateEmotionalPrompt(
         "Tómate tu tiempo. No hay prisa aquí.",
         "Esperaré mientras lo asimilas.",
         "Siéntete libre de pausar y reflexionar. Estoy aquí cuando estés listo.",
+      ],
+      he: [
+        "קח את הזמן שלך. אין פה לחץ.",
+        "אחכה בזמן שאתה קולט את זה.",
+        "הרגש חופשי לעצור ולהרהר. אני כאן כשתהיה מוכן.",
       ],
     },
     tired: {
@@ -196,6 +211,11 @@ export function generateEmotionalPrompt(
         "¿Quieres tomar un descanso? Podemos pausar en cualquier momento.",
         "Puedo mantener las cosas más ligeras si te estás cansando.",
       ],
+      he: [
+        "נוכל להאט אם אתה מרגיש עייף. בלי לחץ.",
+        "רוצה לקחת הפסקה? נוכל לעצור מתי שתרצה.",
+        "אני יכול להשאיר את הדברים קלילים יותר אם אתה מתעייף.",
+      ],
     },
     engaged: {
       en: [
@@ -206,14 +226,19 @@ export function generateEmotionalPrompt(
         "Pareces muy interesado en esto. ¿Quieres explorar más?",
         "Me alegra que estés disfrutando esto. Hay mucho más que ver.",
       ],
+      he: [
+        "נראה שאתה ממש מעורב בזה. רוצה לחקור יותר?",
+        "אני שמח שאתה נהנה מזה. יש עוד הרבה מה לראות.",
+      ],
     },
     neutral: {
       en: [],
       es: [],
+      he: [],
     },
   };
 
-  const statePrompts = prompts[state][language];
+  const statePrompts = prompts[state][language] || prompts[state]["en"];
   if (statePrompts.length === 0) return null;
 
   return statePrompts[Math.floor(Math.random() * statePrompts.length)];

@@ -212,16 +212,22 @@ export function getCachedAudioUrl(stopId: string, text: string): string | null {
 /**
  * Get connectivity warning message
  */
-export function getConnectivityWarning(language: "en" | "es" = "en"): string | null {
+export function getConnectivityWarning(language: "en" | "es" | "he" = "en"): string | null {
   const connectivity = checkConnectivity();
   
   if (connectivity.quality === "offline") {
+    if (language === "he") {
+      return "אתה במצב לא מקוון. משתמשים בתוכן שמור. חלק מהתכונות לא יהיו זמינות.";
+    }
     return language === "es"
       ? "Estás sin conexión. Usando contenido en caché. Algunas funciones pueden no estar disponibles."
       : "You're offline. Using cached content. Some features may not be available.";
   }
   
   if (connectivity.quality === "poor") {
+    if (language === "he") {
+      return "החיבור שלך איטי. חלק מהתכונות עלולות להיטען לאט יותר.";
+    }
     return language === "es"
       ? "Tu conexión es lenta. Algunas funciones pueden tardar más en cargar."
       : "Your connection is slow. Some features may take longer to load.";

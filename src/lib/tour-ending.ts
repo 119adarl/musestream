@@ -74,6 +74,12 @@ function generateReflection(
       `Juntos, hemos descubierto ${stopsVisited} obras notables en ${museumName}.`,
       `Hemos caminado por ${stopsVisited} momentos diferentes en la historia y el arte aquí en ${museumName}.`,
     ],
+    he: [
+      `חקרנו יחד ${stopsVisited} יצירות מדהימות ב-${museumName}.`,
+      `איזה מסע עברנו ב-${museumName}—${stopsVisited} תחנות, כל אחת עם הסיפור שלה.`,
+      `יחד, גילינו ${stopsVisited} יצירות יוצאות דופן ב-${museumName}.`,
+      `עברנו דרך ${stopsVisited} רגעים שונים בהיסטוריה ובאמנות כאן ב-${museumName}.`,
+    ],
   };
 
   let base = reflections[language][Math.floor(Math.random() * reflections[language].length)];
@@ -85,18 +91,22 @@ function generateReflection(
       "ancient history": {
         en: " From ancient civilizations to modern interpretations, we've seen how art connects across millennia.",
         es: " Desde civilizaciones antiguas hasta interpretaciones modernas, hemos visto cómo el arte conecta a través de milenios.",
+        he: " מציביליזציות עתיקות ועד פרשנויות מודרניות, ראינו איך האמנות מחברת לאורך אלפי שנים.",
       },
       "impressionism": {
         en: " We've witnessed how artists captured fleeting moments of light and life.",
         es: " Hemos presenciado cómo los artistas capturaron momentos fugaces de luz y vida.",
+        he: " היינו עדים לאיך אמנים תפסו רגעים חולפים של אור וחיים.",
       },
       "modern art": {
         en: " We've explored how artists broke boundaries and redefined what art can be.",
         es: " Hemos explorado cómo los artistas rompieron límites y redefinieron lo que el arte puede ser.",
+        he: " חקרנו איך אמנים שברו גבולות והגדירו מחדש מה יכולה להיות אמנות.",
       },
       "sculpture": {
         en: " We've seen how artists shaped space, form, and emotion in three dimensions.",
         es: " Hemos visto cómo los artistas dieron forma al espacio, la forma y la emoción en tres dimensiones.",
+        he: " ראינו איך אמנים עיצבו מרחב, צורה ורגש בשלושה ממדים.",
       },
     };
 
@@ -137,6 +147,12 @@ function generateThanks(
       "Ha sido un placer guiarte en este viaje.",
       "Gracias por permitirme ser parte de tu visita hoy.",
       "Estoy agradecido de que hayamos podido explorar esto juntos.",
+    ],
+    he: [
+      "תודה ששיתפת אותי בחוויה הזו.",
+      "זה היה תענוג להדריך אותך במסע הזה.",
+      "תודה שנתת לי להיות חלק מהביקור שלך היום.",
+      "אני אסיר תודה שהצלחנו לחקור את זה יחד.",
     ],
   };
 
@@ -196,6 +212,12 @@ function generateSuggestions(
       `El café aquí es encantador—perfecto para reflexionar sobre lo que hemos explorado.`,
       `Hay una exposición especial en el segundo piso a la que no llegamos—vale la pena verla si tienes curiosidad.`,
       `La biblioteca del museo está abierta a los visitantes y tiene libros fascinantes sobre los artistas que discutimos.`,
+    ],
+    he: [
+      `אם יש לך זמן, לחנות המזכרות של ${museumName} יש שכפולים יפים של כמה מהיצירות שראינו.`,
+      `בית הקפה כאן נהדר—מושלם להרהור על מה שחקרנו.`,
+      `יש תערוכה מיוחדת בקומה השנייה שלא הספקנו לראות—שווה לבדוק אם אתה סקרן.`,
+      `ספריית המוזיאון פתוחה למבקרים ויש בה ספרים מרתקים על האמנים שדיברנו עליהם.`,
     ],
   };
 
@@ -270,6 +292,12 @@ function generateClosing(language: Language, socialMode: SocialMode): string {
       "Hasta la próxima. Sigue explorando.",
       "Buen viaje, y mantén viva esa curiosidad.",
       "Deseándote muchos más descubrimientos por delante.",
+    ],
+    he: [
+      "שמור על עצמך, ואני מקווה לראות אותך שוב בקרוב.",
+      "עד הפעם הבאה. המשך לחקור.",
+      "נסיעה בטוחה, ותשמור על הסקרנות הזו.",
+      "מאחל לך עוד הרבה גילויים בהמשך.",
     ],
   };
 

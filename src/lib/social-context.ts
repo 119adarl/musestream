@@ -74,11 +74,19 @@ export function getSocialContext(mode: SocialMode): SocialContext {
 export function generateKidQuestions(
   title: string,
   description: string,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): string[] {
   const questions: string[] = [];
 
-  if (language === "es") {
+  if (language === "he") {
+    questions.push(
+      `מה אתה רואה ביצירה הזו?`,
+      `אילו צבעים אתה יכול למצוא?`,
+      `אתה אוהב את היצירה הזו? למה?`,
+      `מה לדעתך קורה כאן?`,
+      `אם יכולת לגעת בזה, איך לדעתך זה היה מרגיש?`
+    );
+  } else if (language === "es") {
     questions.push(
       `¿Qué ves en esta pieza?`,
       `¿Qué colores puedes encontrar?`,
@@ -105,11 +113,18 @@ export function generateKidQuestions(
 export function generateDateConversationStarters(
   title: string,
   description: string,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): string[] {
   const starters: string[] = [];
 
-  if (language === "es") {
+  if (language === "he") {
+    starters.push(
+      `מה אתה חושב על היצירה הזו?`,
+      `מעניין איך האמן תפס את זה. מה מושך את עינך?`,
+      `אני תוהה איזה סיפור מאחורי זה. מה אתה חושב?`,
+      `ליצירה הזו יש משהו מיוחד. אתה גם מרגיש את זה?`
+    );
+  } else if (language === "es") {
     starters.push(
       `¿Qué opinas de esta pieza?`,
       `Es interesante cómo el artista capturó esto. ¿Qué te llama la atención?`,
@@ -134,11 +149,18 @@ export function generateDateConversationStarters(
 export function generateDebateQuestions(
   title: string,
   description: string,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): string[] {
   const questions: string[] = [];
 
-  if (language === "es") {
+  if (language === "he") {
+    questions.push(
+      `אתם חושבים שזה באמת אמנות?`,
+      `מה אתם חושבים? האם זה שווה את כל הזמן שלקח ליצור את זה?`,
+      `אם יכולתם לקחת יצירה אחת הביתה, איזו הייתם בוחרים?`,
+      `מה לדעתכם האמן ניסה לומר כאן?`
+    );
+  } else if (language === "es") {
     questions.push(
       `¿Creen que esto es realmente arte?`,
       `¿Qué opinan? ¿Vale la pena todo el tiempo que tomó crear esto?`,
@@ -164,58 +186,67 @@ export function generateFunFacts(
   title: string,
   description: string,
   artist?: string,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): string[] {
   const text = `${title} ${description} ${artist || ""}`.toLowerCase();
   const facts: string[] = [];
 
+  const factTranslations = {
+    monet: {
+      en: "Did you know Monet painted over 250 water lily paintings? That's a lot!",
+      es: "¿Sabías que Monet pintó más de 250 obras de nenúfares? ¡Eso es muchísimo!",
+      he: "האם ידעת שמונה צייר יותר מ-250 ציורי שושני מים? זה הרבה!",
+    },
+    vanGogh: {
+      en: "Van Gogh only sold one painting while he was alive. Now his works are worth millions!",
+      es: "Van Gogh solo vendió una pintura mientras estaba vivo. ¡Ahora sus obras valen millones!",
+      he: "ואן גוך מכר רק ציור אחד כשהיה בחיים. עכשיו היצירות שלו שוות מיליונים!",
+    },
+    picasso: {
+      en: "Picasso created over 50,000 works of art in his lifetime. That's more than one per day!",
+      es: "Picasso creó más de 50,000 obras de arte en su vida. ¡Eso es más de una por día!",
+      he: "פיקאסו יצר יותר מ-50,000 יצירות אמנות בחייו. זה יותר מאחת ביום!",
+    },
+    ancient: {
+      en: "Some of these pieces are over 3,000 years old. Imagine all the stories they've seen!",
+      es: "Algunas de estas piezas tienen más de 3,000 años. ¡Imagínate todas las historias que han visto!",
+      he: "חלק מהיצירות האלה בנות יותר מ-3,000 שנה. דמיינו את כל הסיפורים שהן ראו!",
+    },
+    sculpture: {
+      en: "Ancient sculptors sometimes worked for years on a single piece. That's a lot of patience!",
+      es: "Los escultores antiguos a veces trabajaban durante años en una sola pieza. ¡Eso es mucha paciencia!",
+      he: "פסלים עתיקים עבדו לפעמים שנים על יצירה אחת. זה הרבה סבלנות!",
+    },
+    generic: {
+      en: "Did you know many artworks have secret stories that curators discover over time?",
+      es: "¿Sabías que muchas obras de arte tienen historias secretas que los curadores descubren con el tiempo?",
+      he: "האם ידעת שליצירות אמנות רבות יש סיפורים סודיים שאוצרים מגלים לאורך זמן?",
+    },
+  };
+
   if (text.includes("monet") || text.includes("water lilies")) {
-    facts.push(
-      language === "es"
-        ? "¿Sabías que Monet pintó más de 250 obras de nenúfares? ¡Eso es muchísimo!"
-        : "Did you know Monet painted over 250 water lily paintings? That's a lot!"
-    );
+    facts.push(factTranslations.monet[language]);
   }
 
-  if (text.includes("van gogh")) {
-    facts.push(
-      language === "es"
-        ? "Van Gogh solo vendió una pintura mientras estaba vivo. ¡Ahora sus obras valen millones!"
-        : "Van Gogh only sold one painting while he was alive. Now his works are worth millions!"
-    );
+  if (text.includes("van gogh") || text.includes("ואן גוך")) {
+    facts.push(factTranslations.vanGogh[language]);
   }
 
-  if (text.includes("picasso")) {
-    facts.push(
-      language === "es"
-        ? "Picasso creó más de 50,000 obras de arte en su vida. ¡Eso es más de una por día!"
-        : "Picasso created over 50,000 works of art in his lifetime. That's more than one per day!"
-    );
+  if (text.includes("picasso") || text.includes("פיקאסו")) {
+    facts.push(factTranslations.picasso[language]);
   }
 
-  if (text.includes("ancient") || text.includes("egypt")) {
-    facts.push(
-      language === "es"
-        ? "Algunas de estas piezas tienen más de 3,000 años. ¡Imagínate todas las historias que han visto!"
-        : "Some of these pieces are over 3,000 years old. Imagine all the stories they've seen!"
-    );
+  if (text.includes("ancient") || text.includes("egypt") || text.includes("עתיק") || text.includes("מצרים")) {
+    facts.push(factTranslations.ancient[language]);
   }
 
-  if (text.includes("sculpture") || text.includes("marble")) {
-    facts.push(
-      language === "es"
-        ? "Los escultores antiguos a veces trabajaban durante años en una sola pieza. ¡Eso es mucha paciencia!"
-        : "Ancient sculptors sometimes worked for years on a single piece. That's a lot of patience!"
-    );
+  if (text.includes("sculpture") || text.includes("marble") || text.includes("פסל") || text.includes("שיש")) {
+    facts.push(factTranslations.sculpture[language]);
   }
 
   // Generic fun facts if no specific match
   if (facts.length === 0) {
-    facts.push(
-      language === "es"
-        ? "¿Sabías que muchas obras de arte tienen historias secretas que los curadores descubren con el tiempo?"
-        : "Did you know many artworks have secret stories that curators discover over time?"
-    );
+    facts.push(factTranslations.generic[language]);
   }
 
   return facts;
@@ -224,12 +255,23 @@ export function generateFunFacts(
 /**
  * Shorten sentences for kids mode
  */
-export function shortenForKids(text: string, language: "en" | "es" = "en"): string {
+export function shortenForKids(text: string, language: "en" | "es" | "he" = "en"): string {
   // Split into sentences
   const sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
   
   // For kids, keep sentences under 15 words
   const shortened: string[] = [];
+  
+  // Hebrew and Arabic conjunctions
+  const hebrewConjunctions = /,|ו|אבל|או/;
+  const englishConjunctions = /,|and|but|or/;
+  const spanishConjunctions = /,|y|pero|o/;
+  
+  const conjunctions = language === "he" 
+    ? hebrewConjunctions 
+    : language === "es" 
+      ? spanishConjunctions 
+      : englishConjunctions;
   
   for (const sentence of sentences) {
     const words = sentence.trim().split(/\s+/);
@@ -238,7 +280,7 @@ export function shortenForKids(text: string, language: "en" | "es" = "en"): stri
       shortened.push(sentence.trim());
     } else {
       // Split long sentences at commas or conjunctions
-      const parts = sentence.split(/,|and|but|or|y|pero|o/);
+      const parts = sentence.split(conjunctions);
       for (const part of parts) {
         const partWords = part.trim().split(/\s+/);
         if (partWords.length > 0 && partWords.length <= 15) {
@@ -262,10 +304,16 @@ export function shortenForKids(text: string, language: "en" | "es" = "en"): stri
 export function adjustToneForSocialMode(
   text: string,
   mode: SocialMode,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): string {
   if (mode === "kids") {
     // Make it more playful and direct
+    if (language === "he") {
+      return text
+        .replace(/בואו נ/g, "בוא נ")
+        .replace(/הנה/g, "תראה")
+        .replace(/זה/g, "זה");
+    }
     return text
       .replace(/Let's/g, language === "es" ? "Vamos a" : "Let's")
       .replace(/I'll/g, language === "es" ? "Voy a" : "I'll")
@@ -275,6 +323,11 @@ export function adjustToneForSocialMode(
 
   if (mode === "date") {
     // Make it lighter, more conversational
+    if (language === "he") {
+      return text
+        .replace(/שים לב/g, "שים לב ל")
+        .replace(/חשוב על/g, "חשבו על");
+    }
     return text
       .replace(/Notice/g, language === "es" ? "Observa" : "Notice")
       .replace(/Consider/g, language === "es" ? "Piensa en" : "Think about");
@@ -282,6 +335,11 @@ export function adjustToneForSocialMode(
 
   if (mode === "friends") {
     // Make it more engaging, less formal
+    if (language === "he") {
+      return text
+        .replace(/שימו לב איך/g, "תראו איך")
+        .replace(/חשבו על/g, "חשבו על");
+    }
     return text
       .replace(/Notice how/g, language === "es" ? "Mira cómo" : "Check out how")
       .replace(/Consider the/g, language === "es" ? "Piensa en el" : "Think about the");

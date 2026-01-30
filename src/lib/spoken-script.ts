@@ -194,6 +194,39 @@ const OPENERS: Record<Language, {
       "Ahora veamos",
     ],
   },
+  he: {
+    firstStop: [
+      "ברוכים הבאים! נתחיל עם",
+      "בסדר, נתחיל את הסיור שלך עם",
+      "נהדר שהצטרפת! קודם כל,",
+      "ברוכים הבאים. נתחיל עם",
+    ],
+    highlights: [
+      "הנה",
+      "זה",
+      "אתה מסתכל על",
+      "עכשיו זה",
+      "הסתכל על",
+    ],
+    deep: [
+      "בואו נקדיש זמן ל",
+      "הנה משהו מיוחד.",
+      "היצירה הזו ראויה לתשומת לבך.",
+      "עצור כאן לרגע.",
+    ],
+    chill: [
+      "יפה,",
+      "תראה את זה—",
+      "הנה אחד טוב.",
+      "זה די מגניב.",
+    ],
+    transition: [
+      "הבא,",
+      "ממשיכים,",
+      "התחנה הבאה שלנו היא",
+      "עכשיו בואו נראה",
+    ],
+  },
 };
 
 /**
@@ -213,6 +246,13 @@ const ARRIVAL_PHRASES: Record<Language, string[]> = {
     "Ven, párate aquí...",
     "Detengámonos aquí juntos.",
     "Aquí mismo... toma un momento.",
+  ],
+  he: [
+    "עמוד כאן איתי...",
+    "בואו נעצור כאן לרגע.",
+    "בוא לעמוד כאן...",
+    "נעצור כאן יחד.",
+    "ממש כאן... קח רגע.",
   ],
 };
 
@@ -236,6 +276,14 @@ const LOOK_AT_PHRASES: Record<Language, string[]> = {
     "Dirige tu atención aquí...",
     "¿Ves esa pieza frente a ti?",
   ],
+  he: [
+    "סובב קצת לשמאל שלך...",
+    "הסתכל ישר קדימה...",
+    "הפנה את המבט שלך לימין...",
+    "הסתכל למעלה שם...",
+    "הפנה את תשומת לבך לכאן...",
+    "רואה את היצירה הזו מולך?",
+  ],
 };
 
 /**
@@ -255,6 +303,13 @@ const TRANSITION_PHRASES: Record<Language, string[]> = {
     "Sígueme por aquí...",
     "Movámonos a la siguiente galería...",
     "Camina conmigo hacia...",
+  ],
+  he: [
+    "בואו נלך יחד ליצירה הבאה...",
+    "בוא איתי לכיוון הזה...",
+    "לך אחרי לכאן...",
+    "בואו נתקדם לגלריה הבאה...",
+    "לך איתי אל...",
   ],
 };
 
@@ -322,6 +377,33 @@ const WALKING_TEMPLATES: Record<Language, {
       "Justo a la vuelta de la esquina... sígueme.",
     ],
   },
+  he: {
+    straight: [
+      "בואו נלך ישר... תראה את זה לפניך.",
+      "המשך ישר איתי...",
+      "המשך ללכת קדימה... אני כאן איתך.",
+    ],
+    left: [
+      "סובב שמאלה איתי... לך בכיוון הזה.",
+      "נקח שמאלה כאן... בוא.",
+      "סובב שמאלה... אני אנחה אותך.",
+    ],
+    right: [
+      "סובב ימינה... זה ממש לפניך.",
+      "בואו נלך ימינה כאן... לך אחרי.",
+      "סובב ימינה איתי... בכיוון הזה.",
+    ],
+    stairs: [
+      "בואו נעלה במדרגות יחד...",
+      "בוא איתי במדרגות האלה...",
+      "נעלה קומה אחת... אני איתך.",
+    ],
+    nearby: [
+      "רק כמה צעדים קדימה... אני כאן.",
+      "זה ממש קרוב... בוא איתי.",
+      "ממש מעבר לפינה... לך אחרי.",
+    ],
+  },
 };
 
 /**
@@ -372,6 +454,11 @@ const LOW_CONFIDENCE_DISCLAIMERS: Record<Language, string[]> = {
     "No estoy completamente seguro de esto—esto es lo que sugieren las fuentes públicas.",
     "Basado en lo que he recopilado, aunque podrías querer verificar con el personal del museo.",
     "Debo mencionar que esto se basa en conocimiento general, no en datos verificados del museo.",
+  ],
+  he: [
+    "אני לא בטוח לגמרי בזה—הנה מה שמקורות ציבוריים מציעים.",
+    "על סמך מה שאספתי, אבל כדאי לאמת עם צוות המוזיאון.",
+    "אני צריך לציין שזה מבוסס על ידע כללי, לא נתונים מאומתים מהמוזיאון.",
   ],
 };
 
@@ -723,14 +810,22 @@ function generateDeeperContent(
       deep: ["Considera el contexto histórico aquí.", "Hay tanta profundidad por explorar."],
       chill: ["Bastante fascinante, ¿verdad?", "Tómate tu tiempo con esta."],
     },
+    he: {
+      highlights: ["שים לב איך האמן תפס את הרגע הזה.", "מה בולט לעיניך?"],
+      deep: ["חשוב על ההקשר ההיסטורי כאן.", "יש כאן כל כך הרבה עומק לחקור."],
+      chill: ["מרתק, לא?", "קח את הזמן שלך עם זה."],
+    },
   };
   
   if (sentences.length <= 2) {
     // If description is short, add some context
-    if (language === "es") {
-      return `${title} ${attribution ? `fue creado ${attribution}. ` : "es "}${description} Tómate tu tiempo para notar los detalles que llamen tu atención.`;
-    }
-    return `${title} ${attribution ? `was created ${attribution}. ` : "is "}${description} Take your time to notice the details that catch your eye.`;
+    const shortContexts: Record<Language, { created: string; is: string; notice: string }> = {
+      en: { created: "was created", is: "is", notice: "Take your time to notice the details that catch your eye." },
+      es: { created: "fue creado", is: "es", notice: "Tómate tu tiempo para notar los detalles que llamen tu atención." },
+      he: { created: "נוצר", is: "הוא", notice: "קח את הזמן שלך לשים לב לפרטים שמושכים את עינך." },
+    };
+    const ctx = shortContexts[language];
+    return `${title} ${attribution ? `${ctx.created} ${attribution}. ` : `${ctx.is} `}${description} ${ctx.notice}`;
   }
   
   // For longer descriptions, take 2-4 sentences

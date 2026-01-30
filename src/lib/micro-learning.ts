@@ -70,31 +70,50 @@ function generateFunFact(
       "Aquí hay algo sorprendente: Esta obra casi fue destruida durante un incendio pero fue salvada por un guardia del museo de pensamiento rápido.",
       "¿Sabías? Esta pieza fue creada durante un tiempo en que los artistas estaban desafiando cada regla tradicional del arte.",
     ],
+    he: [
+      "האם ידעת שאמנים רבים מתקופה זו עבדו בסודיות מוחלטת, וחשפו את הטכניקות שלהם רק לשוליות מהימנים?",
+      "מעניין לציין שסגנון זה נדחה בתחילה על ידי מבקרים, אך מאוחר יותר הפך לאחת התנועות המוערכות ביותר בהיסטוריה של האמנות.",
+      "עובדה מעניינת: החומרים שהשתמשו בהם ביצירה זו היו כל כך נדירים שהאמן נאלץ לחכות חודשים עד שהגיעו.",
+      "הנה משהו מפתיע: היצירה הזו כמעט נהרסה בשריפה אבל נמלטה בזכות שומר מוזיאון בעל חשיבה מהירה.",
+      "האם ידעת? היצירה הזו נוצרה בתקופה שבה אמנים אתגרו כל כלל מסורתי של האמנות.",
+    ],
   };
 
   // Check for specific keywords to generate contextual facts
   if (text.includes("monet") || text.includes("impression")) {
-    return language === "es"
-      ? "Dato curioso: Los impresionistas fueron llamados así porque un crítico se burló de su estilo, pero el nombre se quedó."
-      : "Fun fact: The Impressionists got their name because a critic mocked their style, but the name stuck.";
+    const contextFacts: Record<Language, string> = {
+      en: "Fun fact: The Impressionists got their name because a critic mocked their style, but the name stuck.",
+      es: "Dato curioso: Los impresionistas fueron llamados así porque un crítico se burló de su estilo, pero el nombre se quedó.",
+      he: "עובדה מעניינת: האימפרסיוניסטים קיבלו את שמם כי מבקר לעג לסגנונם, אבל השם נשאר.",
+    };
+    return contextFacts[language];
   }
 
-  if (text.includes("van gogh")) {
-    return language === "es"
-      ? "¿Sabías que Van Gogh solo vendió una pintura durante su vida, pero ahora sus obras están entre las más valiosas del mundo?"
-      : "Did you know Van Gogh only sold one painting during his lifetime, but now his works are among the most valuable in the world?";
+  if (text.includes("van gogh") || text.includes("ואן גוך")) {
+    const contextFacts: Record<Language, string> = {
+      en: "Did you know Van Gogh only sold one painting during his lifetime, but now his works are among the most valuable in the world?",
+      es: "¿Sabías que Van Gogh solo vendió una pintura durante su vida, pero ahora sus obras están entre las más valiosas del mundo?",
+      he: "האם ידעת שואן גוך מכר רק ציור אחד בחייו, אבל היום יצירותיו הן מהיקרות בעולם?",
+    };
+    return contextFacts[language];
   }
 
-  if (text.includes("ancient") || text.includes("egipt")) {
-    return language === "es"
-      ? "Interesantemente, muchas piezas antiguas fueron descubiertas por accidente durante excavaciones para otros proyectos."
-      : "Interestingly, many ancient pieces were discovered by accident during excavations for other projects.";
+  if (text.includes("ancient") || text.includes("egipt") || text.includes("עתיק") || text.includes("מצרים")) {
+    const contextFacts: Record<Language, string> = {
+      en: "Interestingly, many ancient pieces were discovered by accident during excavations for other projects.",
+      es: "Interesantemente, muchas piezas antiguas fueron descubiertas por accidente durante excavaciones para otros proyectos.",
+      he: "מעניין לציין שפריטים עתיקים רבים התגלו במקרה במהלך חפירות לפרויקטים אחרים.",
+    };
+    return contextFacts[language];
   }
 
-  if (text.includes("sculpture") || text.includes("mármol") || text.includes("bronce")) {
-    return language === "es"
-      ? "Dato curioso: Los escultores antiguos a veces trabajaban durante años en una sola pieza, perfeccionando cada detalle."
-      : "Fun fact: Ancient sculptors sometimes worked for years on a single piece, perfecting every detail.";
+  if (text.includes("sculpture") || text.includes("mármol") || text.includes("bronce") || text.includes("פסל") || text.includes("שיש") || text.includes("ברונזה")) {
+    const contextFacts: Record<Language, string> = {
+      en: "Fun fact: Ancient sculptors sometimes worked for years on a single piece, perfecting every detail.",
+      es: "Dato curioso: Los escultores antiguos a veces trabajaban durante años en una sola pieza, perfeccionando cada detalle.",
+      he: "עובדה מעניינת: פסלים עתיקים לפעמים עבדו שנים על יצירה אחת, ושכללו כל פרט.",
+    };
+    return contextFacts[language];
   }
 
   // Random fun fact if no specific match
@@ -168,6 +187,11 @@ export function generateRecapOffer(
       "¿Te gustaría que resuma lo que acabamos de ver?",
       "Antes de continuar, ¿te ayudaría un resumen rápido?",
     ],
+    he: [
+      "רוצה סיכום קצר לפני שנמשיך?",
+      "תרצה שאסכם מה ראינו?",
+      "לפני שנמשיך, סיכום קצר יעזור?",
+    ],
   };
 
   const summaries: Record<Language, string[]> = {
@@ -180,6 +204,11 @@ export function generateRecapOffer(
       `Para resumir: ${mainIdea}`,
       `En resumen: ${mainIdea}`,
       `El punto clave aquí es: ${mainIdea}`,
+    ],
+    he: [
+      `אז לסיכום: ${mainIdea}`,
+      `בקצרה: ${mainIdea}`,
+      `הנקודה העיקרית כאן היא: ${mainIdea}`,
     ],
   };
 
@@ -208,11 +237,13 @@ export function createSimplerExplanation(
     .replace(/\b(movement|period|era)\b/gi, language === "es" ? "tiempo" : "time")
     .replace(/\b(significance|importance)\b/gi, language === "es" ? "importancia" : "importance");
   
-  const intro = language === "es"
-    ? "En términos simples,"
-    : "In simple terms,";
+  const intros: Record<Language, string> = {
+    en: "In simple terms,",
+    es: "En términos simples,",
+    he: "במילים פשוטות,",
+  };
   
-  return `${intro} ${simplified}`;
+  return `${intros[language]} ${simplified}`;
 }
 
 /**
@@ -234,6 +265,11 @@ export function createDeeperExplanation(
       `Vamos más profundo. ${originalText} Esta obra es particularmente significativa porque representa un punto de inflexión en cómo los artistas abordaron su tema.`,
       `Hay más que explorar aquí. ${originalText} Los historiadores del arte señalan que esta pieza demuestra un cambio en la filosofía artística que influiría en generaciones de artistas.`,
       `Para entender esto más profundamente: ${originalText} Las técnicas y elecciones hechas aquí reflejan movimientos culturales y artísticos más amplios de la época.`,
+    ],
+    he: [
+      `בואו נלך עמוק יותר. ${originalText} יצירה זו משמעותית במיוחד כי היא מייצגת נקודת מפנה באופן שבו אמנים התקרבו לנושא שלהם.`,
+      `יש עוד מה לחקור כאן. ${originalText} היסטוריוני האמנות מציינים שהיצירה הזו מדגימה שינוי בפילוסופיה האמנותית שישפיע על דורות של אמנים.`,
+      `כדי להבין את זה יותר לעומק: ${originalText} הטכניקות והבחירות שנעשו כאן משקפות תנועות תרבותיות ואמנותיות רחבות יותר מהתקופה.`,
     ],
   };
 

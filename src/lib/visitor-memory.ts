@@ -80,9 +80,12 @@ export function calculateInterestDelta(behavior: BehaviorEvent): number {
 export function generatePersonalizedGreeting(
   preferences: VisitorPreferences | null,
   museumName: string,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): string {
   if (!preferences || preferences.topics.length === 0) {
+    if (language === "he") {
+      return `ברוכים השבים ל${museumName}. מוכנים לחקור?`;
+    }
     return language === "es"
       ? `Bienvenido de nuevo a ${museumName}. ¿Listo para explorar?`
       : `Welcome back to ${museumName}. Ready to explore?`;
@@ -93,6 +96,9 @@ export function generatePersonalizedGreeting(
     .sort((a, b) => (preferences.interests[b] || 0) - (preferences.interests[a] || 0))[0];
   
   if (!topTopic) {
+    if (language === "he") {
+      return `ברוכים השבים ל${museumName}.`;
+    }
     return language === "es"
       ? `Bienvenido de nuevo a ${museumName}.`
       : `Welcome back to ${museumName}.`;
@@ -101,11 +107,17 @@ export function generatePersonalizedGreeting(
   const interestScore = preferences.interests[topTopic] || 0;
   
   if (interestScore > 0.5) {
+    if (language === "he") {
+      return `ברוכים השבים. בפעם הקודמת נהנית מ${topTopic}—בואו נתחיל משם שוב.`;
+    }
     return language === "es"
       ? `Bienvenido de nuevo. La última vez disfrutaste de ${topTopic}—empecemos por ahí de nuevo.`
       : `Welcome back. Last time you enjoyed ${topTopic}—let's start there again.`;
   }
   
+  if (language === "he") {
+    return `ברוכים השבים ל${museumName}. אני רואה שאתה מתעניין ב${topTopic}.`;
+  }
   return language === "es"
     ? `Bienvenido de nuevo a ${museumName}. Veo que te interesa ${topTopic}.`
     : `Welcome back to ${museumName}. I see you're interested in ${topTopic}.`;

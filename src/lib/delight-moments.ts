@@ -63,31 +63,52 @@ function generatePoeticLine(
       "Cada pincelada aquí fue una decisión, cada detalle una elección.",
       "Lo que estás viendo es el mundo entero de alguien, capturado en quietud.",
     ],
+    he: [
+      "יש משהו עמוק ושקט בלעמוד מול יצירה ששרדה את יוצרה.",
+      "לאמנות יש דרך לגרום לזמן להרגיש גם אינסופי וגם חולף.",
+      "ברגע זה, אתה חלק משיחה שמשתרעת על פני מאות שנים.",
+      "לפעמים הסיפורים החזקים ביותר הם אלה שנשארים ללא מילים.",
+      "היצירה הזו מחזיקה שקט שמדבר המונים.",
+      "כל משיכת מכחול כאן הייתה החלטה, כל פרט היה בחירה.",
+      "מה שאתה רואה הוא עולם שלם של מישהו, לכוד בדממה.",
+    ],
   };
 
   // Context-aware selection
-  if (text.includes("ancient") || text.includes("old") || text.includes("antiguo")) {
-    return language === "es"
-      ? "Esta pieza ha visto pasar generaciones enteras. Imagina las historias que podría contar."
-      : "This piece has seen entire generations pass. Imagine the stories it could tell.";
+  if (text.includes("ancient") || text.includes("old") || text.includes("antiguo") || text.includes("עתיק")) {
+    const contextLines: Record<Language, string> = {
+      en: "This piece has seen entire generations pass. Imagine the stories it could tell.",
+      es: "Esta pieza ha visto pasar generaciones enteras. Imagina las historias que podría contar.",
+      he: "היצירה הזו ראתה דורות שלמים עוברים. דמיין את הסיפורים שהיא יכולה לספר.",
+    };
+    return contextLines[language];
   }
 
-  if (text.includes("portrait") || text.includes("retrato")) {
-    return language === "es"
-      ? "Mira a los ojos de esta persona. ¿Qué estaban pensando en el momento en que se creó esta imagen?"
-      : "Look into this person's eyes. What were they thinking in the moment this image was created?";
+  if (text.includes("portrait") || text.includes("retrato") || text.includes("דיוקן")) {
+    const contextLines: Record<Language, string> = {
+      en: "Look into this person's eyes. What were they thinking in the moment this image was created?",
+      es: "Mira a los ojos de esta persona. ¿Qué estaban pensando en el momento en que se creó esta imagen?",
+      he: "הסתכל לתוך העיניים של האדם הזה. על מה הוא חשב ברגע שהתמונה הזו נוצרה?",
+    };
+    return contextLines[language];
   }
 
-  if (text.includes("landscape") || text.includes("paisaje")) {
-    return language === "es"
-      ? "Este lugar existía mucho antes de que existieras, y seguirá existiendo mucho después."
-      : "This place existed long before you did, and will exist long after.";
+  if (text.includes("landscape") || text.includes("paisaje") || text.includes("נוף")) {
+    const contextLines: Record<Language, string> = {
+      en: "This place existed long before you did, and will exist long after.",
+      es: "Este lugar existía mucho antes de que existieras, y seguirá existiendo mucho después.",
+      he: "המקום הזה היה קיים הרבה לפני שנולדת, וימשיך להתקיים הרבה אחריך.",
+    };
+    return contextLines[language];
   }
 
-  if (text.includes("sculpture") || text.includes("escultura")) {
-    return language === "es"
-      ? "Piensa en las manos que dieron forma a esto, el tiempo que tomó, la paciencia que requirió."
-      : "Think of the hands that shaped this, the time it took, the patience it required.";
+  if (text.includes("sculpture") || text.includes("escultura") || text.includes("פסל")) {
+    const contextLines: Record<Language, string> = {
+      en: "Think of the hands that shaped this, the time it took, the patience it required.",
+      es: "Piensa en las manos que dieron forma a esto, el tiempo que tomó, la paciencia que requirió.",
+      he: "חשוב על הידיים שעיצבו את זה, על הזמן שזה לקח, על הסבלנות שזה דרש.",
+    };
+    return contextLines[language];
   }
 
   // Random poetic line if no specific match
@@ -118,6 +139,14 @@ function generateSilencePrompt(
       "Absorbe esto en silencio.",
       "Simplemente... mira.",
       "Date un momento con esto.",
+    ],
+    he: [
+      "קח רגע פשוט להסתכל.",
+      "עצור כאן לשנייה.",
+      "תן לעיניים שלך לנדוד לרגע.",
+      "קלוט את זה בשקט.",
+      "פשוט... הסתכל.",
+      "תן לעצמך רגע עם זה.",
     ],
   };
 
@@ -152,25 +181,42 @@ function generateReflectiveQuestion(
       "¿Cómo te hace sentir esto?",
       "¿Qué historia te cuenta esto?",
     ],
+    he: [
+      "מה קודם כל מושך את עינך?",
+      "איזו רגש זה מעורר בך?",
+      "אם היצירה הזו יכלה לדבר, מה היא הייתה אומרת?",
+      "מה לדעתך האמן הרגיש כשיצר את זה?",
+      "איך זה גורם לך להרגיש?",
+      "איזה סיפור זה מספר לך?",
+    ],
   };
 
   // Context-aware questions
-  if (text.includes("portrait") || text.includes("retrato")) {
-    return language === "es"
-      ? "¿Qué ves en la expresión de esta persona?"
-      : "What do you see in this person's expression?";
+  if (text.includes("portrait") || text.includes("retrato") || text.includes("דיוקן")) {
+    const contextQuestions: Record<Language, string> = {
+      en: "What do you see in this person's expression?",
+      es: "¿Qué ves en la expresión de esta persona?",
+      he: "מה אתה רואה בהבעה של האדם הזה?",
+    };
+    return contextQuestions[language];
   }
 
-  if (text.includes("color") || text.includes("color")) {
-    return language === "es"
-      ? "¿Cómo te afectan estos colores?"
-      : "How do these colors affect you?";
+  if (text.includes("color") || text.includes("צבע")) {
+    const contextQuestions: Record<Language, string> = {
+      en: "How do these colors affect you?",
+      es: "¿Cómo te afectan estos colores?",
+      he: "איך הצבעים האלה משפיעים עליך?",
+    };
+    return contextQuestions[language];
   }
 
-  if (text.includes("light") || text.includes("luz")) {
-    return language === "es"
-      ? "Observa cómo la luz juega aquí. ¿Qué te dice?"
-      : "Notice how the light plays here. What does it tell you?";
+  if (text.includes("light") || text.includes("luz") || text.includes("אור")) {
+    const contextQuestions: Record<Language, string> = {
+      en: "Notice how the light plays here. What does it tell you?",
+      es: "Observa cómo la luz juega aquí. ¿Qué te dice?",
+      he: "שים לב איך האור משחק כאן. מה זה אומר לך?",
+    };
+    return contextQuestions[language];
   }
 
   // Random reflective question
@@ -239,8 +285,12 @@ export function formatDelightMoment(
     text = moment.content;
   } else if (moment.type === "reflection") {
     // Reflective questions are gentle invitations
-    const prefix = language === "es" ? "Piénsalo:" : "Consider this:";
-    text = `${prefix} ${moment.content}`;
+    const prefixes: Record<Language, string> = {
+      en: "Consider this:",
+      es: "Piénsalo:",
+      he: "חשוב על זה:",
+    };
+    text = `${prefixes[language]} ${moment.content}`;
   }
 
   return {

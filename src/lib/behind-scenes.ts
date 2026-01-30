@@ -22,7 +22,7 @@ function generateCurationInsights(
   title: string,
   description: string,
   sectionName?: string,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): BehindScenesInsight[] {
   const text = `${title} ${description} ${sectionName || ""}`.toLowerCase();
   const insights: BehindScenesInsight[] = [];
@@ -80,7 +80,7 @@ function generateCurationInsights(
 function generatePlacementInsights(
   sectionName?: string,
   floor?: string,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): BehindScenesInsight[] {
   const insights: BehindScenesInsight[] = [];
 
@@ -125,7 +125,7 @@ function generatePlacementInsights(
 function generateConservationInsights(
   title: string,
   description: string,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): BehindScenesInsight[] {
   const text = `${title} ${description}`.toLowerCase();
   const insights: BehindScenesInsight[] = [];
@@ -193,7 +193,7 @@ function generateConservationInsights(
 function generateAcquisitionInsights(
   title: string,
   description: string,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): BehindScenesInsight[] {
   const insights: BehindScenesInsight[] = [];
 
@@ -219,7 +219,7 @@ export function getBehindScenesInsight(
   description: string,
   sectionName?: string,
   floor?: string,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): BehindScenesInsight | null {
   // Collect all possible insights
   const allInsights: BehindScenesInsight[] = [
@@ -273,14 +273,15 @@ export function getBehindScenesInsight(
  */
 export function formatBehindScenesInsight(
   insight: BehindScenesInsight,
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): string {
-  const labels: Record<"en" | "es", string> = {
+  const labels: Record<"en" | "es" | "he", string> = {
     en: "Behind the scenes",
     es: "Detrás de escena",
+    he: "מאחורי הקלעים",
   };
 
-  const transitions: Record<BehindScenesType, Record<"en" | "es", string[]>> = {
+  const transitions: Record<BehindScenesType, Record<"en" | "es" | "he", string[]>> = {
     curation: {
       en: [
         "Here's something you might not know...",
@@ -291,6 +292,11 @@ export function formatBehindScenesInsight(
         "Algo que quizás no sepas...",
         "Desde una perspectiva curatorial...",
         "Lo interesante es cómo los curadores...",
+      ],
+      he: [
+        "הנה משהו שאולי לא ידעת...",
+        "מנקודת מבט של אוצר...",
+        "מה שמעניין הוא איך האוצרים...",
       ],
     },
     placement: {
@@ -304,6 +310,11 @@ export function formatBehindScenesInsight(
         "La ubicación de esta pieza es intencional...",
         "Hay una razón por la que está posicionada aquí...",
       ],
+      he: [
+        "אולי אתה תוהה למה זה כאן...",
+        "המיקום של היצירה הזו הוא מכוון...",
+        "יש סיבה שזה ממוקם כאן...",
+      ],
     },
     conservation: {
       en: [
@@ -316,6 +327,11 @@ export function formatBehindScenesInsight(
         "Detrás de escena, los conservadores...",
         "Hay mucho que se necesita para preservar esto...",
       ],
+      he: [
+        "מה שרוב האנשים לא רואים הוא...",
+        "מאחורי הקלעים, השמרנים...",
+        "יש הרבה שנכנס לשימור הזה...",
+      ],
     },
     acquisition: {
       en: [
@@ -327,6 +343,11 @@ export function formatBehindScenesInsight(
         "La historia de cómo llegó aquí es interesante...",
         "Detrás de escena, esta pieza tiene una historia...",
         "Lo fascinante es cómo llegó al museo...",
+      ],
+      he: [
+        "הסיפור של איך זה הגיע לכאן מעניין...",
+        "מאחורי הקלעים, ליצירה הזו יש היסטוריה...",
+        "מה שמרתק הוא איך זה הגיע למוזיאון...",
       ],
     },
   };
