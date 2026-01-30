@@ -78,6 +78,7 @@ export interface MuseumSearchResult {
   id: string;
   name: string;
   city: string;
+  country?: string;
   address?: string;
   provenance: DataProvenance;
   hasLocalData: boolean;

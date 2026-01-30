@@ -38,6 +38,7 @@ interface Museum {
   id: string;
   name: string;
   city: string;
+  country?: string;
 }
 
 interface BuildState {
@@ -585,25 +586,30 @@ export default function StartPage() {
                         initial={{ opacity: 0, y: -10 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -10 }}
-                        className="absolute top-full left-0 right-0 mt-2 bg-card border border-border rounded-xl shadow-lg overflow-hidden z-50"
+                        className="absolute top-full left-0 right-0 mt-2 bg-card border border-border rounded-xl shadow-lg overflow-hidden z-50 max-h-80 overflow-y-auto"
                       >
-                        {museumSuggestions.slice(0, 5).map((museum) => (
+                        {museumSuggestions.slice(0, 10).map((museum) => (
                           <button
                             key={museum.id}
                             onClick={() => selectMuseum(museum)}
                             className="w-full px-4 py-3 text-left hover:bg-muted transition-colors flex items-center gap-3 touch-target"
                           >
                             <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
-                            <div>
-                              <p className="font-medium text-foreground text-sm">
+                            <div className="min-w-0 flex-1">
+                              <p className="font-medium text-foreground text-sm truncate">
                                 {museum.name}
                               </p>
                               <p className="text-xs text-muted-foreground">
-                                {museum.city}
+                                {museum.city}{museum.country ? `, ${museum.country}` : ""}
                               </p>
                             </div>
                           </button>
                         ))}
+                        {museumSuggestions.length > 10 && (
+                          <div className="px-4 py-2 text-xs text-muted-foreground text-center border-t border-border">
+                            {museumSuggestions.length - 10} more results...
+                          </div>
+                        )}
                       </motion.div>
                     </>
                   )}
@@ -636,12 +642,12 @@ export default function StartPage() {
                       <div className="p-3 rounded-full bg-[var(--sage)]/20">
                         <Check className="w-5 h-5 text-[var(--sage)]" />
                       </div>
-                      <div>
-                        <p className="font-medium text-foreground">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-foreground truncate">
                           {selectedMuseum.name}
                         </p>
                         <p className="text-sm text-muted-foreground">
-                          {selectedMuseum.city}
+                          {selectedMuseum.city}{selectedMuseum.country ? `, ${selectedMuseum.country}` : ""}
                         </p>
                       </div>
                     </CardContent>

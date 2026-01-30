@@ -12,6 +12,7 @@ import type {
 } from "./types";
 import { isStale } from "./types";
 import { aicProvider, getAICSyncedData } from "./aic-provider";
+import { WORLD_MUSEUMS, searchWorldMuseums, getMuseumById } from "./world-museums";
 
 // Re-export types
 export * from "./types";
@@ -29,28 +30,6 @@ const providers: MuseumProvider[] = [aicProvider];
 const museumStore = new Map<string, MuseumData>();
 
 /**
- * Static museum data for museums without API providers
- */
-const STATIC_MUSEUMS: MuseumSearchResult[] = [
-  {
-    id: "met",
-    name: "The Metropolitan Museum of Art",
-    city: "New York",
-    address: "1000 5th Ave, New York, NY 10028",
-    provenance: "placeholder",
-    hasLocalData: true, // Has static data
-  },
-  {
-    id: "smithsonian",
-    name: "Smithsonian American Art Museum",
-    city: "Washington D.C.",
-    address: "8th and G Streets NW, Washington, D.C. 20004",
-    provenance: "placeholder",
-    hasLocalData: true, // Has static data
-  },
-];
-
-/**
  * Get provider for a museum
  */
 export function getProviderForMuseum(museumId: string): MuseumProvider | undefined {
@@ -58,7 +37,7 @@ export function getProviderForMuseum(museumId: string): MuseumProvider | undefin
 }
 
 /**
- * Resolve museums from all providers + static data
+ * Resolve museums from all providers + world museums database
  */
 export async function resolveMuseums(query?: string): Promise<ResolveResult> {
   const results: MuseumSearchResult[] = [];
@@ -75,25 +54,31 @@ export async function resolveMuseums(query?: string): Promise<ResolveResult> {
     }
   }
 
-  // Add static museums that match query
-  for (const museum of STATIC_MUSEUMS) {
+  // Search world museums database
+  const worldMuseumResults = searchWorldMuseums(normalizedQuery);
+  
+  for (const museum of worldMuseumResults) {
     // Skip if already in results from providers
     if (results.find((m) => m.id === museum.id)) continue;
-
-    // Match against query
-    if (
-      !normalizedQuery ||
-      museum.name.toLowerCase().includes(normalizedQuery) ||
-      museum.city.toLowerCase().includes(normalizedQuery)
-    ) {
-      // Check if we have synced data
-      const syncedData = museumStore.get(museum.id);
-      results.push({
-        ...museum,
-        syncMeta: syncedData?.syncMeta,
-      });
-    }
+    
+    // Check if we have synced data
+    const syncedData = museumStore.get(museum.id);
+    results.push({
+      ...museum,
+      syncMeta: syncedData?.syncMeta,
+    });
   }
+
+  // Sort results: prioritize exact name matches, then city matches
+  results.sort((a, b) => {
+    const aNameMatch = a.name.toLowerCase().startsWith(normalizedQuery) ? 0 : 1;
+    const bNameMatch = b.name.toLowerCase().startsWith(normalizedQuery) ? 0 : 1;
+    if (aNameMatch !== bNameMatch) return aNameMatch - bNameMatch;
+    
+    const aCityMatch = a.city.toLowerCase().includes(normalizedQuery) ? 0 : 1;
+    const bCityMatch = b.city.toLowerCase().includes(normalizedQuery) ? 0 : 1;
+    return aCityMatch - bCityMatch;
+  });
 
   return { success: true, museums: results };
 }
@@ -116,19 +101,19 @@ export async function syncMuseum(
     return result;
   }
 
-  // No provider - return static data if available
-  const staticMuseum = STATIC_MUSEUMS.find((m) => m.id === museumId);
-  if (staticMuseum) {
-    // Create synthetic MuseumData from static info
+  // No provider - check world museums database
+  const worldMuseum = getMuseumById(museumId);
+  if (worldMuseum) {
+    // Create synthetic MuseumData from world museum info
     const museumData: MuseumData = {
-      id: staticMuseum.id,
-      name: staticMuseum.name,
-      city: staticMuseum.city,
-      address: staticMuseum.address,
-      sections: [], // Will be populated from museum-data.ts
+      id: worldMuseum.id,
+      name: worldMuseum.name,
+      city: worldMuseum.city,
+      address: worldMuseum.address,
+      sections: [], // Will be populated dynamically
       syncMeta: {
         lastSyncedAt: new Date().toISOString(),
-        sources: [{ type: "manual", name: "Static Data" }],
+        sources: [{ type: "manual", name: "World Museums Database" }],
         artworkCount: 0,
         sectionCount: 0,
         isStale: false,
@@ -163,31 +148,26 @@ export function isMuseumStale(museumId: string): boolean {
 }
 
 /**
- * Get all available museums
+ * Get all available museums (returns top museums for browsing)
  */
 export function getAllMuseums(): MuseumSearchResult[] {
-  const results: MuseumSearchResult[] = [];
-
-  // Add AIC
-  const aicData = getAICSyncedData();
-  results.push({
-    id: "aic",
-    name: "Art Institute of Chicago",
-    city: "Chicago",
-    address: "111 S Michigan Ave, Chicago, IL 60603",
-    provenance: aicData ? "museum-verified" : "placeholder",
-    hasLocalData: true,
-    syncMeta: aicData?.syncMeta,
-  });
-
-  // Add static museums
-  for (const museum of STATIC_MUSEUMS) {
+  // Return all world museums with synced data info
+  return WORLD_MUSEUMS.map(museum => {
     const syncedData = museumStore.get(museum.id);
-    results.push({
+    
+    // Check if AIC has special data
+    if (museum.id === "aic") {
+      const aicData = getAICSyncedData();
+      return {
+        ...museum,
+        provenance: aicData ? "museum-verified" : museum.provenance,
+        syncMeta: aicData?.syncMeta || syncedData?.syncMeta,
+      };
+    }
+    
+    return {
       ...museum,
       syncMeta: syncedData?.syncMeta,
-    });
-  }
-
-  return results;
+    };
+  });
 }
