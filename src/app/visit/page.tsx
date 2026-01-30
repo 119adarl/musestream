@@ -71,6 +71,10 @@ function ErrorState({ message, onRetry, onBack }: { message: string; onRetry: ()
   );
 }
 
+/**
+ * Pocket Mode - dims the screen while audio continues
+ * Perfect for putting phone in pocket or bag while walking between stops
+ */
 function PocketMode({ onExit }: { onExit: () => void }) {
   return (
     <motion.main
@@ -80,13 +84,21 @@ function PocketMode({ onExit }: { onExit: () => void }) {
       onClick={onExit}
     >
       <motion.div
-        animate={{ scale: [1, 1.1, 1] }}
-        transition={{ duration: 2, repeat: Infinity }}
+        animate={{ scale: [1, 1.05, 1] }}
+        transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
         className="text-center"
       >
-        <Volume2 className="w-16 h-16 text-white/50 mx-auto mb-6" />
-        <p className="text-white/70 text-lg">Tap anywhere to exit</p>
-        <p className="text-white/40 text-sm mt-2">Pocket Mode Active</p>
+        <motion.div
+          animate={{ opacity: [0.3, 0.6, 0.3] }}
+          transition={{ duration: 2, repeat: Infinity }}
+        >
+          <Volume2 className="w-20 h-20 text-[var(--terracotta)] mx-auto mb-8" />
+        </motion.div>
+        <p className="text-white/80 text-xl font-medium mb-2">Pocket Mode</p>
+        <p className="text-white/50 text-base mb-6">
+          Audio continues • Screen stays dim
+        </p>
+        <p className="text-white/30 text-sm">Tap anywhere to return</p>
       </motion.div>
     </motion.main>
   );
@@ -473,22 +485,7 @@ function VisitContent() {
     },
   });
 
-  // Handle error state
-  if (state === "error") {
-    return (
-      <ErrorState
-        message={error || "Failed to generate tour"}
-        onRetry={() => generateTour(museumId)}
-        onBack={handleBack}
-      />
-    );
-  }
-
-  // Pocket mode
-  if (pocketMode) {
-    return <PocketMode onExit={() => setPocketMode(false)} />;
-  }
-
+  // Computed state (must be before hooks that use them)
   const isPlaying = state === "speaking";
   const isReady = state === "ready" || state === "paused";
   const isLoading = state === "generating" || state === "idle" || sessionLoading;
@@ -559,6 +556,22 @@ function VisitContent() {
 
     return () => clearTimeout(timer);
   }, [currentStopIndex, state, isPlaying, visitPlan, currentStop, emotionalContext, proactiveHelper, speakText]);
+
+  // Handle error state (after all hooks)
+  if (state === "error") {
+    return (
+      <ErrorState
+        message={error || "Failed to generate tour"}
+        onRetry={() => generateTour(museumId)}
+        onBack={handleBack}
+      />
+    );
+  }
+
+  // Pocket mode - dims screen, audio continues (after all hooks)
+  if (pocketMode) {
+    return <PocketMode onExit={() => setPocketMode(false)} />;
+  }
 
   return (
     <main className="min-h-dvh bg-background flex flex-col">
