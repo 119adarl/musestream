@@ -77,10 +77,8 @@ function ErrorState({ message, onRetry, onBack }: { message: string; onRetry: ()
  */
 function PocketMode({ onExit }: { onExit: () => void }) {
   return (
-    <motion.main
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="min-h-dvh bg-black flex flex-col items-center justify-center p-8"
+    <div
+      className="min-h-dvh bg-black flex flex-col items-center justify-center p-8 cursor-pointer"
       onClick={onExit}
     >
       <motion.div
@@ -100,7 +98,7 @@ function PocketMode({ onExit }: { onExit: () => void }) {
         </p>
         <p className="text-white/30 text-sm">Tap anywhere to return</p>
       </motion.div>
-    </motion.main>
+    </div>
   );
 }
 
@@ -568,13 +566,22 @@ function VisitContent() {
     );
   }
 
-  // Pocket mode - dims screen, audio continues (after all hooks)
-  if (pocketMode) {
-    return <PocketMode onExit={() => setPocketMode(false)} />;
-  }
-
   return (
     <main className="min-h-dvh bg-background flex flex-col">
+      {/* Pocket mode overlay - dims screen, audio continues */}
+      <AnimatePresence>
+        {pocketMode && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100]"
+          >
+            <PocketMode onExit={() => setPocketMode(false)} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Loading overlay */}
       <AnimatePresence>
         {isLoading && (
