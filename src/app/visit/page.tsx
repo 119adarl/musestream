@@ -34,6 +34,8 @@ import { useRecommendations } from "@/hooks/use-recommendations";
 import { useFavorites } from "@/hooks/use-favorites";
 import { useVisitSummary } from "@/hooks/use-visit-summary";
 import { useAdaptivePacing } from "@/hooks/use-adaptive-pacing";
+import { useChoiceMoments } from "@/hooks/use-choice-moments";
+import { ChoiceMomentCard } from "@/components/choice-moment";
 import { RecommendationHint, RecommendationsPanel } from "@/components/recommendations-panel";
 import { VisitSummaryCard, FavoritesList } from "@/components/visit-summary-card";
 import type { TourContext } from "@/lib/proactive-helper";
@@ -350,6 +352,26 @@ function VisitContent() {
       speakText(text);
     },
   });
+  
+  // Choice moments - occasional meaningful forks
+  const {
+    pendingChoice,
+    checkForChoice,
+    selectOption,
+    getSpokenPrompt,
+    dismissChoice,
+    choicesMade,
+  } = useChoiceMoments({
+    language,
+    tourVibe: "highlights", // Could come from tour preferences
+    totalStops: visitPlan?.stops.length || 10,
+    maxChoices: 2,
+    onChoiceMade: (choice, option, acknowledgment) => {
+      console.log("[ChoiceMoments] Choice made:", choice.id, "->", option.id);
+      // Speak the acknowledgment
+      speakText(acknowledgment);
+    },
+  });
 
   // Load initial plan if we got one from storage or session
   useEffect(() => {
@@ -371,6 +393,20 @@ function VisitContent() {
       precacheUpcomingStops(visitPlan, currentStopIndex);
     }
   }, [visitPlan, currentStopIndex]);
+  
+  // Check for choice moments when stop changes
+  useEffect(() => {
+    if (visitPlan && currentStopIndex >= 0 && state === "ready") {
+      const choice = checkForChoice(currentStopIndex);
+      if (choice) {
+        // Pause and present choice
+        const prompt = getSpokenPrompt();
+        if (prompt) {
+          speakText(prompt);
+        }
+      }
+    }
+  }, [visitPlan, currentStopIndex, state, checkForChoice, getSpokenPrompt, speakText]);
 
   // Initialize tour start time when tour begins
   useEffect(() => {
@@ -1316,6 +1352,17 @@ function VisitContent() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Choice Moment Card */}
+      {pendingChoice && (
+        <ChoiceMomentCard
+          choice={pendingChoice}
+          isVisible={!!pendingChoice}
+          onSelect={(option) => {
+            selectOption(option);
+          }}
+        />
+      )}
 
       {/* Visit Summary Card (post-tour) */}
       <AnimatePresence>
