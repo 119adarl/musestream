@@ -6,6 +6,8 @@
 
 import type { Language } from "./i18n/languages";
 import type { SocialMode } from "./social-context";
+import type { NarrativeStructure } from "./narrative-arc";
+import { generateNarrativeEnding } from "./narrative-arc";
 
 export interface TourEndingData {
   museumName: string;
@@ -16,6 +18,8 @@ export interface TourEndingData {
   duration: number; // minutes
   language: Language;
   socialMode: SocialMode;
+  /** Narrative structure for story-based ending */
+  narrativeStructure?: NarrativeStructure;
 }
 
 export interface TourEnding {
@@ -29,10 +33,17 @@ export interface TourEnding {
  * Generate a warm, human-like tour ending
  */
 export function generateTourEnding(data: TourEndingData): TourEnding {
-  const { museumName, stopsVisited, topicsExplored, questionsAsked, duration, language, socialMode } = data;
+  const { museumName, stopsVisited, topicsExplored, questionsAsked, duration, language, socialMode, narrativeStructure } = data;
 
-  // Reflection on what was seen
-  const reflection = generateReflection(museumName, stopsVisited, topicsExplored, language, socialMode);
+  // If we have a narrative structure, use its resolution for a story-complete ending
+  let reflection: string;
+  if (narrativeStructure) {
+    // Use the narrative ending for a satisfying story conclusion
+    reflection = generateNarrativeEnding(narrativeStructure, stopsVisited, language);
+  } else {
+    // Fall back to standard reflection
+    reflection = generateReflection(museumName, stopsVisited, topicsExplored, language, socialMode);
+  }
 
   // Personal thanks
   const thanks = generateThanks(questionsAsked, duration, language, socialMode);

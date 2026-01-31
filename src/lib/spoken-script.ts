@@ -46,6 +46,13 @@ import {
   getEncouragementMessage,
   replaceJargon,
 } from "./first-timer";
+import {
+  generateNarrativeStructure,
+  generateStopNarrative,
+  generateNarrativeOpening,
+  getArcPhase,
+  type NarrativeStructure,
+} from "./narrative-arc";
 
 /**
  * Low confidence threshold - below this, we add a spoken disclaimer
@@ -113,6 +120,10 @@ export interface StopData {
   isFirstTimer?: boolean;
   /** Avoid art jargon */
   avoidJargon?: boolean;
+  /** Narrative structure for story threading */
+  narrativeStructure?: NarrativeStructure;
+  /** Previous stop titles for callbacks */
+  previousStopTitles?: string[];
 }
 
 /**
@@ -517,7 +528,25 @@ function addBreathingCues(text: string): string {
  * Creates a human companion feel with spatial language
  */
 export function generateSpokenContent(data: StopData): SpokenStopContent {
-  const { title, artist, year, description, sectionName, floor, isFirstStop = false, isLastStop = false, stopIndex = 0, totalStops = 1, durationMin = 3, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true, socialMode = "solo", museumName, audienceType = "casual", isFirstTimer = false, avoidJargon = false } = data;
+  const { title, artist, year, description, sectionName, floor, isFirstStop = false, isLastStop = false, stopIndex = 0, totalStops = 1, durationMin = 3, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true, socialMode = "solo", museumName, audienceType = "casual", isFirstTimer = false, avoidJargon = false, narrativeStructure, previousStopTitles = [] } = data;
+  
+  // Generate narrative structure if not provided
+  const narrative = narrativeStructure || generateNarrativeStructure(
+    museumName || "Museum",
+    totalStops,
+    language,
+    tourVibe
+  );
+  
+  // Get narrative elements for this stop
+  const stopNarrative = generateStopNarrative(
+    stopIndex,
+    totalStops,
+    title,
+    previousStopTitles,
+    narrative,
+    language
+  );
   
   // Get social context adjustments
   const socialContext = getSocialContext(socialMode);
@@ -565,22 +594,34 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
       // Add quick etiquette reminder
       arrivalSpoken += `... ${generateEtiquetteReminder(language)}`;
     } else {
-      // Regular intro with credibility
+      // Start with the narrative opening - why this museum matters
+      const narrativeOpening = generateNarrativeOpening(narrative, museumNameForIntro, language);
+      
+      // Add credibility intro
       const credibilityIntro = generateCredibilityIntro(museumNameForIntro, language);
       const credibilityScript = formatCredibilityIntro(credibilityIntro, language);
       
-      arrivalSpoken = language === "en" 
-        ? `Welcome... stand here with me for a moment. ${credibilityScript}`
-        : language === "he"
-        ? `ברוכים הבאים... עמדו כאן איתי לרגע. ${credibilityScript}`
-        : `Bienvenido... párate aquí conmigo un momento. ${credibilityScript}`;
+      arrivalSpoken = `${narrativeOpening}... ${credibilityScript}`;
     }
   } else {
+    // Build arrival with narrative elements
+    let narrativePrefix = "";
+    
+    // Add phase transition at key moments
+    if (stopNarrative.phaseTransition) {
+      narrativePrefix = `${stopNarrative.phaseTransition} `;
+    }
+    
+    // Add tension payoff if this is the reveal stop
+    if (stopNarrative.tensionPayoff) {
+      narrativePrefix += `${stopNarrative.tensionPayoff} `;
+    }
+    
     // For subsequent stops, first-timers get encouraging transitions
     if (isFirstTimer) {
-      arrivalSpoken = getFirstTimerTransition(stopIndex, totalStops, language);
+      arrivalSpoken = narrativePrefix + getFirstTimerTransition(stopIndex, totalStops, language);
     } else {
-      arrivalSpoken = randomFrom(arrivalPhrases);
+      arrivalSpoken = narrativePrefix + randomFrom(arrivalPhrases);
     }
   }
   
@@ -625,6 +666,22 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   if (isFirstTimer && stopIndex > 0 && stopIndex % 3 === 0) {
     const encouragement = getEncouragementMessage(language);
     contextSpoken = `${encouragement}... ${contextSpoken}`;
+  }
+  
+  // Add narrative elements to weave the story
+  // Big picture reminder connects this stop to the overall theme
+  if (stopNarrative.bigPictureReminder) {
+    contextSpoken = `${contextSpoken}... ${stopNarrative.bigPictureReminder}`;
+  }
+  
+  // Callback to earlier stops creates connections
+  if (stopNarrative.callback) {
+    contextSpoken = `${stopNarrative.callback}... ${contextSpoken}`;
+  }
+  
+  // Tension setup foreshadows what's to come
+  if (stopNarrative.tensionSetup) {
+    contextSpoken = `${contextSpoken}... ${stopNarrative.tensionSetup}`;
   }
   
   // Add natural pauses in the middle of longer descriptions

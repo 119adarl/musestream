@@ -18,6 +18,7 @@ type TourVibe = "highlights" | "deep" | "chill";
 import type { SocialMode } from "@/lib/social-context";
 import type { AudienceType, FamilyOptions, ExpertOptions, GroupOptions } from "@/lib/audience/types";
 import { getAudienceProfile } from "@/lib/audience/types";
+import { generateNarrativeStructure, type NarrativeStructure } from "@/lib/narrative-arc";
 
 interface TourPreferences {
   duration?: number;
@@ -63,6 +64,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     
     // First-timer mode adjustments
     const firstTimerConfig = { isFirstTimer, avoidJargon, extraReassurance };
+    
+    // Generate narrative structure for story-based tour
+    // Will be populated after we know the museum name
+    let narrativeStructure: NarrativeStructure | null = null;
+    const previousStopTitles: string[] = [];
     
     // Get language from header if not in preferences
     const headerLang = request.headers.get("x-language") as Language | null;
@@ -115,6 +121,15 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     // Calculate target stops based on duration
     const targetStops = getTargetStops(effectiveDuration, vibe);
     
+    // Generate the narrative structure for story-based tour
+    const museumNameForNarrative = syncedMuseum?.name || staticMuseum?.name || "Museum";
+    narrativeStructure = generateNarrativeStructure(
+      museumNameForNarrative,
+      targetStops,
+      tourLanguage,
+      vibe
+    );
+    
     // Build the visit plan
     const stops: VisitPlanStop[] = [];
     let stopOrder = 1;
@@ -160,12 +175,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               socialMode,
               syncedMuseum.name,
               durationMin,
-              stopOrder,
+              stopOrder - 1, // 0-indexed for narrative arc
               targetStops,
               isLastStop,
               audienceType,
               isFirstTimer,
-              avoidJargon
+              avoidJargon,
+              narrativeStructure || undefined,
+              [...previousStopTitles]
             );
 
             const stop: VisitPlanStop = {
@@ -185,6 +202,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             };
 
             stops.push(stop);
+            previousStopTitles.push(artwork.title); // Track for callbacks
             stopOrder++;
           }
         } else if (section.description) {
@@ -212,12 +230,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             socialMode,
             syncedMuseum?.name || staticMuseum?.name || "Museum",
             durationMin,
-            stopOrder,
+            stopOrder - 1,
             targetStops,
             isLastStop,
             audienceType,
             isFirstTimer,
-            avoidJargon
+            avoidJargon,
+            narrativeStructure || undefined,
+            [...previousStopTitles]
           );
 
           const stop: VisitPlanStop = {
@@ -237,6 +257,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           };
 
           stops.push(stop);
+          previousStopTitles.push(section.name);
           stopOrder++;
         }
       }
@@ -274,12 +295,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             socialMode,
             staticMuseum?.name || "Museum",
             durationMin,
-            stopOrder,
+            stopOrder - 1,
             targetStops,
             isLastStop,
             audienceType,
             isFirstTimer,
-            avoidJargon
+            avoidJargon,
+            narrativeStructure || undefined,
+            [...previousStopTitles]
           );
 
           const stop: VisitPlanStop = {
@@ -299,6 +322,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           };
 
           stops.push(stop);
+          previousStopTitles.push(highlight.title);
           stopOrder++;
         }
       }
@@ -331,12 +355,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         socialMode,
         syncedMuseum?.name || staticMuseum?.name || "Museum",
         durationMin,
-        stopOrder,
+        stopOrder - 1,
         minStops,
         isLastStop,
         audienceType,
         isFirstTimer,
-        avoidJargon
+        avoidJargon,
+        narrativeStructure || undefined,
+        [...previousStopTitles]
       );
       
       const stop: VisitPlanStop = {
@@ -355,6 +381,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         provenanceInfo,
       };
       stops.push(stop);
+      previousStopTitles.push(`Gallery ${stopOrder}`);
       stopOrder++;
     }
 
@@ -539,7 +566,9 @@ async function generateEmbodiedContent(
   isLast: boolean = false,
   audienceType: AudienceType = "casual",
   isFirstTimer: boolean = false,
-  avoidJargon: boolean = false
+  avoidJargon: boolean = false,
+  narrativeStructure?: NarrativeStructure,
+  previousStopTitles: string[] = []
 ): Promise<SpokenStopContent> {
   // Use the new spoken content generator for embodied, spatial guide
   return await generateSpokenContent({
@@ -562,6 +591,8 @@ async function generateEmbodiedContent(
     audienceType,
     isFirstTimer,
     avoidJargon,
+    narrativeStructure,
+    previousStopTitles,
   });
 }
 
