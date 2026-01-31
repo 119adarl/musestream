@@ -29,6 +29,13 @@ import {
   generateVisualObservation,
   transformToDiscoveryMode,
 } from "./discovery-mode";
+import {
+  detectSensitivityNeeds,
+  generateCulturalContext,
+  applyCulturalSensitivity,
+  softenAbsoluteStatements,
+  getHedgingPhrase,
+} from "./cultural-sensitivity";
 
 export interface ContentGenerationInput {
   title: string;
@@ -48,6 +55,10 @@ export interface ContentGenerationInput {
   audienceType?: AudienceType;
   /** Enable discovery mode - observations over lectures */
   discoveryMode?: boolean;
+  /** Cultural origin for sensitivity context */
+  origin?: string;
+  /** Enable cultural sensitivity processing */
+  culturalSensitivity?: boolean;
 }
 
 export interface GeneratedContent {
@@ -67,6 +78,10 @@ export interface GeneratedContent {
   optionalDetails?: string;
   /** Modern analogy if available */
   analogy?: string;
+  /** Cultural context acknowledgment */
+  culturalContext?: string;
+  /** Sensitivity level detected */
+  sensitivityLevel?: "standard" | "elevated" | "high";
   /** Full combined script */
   fullScript: string;
 }
@@ -438,6 +453,46 @@ export function generateRichTourContent(input: ContentGenerationInput): Generate
     questionPrompt = getCuriosityQuestion(language);
   }
   
+  // CULTURAL SENSITIVITY PROCESSING
+  let culturalContext = "";
+  let sensitivityLevel: "standard" | "elevated" | "high" = "standard";
+  const culturalSensitivity = input.culturalSensitivity !== false; // Default to true
+  
+  if (culturalSensitivity) {
+    // Detect what cultural context is needed
+    const sensitivityNeeds = detectSensitivityNeeds(
+      input.title,
+      input.description,
+      input.origin
+    );
+    sensitivityLevel = sensitivityNeeds.suggestedLevel;
+    
+    // Generate cultural context block if needed
+    const { contextBlock } = generateCulturalContext(
+      input.title,
+      input.description,
+      input.origin,
+      language
+    );
+    culturalContext = contextBlock;
+    
+    // Soften absolute statements in all content
+    context = softenAbsoluteStatements(context, language);
+    details = softenAbsoluteStatements(details, language);
+    
+    // For elevated/high sensitivity, add hedging to interpretations
+    if (sensitivityLevel !== "standard") {
+      const hedge = getHedgingPhrase(language);
+      // Add hedge to context if it makes interpretive claims
+      if (context.length > 50) {
+        const sentences = context.match(/[^.!?]+[.!?]+/g) || [context];
+        if (sentences.length >= 2) {
+          context = `${sentences[0]} ${hedge}, ${sentences.slice(1).join(" ").toLowerCase()}`;
+        }
+      }
+    }
+  }
+  
   // AUDIENCE ADAPTATIONS
   
   // For families/kids: use playful opening
@@ -526,6 +581,14 @@ export function generateRichTourContent(input: ContentGenerationInput): Generate
     }
   }
   
+  // Add cultural context if available (after context, before details)
+  if (culturalContext && culturalSensitivity) {
+    const contextIndex = sections.indexOf(context);
+    if (contextIndex >= 0 && contextIndex < sections.length - 1) {
+      sections.splice(contextIndex + 1, 0, culturalContext);
+    }
+  }
+  
   // Join with pauses for natural speech rhythm
   const fullScript = sections.join(` ${pause} `);
   
@@ -542,6 +605,8 @@ export function generateRichTourContent(input: ContentGenerationInput): Generate
     fullScript,
     optionalDetails: optionalDetailsSection,
     analogy: analogy || undefined,
+    culturalContext: culturalContext || undefined,
+    sensitivityLevel,
   };
 }
 
