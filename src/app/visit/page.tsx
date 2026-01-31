@@ -33,6 +33,7 @@ import { useProactiveHelper } from "@/hooks/use-proactive-helper";
 import { useRecommendations } from "@/hooks/use-recommendations";
 import { useFavorites } from "@/hooks/use-favorites";
 import { useVisitSummary } from "@/hooks/use-visit-summary";
+import { useAdaptivePacing } from "@/hooks/use-adaptive-pacing";
 import { RecommendationHint, RecommendationsPanel } from "@/components/recommendations-panel";
 import { VisitSummaryCard, FavoritesList } from "@/components/visit-summary-card";
 import type { TourContext } from "@/lib/proactive-helper";
@@ -328,6 +329,27 @@ function VisitContent() {
   
   const [showVisitSummary, setShowVisitSummary] = useState(false);
   const [showFavorites, setShowFavorites] = useState(false);
+  
+  // Adaptive pacing - adjusts based on visitor behavior
+  const {
+    pacingMode,
+    recordStop: recordStopForPacing,
+    recordQuestionAsked: recordQuestionForPacing,
+    getAcknowledgment: getPacingAcknowledgment,
+    adjustContent: adjustContentForPacing,
+    shouldDoCheckIn,
+    getCheckInPhrase,
+    lastSignal: lastBehaviorSignal,
+  } = useAdaptivePacing({
+    language,
+    onPacingChange: (mode) => {
+      console.log("[AdaptivePacing] Mode changed to:", mode);
+    },
+    onAcknowledgment: (text) => {
+      // Speak the acknowledgment when pacing changes
+      speakText(text);
+    },
+  });
 
   // Load initial plan if we got one from storage or session
   useEffect(() => {
@@ -493,6 +515,13 @@ function VisitContent() {
   // Handle tour completion and track skip behavior
   const handleNextStop = useCallback(() => {
     if (!visitPlan) return;
+    
+    // Track for adaptive pacing (before moving to next stop)
+    if (currentStop) {
+      const allocatedTimeSeconds = currentStop.durationMin * 60;
+      // Record the stop for pacing analysis (askedQuestion will be tracked separately)
+      recordStopForPacing(allocatedTimeSeconds, false);
+    }
     
     // Track skip behavior if user didn't spend much time at current stop
     if (currentStop && initialSessionId && currentStopIndex < visitPlan.stops.length - 1) {
@@ -924,12 +953,27 @@ function VisitContent() {
             )}
 
             <div className="flex items-start gap-4">
-              {/* Speaking Avatar */}
-              <SpeakingAvatar 
-                isSpeaking={isPlaying} 
-                size="md"
-                progress={currentChunkIndex / Math.max(totalChunks, 1)}
-              />
+              {/* Speaking Avatar with pacing indicator */}
+              <div className="relative">
+                <SpeakingAvatar 
+                  isSpeaking={isPlaying} 
+                  size="md"
+                  progress={currentChunkIndex / Math.max(totalChunks, 1)}
+                />
+                {/* Pacing mode indicator */}
+                {pacingMode !== "normal" && (
+                  <div className={cn(
+                    "absolute -bottom-1 -right-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium",
+                    pacingMode === "condensed" && "bg-amber-100 text-amber-700",
+                    pacingMode === "expanded" && "bg-emerald-100 text-emerald-700",
+                    pacingMode === "conversational" && "bg-blue-100 text-blue-700"
+                  )}>
+                    {pacingMode === "condensed" && "⚡"}
+                    {pacingMode === "expanded" && "📖"}
+                    {pacingMode === "conversational" && "💬"}
+                  </div>
+                )}
+              </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm text-muted-foreground leading-relaxed">
                   {currentStop?.shortSpokenText ?? "Preparing your tour..."}
@@ -1076,6 +1120,9 @@ function VisitContent() {
             onQuestion={async (question) => {
               await interruptForQuestion(question);
               trackQuestionForRecs(currentStop!);
+              // Track question for adaptive pacing
+              recordQuestionForPacing();
+              trackQuestionForSummary(currentStop!.id);
             }}
             isActive={isInterrupted}
             isSpeaking={isPlaying}
