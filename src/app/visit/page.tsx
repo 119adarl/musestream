@@ -22,6 +22,8 @@ import {
   Sparkles,
   Headphones,
   Map,
+  Heart,
+  Trophy,
 } from "lucide-react";
 import { useTour } from "@/hooks/use-tour";
 import { useSession } from "@/hooks/use-session";
@@ -29,7 +31,10 @@ import { useAudioQueue } from "@/hooks/use-audio-queue";
 import { useVisitorMemory } from "@/hooks/use-visitor-memory";
 import { useProactiveHelper } from "@/hooks/use-proactive-helper";
 import { useRecommendations } from "@/hooks/use-recommendations";
+import { useFavorites } from "@/hooks/use-favorites";
+import { useVisitSummary } from "@/hooks/use-visit-summary";
 import { RecommendationHint, RecommendationsPanel } from "@/components/recommendations-panel";
+import { VisitSummaryCard, FavoritesList } from "@/components/visit-summary-card";
 import type { TourContext } from "@/lib/proactive-helper";
 import { ShareableCard } from "@/components/shareable-card";
 import { determineMuseumPersonality, extractMemorableFacts, type VisitSummary } from "@/lib/museum-personality";
@@ -298,6 +303,31 @@ function VisitContent() {
   const [showMap, setShowMap] = useState(false);
   const [showRecommendations, setShowRecommendations] = useState(false);
   const [currentRecommendationHint, setCurrentRecommendationHint] = useState<typeof recommendations[0] | null>(null);
+  
+  // Favorites system
+  const { 
+    favorites, 
+    isFavorite, 
+    toggle: toggleFavoriteStop, 
+    remove: removeFavorite 
+  } = useFavorites();
+  
+  // Visit summary for post-tour engagement
+  const {
+    summary: visitSummaryData,
+    trackStopTime: trackStopTimeForSummary,
+    trackQuestion: trackQuestionForSummary,
+    markFavorite: markFavoriteForSummary,
+    finalize: finalizeVisitSummary,
+    isFinalized: isSummaryFinalized,
+  } = useVisitSummary({
+    visitPlan,
+    language,
+    topInterests: topInterests.map((i) => i.key),
+  });
+  
+  const [showVisitSummary, setShowVisitSummary] = useState(false);
+  const [showFavorites, setShowFavorites] = useState(false);
 
   // Load initial plan if we got one from storage or session
   useEffect(() => {
@@ -541,10 +571,21 @@ function VisitContent() {
 
       setVisitSummary(summary);
       setShowShareCard(true);
+      
+      // Also generate the new visit summary for post-tour engagement
+      try {
+        finalizeVisitSummary(currentStopIndex + 1, tourDuration);
+        // Show the new summary card after a delay
+        setTimeout(() => {
+          setShowVisitSummary(true);
+        }, 5000); // Show after tour ending speech
+      } catch (e) {
+        console.debug("[VisitSummary] Could not finalize:", e);
+      }
     } else {
       nextStop();
     }
-  }, [visitPlan, currentStopIndex, currentStop, initialSessionId, nextStop, completeSession, trackBehavior, trackSkipForEmotion, updateEmotionalSignals, language, tourStartTimeRef, stopStartTimesRef]);
+  }, [visitPlan, currentStopIndex, currentStop, initialSessionId, nextStop, completeSession, trackBehavior, trackSkipForEmotion, updateEmotionalSignals, language, tourStartTimeRef, stopStartTimesRef, finalizeVisitSummary, speakText]);
 
   // Keyboard navigation shortcuts
   useKeyboardNavigation({
@@ -894,6 +935,33 @@ function VisitContent() {
                   {currentStop?.shortSpokenText ?? "Preparing your tour..."}
                 </p>
               </div>
+              
+              {/* Favorite button */}
+              {currentStop && visitPlan && (
+                <motion.button
+                  whileTap={{ scale: 0.9 }}
+                  onClick={() => {
+                    const nowFavorite = toggleFavoriteStop(currentStop, visitPlan.museumId, visitPlan.museumName);
+                    if (nowFavorite) {
+                      markFavoriteForSummary(currentStop.id);
+                    }
+                  }}
+                  className={cn(
+                    "p-2 rounded-full transition-colors",
+                    isFavorite(currentStop.id, visitPlan.museumId)
+                      ? "bg-rose-100 text-rose-500"
+                      : "bg-muted text-muted-foreground hover:text-rose-400"
+                  )}
+                  aria-label={isFavorite(currentStop.id, visitPlan.museumId) ? "Remove from favorites" : "Add to favorites"}
+                >
+                  <Heart 
+                    className={cn(
+                      "w-5 h-5 transition-all",
+                      isFavorite(currentStop.id, visitPlan.museumId) && "fill-rose-500"
+                    )} 
+                  />
+                </motion.button>
+              )}
             </div>
 
             {/* Chunk progress indicator */}
@@ -1201,6 +1269,91 @@ function VisitContent() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Visit Summary Card (post-tour) */}
+      <AnimatePresence>
+        {showVisitSummary && visitSummaryData && (
+          <VisitSummaryCard
+            summary={visitSummaryData}
+            language={language}
+            onClose={() => setShowVisitSummary(false)}
+            onViewFavorites={() => {
+              setShowVisitSummary(false);
+              setShowFavorites(true);
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Favorites Modal */}
+      <AnimatePresence>
+        {showFavorites && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={(e) => e.target === e.currentTarget && setShowFavorites(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.95, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.95, y: 20 }}
+              className="w-full max-w-md max-h-[80vh] bg-background rounded-2xl shadow-2xl overflow-hidden"
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between p-4 border-b">
+                <div className="flex items-center gap-2">
+                  <Heart className="w-5 h-5 text-rose-500 fill-rose-500" />
+                  <h2 className="font-serif text-lg font-medium">
+                    {language === "he" ? "המועדפים שלי" : language === "es" ? "Mis Favoritos" : "My Favorites"}
+                  </h2>
+                </div>
+                <button
+                  onClick={() => setShowFavorites(false)}
+                  className="p-2 rounded-full hover:bg-muted"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              
+              {/* Content */}
+              <div className="p-4 overflow-y-auto max-h-[60vh]">
+                <FavoritesList
+                  favorites={favorites}
+                  language={language}
+                  onRemove={removeFavorite}
+                />
+              </div>
+              
+              {/* Footer */}
+              {favorites.length > 0 && (
+                <div className="p-4 border-t">
+                  <p className="text-xs text-center text-muted-foreground">
+                    {language === "he" 
+                      ? `${favorites.length} פריטים שמורים`
+                      : language === "es"
+                      ? `${favorites.length} elementos guardados`
+                      : `${favorites.length} items saved`}
+                  </p>
+                </div>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Summary Button (shows after tour) */}
+      {isSummaryFinalized && !showVisitSummary && (
+        <motion.button
+          initial={{ scale: 0 }}
+          animate={{ scale: 1 }}
+          className="fixed bottom-24 right-4 z-40 p-4 rounded-full bg-[var(--terracotta)] text-white shadow-lg"
+          onClick={() => setShowVisitSummary(true)}
+        >
+          <Trophy className="w-6 h-6" />
+        </motion.button>
+      )}
     </main>
   );
 }
