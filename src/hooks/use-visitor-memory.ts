@@ -127,6 +127,12 @@ export function useVisitorMemory(): UseVisitorMemoryReturn {
    */
   const trackBehavior = useCallback(
     async (behavior: BehaviorEvent, sessionId: string) => {
+      // Skip tracking if no valid session ID
+      if (!sessionId) {
+        console.debug("Skipping behavior tracking - no session ID");
+        return;
+      }
+      
       try {
         const response = await fetch("/api/behavior", {
           method: "POST",
@@ -135,14 +141,16 @@ export function useVisitorMemory(): UseVisitorMemoryReturn {
         });
 
         if (!response.ok) {
-          throw new Error("Failed to track behavior");
+          // Don't log as error - this is best-effort tracking
+          console.debug("Behavior tracking returned non-OK status:", response.status);
+          return;
         }
 
         // Refresh preferences after tracking
         await loadPreferences();
       } catch (err) {
-        console.error("Error tracking behavior:", err);
-        // Don't throw - behavior tracking is best-effort
+        // Don't log as error - behavior tracking is best-effort
+        console.debug("Behavior tracking failed:", err);
       }
     },
     [getHeaders, loadPreferences]
@@ -152,7 +160,13 @@ export function useVisitorMemory(): UseVisitorMemoryReturn {
    * Start tracking time spent at a stop (lingering)
    */
   const startLingerTracking = useCallback(
-    (stopId: string, sessionId: string) => {
+    (stopId: string, sessionId: string | null) => {
+      // Skip if no valid session ID
+      if (!sessionId) {
+        console.debug("Skipping linger tracking - no session ID");
+        return;
+      }
+      
       const startTime = Date.now();
 
       // Clear any existing timer for this stop
