@@ -16,6 +16,19 @@ import {
   getAcademicTemplate,
   getTransition,
 } from "./audience/content-adapter";
+import {
+  getObservationStarter,
+  getComparisonPhrase,
+  getCuriosityQuestion,
+  getSensationPhrase,
+  getSecretPhrase,
+  getOptionalDetailOffer,
+  getModernAnalogy,
+  detectArtStyle,
+  generateDiscoveryHook,
+  generateVisualObservation,
+  transformToDiscoveryMode,
+} from "./discovery-mode";
 
 export interface ContentGenerationInput {
   title: string;
@@ -33,6 +46,8 @@ export interface ContentGenerationInput {
   totalStops: number;
   /** Audience type for content adaptation */
   audienceType?: AudienceType;
+  /** Enable discovery mode - observations over lectures */
+  discoveryMode?: boolean;
 }
 
 export interface GeneratedContent {
@@ -48,6 +63,10 @@ export interface GeneratedContent {
   observation: string;
   /** Question prompt before moving on */
   questionPrompt: string;
+  /** Optional details (dates, names) offered as follow-up */
+  optionalDetails?: string;
+  /** Modern analogy if available */
+  analogy?: string;
   /** Full combined script */
   fullScript: string;
 }
@@ -372,7 +391,7 @@ function extractThemes(description: string): string[] {
  * Main function to generate rich tour content
  */
 export function generateRichTourContent(input: ContentGenerationInput): GeneratedContent {
-  const { durationMin, language, audienceType = "casual" } = input;
+  const { durationMin, language, audienceType = "casual", discoveryMode = true } = input;
   
   // Get audience profile for content adaptation
   const profile = getAudienceProfile(audienceType);
@@ -385,11 +404,39 @@ export function generateRichTourContent(input: ContentGenerationInput): Generate
   
   // Generate base content sections
   let hook = generateHook(input);
-  const context = generateContext(input);
+  let context = generateContext(input);
   let details = generateDetails(input);
   const story = generateStory(input);
-  const observation = generateObservation(input);
+  let observation = generateObservation(input);
   let questionPrompt = generateQuestionPrompt(input);
+  
+  // Optional details and analogy (for discovery mode)
+  let optionalDetails = "";
+  let analogy: string | null = null;
+  
+  // DISCOVERY MODE TRANSFORMATIONS
+  if (discoveryMode) {
+    // Transform hook to discovery style
+    hook = generateDiscoveryHook(input.title, input.description, language);
+    
+    // Transform context to remove dates/names and make optional
+    const contextDiscovery = transformToDiscoveryMode(context, language, true);
+    context = contextDiscovery.discoveryContent;
+    optionalDetails = contextDiscovery.optionalDetails;
+    analogy = contextDiscovery.analogy;
+    
+    // Replace lecture-style observation with visual discovery
+    observation = generateVisualObservation(language);
+    
+    // Add modern analogy if detected
+    const artStyle = detectArtStyle(input.description);
+    if (artStyle && !analogy) {
+      analogy = getModernAnalogy(artStyle, language);
+    }
+    
+    // Replace "question prompt" with curiosity question
+    questionPrompt = getCuriosityQuestion(language);
+  }
   
   // AUDIENCE ADAPTATIONS
   
@@ -471,8 +518,19 @@ export function generateRichTourContent(input: ContentGenerationInput): Generate
   // Always end with transition prompt
   sections.push(questionPrompt);
   
+  // Add analogy if available (in discovery mode)
+  if (analogy && discoveryMode) {
+    const analogyIndex = sections.indexOf(context) + 1;
+    if (analogyIndex > 0) {
+      sections.splice(analogyIndex, 0, analogy);
+    }
+  }
+  
   // Join with pauses for natural speech rhythm
   const fullScript = sections.join(` ${pause} `);
+  
+  // Build optional details text for those who want more
+  const optionalDetailsSection = optionalDetails || "";
   
   return {
     hook,
@@ -482,6 +540,8 @@ export function generateRichTourContent(input: ContentGenerationInput): Generate
     observation,
     questionPrompt,
     fullScript,
+    optionalDetails: optionalDetailsSection,
+    analogy: analogy || undefined,
   };
 }
 
