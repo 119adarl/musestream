@@ -53,6 +53,12 @@ import {
   getArcPhase,
   type NarrativeStructure,
 } from "./narrative-arc";
+import {
+  shouldAddHook,
+  generateCuriosityHook,
+  formatHookForSpeech,
+  detectHookContext,
+} from "./curiosity-hooks";
 
 /**
  * Low confidence threshold - below this, we add a spoken disclaimer
@@ -828,7 +834,17 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   }
   
   // 4. TRANSITION SPOKEN - Moving to next stop (spatial movement)
-  const transitionSpoken = generateWalkingDirection(sectionName, floor, language);
+  let transitionSpoken = generateWalkingDirection(sectionName, floor, language);
+  
+  // Add curiosity hook sparingly to create anticipation (not on last stop)
+  if (!isLastStop && shouldAddHook(stopIndex, totalStops, -3)) {
+    const hookContext = detectHookContext(cleanTitle, cleanDesc);
+    const hook = generateCuriosityHook(stopIndex, totalStops, language, hookContext);
+    if (hook) {
+      const hookText = formatHookForSpeech(hook);
+      transitionSpoken = `${hookText}... ${transitionSpoken}`;
+    }
+  }
   
   // Legacy fields for backward compatibility
   const shortSpoken = `${arrivalSpoken} ${lookAtSpoken}`;
