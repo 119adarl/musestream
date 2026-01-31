@@ -54,6 +54,16 @@ import {
   type PauseType,
 } from "./contemplative-pauses";
 import {
+  replaceSystemPhrases,
+  transformToCompanionVoice,
+  generateCompanionOpening,
+  generateCompanionTransition,
+  generateCompanionObservation,
+  shouldAddAppreciation,
+  getAppreciationPhrase,
+  addPersonalTouch,
+} from "./companion-voice";
+import {
   generateNarrativeStructure,
   generateStopNarrative,
   generateNarrativeOpening,
@@ -886,15 +896,39 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     contextSpoken = `${contextSpoken}... ${contemplativePause}`;
   }
 
+  // COMPANION VOICE TRANSFORMATION
+  // Replace system phrases with inclusive, companion-like language
+  let finalArrival = replaceSystemPhrases(arrivalSpoken, language);
+  let finalLookAt = replaceSystemPhrases(lookAtSpoken, language);
+  let finalContext = replaceSystemPhrases(contextSpoken, language);
+  let finalTransition = replaceSystemPhrases(transitionSpoken, language);
+  let finalWalking = replaceSystemPhrases(walkingSpoken, language);
+  let finalDeeper = deeperSpoken ? replaceSystemPhrases(deeperSpoken, language) : undefined;
+  
+  // Add appreciation at certain stops (roughly every 3-4 stops)
+  if (shouldAddAppreciation(stopIndex, totalStops) || data.isHighlight) {
+    const appreciation = getAppreciationPhrase(language);
+    // Insert appreciation after the lookAt segment
+    finalLookAt = `${finalLookAt}... ${appreciation}`;
+  }
+  
+  // Add personal touch to context for highlights
+  if (data.isHighlight) {
+    finalContext = addPersonalTouch(finalContext, language, "warm");
+  } else if (Math.random() < 0.25) {
+    // Random personal touch on some stops
+    finalContext = addPersonalTouch(finalContext, language, "subtle");
+  }
+
   // Add breathing cues to all spoken segments
   return {
-    arrivalSpoken: addBreathingCues(cleanForSpeech(arrivalSpoken)),
-    lookAtSpoken: addBreathingCues(cleanForSpeech(lookAtSpoken)),
-    contextSpoken: addBreathingCues(cleanForSpeech(contextSpoken)),
-    transitionSpoken: addBreathingCues(cleanForSpeech(transitionSpoken)),
+    arrivalSpoken: addBreathingCues(cleanForSpeech(finalArrival)),
+    lookAtSpoken: addBreathingCues(cleanForSpeech(finalLookAt)),
+    contextSpoken: addBreathingCues(cleanForSpeech(finalContext)),
+    transitionSpoken: addBreathingCues(cleanForSpeech(finalTransition)),
     shortSpoken: addBreathingCues(cleanForSpeech(shortSpoken)),
-    walkingSpoken: addBreathingCues(cleanForSpeech(walkingSpoken)),
-    deeperSpoken: deeperSpoken ? addBreathingCues(cleanForSpeech(deeperSpoken)) : undefined,
+    walkingSpoken: addBreathingCues(cleanForSpeech(finalWalking)),
+    deeperSpoken: finalDeeper ? addBreathingCues(cleanForSpeech(finalDeeper)) : undefined,
     hasDisclaimer: needsDisclaimer || false,
     recapOffer: recapOffer ? addBreathingCues(cleanForSpeech(recapOffer)) : undefined,
     mainIdea: mainIdeaForRecap,
