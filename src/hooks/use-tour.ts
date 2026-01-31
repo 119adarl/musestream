@@ -205,9 +205,72 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   }, []);
 
   /**
-   * Speak a single chunk of text
+   * Handle a contemplative pause (intentional silence)
    */
-  const speakChunk = useCallback((text: string): Promise<void> => {
+  const handleContemplativePause = useCallback((durationMs: number): Promise<void> => {
+    return new Promise((resolve) => {
+      // Show a visual indicator that this is intentional
+      console.log(`[Contemplative Pause] ${durationMs}ms of intentional silence`);
+      setTimeout(resolve, durationMs);
+    });
+  }, []);
+
+  /**
+   * Speak a single chunk of text
+   * Handles [PAUSE:X] markers for contemplative pauses
+   */
+  const speakChunk = useCallback(async (text: string): Promise<void> => {
+    // Check for pause markers and split accordingly
+    const pausePattern = /\[PAUSE:(\d+)\]/g;
+    let lastIndex = 0;
+    let match;
+    const segments: Array<{ type: "speech" | "pause"; content: string; durationMs?: number }> = [];
+    
+    while ((match = pausePattern.exec(text)) !== null) {
+      // Add speech segment before pause
+      if (match.index > lastIndex) {
+        const speech = text.slice(lastIndex, match.index).trim();
+        if (speech) {
+          segments.push({ type: "speech", content: speech });
+        }
+      }
+      
+      // Add pause segment
+      const seconds = parseInt(match[1], 10);
+      segments.push({ type: "pause", content: "", durationMs: seconds * 1000 });
+      
+      lastIndex = match.index + match[0].length;
+    }
+    
+    // Add remaining speech
+    if (lastIndex < text.length) {
+      const speech = text.slice(lastIndex).trim();
+      if (speech) {
+        segments.push({ type: "speech", content: speech });
+      }
+    }
+    
+    // If no segments (simple text), just speak it
+    if (segments.length === 0) {
+      segments.push({ type: "speech", content: text });
+    }
+    
+    // Process each segment
+    for (const segment of segments) {
+      if (!shouldContinueRef.current) break;
+      
+      if (segment.type === "pause" && segment.durationMs) {
+        await handleContemplativePause(segment.durationMs);
+      } else if (segment.type === "speech" && segment.content) {
+        await speakSingleUtterance(segment.content);
+      }
+    }
+  }, [handleContemplativePause]);
+  
+  /**
+   * Speak a single utterance (internal helper)
+   */
+  const speakSingleUtterance = useCallback((text: string): Promise<void> => {
     return new Promise((resolve, reject) => {
       if (typeof window === "undefined" || !window.speechSynthesis) {
         reject(new Error("Speech synthesis not available"));

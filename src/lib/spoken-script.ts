@@ -47,6 +47,13 @@ import {
   replaceJargon,
 } from "./first-timer";
 import {
+  shouldAddPause,
+  selectPauseType,
+  generatePauseContent,
+  parsePauseMarkers,
+  type PauseType,
+} from "./contemplative-pauses";
+import {
   generateNarrativeStructure,
   generateStopNarrative,
   generateNarrativeOpening,
@@ -130,6 +137,10 @@ export interface StopData {
   narrativeStructure?: NarrativeStructure;
   /** Previous stop titles for callbacks */
   previousStopTitles?: string[];
+  /** Is this a highlight piece (for pauses) */
+  isHighlight?: boolean;
+  /** Does this piece have emotional content */
+  hasEmotionalContent?: boolean;
 }
 
 /**
@@ -857,6 +868,23 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   } else if (needsDisclaimer && language === "es") {
     deeperSpoken = `Ten en cuenta que esto se basa en conocimiento general. ${deeperSpoken}`;
   }
+  
+  // CONTEMPLATIVE PAUSE - Add intentional silence moments
+  let contemplativePause: string | undefined;
+  const isHighlight = data.isHighlight || false;
+  const hasEmotionalContent = data.hasEmotionalContent || detectEmotionalContent(cleanDesc);
+  
+  if (shouldAddPause(stopIndex, totalStops, durationMin, isHighlight)) {
+    const pauseType = selectPauseType(stopIndex, totalStops, isHighlight, hasEmotionalContent);
+    const pauseDuration = isHighlight ? 8 : (hasEmotionalContent ? 10 : 7);
+    const pauseContent = generatePauseContent(pauseType, language, pauseDuration, "browser");
+    
+    // Insert pause after context - the prime moment for reflection
+    contemplativePause = `${pauseContent.spokenIntro} ${pauseContent.silenceMarker} ${pauseContent.spokenResumption}`;
+    
+    // Add pause into context spoken for a natural flow
+    contextSpoken = `${contextSpoken}... ${contemplativePause}`;
+  }
 
   // Add breathing cues to all spoken segments
   return {
@@ -899,6 +927,27 @@ function generateWalkingDirection(sectionName: string, floor?: string, language:
   
   // Default to nearby
   return randomFrom(templates.nearby);
+}
+
+/**
+ * Detect if content has emotional themes
+ */
+function detectEmotionalContent(description: string): boolean {
+  const emotionalKeywords = [
+    // Feelings
+    "love", "death", "grief", "joy", "sorrow", "pain", "hope", "fear",
+    "longing", "despair", "passion", "suffering", "loss", "mourning",
+    // Themes
+    "war", "peace", "tragedy", "triumph", "sacrifice", "devotion",
+    "mother", "child", "family", "farewell", "reunion",
+    // Spanish
+    "amor", "muerte", "dolor", "alegría", "tristeza", "esperanza",
+    // Hebrew
+    "אהבה", "מוות", "כאב", "שמחה", "עצב", "תקווה",
+  ];
+  
+  const lowerDesc = description.toLowerCase();
+  return emotionalKeywords.some(word => lowerDesc.includes(word));
 }
 
 /**
