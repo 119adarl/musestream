@@ -71,6 +71,8 @@ export interface SpokenStopContent {
   mainIdea?: string;
 }
 
+import type { AudienceType } from "./audience/types";
+
 /**
  * Raw stop data input for script generation
  */
@@ -98,6 +100,8 @@ export interface StopData {
   includeBehindScenes?: boolean;
   /** Social mode for tour */
   socialMode?: SocialMode;
+  /** Audience type for content adaptation */
+  audienceType?: AudienceType;
 }
 
 /**
@@ -502,7 +506,7 @@ function addBreathingCues(text: string): string {
  * Creates a human companion feel with spatial language
  */
 export function generateSpokenContent(data: StopData): SpokenStopContent {
-  const { title, artist, year, description, sectionName, floor, isFirstStop = false, isLastStop = false, stopIndex = 0, totalStops = 1, durationMin = 3, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true, socialMode = "solo", museumName } = data;
+  const { title, artist, year, description, sectionName, floor, isFirstStop = false, isLastStop = false, stopIndex = 0, totalStops = 1, durationMin = 3, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true, socialMode = "solo", museumName, audienceType = "casual" } = data;
   
   // Get social context adjustments
   const socialContext = getSocialContext(socialMode);

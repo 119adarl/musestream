@@ -2,9 +2,20 @@
  * Tour Content Generator
  * Generates rich, engaging tour guide content like a professional docent
  * Content scales with allocated time for each stop
+ * Adapts content based on audience type
  */
 
 import type { Language } from "./i18n/languages";
+import type { AudienceType } from "./audience/types";
+import { getAudienceProfile } from "./audience/types";
+import {
+  getOpeningPhrase,
+  getInteractiveQuestion,
+  getFunFactIntro,
+  getActivity,
+  getAcademicTemplate,
+  getTransition,
+} from "./audience/content-adapter";
 
 export interface ContentGenerationInput {
   title: string;
@@ -20,6 +31,8 @@ export interface ContentGenerationInput {
   isLastStop: boolean;
   stopIndex: number;
   totalStops: number;
+  /** Audience type for content adaptation */
+  audienceType?: AudienceType;
 }
 
 export interface GeneratedContent {
@@ -359,40 +372,103 @@ function extractThemes(description: string): string[] {
  * Main function to generate rich tour content
  */
 export function generateRichTourContent(input: ContentGenerationInput): GeneratedContent {
-  const { durationMin, language } = input;
+  const { durationMin, language, audienceType = "casual" } = input;
+  
+  // Get audience profile for content adaptation
+  const profile = getAudienceProfile(audienceType);
+  
+  // Adjust duration based on audience pacing
+  const adjustedDuration = durationMin * profile.pacing.stopTimeMultiplier;
   
   // Calculate target word count based on duration
-  const targetWords = Math.floor(durationMin * WORDS_PER_MINUTE * 0.8); // Leave some buffer
+  const targetWords = Math.floor(adjustedDuration * WORDS_PER_MINUTE * 0.8);
   
-  // Generate all content sections
-  const hook = generateHook(input);
+  // Generate base content sections
+  let hook = generateHook(input);
   const context = generateContext(input);
-  const details = generateDetails(input);
+  let details = generateDetails(input);
   const story = generateStory(input);
   const observation = generateObservation(input);
-  const questionPrompt = generateQuestionPrompt(input);
+  let questionPrompt = generateQuestionPrompt(input);
+  
+  // AUDIENCE ADAPTATIONS
+  
+  // For families/kids: use playful opening
+  if (audienceType === "family" || audienceType === "student") {
+    const audienceOpening = getOpeningPhrase(audienceType, language);
+    hook = audienceOpening;
+  }
+  
+  // For experts: add academic references
+  if (audienceType === "expert" && profile.content.includeReferences) {
+    const academicTemplate = getAcademicTemplate("technique", language);
+    if (academicTemplate) {
+      details = `${academicTemplate} ${details}`;
+    }
+  }
+  
+  // For families: add interactive question
+  let interactiveQuestion = "";
+  if ((audienceType === "family" || audienceType === "student") && profile.content.includeQuestions) {
+    interactiveQuestion = getInteractiveQuestion("lookFor", language);
+  }
+  
+  // For families: add hands-on activity (for longer stops)
+  let activity = "";
+  if (audienceType === "family" && profile.content.includeInteractive && durationMin >= 3) {
+    activity = getActivity(language);
+  }
+  
+  // For families/casual: add fun fact intro
+  let funFactIntro = "";
+  if (profile.content.includeFunFacts) {
+    funFactIntro = getFunFactIntro(language);
+  }
+  
+  // Get audience-appropriate transition
+  questionPrompt = getTransition(audienceType, language);
   
   // Build the full script with natural pauses
   const pause = "...";
-  let sections: string[] = [hook];
+  const sections: string[] = [hook];
   
   // Always include context
   sections.push(context);
   
-  // Add details
-  sections.push(details);
+  // Add fun fact intro before details for casual/family
+  if (funFactIntro && profile.content.includeFunFacts) {
+    sections.push(funFactIntro);
+  }
   
-  // Add story for longer stops
-  if (story && durationMin >= 3) {
+  // Add details (length varies by audience complexity)
+  if (profile.content.segmentLength !== "short") {
+    sections.push(details);
+  } else {
+    // Shorten details for short segments
+    sections.push(details.split(".").slice(0, 2).join(".") + ".");
+  }
+  
+  // Add story for longer stops (not for quick family stops)
+  if (story && durationMin >= 3 && profile.content.segmentLength !== "short") {
     sections.push(story);
   }
   
-  // Add observation prompt
+  // Add interactive question for kids/families
+  if (interactiveQuestion) {
+    sections.push(interactiveQuestion);
+  }
+  
+  // Add observation prompt (for most audiences)
   if (observation && durationMin >= 2) {
     sections.push(observation);
   }
   
-  // Always end with question prompt
+  // Add activity for families
+  if (activity) {
+    sections.push(activity);
+  }
+  
+  // Always end with transition prompt
   sections.push(questionPrompt);
   
   // Join with pauses for natural speech rhythm

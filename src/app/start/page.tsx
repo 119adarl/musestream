@@ -28,10 +28,12 @@ import { PreferencesDialog } from "@/components/preferences-dialog";
 import { generatePersonalizedGreeting } from "@/lib/visitor-memory";
 import { SocialModeSelector } from "@/components/social-mode-selector";
 import { GuideCharacterSelector } from "@/components/guide-character-selector";
+import { AudienceSelector, AudienceBadge } from "@/components/audience-selector";
 import { MuseumProfileCard, MuseumAvatar } from "@/components/museum-profile-card";
 import { getMuseumProfile } from "@/lib/museum-profiles";
 import type { SocialMode } from "@/lib/social-context";
 import type { GuideCharacter } from "@/lib/tts";
+import type { AudienceConfig } from "@/lib/audience/types";
 
 // Types
 type Step = 1 | 2 | 3;
@@ -229,6 +231,7 @@ export default function StartPage() {
   const [vibe, setVibe] = useState<TourVibe>("highlights");
   const [socialMode, setSocialMode] = useState<SocialMode>("solo");
   const [guideCharacter, setGuideCharacter] = useState<GuideCharacter>("warm");
+  const [audienceConfig, setAudienceConfig] = useState<AudienceConfig | null>({ type: "casual" });
   
   // Step 3: Building
   const [buildState, setBuildState] = useState<BuildState>({ step: "idle", message: "" });
@@ -391,7 +394,15 @@ export default function StartPage() {
         },
         body: JSON.stringify({
           museumId: selectedMuseum.id,
-          preferences: { duration, vibe, language, socialMode, guideCharacter },
+          preferences: { 
+            duration, 
+            vibe, 
+            language, 
+            socialMode, 
+            guideCharacter,
+            audienceType: audienceConfig?.type || "casual",
+            audienceOptions: audienceConfig?.familyOptions || audienceConfig?.expertOptions || audienceConfig?.groupOptions,
+          },
         }),
       });
       const generateData = await generateRes.json();
@@ -672,6 +683,17 @@ export default function StartPage() {
                   {t.start.subtitle}
                 </p>
               </div>
+
+              {/* Audience Selector - Who's visiting */}
+              <AudienceSelector
+                value={audienceConfig}
+                onChange={setAudienceConfig}
+                language={language}
+                showDetails={true}
+              />
+
+              {/* Divider */}
+              <div className="border-t border-border my-4" />
 
               {/* Social Mode Selector */}
               <SocialModeSelector

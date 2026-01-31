@@ -15,14 +15,18 @@ import type { Language } from "@/lib/i18n/languages";
 
 type TourVibe = "highlights" | "deep" | "chill";
 
+import type { SocialMode } from "@/lib/social-context";
+import type { AudienceType, FamilyOptions, ExpertOptions, GroupOptions } from "@/lib/audience/types";
+import { getAudienceProfile } from "@/lib/audience/types";
+
 interface TourPreferences {
   duration?: number;
   vibe?: TourVibe;
   language?: Language;
   socialMode?: SocialMode;
+  audienceType?: AudienceType;
+  audienceOptions?: FamilyOptions | ExpertOptions | GroupOptions;
 }
-
-import type { SocialMode } from "@/lib/social-context";
 
 /**
  * POST /api/tour/generate
@@ -39,7 +43,17 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
   try {
     const body = await request.json();
     const { museumId, preferences = {} } = body;
-    const { duration = 60, vibe = "highlights", language = "en", socialMode = "solo" } = preferences as TourPreferences;
+    const { 
+      duration = 60, 
+      vibe = "highlights", 
+      language = "en", 
+      socialMode = "solo",
+      audienceType = "casual",
+      audienceOptions,
+    } = preferences as TourPreferences;
+    
+    // Get audience profile for content adaptation
+    const audienceProfile = getAudienceProfile(audienceType);
     
     // Get language from header if not in preferences
     const headerLang = request.headers.get("x-language") as Language | null;
@@ -139,7 +153,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               durationMin,
               stopOrder,
               targetStops,
-              isLastStop
+              isLastStop,
+              audienceType
             );
 
             const stop: VisitPlanStop = {
@@ -188,7 +203,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             durationMin,
             stopOrder,
             targetStops,
-            isLastStop
+            isLastStop,
+            audienceType
           );
 
           const stop: VisitPlanStop = {
@@ -247,7 +263,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             durationMin,
             stopOrder,
             targetStops,
-            isLastStop
+            isLastStop,
+            audienceType
           );
 
           const stop: VisitPlanStop = {
@@ -301,7 +318,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         durationMin,
         stopOrder,
         minStops,
-        isLastStop
+        isLastStop,
+        audienceType
       );
       
       const stop: VisitPlanStop = {
@@ -501,7 +519,8 @@ async function generateEmbodiedContent(
   durationMin: number = 3,
   stopIndex: number = 0,
   totalStops: number = 1,
-  isLast: boolean = false
+  isLast: boolean = false,
+  audienceType: AudienceType = "casual"
 ): Promise<SpokenStopContent> {
   // Use the new spoken content generator for embodied, spatial guide
   return await generateSpokenContent({
@@ -521,6 +540,7 @@ async function generateEmbodiedContent(
     includeBehindScenes: true,
     socialMode,
     museumName,
+    audienceType,
   });
 }
 
