@@ -19,12 +19,15 @@ import {
   Gauge,
   X,
   RotateCcw,
+  Sparkles,
 } from "lucide-react";
 import { useTour } from "@/hooks/use-tour";
 import { useSession } from "@/hooks/use-session";
 import { useAudioQueue } from "@/hooks/use-audio-queue";
 import { useVisitorMemory } from "@/hooks/use-visitor-memory";
 import { useProactiveHelper } from "@/hooks/use-proactive-helper";
+import { useRecommendations } from "@/hooks/use-recommendations";
+import { RecommendationHint, RecommendationsPanel } from "@/components/recommendations-panel";
 import type { TourContext } from "@/lib/proactive-helper";
 import { ShareableCard } from "@/components/shareable-card";
 import { determineMuseumPersonality, extractMemorableFacts, type VisitSummary } from "@/lib/museum-personality";
@@ -42,6 +45,7 @@ import { LanguageSelector } from "@/components/language-selector";
 import type { VoicePacing } from "@/lib/voice-config";
 import type { VisitPlan } from "@/types/tour";
 import { useKeyboardNavigation } from "@/hooks/use-keyboard-navigation";
+import { cn } from "@/lib/utils";
 import { LiveCaptions, CaptionToggleButton } from "@/components/live-captions";
 import { AccessibilitySettingsPanel } from "@/components/accessibility-settings";
 import { useAccessibility } from "@/lib/accessibility/context";
@@ -246,6 +250,21 @@ function VisitContent() {
     onStopIndexChange: handleStopIndexChange,
     emotionalState: emotionalContext?.state || null,
   });
+  
+  // Personalized recommendations based on interests
+  const {
+    recommendations,
+    miniTour,
+    profile: interestProfile,
+    topInterests,
+    trackStopView,
+    trackQuestion: trackQuestionForRecs,
+    trackSkip: trackSkipForRecs,
+    trackFavorite,
+  } = useRecommendations(visitPlan, currentStopIndex, language);
+  
+  const [showRecommendations, setShowRecommendations] = useState(false);
+  const [currentRecommendationHint, setCurrentRecommendationHint] = useState<typeof recommendations[0] | null>(null);
 
   // Load initial plan if we got one from storage or session
   useEffect(() => {
@@ -306,9 +325,27 @@ function VisitContent() {
         stopLingerTracking(currentStop.id);
         const lingerDuration = Math.floor((Date.now() - stopStartTimeRef.current) / 1000);
         trackLingerForEmotion(lingerDuration);
+        // Track for recommendations
+        trackStopView(currentStop, lingerDuration);
       }
     };
-  }, [currentStop, currentStopIndex, initialSessionId, visitPlan, startLingerTracking, stopLingerTracking, trackLingerForEmotion]);
+  }, [currentStop, currentStopIndex, initialSessionId, visitPlan, startLingerTracking, stopLingerTracking, trackLingerForEmotion, trackStopView]);
+  
+  // Show recommendation hint periodically (every 3rd stop)
+  useEffect(() => {
+    if (currentStopIndex > 0 && currentStopIndex % 3 === 0 && recommendations.length > 0) {
+      // Show a recommendation hint after viewing 3 stops
+      const topRec = recommendations[0];
+      if (topRec && topRec.score > 0.3) {
+        setCurrentRecommendationHint(topRec);
+        // Auto-dismiss after 15 seconds
+        const timer = setTimeout(() => {
+          setCurrentRecommendationHint(null);
+        }, 15000);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [currentStopIndex, recommendations]);
 
   // Generate tour if we don't have a plan and none was provided
   useEffect(() => {
@@ -832,36 +869,71 @@ function VisitContent() {
         className="px-6 pb-8 safe-area-bottom"
       >
         {/* Secondary actions row */}
-        <div className="grid grid-cols-3 gap-3 mb-4">
+        <div className="grid grid-cols-4 gap-2 mb-4">
           {/* Ask / Mic - Q&A with voice interruption */}
           <QAButton
             onQuestion={async (question) => {
               await interruptForQuestion(question);
+              trackQuestionForRecs(currentStop!);
             }}
             isActive={isInterrupted}
             isSpeaking={isPlaying}
-            className="h-16"
+            className="h-14"
           />
 
           {/* Scan */}
           <Button
             variant="outline"
-            className="h-16 flex-col gap-1 rounded-xl border-border hover:bg-accent/50 touch-target"
+            className="h-14 flex-col gap-1 rounded-xl border-border hover:bg-accent/50 touch-target"
           >
-            <Camera className="w-6 h-6 text-[var(--sage)]" />
-            <span className="text-xs font-medium">Scan</span>
+            <Camera className="w-5 h-5 text-[var(--sage)]" />
+            <span className="text-[10px] font-medium">Scan</span>
+          </Button>
+
+          {/* Explore / Recommendations */}
+          <Button
+            variant="outline"
+            className={cn(
+              "h-14 flex-col gap-1 rounded-xl border-border hover:bg-accent/50 touch-target relative",
+              recommendations.length > 0 && "border-[var(--terracotta)]/30"
+            )}
+            onClick={() => setShowRecommendations(true)}
+          >
+            <Sparkles className={cn(
+              "w-5 h-5",
+              recommendations.length > 0 ? "text-[var(--terracotta)]" : "text-[var(--sage)]"
+            )} />
+            <span className="text-[10px] font-medium">Explore</span>
+            {recommendations.length > 0 && (
+              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[var(--terracotta)]" />
+            )}
           </Button>
 
           {/* Pocket Mode */}
           <Button
             variant="outline"
-            className="h-16 flex-col gap-1 rounded-xl border-border hover:bg-accent/50 touch-target"
+            className="h-14 flex-col gap-1 rounded-xl border-border hover:bg-accent/50 touch-target"
             onClick={() => setPocketMode(true)}
           >
-            <Moon className="w-6 h-6 text-[var(--sage)]" />
-            <span className="text-xs font-medium">Pocket</span>
+            <Moon className="w-5 h-5 text-[var(--sage)]" />
+            <span className="text-[10px] font-medium">Pocket</span>
           </Button>
         </div>
+        
+        {/* Recommendation hint (shows periodically) */}
+        <AnimatePresence>
+          {currentRecommendationHint && !showRecommendations && (
+            <RecommendationHint
+              recommendation={currentRecommendationHint}
+              onSelect={() => {
+                setShowRecommendations(true);
+                setCurrentRecommendationHint(null);
+              }}
+              onDismiss={() => setCurrentRecommendationHint(null)}
+              className="mb-4"
+            />
+          )}
+        </AnimatePresence>
 
         {/* Navigation row */}
         <div className="flex gap-3">
@@ -912,6 +984,42 @@ function VisitContent() {
           compact={true}
         />
       )}
+      
+      {/* Full Recommendations Panel */}
+      <AnimatePresence>
+        {showRecommendations && (
+          <RecommendationsPanel
+            recommendations={recommendations}
+            miniTour={miniTour}
+            profile={interestProfile}
+            topInterests={topInterests}
+            onSelectRecommendation={(rec) => {
+              // Navigate to the recommended stop
+              const stopIndex = visitPlan?.stops.findIndex(s => s.id === rec.stop.id);
+              if (stopIndex !== undefined && stopIndex >= 0) {
+                // Jump to that stop
+                for (let i = currentStopIndex; i < stopIndex; i++) {
+                  nextStop();
+                }
+              }
+              setShowRecommendations(false);
+            }}
+            onStartMiniTour={(tour) => {
+              // Start the mini-tour (navigate to first stop)
+              const firstStop = tour.stops[0];
+              const stopIndex = visitPlan?.stops.findIndex(s => s.id === firstStop.id);
+              if (stopIndex !== undefined && stopIndex >= 0) {
+                for (let i = currentStopIndex; i < stopIndex; i++) {
+                  nextStop();
+                }
+              }
+              setShowRecommendations(false);
+            }}
+            onClose={() => setShowRecommendations(false)}
+            variant="modal"
+          />
+        )}
+      </AnimatePresence>
     </main>
   );
 }
