@@ -20,6 +20,7 @@ import {
   X,
   RotateCcw,
   Sparkles,
+  Headphones,
 } from "lucide-react";
 import { useTour } from "@/hooks/use-tour";
 import { useSession } from "@/hooks/use-session";
@@ -245,11 +246,14 @@ function VisitContent() {
   } = useTour({ 
     initialPlan, 
     initialStopIndex,
-    autoStart: true,
+    autoStart: false, // Disabled - browser requires user gesture for speech
     sessionId: initialSessionId,
     onStopIndexChange: handleStopIndexChange,
     emotionalState: emotionalContext?.state || null,
   });
+  
+  // Track if user has initiated the tour with a gesture (required for speech)
+  const [hasUserStarted, setHasUserStarted] = useState(false);
   
   // Personalized recommendations based on interests
   const {
@@ -634,6 +638,60 @@ function VisitContent() {
             className="fixed inset-0 z-[100]"
           >
             <PocketMode onExit={() => setPocketMode(false)} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Tap to Start overlay - required for browser speech permissions */}
+      <AnimatePresence>
+        {!isLoading && visitPlan && !hasUserStarted && state === "ready" && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-background/95 backdrop-blur-sm z-50 flex flex-col items-center justify-center p-8"
+          >
+            <motion.div
+              animate={{ scale: [1, 1.02, 1] }}
+              transition={{ duration: 2, repeat: Infinity }}
+              className="text-center"
+            >
+              <motion.div
+                animate={{ opacity: [0.7, 1, 0.7] }}
+                transition={{ duration: 1.5, repeat: Infinity }}
+                className="mb-6"
+              >
+                <Headphones className="w-20 h-20 text-[var(--terracotta)] mx-auto" />
+              </motion.div>
+              <h2 className="font-serif text-3xl text-foreground mb-3">
+                {language === "he" ? "מוכנים להתחיל?" : language === "es" ? "¿Listo para empezar?" : "Ready to Begin?"}
+              </h2>
+              <p className="text-muted-foreground text-lg mb-8 max-w-sm mx-auto">
+                {language === "he" 
+                  ? "הרכיבו אוזניות ליהנות מחוויית הסיור המלאה"
+                  : language === "es"
+                  ? "Ponte los auriculares para la mejor experiencia"
+                  : "Put on your headphones for the best experience"}
+              </p>
+              <Button
+                onClick={() => {
+                  setHasUserStarted(true);
+                  // Small delay then start speaking
+                  setTimeout(() => {
+                    speakCurrentStop();
+                  }, 300);
+                }}
+                className="h-16 px-12 text-xl font-bold rounded-2xl bg-gradient-to-r from-[var(--terracotta)] to-[#D96248] hover:opacity-90 text-white shadow-lg touch-target"
+              >
+                <Play className="w-6 h-6 mr-3" />
+                {language === "he" ? "התחל סיור" : language === "es" ? "Iniciar Tour" : "Start Tour"}
+              </Button>
+              <p className="text-muted-foreground/60 text-sm mt-6">
+                {language === "he" 
+                  ? `${visitPlan.stops.length} תחנות • ${visitPlan.estimatedDurationMin} דקות`
+                  : `${visitPlan.stops.length} stops • ${visitPlan.estimatedDurationMin} min`}
+              </p>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

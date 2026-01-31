@@ -500,13 +500,22 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       const segments: string[] = [];
       
       // Use embodied structure if available, otherwise fall back to legacy
-      if (currentStop.arrivalSpoken && currentStop.lookAtSpoken && currentStop.contextSpoken) {
-        segments.push(currentStop.arrivalSpoken);
-        segments.push(currentStop.lookAtSpoken);
+      if (currentStop.contextSpoken) {
+        // Rich content available
+        if (currentStop.arrivalSpoken) segments.push(currentStop.arrivalSpoken);
+        if (currentStop.lookAtSpoken) segments.push(currentStop.lookAtSpoken);
         segments.push(currentStop.contextSpoken);
-      } else {
+      } else if (currentStop.shortSpokenText && currentStop.shortSpokenText.trim()) {
         // Legacy: use shortSpokenText
         segments.push(currentStop.shortSpokenText);
+      } else {
+        // Fallback: generate a basic introduction
+        const fallbackText = language === "he" 
+          ? `עכשיו אנחנו מסתכלים על ${currentStop.title}. קחו רגע להתבונן ביצירה.`
+          : language === "es"
+          ? `Ahora estamos viendo ${currentStop.title}. Tómese un momento para observar esta pieza.`
+          : `Now we're looking at ${currentStop.title}. Take a moment to observe this piece.`;
+        segments.push(fallbackText);
       }
 
       // Join segments with natural pauses (ellipses create pauses in TTS)
@@ -571,18 +580,36 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
 
   /**
    * Auto-start speaking when plan is loaded (embodied arrival)
+   * NOTE: Browser security requires user gesture before speech synthesis.
+   * Auto-start only works if user has already interacted with the page.
    */
   useEffect(() => {
     if (visitPlan && autoStart && !hasAutoStartedRef.current && state === "ready") {
       hasAutoStartedRef.current = true;
       
-      // Auto-start voice within 5 seconds (requirement from AGENTS.md)
-      autoStartTimeoutRef.current = setTimeout(() => {
-        if (visitPlan.stops.length > 0) {
-          // Use embodied structure if available
-          speakCurrentStop();
-        }
-      }, 500);
+      // Check if we have user gesture permission (speech synthesis test)
+      // Some browsers block speech without user interaction
+      const testUtterance = new SpeechSynthesisUtterance("");
+      testUtterance.volume = 0;
+      
+      // Try to speak - if it fails due to no user gesture, we'll need manual start
+      try {
+        // Auto-start voice within 5 seconds (requirement from AGENTS.md)
+        // This will only work if user has already clicked/tapped on the page
+        autoStartTimeoutRef.current = setTimeout(() => {
+          if (visitPlan.stops.length > 0) {
+            speakCurrentStop().catch((err) => {
+              console.log("[Tour] Auto-start blocked by browser, waiting for user gesture:", err.message);
+              // Reset state so user can manually start
+              setState("ready");
+              hasAutoStartedRef.current = false;
+            });
+          }
+        }, 500);
+      } catch (err) {
+        console.log("[Tour] Auto-start not available, waiting for user gesture");
+        hasAutoStartedRef.current = false;
+      }
     }
   }, [visitPlan, autoStart, state, speakCurrentStop]);
 
