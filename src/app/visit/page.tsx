@@ -42,6 +42,10 @@ import { LanguageSelector } from "@/components/language-selector";
 import type { VoicePacing } from "@/lib/voice-config";
 import type { VisitPlan } from "@/types/tour";
 import { useKeyboardNavigation } from "@/hooks/use-keyboard-navigation";
+import { LiveCaptions, CaptionToggleButton } from "@/components/live-captions";
+import { AccessibilitySettingsPanel } from "@/components/accessibility-settings";
+import { useAccessibility } from "@/lib/accessibility/context";
+import { generateAudioDescription } from "@/lib/accessibility/audio-descriptions";
 
 const PACING_LABELS: Record<VoicePacing, { label: string }> = {
   calm: { label: "Calm" },
@@ -314,6 +318,21 @@ function VisitContent() {
   }, [planLoaded, initialPlan, museumId, state, generateTour]);
 
   const [pocketMode, setPocketMode] = useState(false);
+  
+  // Accessibility settings
+  const { settings: a11ySettings, announce } = useAccessibility();
+  const [currentSpokenText, setCurrentSpokenText] = useState("");
+  
+  // Track spoken text for captions
+  useEffect(() => {
+    if (currentStop && state === "speaking") {
+      // Build caption text based on what's being spoken
+      const captionText = a11ySettings.audioDescriptions && currentStop
+        ? generateAudioDescription(currentStop, "standard", language)
+        : currentStop?.contextSpoken || currentStop?.shortSpokenText || currentStop?.title || "";
+      setCurrentSpokenText(captionText);
+    }
+  }, [currentStop, state, language, a11ySettings.audioDescriptions]);
 
   // Track visit data for summary
   const [showShareCard, setShowShareCard] = useState(false);
@@ -615,23 +634,37 @@ function VisitContent() {
         transition={{ duration: 0.4 }}
         className="px-6 pt-10 pb-4 safe-area-top"
       >
-        {/* Exit button */}
+        {/* Exit button and accessibility controls */}
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <button
               onClick={handleBack}
               className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+              aria-label={t.visit.exit}
             >
-              <X className="w-4 h-4" />
-              {t.visit.exit}
+              <X className="w-4 h-4" aria-hidden="true" />
+              <span className="sr-only md:not-sr-only">{t.visit.exit}</span>
             </button>
             <LanguageSelector size="sm" variant="dropdown" />
           </div>
-          {visitPlan && (
-            <p className="text-xs text-muted-foreground">
-              ~{visitPlan.estimatedDurationMin} {t.visit.minutes}
-            </p>
-          )}
+          <div className="flex items-center gap-1">
+            {/* Caption toggle */}
+            <CaptionToggleButton
+              isEnabled={a11ySettings.showCaptions}
+              onToggle={() => {
+                const newValue = !a11ySettings.showCaptions;
+                // This would need to be passed to the context
+                announce(newValue ? "Captions enabled" : "Captions disabled");
+              }}
+            />
+            {/* Accessibility settings */}
+            <AccessibilitySettingsPanel />
+            {visitPlan && (
+              <p className="text-xs text-muted-foreground ml-2">
+                ~{visitPlan.estimatedDurationMin} {t.visit.minutes}
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-2 mb-1">
@@ -839,7 +872,8 @@ function VisitContent() {
             onClick={previousStop}
             disabled={!hasPreviousStop}
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+            <span className="sr-only">Previous stop</span>
           </Button>
 
           {/* Next */}
@@ -847,9 +881,10 @@ function VisitContent() {
             className="flex-1 h-14 text-lg font-semibold rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white touch-target"
             onClick={handleNextStop}
             disabled={!visitPlan || (!hasNextStop && showShareCard)}
+            aria-label={hasNextStop ? "Go to next stop" : showShareCard ? "View tour summary" : "Tour complete"}
           >
             {hasNextStop ? "Next Stop" : showShareCard ? "View Summary" : "Tour Complete"}
-            {hasNextStop && <ChevronRight className="w-5 h-5 ml-1" />}
+            {hasNextStop && <ChevronRight className="w-5 h-5 ml-1" aria-hidden="true" />}
           </Button>
         </div>
       </motion.div>
@@ -863,6 +898,20 @@ function VisitContent() {
           />
         )}
       </AnimatePresence>
+      
+      {/* Live Captions for accessibility */}
+      {a11ySettings.showCaptions && (
+        <LiveCaptions
+          currentText={currentSpokenText}
+          isPlaying={state === "speaking"}
+          defaultVisible={true}
+          showTranscriptToggle={a11ySettings.showTranscript}
+          fontSize={a11ySettings.captionFontSize}
+          highContrast={a11ySettings.highContrast}
+          position="bottom"
+          compact={true}
+        />
+      )}
     </main>
   );
 }

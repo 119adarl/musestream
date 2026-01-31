@@ -5,6 +5,8 @@ import { I18nProvider } from "@/lib/i18n/context";
 import { MobileProvider } from "@/components/mobile-provider";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { OfflineIndicator } from "@/components/offline-indicator";
+import { AccessibilityProvider } from "@/lib/accessibility/context";
+import { SkipToMainContent } from "@/lib/accessibility/screen-reader-utils";
 
 const dmSans = DM_Sans({
   variable: "--font-dm-sans",
@@ -48,10 +50,15 @@ export default function RootLayout({
       >
         <ErrorBoundary>
           <MobileProvider>
-            <I18nProvider>
-              <OfflineIndicator />
-              {children}
-            </I18nProvider>
+            <AccessibilityProvider>
+              <I18nProvider>
+                <SkipToMainContent />
+                <OfflineIndicator />
+                <main id="main-content" tabIndex={-1}>
+                  {children}
+                </main>
+              </I18nProvider>
+            </AccessibilityProvider>
           </MobileProvider>
         </ErrorBoundary>
       </body>

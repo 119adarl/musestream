@@ -269,3 +269,224 @@ body {
   background-color: hsl(var(--card)) !important;
   border: 2px solid hsl(var(--border)) !important;
 }
+
+/* =========================================
+   ACCESSIBILITY STYLES
+   ========================================= */
+
+/* Screen reader only content */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/* Make sr-only content visible when focused (for skip links) */
+.sr-only:focus,
+.sr-only:active,
+.focus\:not-sr-only:focus {
+  position: static;
+  width: auto;
+  height: auto;
+  padding: inherit;
+  margin: inherit;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+}
+
+/* Font size adjustments */
+html.font-normal {
+  font-size: 16px;
+}
+
+html.font-large {
+  font-size: 18px;
+}
+
+html.font-extralarge,
+html.font-extra-large {
+  font-size: 20px;
+}
+
+/* Reduced motion preference */
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Also respect system preference */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Color blind friendly modes */
+html.cb-protanopia {
+  filter: url('#protanopia-filter');
+}
+
+html.cb-deuteranopia {
+  filter: url('#deuteranopia-filter');
+}
+
+html.cb-tritanopia {
+  filter: url('#tritanopia-filter');
+}
+
+/* Larger touch targets */
+html.larger-targets button,
+html.larger-targets a,
+html.larger-targets [role="button"],
+html.larger-targets input,
+html.larger-targets select,
+html.larger-targets .touch-target {
+  min-height: 56px !important;
+  min-width: 56px !important;
+  padding: 12px 16px !important;
+}
+
+/* Enhanced focus visibility */
+html.focus-highlight *:focus {
+  outline: 4px solid var(--terracotta) !important;
+  outline-offset: 2px !important;
+}
+
+html.focus-highlight *:focus-visible {
+  outline: 4px solid var(--terracotta) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 6px rgba(192, 96, 65, 0.3) !important;
+}
+
+/* Reading guide - highlight current line */
+html.reading-guide p:hover,
+html.reading-guide span:hover,
+html.reading-guide li:hover {
+  background-color: rgba(192, 96, 65, 0.1);
+  box-shadow: 0 0 0 4px rgba(192, 96, 65, 0.1);
+  border-radius: 4px;
+}
+
+/* Screen reader optimized mode */
+html.sr-optimized [aria-hidden="true"] {
+  display: none !important;
+}
+
+html.sr-optimized .decorative {
+  display: none !important;
+}
+
+/* Caption styling */
+:root {
+  --caption-font-size: 1rem;
+}
+
+.caption-text {
+  font-size: var(--caption-font-size);
+}
+
+/* High contrast caption colors */
+html.high-contrast .caption-container {
+  background-color: #000 !important;
+  color: #ffff00 !important;
+  border: 2px solid #ffff00 !important;
+}
+
+/* Live region visual indicator for debugging */
+.live-region-debug [aria-live] {
+  outline: 2px dashed blue;
+}
+
+/* Skip link styling */
+.skip-link {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.skip-link:focus {
+  position: fixed;
+  left: 16px;
+  top: 16px;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  z-index: 9999;
+  background: var(--terracotta);
+  color: white;
+  padding: 12px 24px;
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* Focus indicator for keyboard navigation */
+:focus-visible {
+  outline: 2px solid var(--terracotta);
+  outline-offset: 2px;
+}
+
+/* Remove default focus for mouse users */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Ensure minimum contrast ratios for text */
+.min-contrast {
+  color: hsl(0 0% 20%);
+}
+
+.dark .min-contrast {
+  color: hsl(0 0% 90%);
+}
+
+/* Audio description indicator */
+.audio-description-active::before {
+  content: "🔊";
+  margin-right: 0.5em;
+}
+
+/* Transcript panel styling */
+.transcript-panel {
+  font-family: var(--font-sans);
+  line-height: 1.8;
+}
+
+.transcript-entry {
+  padding: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.transcript-entry:last-child {
+  border-bottom: none;
+}
+
+.transcript-timestamp {
+  font-size: 0.75rem;
+  opacity: 0.6;
+  margin-bottom: 0.25rem;
+}
+
+/* Color blind mode SVG filters (placed in HTML body) */
+/* 
+  These filters simulate how colors appear to people with different 
+  types of color vision deficiency, allowing for testing.
+  In production, we would provide alternative color palettes instead.
+*/
