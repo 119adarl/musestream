@@ -70,7 +70,18 @@ function generateHook(input: ContentGenerationInput): string {
     `Siempre me encanta mostrar esto a los visitantes por su profundidad oculta.`,
   ];
   
-  const hooks = language === "es" ? hooksEs : hooksEn;
+  const hooksHe = [
+    `עכשיו, זו אחת היצירות האהובות עליי לחלוק עם מבקרים.`,
+    `מה שאתם רואים כאן יש לו סיפור מרתק למדי.`,
+    `היצירה הזו עוצרת מבקרים רבים בעקבותיה, ואני חושב שתבינו למה.`,
+    `תנו לי לספר לכם משהו מרתק על מה שאנחנו רואים כאן.`,
+    `אנשים רבים עוברים כאן בלי להבין את המשמעות.`,
+    `יש כאן הרבה יותר ממה שנראה לעין.`,
+    `זו אחת מאותן יצירות שמגלות יותר ככל שמסתכלים.`,
+    `אני תמיד אוהב להראות את זה למבקרים בגלל העומק הנסתר.`,
+  ];
+  
+  const hooks = language === "he" ? hooksHe : language === "es" ? hooksEs : hooksEn;
   return hooks[Math.floor(Math.random() * hooks.length)];
 }
 
@@ -82,6 +93,25 @@ function generateContext(input: ContentGenerationInput): string {
   
   // Extract key themes from description
   const themes = extractThemes(description);
+  
+  if (language === "he") {
+    let context = "";
+    if (artist && year) {
+      context = `${artist} יצר את היצירה הזו בשנת ${year}, בתקופה מרתקת בתולדות האמנות.`;
+    } else if (artist) {
+      context = `זוהי יצירתו של ${artist}, אמן שעבודתו ממשיכה לרתק צופים עד היום.`;
+    } else if (year) {
+      context = `היצירה הזו מתוארכת לשנת ${year}, תקופה של שינויים גדולים ויצירתיות אמנותית.`;
+    } else {
+      context = `היצירה הזו מייצגת רגע משמעותי בביטוי האמנותי.`;
+    }
+    
+    if (themes.length > 0) {
+      context += ` היא חוקרת נושאים של ${themes.slice(0, 2).join(" ו")}.`;
+    }
+    
+    return context;
+  }
   
   if (language === "es") {
     let context = "";
@@ -163,7 +193,24 @@ function generateDetails(input: ContentGenerationInput): string {
     ],
   };
   
-  const details = language === "es" ? detailsEs : detailsEn;
+  const detailsHe = {
+    brief: [
+      `שימו לב לתשומת הלב הקפדנית לקומפוזיציה כאן.`,
+      `השימוש בצבע ובאור מרשים במיוחד.`,
+      `יש תחושה אמיתית של תנועה ואנרגיה ביצירה הזו.`,
+    ],
+    moderate: [
+      `אם תסתכלו מקרוב, תבחינו בתשומת הלב המדהימה לפרטים. האמן הקדיש זמן רב לשכלול כל אלמנט שאתם רואים כאן.`,
+      `מה שהופך את זה למעניין במיוחד היא הטכניקה שנעשה בה שימוש. היא הייתה חדשנית למדי בזמנה והשפיעה על אמנים רבים שבאו אחריה.`,
+      `הקומפוזיציה מנתבת את העין שלכם בצורה מאוד מכוונת. שימו לב איך המבט שלכם נע באופן טבעי לאורך היצירה.`,
+    ],
+    extensive: [
+      `תנו לי להפנות את תשומת לבכם למספר פרטים מרתקים כאן. ראשית, שימו לב לאופן שבו האמן מטפל באור ובצל - יש כאן שליטה שמגיעה רק משנים של תרגול. המרקם מרשים גם הוא; אם יכולתם לגעת, הייתם מרגישים את השכבות של העבודה שנדרשה ליצירת המשטח הזה. ופלטת הצבעים מספרת סיפור משלה - אלה לא היו בחירות אקראיות אלא החלטות מחושבות בקפידה.`,
+      `יש כאן הרבה מה לפרק. הטכניקה לבדה שווה לימוד - אתם יכולים לראות היכן האמן עשה משיכות נועזות ובטוחות והיכן עבד בעדינות מדהימה. הנושא מתחבר לנושאים רחבים יותר בתולדות האמנות, והיצירה הזו בפרט הייתה משפיעה בעיצוב האופן שבו אמנים מאוחרים יותר ניגשו לנושאים דומים.`,
+    ],
+  };
+  
+  const details = language === "he" ? detailsHe : language === "es" ? detailsEs : detailsEn;
   const options = details[detailLevel];
   return options[Math.floor(Math.random() * options.length)];
 }
@@ -191,7 +238,14 @@ function generateStory(input: ContentGenerationInput): string {
     `Me encanta compartir la historia de esta obra. El artista la creó durante un período particularmente transformador en su vida, y puedes sentir esa profundidad emocional cuando realmente te conectas con ella.`,
   ];
   
-  const stories = language === "es" ? storiesEs : storiesEn;
+  const storiesHe = [
+    `יש סיפור מעניין מאחורי היצירה הזו. כשהיא הוצגה לראשונה, המבקרים לא היו בטוחים מה לחשוב עליה. היא אתגרה את המוסכמות של התקופה ועוררה ויכוח ניכר. היום, כמובן, אנחנו יכולים להעריך כמה היא הייתה מקדימה את זמנה.`,
+    `יצירת העבודה הזו לא הייתה פשוטה. האמן התמודד עם אתגרים ומכשולים רבים, אבל התמיד ליצור את מה שאתם רואים לפניכם. הנחישות הזו היא חלק ממה שהופך את היצירה הזו למשמעותית כל כך.`,
+    `מה שמבקרים רבים לא יודעים הוא שהיצירה הזו עברה מסע ארוך כדי להגיע לכאן. היא החליפה ידיים מספר פעמים, הוצגה ברחבי העולם, וכל בעלים הוסיף לסיפור שלה. כשאתם עומדים כאן היום, אתם חלק מההיסטוריה המתמשכת הזו.`,
+    `אני אוהב לחלוק את הסיפור שמאחורי העבודה הזו. האמן יצר אותה בתקופה טרנספורמטיבית במיוחד בחייו, ואתם יכולים לחוש את העומק הרגשי הזה כשאתם באמת מתחברים אליה. זו לא רק אמנות - זו חלון לנשמה של מישהו.`,
+  ];
+  
+  const stories = language === "he" ? storiesHe : language === "es" ? storiesEs : storiesEn;
   return stories[Math.floor(Math.random() * stories.length)];
 }
 
@@ -219,7 +273,15 @@ function generateObservation(input: ContentGenerationInput): string {
     `Presta atención a cómo te hace sentir esto. El arte no se trata solo de lo que ves, sino de lo que experimentas emocionalmente.`,
   ];
   
-  const observations = language === "es" ? observationsEs : observationsEn;
+  const observationsHe = [
+    `קחו רגע להסתכל באמת. מה מושך את העין שלכם קודם? ואז, לאן נודד המבט שלכם? האמן עיצב את המסע הזה עבורכם.`,
+    `אני ממליץ להתקרב קצת אם אתם יכולים. הפרטים מקרוב מספרים סיפור שונה ממה שאתם רואים מכאן.`,
+    `שימו לב איך היצירה הזו משתנה בהתאם למקום שבו אתם עומדים. נסו לזוז מעט לכל צד וצפו איך הפרספקטיבה משתנה.`,
+    `הסתכלו על הקצוות ועל הפינות - אמנים לעתים קרובות מסתירים שם פרטים מעניינים שרוב האנשים מפספסים.`,
+    `שימו לב לאיך זה גורם לכם להרגיש. אמנות היא לא רק מה שאתם רואים, אלא מה שאתם חווים רגשית.`,
+  ];
+  
+  const observations = language === "he" ? observationsHe : language === "es" ? observationsEs : observationsEn;
   return observations[Math.floor(Math.random() * observations.length)];
 }
 
@@ -230,6 +292,9 @@ function generateQuestionPrompt(input: ContentGenerationInput): string {
   const { language, isLastStop } = input;
   
   if (isLastStop) {
+    if (language === "he") {
+      return `זו התחנה האחרונה שלנו. יש לכם שאלות על משהו שראינו היום?`;
+    }
     return language === "es"
       ? `Esta es nuestra última parada. ¿Tienes alguna pregunta sobre algo que hayamos visto hoy?`
       : `This is our last stop. Do you have any questions about anything we've seen today?`;
@@ -251,7 +316,15 @@ function generateQuestionPrompt(input: ContentGenerationInput): string {
     `¿Alguna idea o pregunta antes de ir a nuestra próxima parada?`,
   ];
   
-  const prompts = language === "es" ? promptsEs : promptsEn;
+  const promptsHe = [
+    `לפני שנמשיך, יש לכם שאלות על מה שראינו הרגע?`,
+    `קחו את הזמן שלכם כאן. כשאתם מוכנים, או אם יש לכם שאלות, פשוט תגידו לי.`,
+    `יש משהו שהייתם רוצים לדעת עליו עוד לפני שנמשיך?`,
+    `אל תהססו לשאול שאלות. אני שמח להעמיק בכל דבר שמעניין אתכם.`,
+    `יש מחשבות או שאלות לפני שנמשיך לתחנה הבאה שלנו?`,
+  ];
+  
+  const prompts = language === "he" ? promptsHe : language === "es" ? promptsEs : promptsEn;
   return prompts[Math.floor(Math.random() * prompts.length)];
 }
 

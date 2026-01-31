@@ -325,7 +325,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
 
     const museumName = syncedMuseum?.name || staticMuseum?.name || "Museum";
 
-    // Persist to database
+    // Persist to database with full rich spoken content
     const dbVisitPlan = await prisma.visitPlan.create({
       data: {
         museumId,
@@ -338,8 +338,12 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             title: stop.title,
             sectionHint: stop.sectionHint,
             durationMin: stop.durationMin,
-            shortSpokenText: stop.shortSpokenText,
-            walkingInstruction: stop.walkingInstruction,
+            shortSpokenText: stop.shortSpokenText || "",
+            walkingInstruction: stop.walkingInstruction || stop.transitionSpoken || "",
+            arrivalSpoken: stop.arrivalSpoken || "",
+            lookAtSpoken: stop.lookAtSpoken || "",
+            contextSpoken: stop.contextSpoken || "",
+            transitionSpoken: stop.transitionSpoken || "",
             dataProvenance: stop.dataProvenance,
             provenanceSources: serializeSources(stop.provenanceInfo.sources),
             provenanceConfidence: stop.provenanceInfo.confidence,
@@ -378,7 +382,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       stops[0].arrivalSpoken = `${greeting} ${stops[0].arrivalSpoken || stops[0].shortSpokenText}`;
     }
 
-    // Map DB result back to API types
+    // Map DB result back to API types with full spoken content
     const visitPlan: VisitPlan = {
       id: dbVisitPlan.id,
       museumId: dbVisitPlan.museumId,
@@ -393,6 +397,10 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         durationMin: s.durationMin,
         shortSpokenText: s.shortSpokenText,
         walkingInstruction: s.walkingInstruction,
+        arrivalSpoken: s.arrivalSpoken || undefined,
+        lookAtSpoken: s.lookAtSpoken || undefined,
+        contextSpoken: s.contextSpoken || undefined,
+        transitionSpoken: s.transitionSpoken || undefined,
         dataProvenance: s.dataProvenance as DataProvenance,
         provenanceInfo: {
           provenance: s.dataProvenance as DataProvenance,

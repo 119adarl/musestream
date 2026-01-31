@@ -33,8 +33,17 @@ model VisitPlanStop {
   title              String
   sectionHint        String
   durationMin        Int
-  shortSpokenText    String
-  walkingInstruction String
+  
+  // Rich spoken content for the tour guide
+  shortSpokenText    String  // Legacy/fallback short text
+  walkingInstruction String  // Legacy walking instruction
+  arrivalSpoken      String? // When arriving at the stop - spatial positioning
+  lookAtSpoken       String? // Directing attention - where to look
+  contextSpoken      String? // Rich, engaging tour guide narration (main content)
+  transitionSpoken   String? // Transition to next stop - spatial movement
+  deeperSpoken       String? // Additional content for "tell me more"
+  
+  // Provenance and data quality
   dataProvenance     String  @default("placeholder") // "museum-verified" | "web-sourced" | "general-context" | "placeholder"
   provenanceSources  String  @default("[]") // JSON array of source URLs
   provenanceConfidence Float @default(0.5)
