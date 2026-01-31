@@ -28,6 +28,8 @@ import { PreferencesDialog } from "@/components/preferences-dialog";
 import { generatePersonalizedGreeting } from "@/lib/visitor-memory";
 import { SocialModeSelector } from "@/components/social-mode-selector";
 import { GuideCharacterSelector } from "@/components/guide-character-selector";
+import { MuseumProfileCard, MuseumAvatar } from "@/components/museum-profile-card";
+import { getMuseumProfile } from "@/lib/museum-profiles";
 import type { SocialMode } from "@/lib/social-context";
 import type { GuideCharacter } from "@/lib/tts";
 
@@ -593,26 +595,24 @@ export default function StartPage() {
                         exit={{ opacity: 0, y: -10 }}
                         className="absolute top-full left-0 right-0 mt-2 bg-card border border-border rounded-xl shadow-lg overflow-hidden z-50 max-h-80 overflow-y-auto"
                       >
-                        {museumSuggestions.slice(0, 10).map((museum) => (
-                          <button
-                            key={museum.id}
-                            onClick={() => selectMuseum(museum)}
-                            className="w-full px-4 py-3 text-left hover:bg-muted transition-colors flex items-center gap-3 touch-target"
-                          >
-                            <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
-                            <div className="min-w-0 flex-1">
-                              <p className="font-medium text-foreground text-sm truncate">
-                                {museum.name}
-                              </p>
-                              <p className="text-xs text-muted-foreground">
-                                {museum.city}{museum.country ? `, ${museum.country}` : ""}
-                              </p>
-                            </div>
-                          </button>
-                        ))}
-                        {museumSuggestions.length > 10 && (
-                          <div className="px-4 py-2 text-xs text-muted-foreground text-center border-t border-border">
-                            {museumSuggestions.length - 10} more results...
+                        <div className="p-2 space-y-1">
+                          {museumSuggestions.slice(0, 8).map((museum) => {
+                            const profile = getMuseumProfile(museum.id);
+                            return (
+                              <MuseumProfileCard
+                                key={museum.id}
+                                museumId={museum.id}
+                                fallbackName={museum.name}
+                                fallbackCity={museum.city}
+                                compact
+                                onSelect={() => selectMuseum(museum)}
+                              />
+                            );
+                          })}
+                        </div>
+                        {museumSuggestions.length > 8 && (
+                          <div className="px-4 py-2 text-xs text-muted-foreground text-center border-t border-border bg-muted/30">
+                            +{museumSuggestions.length - 8} more museums...
                           </div>
                         )}
                       </motion.div>
@@ -636,27 +636,20 @@ export default function StartPage() {
                 {t.start.subtitle}
               </Button>
 
-              {/* Selected museum confirmation */}
+              {/* Selected museum profile */}
               {selectedMuseum && (
                 <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.3 }}
                 >
-                  <Card className="bg-[var(--sage)]/10 border-[var(--sage)]/20">
-                    <CardContent className="flex items-center gap-4 p-4">
-                      <div className="p-3 rounded-full bg-[var(--sage)]/20">
-                        <Check className="w-5 h-5 text-[var(--sage)]" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="font-medium text-foreground truncate">
-                          {selectedMuseum.name}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          {selectedMuseum.city}{selectedMuseum.country ? `, ${selectedMuseum.country}` : ""}
-                        </p>
-                      </div>
-                    </CardContent>
-                  </Card>
+                  <MuseumProfileCard
+                    museumId={selectedMuseum.id}
+                    fallbackName={selectedMuseum.name}
+                    fallbackCity={selectedMuseum.city}
+                    expanded={true}
+                    isSelected={true}
+                  />
                 </motion.div>
               )}
             </motion.div>
@@ -782,26 +775,37 @@ export default function StartPage() {
           <Button
             onClick={() => setCurrentStep(2)}
             disabled={!canProceedStep1}
-            className="w-full h-14 text-lg font-semibold rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white disabled:opacity-50 touch-target"
+            className={`w-full h-16 text-lg font-bold rounded-2xl touch-target transition-all shadow-lg ${
+              canProceedStep1
+                ? "bg-gradient-to-r from-[#E07A5F] via-[#D96248] to-[#C94C32] hover:from-[#D96248] hover:to-[#B84028] text-white shadow-[var(--terracotta)]/30"
+                : "bg-muted text-muted-foreground"
+            }`}
           >
-            {t.common.next}
-            <ChevronRight className="w-5 h-5 ml-1" />
+            <span className="flex items-center gap-2">
+              {canProceedStep1 && <Sparkles className="w-5 h-5" />}
+              {t.common.next}
+              <ChevronRight className="w-6 h-6" />
+            </span>
           </Button>
         ) : (
           <div className="space-y-3">
             <Button
               onClick={handleStartTour}
               disabled={!canProceedStep2}
-              className="w-full h-14 text-lg font-semibold rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white disabled:opacity-50 touch-target"
+              className="w-full h-16 text-lg font-bold rounded-2xl bg-gradient-to-r from-[#81B29A] via-[#6A9C86] to-[#5A8A75] hover:from-[#6A9C86] hover:to-[#4A7865] text-white shadow-lg shadow-[var(--sage)]/30 touch-target transition-all group"
             >
-              {t.start.startTour}
-              <ChevronRight className="w-5 h-5 ml-1" />
+              <span className="flex items-center gap-2">
+                <Play className="w-5 h-5 group-hover:scale-110 transition-transform" />
+                {t.start.startTour}
+                <ChevronRight className="w-6 h-6 group-hover:translate-x-1 transition-transform" />
+              </span>
             </Button>
             <button
               onClick={() => setCurrentStep(1)}
-              className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors"
+              className="w-full py-2 text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1"
             >
-              ← {t.common.back}
+              <ChevronRight className="w-4 h-4 rotate-180" />
+              {t.common.back}
             </button>
           </div>
         )}
