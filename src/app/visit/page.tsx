@@ -21,6 +21,7 @@ import {
   RotateCcw,
   Sparkles,
   Headphones,
+  Map,
 } from "lucide-react";
 import { useTour } from "@/hooks/use-tour";
 import { useSession } from "@/hooks/use-session";
@@ -51,6 +52,8 @@ import { LiveCaptions, CaptionToggleButton } from "@/components/live-captions";
 import { AccessibilitySettingsPanel } from "@/components/accessibility-settings";
 import { useAccessibility } from "@/lib/accessibility/context";
 import { generateAudioDescription } from "@/lib/accessibility/audio-descriptions";
+import { useNavigation } from "@/hooks/use-navigation";
+import { MuseumMap, MapButton } from "@/components/museum-map";
 
 const PACING_LABELS: Record<VoicePacing, { label: string }> = {
   calm: { label: "Calm" },
@@ -267,6 +270,32 @@ function VisitContent() {
     trackFavorite,
   } = useRecommendations(visitPlan, currentStopIndex, language);
   
+  // Museum navigation and wayfinding
+  const {
+    layout: museumLayout,
+    position: visitorPosition,
+    stopPositions,
+    currentStopPosition,
+    nextStopPosition,
+    currentFloor,
+    floors,
+    directionsToNext,
+    updateFromQR,
+    updateManually,
+    centerOnCurrentStop,
+    setCurrentFloor,
+    speakDirections,
+  } = useNavigation({
+    visitPlan,
+    currentStopIndex,
+    language,
+    onDirectionsGenerated: (directions) => {
+      // Optional: could auto-speak directions when they change
+      console.log("[Navigation] Directions updated:", directions);
+    },
+  });
+  
+  const [showMap, setShowMap] = useState(false);
   const [showRecommendations, setShowRecommendations] = useState(false);
   const [currentRecommendationHint, setCurrentRecommendationHint] = useState<typeof recommendations[0] | null>(null);
 
@@ -538,8 +567,22 @@ function VisitContent() {
       }
     },
     escape: () => {
-      // Escape: Exit tour
-      handleBack();
+      // Escape: Exit tour or close map
+      if (showMap) {
+        setShowMap(false);
+      } else {
+        handleBack();
+      }
+    },
+    m: () => {
+      // M: Toggle map
+      setShowMap((prev) => !prev);
+    },
+    d: () => {
+      // D: Speak directions
+      if (directionsToNext) {
+        speakText(directionsToNext);
+      }
     },
   });
 
@@ -795,15 +838,47 @@ function VisitContent() {
       >
         <Card className="bg-card border-border overflow-hidden">
           <CardContent className="p-6">
-            {/* Walking instruction */}
-            {currentStop?.walkingInstruction && (
+            {/* Walking instruction with mini-map */}
+            {(currentStop?.walkingInstruction || directionsToNext) && (
               <div className="mb-4 pb-4 border-b border-border">
-                <p className="text-xs font-medium text-[var(--sage)] uppercase mb-1">
-                  {t.visit.walkingDirection}
-                </p>
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs font-medium text-[var(--sage)] uppercase">
+                    {t.visit.walkingDirection}
+                  </p>
+                  {nextStopPosition && (
+                    <button
+                      onClick={() => setShowMap(true)}
+                      className="text-xs text-[var(--sage)] hover:underline flex items-center gap-1"
+                    >
+                      <Map className="w-3 h-3" />
+                      {language === "he" ? "הצג מפה" : language === "es" ? "Ver mapa" : "View map"}
+                    </button>
+                  )}
+                </div>
                 <p className="text-sm text-foreground">
-                  {currentStop.walkingInstruction}
+                  {directionsToNext || currentStop?.walkingInstruction || ""}
                 </p>
+                
+                {/* Compact inline map preview */}
+                {museumLayout && stopPositions.length > 0 && (
+                  <div 
+                    className="mt-3 cursor-pointer"
+                    onClick={() => setShowMap(true)}
+                  >
+                    <MuseumMap
+                      layout={museumLayout}
+                      position={visitorPosition}
+                      stopPositions={stopPositions}
+                      currentStopIndex={currentStopIndex}
+                      currentFloor={currentFloor}
+                      floors={floors}
+                      isFullScreen={false}
+                      onFloorChange={setCurrentFloor}
+                      onCenterCurrent={centerOnCurrentStop}
+                      language={language}
+                    />
+                  </div>
+                )}
               </div>
             )}
 
@@ -939,13 +1014,27 @@ function VisitContent() {
             className="h-14"
           />
 
-          {/* Scan */}
+          {/* Map / Navigation */}
           <Button
             variant="outline"
-            className="h-14 flex-col gap-1 rounded-xl border-border hover:bg-accent/50 touch-target"
+            className={cn(
+              "h-14 flex-col gap-1 rounded-xl border-border hover:bg-accent/50 touch-target relative",
+              nextStopPosition && "border-[var(--sage)]/30"
+            )}
+            onClick={() => setShowMap(true)}
           >
-            <Camera className="w-5 h-5 text-[var(--sage)]" />
-            <span className="text-[10px] font-medium">Scan</span>
+            <Map className={cn(
+              "w-5 h-5",
+              nextStopPosition ? "text-[var(--sage)]" : "text-muted-foreground"
+            )} />
+            <span className="text-[10px] font-medium">Map</span>
+            {nextStopPosition && (
+              <motion.span
+                animate={{ scale: [1, 1.2, 1] }}
+                transition={{ duration: 1.5, repeat: Infinity }}
+                className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[var(--sage)]"
+              />
+            )}
           </Button>
 
           {/* Explore / Recommendations */}
@@ -1076,6 +1165,40 @@ function VisitContent() {
             onClose={() => setShowRecommendations(false)}
             variant="modal"
           />
+        )}
+      </AnimatePresence>
+
+      {/* Full Screen Map */}
+      <AnimatePresence>
+        {showMap && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50"
+          >
+            <MuseumMap
+              layout={museumLayout}
+              position={visitorPosition}
+              stopPositions={stopPositions}
+              currentStopIndex={currentStopIndex}
+              currentFloor={currentFloor}
+              floors={floors}
+              directionsText={directionsToNext}
+              isFullScreen={true}
+              onFloorChange={setCurrentFloor}
+              onMapTap={(x, y, floor) => updateManually(x, y, floor)}
+              onCenterCurrent={centerOnCurrentStop}
+              onSpeakDirections={() => {
+                const directions = speakDirections();
+                if (directions) {
+                  speakText(directions);
+                }
+              }}
+              onClose={() => setShowMap(false)}
+              language={language}
+            />
+          </motion.div>
         )}
       </AnimatePresence>
     </main>
