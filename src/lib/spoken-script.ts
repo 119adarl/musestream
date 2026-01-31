@@ -39,6 +39,13 @@ import {
   generateRichTourContent,
   type ContentGenerationInput,
 } from "./tour-content-generator";
+import {
+  generateFirstTimerOpening,
+  generateEtiquetteReminder,
+  getFirstTimerTransition,
+  getEncouragementMessage,
+  replaceJargon,
+} from "./first-timer";
 
 /**
  * Low confidence threshold - below this, we add a spoken disclaimer
@@ -102,6 +109,10 @@ export interface StopData {
   socialMode?: SocialMode;
   /** Audience type for content adaptation */
   audienceType?: AudienceType;
+  /** First-timer mode for extra welcoming content */
+  isFirstTimer?: boolean;
+  /** Avoid art jargon */
+  avoidJargon?: boolean;
 }
 
 /**
@@ -506,7 +517,7 @@ function addBreathingCues(text: string): string {
  * Creates a human companion feel with spatial language
  */
 export function generateSpokenContent(data: StopData): SpokenStopContent {
-  const { title, artist, year, description, sectionName, floor, isFirstStop = false, isLastStop = false, stopIndex = 0, totalStops = 1, durationMin = 3, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true, socialMode = "solo", museumName, audienceType = "casual" } = data;
+  const { title, artist, year, description, sectionName, floor, isFirstStop = false, isLastStop = false, stopIndex = 0, totalStops = 1, durationMin = 3, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true, socialMode = "solo", museumName, audienceType = "casual", isFirstTimer = false, avoidJargon = false } = data;
   
   // Get social context adjustments
   const socialContext = getSocialContext(socialMode);
@@ -547,14 +558,30 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     const museumNameForIntro = museumName || (sectionName.includes("•") 
       ? sectionName.split("•")[0].trim() 
       : sectionName || "this museum");
-    const credibilityIntro = generateCredibilityIntro(museumNameForIntro, language);
-    const credibilityScript = formatCredibilityIntro(credibilityIntro, language);
     
-    arrivalSpoken = language === "en" 
-      ? `Welcome... stand here with me for a moment. ${credibilityScript}`
-      : `Bienvenido... párate aquí conmigo un momento. ${credibilityScript}`;
+    if (isFirstTimer) {
+      // First-timer gets a special welcoming intro
+      arrivalSpoken = generateFirstTimerOpening(museumNameForIntro, language);
+      // Add quick etiquette reminder
+      arrivalSpoken += `... ${generateEtiquetteReminder(language)}`;
+    } else {
+      // Regular intro with credibility
+      const credibilityIntro = generateCredibilityIntro(museumNameForIntro, language);
+      const credibilityScript = formatCredibilityIntro(credibilityIntro, language);
+      
+      arrivalSpoken = language === "en" 
+        ? `Welcome... stand here with me for a moment. ${credibilityScript}`
+        : language === "he"
+        ? `ברוכים הבאים... עמדו כאן איתי לרגע. ${credibilityScript}`
+        : `Bienvenido... párate aquí conmigo un momento. ${credibilityScript}`;
+    }
   } else {
-    arrivalSpoken = randomFrom(arrivalPhrases);
+    // For subsequent stops, first-timers get encouraging transitions
+    if (isFirstTimer) {
+      arrivalSpoken = getFirstTimerTransition(stopIndex, totalStops, language);
+    } else {
+      arrivalSpoken = randomFrom(arrivalPhrases);
+    }
   }
   
   // 2. LOOK AT SPOKEN - Directing attention spatially
@@ -588,6 +615,17 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   
   // Adjust tone for social mode
   contextSpoken = adjustToneForSocialMode(contextSpoken, socialMode, language);
+  
+  // Replace jargon with simple explanations for first-timers
+  if (avoidJargon) {
+    contextSpoken = replaceJargon(contextSpoken, language);
+  }
+  
+  // Add periodic encouragement for first-timers
+  if (isFirstTimer && stopIndex > 0 && stopIndex % 3 === 0) {
+    const encouragement = getEncouragementMessage(language);
+    contextSpoken = `${encouragement}... ${contextSpoken}`;
+  }
   
   // Add natural pauses in the middle of longer descriptions
   if (contextSpoken.length > 80) {

@@ -29,11 +29,13 @@ import { generatePersonalizedGreeting } from "@/lib/visitor-memory";
 import { SocialModeSelector } from "@/components/social-mode-selector";
 import { GuideCharacterSelector } from "@/components/guide-character-selector";
 import { AudienceSelector, AudienceBadge } from "@/components/audience-selector";
+import { FirstTimerToggle } from "@/components/first-timer-toggle";
 import { MuseumProfileCard, MuseumAvatar } from "@/components/museum-profile-card";
 import { getMuseumProfile } from "@/lib/museum-profiles";
 import type { SocialMode } from "@/lib/social-context";
 import type { GuideCharacter } from "@/lib/tts";
 import type { AudienceConfig } from "@/lib/audience/types";
+import { DEFAULT_FIRST_TIMER_CONFIG, type FirstTimerConfig } from "@/lib/first-timer";
 
 // Types
 type Step = 1 | 2 | 3;
@@ -232,6 +234,7 @@ export default function StartPage() {
   const [socialMode, setSocialMode] = useState<SocialMode>("solo");
   const [guideCharacter, setGuideCharacter] = useState<GuideCharacter>("warm");
   const [audienceConfig, setAudienceConfig] = useState<AudienceConfig | null>({ type: "casual" });
+  const [firstTimerConfig, setFirstTimerConfig] = useState<FirstTimerConfig>(DEFAULT_FIRST_TIMER_CONFIG);
   
   // Step 3: Building
   const [buildState, setBuildState] = useState<BuildState>({ step: "idle", message: "" });
@@ -402,6 +405,9 @@ export default function StartPage() {
             guideCharacter,
             audienceType: audienceConfig?.type || "casual",
             audienceOptions: audienceConfig?.familyOptions || audienceConfig?.expertOptions || audienceConfig?.groupOptions,
+            isFirstTimer: firstTimerConfig.isFirstTime,
+            avoidJargon: firstTimerConfig.avoidJargon,
+            extraReassurance: firstTimerConfig.extraReassurance,
           },
         }),
       });
@@ -683,6 +689,16 @@ export default function StartPage() {
                   {t.start.subtitle}
                 </p>
               </div>
+
+              {/* First-Timer Mode - Remove intimidation */}
+              <FirstTimerToggle
+                value={firstTimerConfig}
+                onChange={setFirstTimerConfig}
+                language={language}
+              />
+
+              {/* Divider */}
+              <div className="border-t border-border my-2" />
 
               {/* Audience Selector - Who's visiting */}
               <AudienceSelector

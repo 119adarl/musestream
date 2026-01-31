@@ -26,6 +26,9 @@ interface TourPreferences {
   socialMode?: SocialMode;
   audienceType?: AudienceType;
   audienceOptions?: FamilyOptions | ExpertOptions | GroupOptions;
+  isFirstTimer?: boolean;
+  avoidJargon?: boolean;
+  extraReassurance?: boolean;
 }
 
 /**
@@ -50,10 +53,16 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       socialMode = "solo",
       audienceType = "casual",
       audienceOptions,
+      isFirstTimer = false,
+      avoidJargon = false,
+      extraReassurance = false,
     } = preferences as TourPreferences;
     
     // Get audience profile for content adaptation
     const audienceProfile = getAudienceProfile(audienceType);
+    
+    // First-timer mode adjustments
+    const firstTimerConfig = { isFirstTimer, avoidJargon, extraReassurance };
     
     // Get language from header if not in preferences
     const headerLang = request.headers.get("x-language") as Language | null;
@@ -154,7 +163,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               stopOrder,
               targetStops,
               isLastStop,
-              audienceType
+              audienceType,
+              isFirstTimer,
+              avoidJargon
             );
 
             const stop: VisitPlanStop = {
@@ -204,7 +215,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             stopOrder,
             targetStops,
             isLastStop,
-            audienceType
+            audienceType,
+            isFirstTimer,
+            avoidJargon
           );
 
           const stop: VisitPlanStop = {
@@ -264,7 +277,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             stopOrder,
             targetStops,
             isLastStop,
-            audienceType
+            audienceType,
+            isFirstTimer,
+            avoidJargon
           );
 
           const stop: VisitPlanStop = {
@@ -319,7 +334,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         stopOrder,
         minStops,
         isLastStop,
-        audienceType
+        audienceType,
+        isFirstTimer,
+        avoidJargon
       );
       
       const stop: VisitPlanStop = {
@@ -520,7 +537,9 @@ async function generateEmbodiedContent(
   stopIndex: number = 0,
   totalStops: number = 1,
   isLast: boolean = false,
-  audienceType: AudienceType = "casual"
+  audienceType: AudienceType = "casual",
+  isFirstTimer: boolean = false,
+  avoidJargon: boolean = false
 ): Promise<SpokenStopContent> {
   // Use the new spoken content generator for embodied, spatial guide
   return await generateSpokenContent({
@@ -541,6 +560,8 @@ async function generateEmbodiedContent(
     socialMode,
     museumName,
     audienceType,
+    isFirstTimer,
+    avoidJargon,
   });
 }
 
