@@ -72,6 +72,11 @@ import {
   type NarrativePhase,
   NARRATIVE_THEMES,
 } from "@/lib/narrative-first-builder";
+import {
+  checkDataSufficiencyInMemory,
+  MIN_OBJECTS_FOR_TOUR,
+  type DataSufficiencyResult,
+} from "@/lib/content-ingestion";
 
 interface TourPreferences {
   duration?: number;
@@ -144,6 +149,66 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         { status: 404 }
       );
     }
+
+    // =========================================================================
+    // DATA SUFFICIENCY CHECK
+    // =========================================================================
+    // Tour generation MUST REFUSE if there are fewer than N=30 object records
+    // =========================================================================
+    
+    // Count available objects
+    const syncedObjectCount = syncedMuseum?.sections.reduce((acc, s) => 
+      acc + (s.artworks?.length || 0), 0) || 0;
+    const staticObjectCount = staticMuseum?.sections.reduce((acc, s) => 
+      acc + (s.highlights?.length || 0), 0) || 0;
+    const totalObjectCount = syncedObjectCount + staticObjectCount;
+    
+    const syncedGalleryCount = syncedMuseum?.sections.length || 0;
+    const staticGalleryCount = staticMuseum?.sections.length || 0;
+    const totalGalleryCount = syncedGalleryCount + staticGalleryCount;
+    
+    const hasOfficialWebsite = !!syncedMuseum?.website;
+    const hasApiOrIiif = !!syncedMuseum?.syncMeta?.sources?.some(
+      s => s.type === "api" || s.type === "iiif"
+    );
+    
+    // Check sufficiency
+    const sufficiencyCheck = checkDataSufficiencyInMemory(
+      totalObjectCount,
+      totalGalleryCount,
+      hasOfficialWebsite,
+      hasApiOrIiif
+    );
+    
+    if (!sufficiencyCheck.isSufficient) {
+      console.error(`[DataSufficiency] Tour generation REFUSED for ${museumId}:`);
+      console.error(`  Objects: ${totalObjectCount} / ${MIN_OBJECTS_FOR_TOUR} required`);
+      console.error(`  Reasons: ${sufficiencyCheck.reasons.join("; ")}`);
+      
+      return NextResponse.json(
+        {
+          success: false,
+          error: "INSUFFICIENT_MUSEUM_DATA",
+          message: `Cannot generate tour: museum has insufficient content (${totalObjectCount} objects, need ${MIN_OBJECTS_FOR_TOUR})`,
+          details: {
+            museumId,
+            museumName: syncedMuseum?.name || staticMuseum?.name,
+            objectCount: totalObjectCount,
+            requiredMinimum: MIN_OBJECTS_FOR_TOUR,
+            galleryCount: totalGalleryCount,
+            reasons: sufficiencyCheck.reasons,
+            suggestions: [
+              "Run content sync to fetch more objects from museum sources",
+              `POST /api/museum/sync with museumId: "${museumId}"`,
+              ...sufficiencyCheck.suggestions,
+            ],
+          },
+        },
+        { status: 422 }
+      );
+    }
+    
+    console.log(`[DataSufficiency] PASSED for ${museumId}: ${totalObjectCount} objects, ${totalGalleryCount} galleries`);
 
     // Get visitor preferences if available
     const visitorId = request.headers.get("x-visitor-id");

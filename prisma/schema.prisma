@@ -9,6 +9,181 @@ datasource db {
   provider = "sqlite"
 }
 
+// =============================================================================
+// MUSEUM CONTENT MODELS
+// =============================================================================
+
+// A museum record with metadata from official sources
+model Museum {
+  id                String   @id @default(cuid())
+  externalId        String   @unique // e.g., "aic", "met", "louvre"
+  
+  // Core info
+  name              String
+  city              String
+  country           String?
+  address           String?
+  
+  // Official sources (REQUIRED for ingestion)
+  officialWebsite   String?  // Must have official website
+  apiEndpoint       String?  // If museum has public API
+  iiifManifest      String?  // IIIF collection manifest URL
+  
+  // Museum layout and visitor info
+  openingHours      String?  // JSON string of hours by day
+  layoutNotes       String?  // General layout/navigation notes
+  floorCount        Int?     // Number of floors
+  entranceInfo      String?  // Where to enter, accessibility
+  
+  // Content stats
+  galleryCount      Int      @default(0)
+  objectCount       Int      @default(0)
+  
+  // Sync metadata
+  lastSyncedAt      DateTime?
+  syncStatus        String   @default("pending") // "pending" | "syncing" | "synced" | "failed"
+  syncError         String?
+  
+  // Timestamps
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  // Relations
+  galleries         Gallery[]
+  objects           MuseumObject[]
+  contentVersions   ContentVersion[]
+  
+  @@index([externalId])
+  @@index([syncStatus])
+}
+
+// A gallery/section within a museum
+model Gallery {
+  id            String   @id @default(cuid())
+  museumId      String
+  
+  // Gallery info
+  name          String
+  galleryNumber String?  // e.g., "Gallery 205", "Room 12"
+  floor         String?  // e.g., "Level 2", "Ground Floor"
+  wing          String?  // e.g., "East Wing", "Modern Wing"
+  
+  // Content
+  description   String?
+  theme         String?  // e.g., "Impressionism", "Egyptian Art"
+  
+  // Navigation
+  nearbyGalleries String? // JSON array of adjacent gallery IDs
+  
+  // Timestamps
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  // Relations
+  museum        Museum   @relation(fields: [museumId], references: [id], onDelete: Cascade)
+  objects       MuseumObject[]
+  
+  @@unique([museumId, galleryNumber])
+  @@index([museumId])
+  @@index([theme])
+}
+
+// An exhibit/object in a museum collection
+model MuseumObject {
+  id                String   @id @default(cuid())
+  museumId          String
+  galleryId         String?
+  
+  // External IDs for deduplication
+  externalId        String?  // ID from museum's own system
+  accessionNumber   String?  // Official accession number
+  
+  // Core object info
+  title             String
+  artist            String?
+  artistBio         String?  // Brief bio for context
+  date              String?  // e.g., "c. 1889", "1450-1475"
+  medium            String?  // e.g., "Oil on canvas"
+  dimensions        String?  // e.g., "73.7 × 92.1 cm"
+  
+  // Rich content
+  description       String?  // Full description
+  shortDescription  String?  // 1-2 sentence summary
+  significance      String?  // Why this object matters
+  visualDetails     String?  // What to look at
+  
+  // Classification
+  department        String?  // e.g., "European Paintings"
+  culture           String?  // e.g., "French", "Ancient Egyptian"
+  period            String?  // e.g., "Impressionism", "Renaissance"
+  objectType        String?  // e.g., "Painting", "Sculpture", "Vase"
+  
+  // Display status
+  isOnView          Boolean  @default(true)
+  galleryLocation   String?  // Specific location within gallery
+  
+  // Media
+  primaryImageUrl   String?
+  thumbnailUrl      String?
+  
+  // Provenance tracking
+  dataSource        String   @default("placeholder") // "museum-api" | "iiif" | "web-scraped" | "manual" | "placeholder"
+  sourceUrl         String?  // URL where data was fetched from
+  confidence        Float    @default(0.5) // 0-1 confidence in data accuracy
+  
+  // Timestamps
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  // Relations
+  museum            Museum   @relation(fields: [museumId], references: [id], onDelete: Cascade)
+  gallery           Gallery? @relation(fields: [galleryId], references: [id], onDelete: SetNull)
+  
+  @@unique([museumId, externalId])
+  @@unique([museumId, accessionNumber])
+  @@index([museumId])
+  @@index([galleryId])
+  @@index([isOnView])
+  @@index([dataSource])
+}
+
+// Content versioning for tracking sync history
+model ContentVersion {
+  id              String   @id @default(cuid())
+  museumId        String
+  
+  // Version info
+  version         Int
+  syncSource      String   // "api" | "iiif" | "web" | "manual"
+  
+  // Stats at this version
+  galleryCount    Int
+  objectCount     Int
+  
+  // Changes
+  objectsAdded    Int      @default(0)
+  objectsUpdated  Int      @default(0)
+  objectsRemoved  Int      @default(0)
+  
+  // Metadata
+  syncDurationMs  Int?     // How long the sync took
+  syncNotes       String?  // Any notes about this sync
+  
+  // Timestamps
+  syncedAt        DateTime @default(now())
+  
+  // Relations
+  museum          Museum   @relation(fields: [museumId], references: [id], onDelete: Cascade)
+  
+  @@unique([museumId, version])
+  @@index([museumId])
+  @@index([syncedAt])
+}
+
+// =============================================================================
+// TOUR AND SESSION MODELS
+// =============================================================================
+
 // A generated tour plan for a museum visit
 model VisitPlan {
   id                   String   @id @default(cuid())
