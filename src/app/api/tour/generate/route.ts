@@ -64,6 +64,14 @@ import type { SocialMode } from "@/lib/social-context";
 import type { AudienceType, FamilyOptions, ExpertOptions, GroupOptions } from "@/lib/audience/types";
 import { getAudienceProfile } from "@/lib/audience/types";
 import { generateNarrativeStructure, type NarrativeStructure } from "@/lib/narrative-arc";
+import {
+  buildNarrativeFirstTour,
+  selectBestTheme,
+  type ExhibitCandidate,
+  type NarrativeTour,
+  type NarrativePhase,
+  NARRATIVE_THEMES,
+} from "@/lib/narrative-first-builder";
 
 interface TourPreferences {
   duration?: number;
@@ -175,52 +183,271 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       vibe
     );
     
-    // Build the visit plan
+    // ==========================================================================
+    // NARRATIVE-FIRST TOUR BUILDING
+    // ==========================================================================
+    // Build a tour that reads like a guided story, not a list:
+    // 1. Choose ONE theme for the entire visit
+    // 2. Order stops in a narrative arc: orientation → rising → climax → reflection
+    // 3. Add explicit transitions between every stop
+    // ==========================================================================
+    
+    // Convert museum data to exhibit candidates
+    const exhibitCandidates = convertToExhibitCandidates(
+      syncedMuseum as { sections: MuseumSectionData[] } | null,
+      staticMuseum
+    );
+    
+    console.log(`[NarrativeFirst] Found ${exhibitCandidates.length} exhibit candidates`);
+    
+    // Build the narrative-first tour
+    let narrativeTour: NarrativeTour | null = null;
+    try {
+      narrativeTour = buildNarrativeFirstTour(exhibitCandidates, {
+        language: tourLanguage,
+        targetStops,
+        durationMinutes: effectiveDuration,
+      });
+      
+      console.log(`[NarrativeFirst] Built tour with theme: "${narrativeTour.theme.name[tourLanguage]}"`);
+      console.log(`[NarrativeFirst] Narrative arc: ${narrativeTour.stops.map(s => s.phase).join(" → ")}`);
+    } catch (err) {
+      console.warn(`[NarrativeFirst] Could not build narrative tour, falling back: ${err}`);
+    }
+    
+    // Build the visit plan from narrative tour
     const stops: VisitPlanStop[] = [];
     let stopOrder = 1;
     let totalDuration = 0;
 
     // Generate walking instructions
     const walkingInstructions = getWalkingInstructions(vibe);
-
-    // Use synced data if available (has artworks)
-    if (syncedMuseum) {
-      for (const section of syncedMuseum.sections) {
-        if (stops.length >= targetStops) break;
+    
+    // If we have a narrative tour, use it
+    if (narrativeTour && narrativeTour.stops.length >= 5) {
+      for (const narrativeStop of narrativeTour.stops) {
+        const exhibit = narrativeStop.exhibit;
+        const durationMin = getStopDuration(stopOrder, vibe, duration);
+        totalDuration += durationMin;
         
-        // Process artworks in this section
-        if (section.artworks && section.artworks.length > 0) {
-          for (const artwork of section.artworks) {
+        // Determine provenance based on exhibit source
+        const isStaticData = exhibit.id.startsWith("static_");
+        const dataProvenance: DataProvenance = isStaticData ? "placeholder" : "web-sourced";
+        const provenanceInfo = isStaticData 
+          ? createPlaceholderProvenance()
+          : createProvenanceInfo(dataProvenance, {
+              sources: syncedMuseum?.website ? 
+                [{ url: syncedMuseum.website, title: `${syncedMuseum.name} Collection` }] : [],
+            });
+        
+        // Get phase-appropriate emotional tone
+        const emotionalTone = getEmotionalToneForPhase(narrativeStop.phase);
+        
+        // Generate embodied spoken content with narrative context
+        const sectionName = exhibit.section 
+          ? `${exhibit.section}${exhibit.floor ? ` • ${exhibit.floor}` : ""}`
+          : exhibit.floor || "Gallery";
+        const isLastStop = stopOrder === narrativeTour.stops.length;
+        
+        const spokenContent = await generateEmbodiedContent(
+          exhibit.title,
+          exhibit.description,
+          stopOrder === 1,
+          vibe,
+          sectionName,
+          exhibit.artist,
+          tourLanguage,
+          provenanceInfo,
+          exhibit.floor,
+          socialMode,
+          museumNameForNarrative,
+          durationMin,
+          stopOrder - 1,
+          narrativeTour.stops.length,
+          isLastStop,
+          audienceType,
+          isFirstTimer,
+          avoidJargon,
+          narrativeStructure || undefined,
+          [...previousStopTitles]
+        );
+        
+        // Build transition text with narrative context
+        // EXPLICIT TRANSITIONS: Link each stop to the story arc
+        const transitionText = (() => {
+          let transition = spokenContent.transitionSpoken || "";
+          
+          // Add narrative transition from builder
+          if (narrativeStop.transitionFrom && stopOrder > 1) {
+            transition = `${narrativeStop.transitionFrom} ${transition}`;
+          }
+          
+          // Add forward transition for narrative flow
+          if (narrativeStop.transitionTo && !isLastStop) {
+            transition = `${transition} ${narrativeStop.transitionTo}`;
+          }
+          
+          return transition;
+        })();
+        
+        // Build arrival text with theme context for opening
+        const arrivalText = (() => {
+          let arrival = spokenContent.arrivalSpoken || "";
+          
+          // For first stop, include the tour opening
+          if (stopOrder === 1) {
+            arrival = `${narrativeTour!.opening.hook} ${narrativeTour!.opening.promise} ${arrival}`;
+          }
+          
+          // For last stop, include closing reflection
+          if (isLastStop) {
+            const closing = narrativeTour!.closing;
+            arrival = `${arrival} ${closing.reflection} ${closing.presentDayConnection} ${closing.humanThankYou}`;
+          }
+          
+          return arrival;
+        })();
+        
+        const stop: VisitPlanStop = {
+          id: `stop_${stopOrder}`,
+          order: stopOrder,
+          title: exhibit.title,
+          sectionHint: sectionName,
+          durationMin,
+          shortSpokenText: spokenContent.shortSpoken,
+          walkingInstruction: transitionText,
+          arrivalSpoken: arrivalText,
+          lookAtSpoken: spokenContent.lookAtSpoken,
+          contextSpoken: spokenContent.contextSpoken,
+          transitionSpoken: transitionText,
+          dataProvenance,
+          provenanceInfo,
+          narrative: {
+            whyThisStopMatters: `${narrativeStop.narrativeRole}. ${spokenContent.arrivalSpoken || ""}`,
+            whatToNotice: spokenContent.lookAtSpoken,
+            humanStory: spokenContent.contextSpoken,
+            emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
+            spokenNarration: spokenContent.shortSpoken,
+            emotionalTone: {
+              primaryTone: emotionalTone,
+              expressionPhrase: getEmotionalExpression(emotionalTone, tourLanguage),
+            },
+            conflict: narrativeStop.conflict,
+          },
+        };
+        
+        stops.push(stop);
+        previousStopTitles.push(exhibit.title);
+        stopOrder++;
+      }
+    } else {
+      // Fallback: Use original logic if narrative builder fails
+      console.log(`[NarrativeFirst] Falling back to original tour building`);
+      
+      // Use synced data if available (has artworks)
+      if (syncedMuseum) {
+        for (const section of syncedMuseum.sections) {
+          if (stops.length >= targetStops) break;
+          
+          // Process artworks in this section
+          if (section.artworks && section.artworks.length > 0) {
+            for (const artwork of section.artworks) {
+              if (stops.length >= targetStops) break;
+              
+              const durationMin = getStopDuration(stopOrder, vibe, duration);
+              totalDuration += durationMin;
+
+              const artworkProvenance = artwork.provenance as DataProvenance;
+              // Use museum website as source if available
+              const museumSource = syncedMuseum.website ? 
+                [{ url: syncedMuseum.website, title: `${syncedMuseum.name} Collection` }] : [];
+              const provenanceInfo = createProvenanceInfo(artworkProvenance, {
+                sources: museumSource,
+              });
+
+              // Generate embodied spoken content with rich tour guide narration
+              const sectionName = `${section.name}${section.floor ? ` • ${section.floor}` : ""}`;
+              const isLastStop = stops.length === targetStops - 1;
+              const spokenContent = await generateEmbodiedContent(
+                artwork.title,
+                artwork.description || `A remarkable piece by ${artwork.artist || "an unknown artist"}.`,
+                stopOrder === 1,
+                vibe,
+                sectionName,
+                artwork.artist,
+                tourLanguage,
+                provenanceInfo,
+                section.floor,
+                socialMode,
+                syncedMuseum.name,
+                durationMin,
+                stopOrder - 1, // 0-indexed for narrative arc
+                targetStops,
+                isLastStop,
+                audienceType,
+                isFirstTimer,
+                avoidJargon,
+                narrativeStructure || undefined,
+                [...previousStopTitles]
+              );
+
+              const stop: VisitPlanStop = {
+                id: `stop_${stopOrder}`,
+                order: stopOrder,
+                title: artwork.title,
+                sectionHint: `${section.name}${section.floor ? ` • ${section.floor}` : ""}`,
+                durationMin,
+                shortSpokenText: spokenContent.shortSpoken,
+                walkingInstruction: spokenContent.transitionSpoken,
+                arrivalSpoken: spokenContent.arrivalSpoken,
+                lookAtSpoken: spokenContent.lookAtSpoken,
+                contextSpoken: spokenContent.contextSpoken,
+                transitionSpoken: spokenContent.transitionSpoken,
+                dataProvenance: artworkProvenance,
+                provenanceInfo,
+                narrative: {
+                  whyThisStopMatters: spokenContent.arrivalSpoken,
+                  whatToNotice: spokenContent.lookAtSpoken,
+                  humanStory: spokenContent.contextSpoken,
+                  emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
+                  spokenNarration: spokenContent.shortSpoken,
+                  emotionalTone: {
+                    primaryTone: "wonder",
+                    expressionPhrase: "There's something remarkable here...",
+                  },
+                },
+              };
+
+              stops.push(stop);
+              previousStopTitles.push(artwork.title); // Track for callbacks
+              stopOrder++;
+            }
+          } else if (section.description) {
+            // Section without artworks but with description
             if (stops.length >= targetStops) break;
             
             const durationMin = getStopDuration(stopOrder, vibe, duration);
             totalDuration += durationMin;
 
-            const artworkProvenance = artwork.provenance as DataProvenance;
-            // Use museum website as source if available
-            const museumSource = syncedMuseum.website ? 
-              [{ url: syncedMuseum.website, title: `${syncedMuseum.name} Collection` }] : [];
-            const provenanceInfo = createProvenanceInfo(artworkProvenance, {
-              sources: museumSource,
-            });
+            const sectionProvenance = section.provenance as DataProvenance;
+            const provenanceInfo = createProvenanceInfo(sectionProvenance);
 
             // Generate embodied spoken content with rich tour guide narration
-            const sectionName = `${section.name}${section.floor ? ` • ${section.floor}` : ""}`;
             const isLastStop = stops.length === targetStops - 1;
             const spokenContent = await generateEmbodiedContent(
-              artwork.title,
-              artwork.description || `A remarkable piece by ${artwork.artist || "an unknown artist"}.`,
+              section.name,
+              section.description,
               stopOrder === 1,
               vibe,
-              sectionName,
-              artwork.artist,
+              section.floor || "Gallery",
+              undefined,
               tourLanguage,
               provenanceInfo,
               section.floor,
               socialMode,
-              syncedMuseum.name,
+              syncedMuseum?.name || staticMuseum?.name || "Museum",
               durationMin,
-              stopOrder - 1, // 0-indexed for narrative arc
+              stopOrder - 1,
               targetStops,
               isLastStop,
               audienceType,
@@ -233,8 +460,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             const stop: VisitPlanStop = {
               id: `stop_${stopOrder}`,
               order: stopOrder,
-              title: artwork.title,
-              sectionHint: `${section.name}${section.floor ? ` • ${section.floor}` : ""}`,
+              title: section.name,
+              sectionHint: section.floor || "Gallery",
               durationMin,
               shortSpokenText: spokenContent.shortSpoken,
               walkingInstruction: spokenContent.transitionSpoken,
@@ -242,7 +469,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               lookAtSpoken: spokenContent.lookAtSpoken,
               contextSpoken: spokenContent.contextSpoken,
               transitionSpoken: spokenContent.transitionSpoken,
-              dataProvenance: artworkProvenance,
+              dataProvenance: sectionProvenance,
               provenanceInfo,
               narrative: {
                 whyThisStopMatters: spokenContent.arrivalSpoken,
@@ -251,157 +478,92 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
                 emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
                 spokenNarration: spokenContent.shortSpoken,
                 emotionalTone: {
-                  primaryTone: "wonder",
-                  expressionPhrase: "There's something remarkable here...",
+                  primaryTone: "curiosity",
+                  expressionPhrase: "I find this fascinating...",
                 },
               },
             };
 
             stops.push(stop);
-            previousStopTitles.push(artwork.title); // Track for callbacks
+            previousStopTitles.push(section.name);
             stopOrder++;
           }
-        } else if (section.description) {
-          // Section without artworks but with description
-          if (stops.length >= targetStops) break;
-          
-          const durationMin = getStopDuration(stopOrder, vibe, duration);
-          totalDuration += durationMin;
-
-          const sectionProvenance = section.provenance as DataProvenance;
-          const provenanceInfo = createProvenanceInfo(sectionProvenance);
-
-          // Generate embodied spoken content with rich tour guide narration
-          const isLastStop = stops.length === targetStops - 1;
-          const spokenContent = await generateEmbodiedContent(
-            section.name,
-            section.description,
-            stopOrder === 1,
-            vibe,
-            section.floor || "Gallery",
-            undefined,
-            tourLanguage,
-            provenanceInfo,
-            section.floor,
-            socialMode,
-            syncedMuseum?.name || staticMuseum?.name || "Museum",
-            durationMin,
-            stopOrder - 1,
-            targetStops,
-            isLastStop,
-            audienceType,
-            isFirstTimer,
-            avoidJargon,
-            narrativeStructure || undefined,
-            [...previousStopTitles]
-          );
-
-          const stop: VisitPlanStop = {
-            id: `stop_${stopOrder}`,
-            order: stopOrder,
-            title: section.name,
-            sectionHint: section.floor || "Gallery",
-            durationMin,
-            shortSpokenText: spokenContent.shortSpoken,
-            walkingInstruction: spokenContent.transitionSpoken,
-            arrivalSpoken: spokenContent.arrivalSpoken,
-            lookAtSpoken: spokenContent.lookAtSpoken,
-            contextSpoken: spokenContent.contextSpoken,
-            transitionSpoken: spokenContent.transitionSpoken,
-            dataProvenance: sectionProvenance,
-            provenanceInfo,
-            narrative: {
-              whyThisStopMatters: spokenContent.arrivalSpoken,
-              whatToNotice: spokenContent.lookAtSpoken,
-              humanStory: spokenContent.contextSpoken,
-              emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
-              spokenNarration: spokenContent.shortSpoken,
-              emotionalTone: {
-                primaryTone: "curiosity",
-                expressionPhrase: "I find this fascinating...",
-              },
-            },
-          };
-
-          stops.push(stop);
-          previousStopTitles.push(section.name);
-          stopOrder++;
         }
       }
-    }
-    
-    // Fall back to or supplement with static data
-    if (staticMuseum && stops.length < targetStops) {
-      for (const section of staticMuseum.sections) {
-        if (stops.length >= targetStops) break;
-        
-        for (const highlight of section.highlights) {
+      
+      // Fall back to or supplement with static data
+      if (staticMuseum && stops.length < targetStops) {
+        for (const section of staticMuseum.sections) {
           if (stops.length >= targetStops) break;
           
-          // Skip if we already have a stop with this title
-          if (stops.some(s => s.title === highlight.title)) continue;
+          for (const highlight of section.highlights) {
+            if (stops.length >= targetStops) break;
+            
+            // Skip if we already have a stop with this title
+            if (stops.some(s => s.title === highlight.title)) continue;
 
-          const durationMin = getStopDuration(stopOrder, vibe, duration);
-          totalDuration += durationMin;
+            const durationMin = getStopDuration(stopOrder, vibe, duration);
+            totalDuration += durationMin;
 
-          // Static data is placeholder until verified
-          const provenanceInfo = createPlaceholderProvenance();
+            // Static data is placeholder until verified
+            const provenanceInfo = createPlaceholderProvenance();
 
-          // Generate embodied spoken content with rich tour guide narration
-          const isLastStop = stops.length === targetStops - 1;
-          const spokenContent = await generateEmbodiedContent(
-            highlight.title,
-            highlight.description,
-            stopOrder === 1,
-            vibe,
-            `${section.name} • ${section.floor}`,
-            undefined,
-            tourLanguage,
-            provenanceInfo,
-            section.floor,
-            socialMode,
-            staticMuseum?.name || "Museum",
-            durationMin,
-            stopOrder - 1,
-            targetStops,
-            isLastStop,
-            audienceType,
-            isFirstTimer,
-            avoidJargon,
-            narrativeStructure || undefined,
-            [...previousStopTitles]
-          );
+            // Generate embodied spoken content with rich tour guide narration
+            const isLastStop = stops.length === targetStops - 1;
+            const spokenContent = await generateEmbodiedContent(
+              highlight.title,
+              highlight.description,
+              stopOrder === 1,
+              vibe,
+              `${section.name} • ${section.floor}`,
+              undefined,
+              tourLanguage,
+              provenanceInfo,
+              section.floor,
+              socialMode,
+              staticMuseum?.name || "Museum",
+              durationMin,
+              stopOrder - 1,
+              targetStops,
+              isLastStop,
+              audienceType,
+              isFirstTimer,
+              avoidJargon,
+              narrativeStructure || undefined,
+              [...previousStopTitles]
+            );
 
-          const stop: VisitPlanStop = {
-            id: `stop_${stopOrder}`,
-            order: stopOrder,
-            title: highlight.title,
-            sectionHint: `${section.name} • ${section.floor}`,
-            durationMin,
-            shortSpokenText: spokenContent.shortSpoken,
-            walkingInstruction: spokenContent.transitionSpoken,
-            arrivalSpoken: spokenContent.arrivalSpoken,
-            lookAtSpoken: spokenContent.lookAtSpoken,
-            contextSpoken: spokenContent.contextSpoken,
-            transitionSpoken: spokenContent.transitionSpoken,
-            dataProvenance: "placeholder",
-            provenanceInfo,
-            narrative: {
-              whyThisStopMatters: spokenContent.arrivalSpoken,
-              whatToNotice: spokenContent.lookAtSpoken,
-              humanStory: spokenContent.contextSpoken,
-              emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
-              spokenNarration: spokenContent.shortSpoken,
-              emotionalTone: {
-                primaryTone: "admiration",
-                expressionPhrase: "This is truly remarkable...",
+            const stop: VisitPlanStop = {
+              id: `stop_${stopOrder}`,
+              order: stopOrder,
+              title: highlight.title,
+              sectionHint: `${section.name} • ${section.floor}`,
+              durationMin,
+              shortSpokenText: spokenContent.shortSpoken,
+              walkingInstruction: spokenContent.transitionSpoken,
+              arrivalSpoken: spokenContent.arrivalSpoken,
+              lookAtSpoken: spokenContent.lookAtSpoken,
+              contextSpoken: spokenContent.contextSpoken,
+              transitionSpoken: spokenContent.transitionSpoken,
+              dataProvenance: "placeholder",
+              provenanceInfo,
+              narrative: {
+                whyThisStopMatters: spokenContent.arrivalSpoken,
+                whatToNotice: spokenContent.lookAtSpoken,
+                humanStory: spokenContent.contextSpoken,
+                emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
+                spokenNarration: spokenContent.shortSpoken,
+                emotionalTone: {
+                  primaryTone: "admiration",
+                  expressionPhrase: "This is truly remarkable...",
+                },
               },
-            },
-          };
+            };
 
-          stops.push(stop);
-          previousStopTitles.push(highlight.title);
-          stopOrder++;
+            stops.push(stop);
+            previousStopTitles.push(highlight.title);
+            stopOrder++;
+          }
         }
       }
     }
@@ -647,6 +809,136 @@ function getTargetStops(duration: number, vibe: TourVibe): number {
     default:
       return Math.min(baseStops, 8);
   }
+}
+
+/**
+ * =============================================================================
+ * NARRATIVE-FIRST TOUR BUILDING
+ * =============================================================================
+ * Converts museum data to exhibits and builds a story-driven tour
+ * with ONE theme and explicit transitions following:
+ * orientation → rising interest → climax → reflection
+ */
+
+interface MuseumSectionData {
+  name: string;
+  description?: string;
+  floor?: string;
+  artworks?: Array<{
+    id?: string;
+    title: string;
+    artist?: string;
+    description?: string;
+    provenance?: unknown;
+  }>;
+  highlights?: Array<{
+    title: string;
+    description: string;
+  }>;
+}
+
+/**
+ * Convert museum data to exhibit candidates for narrative tour building
+ */
+function convertToExhibitCandidates(
+  syncedMuseum: { sections: MuseumSectionData[] } | null,
+  staticMuseum: { sections: Array<{ name: string; floor: string; highlights: Array<{ title: string; description: string }> }> } | null
+): ExhibitCandidate[] {
+  const candidates: ExhibitCandidate[] = [];
+  
+  // Process synced museum data (priority)
+  if (syncedMuseum) {
+    for (const section of syncedMuseum.sections) {
+      if (section.artworks && section.artworks.length > 0) {
+        for (const artwork of section.artworks) {
+          candidates.push({
+            id: artwork.id || `artwork_${candidates.length + 1}`,
+            title: artwork.title,
+            artist: artwork.artist,
+            description: artwork.description || `A remarkable piece by ${artwork.artist || "an unknown artist"}.`,
+            location: section.name,
+            floor: section.floor,
+            section: section.name,
+          });
+        }
+      } else if (section.description) {
+        candidates.push({
+          id: `section_${candidates.length + 1}`,
+          title: section.name,
+          description: section.description,
+          location: section.name,
+          floor: section.floor,
+          section: section.name,
+        });
+      }
+    }
+  }
+  
+  // Add static museum highlights if needed
+  if (staticMuseum && candidates.length < 10) {
+    for (const section of staticMuseum.sections) {
+      for (const highlight of section.highlights) {
+        // Skip duplicates
+        if (candidates.some(c => c.title === highlight.title)) continue;
+        
+        candidates.push({
+          id: `static_${candidates.length + 1}`,
+          title: highlight.title,
+          description: highlight.description,
+          location: section.name,
+          floor: section.floor,
+          section: section.name,
+        });
+      }
+    }
+  }
+  
+  return candidates;
+}
+
+/**
+ * Get emotional tone label for spoken content adaptation
+ */
+function getEmotionalToneForPhase(phase: NarrativePhase): "wonder" | "curiosity" | "admiration" | "reverence" {
+  switch (phase) {
+    case "orientation": return "curiosity";
+    case "rising": return "wonder";
+    case "climax": return "admiration";
+    case "reflection": return "reverence";
+  }
+}
+
+/**
+ * Get emotional expression phrase for a given tone
+ */
+function getEmotionalExpression(
+  tone: "wonder" | "curiosity" | "admiration" | "reverence", 
+  language: Language
+): string {
+  const expressions: Record<typeof tone, Record<Language, string>> = {
+    wonder: {
+      en: "There's something remarkable here...",
+      es: "Hay algo extraordinario aquí...",
+      he: "יש כאן משהו מדהים...",
+    },
+    curiosity: {
+      en: "I find this fascinating...",
+      es: "Esto me parece fascinante...",
+      he: "אני מוצא את זה מרתק...",
+    },
+    admiration: {
+      en: "This is truly remarkable...",
+      es: "Esto es verdaderamente extraordinario...",
+      he: "זה באמת יוצא דופן...",
+    },
+    reverence: {
+      en: "Stand with me here for a moment...",
+      es: "Quédate conmigo aquí un momento...",
+      he: "עמוד איתי כאן לרגע...",
+    },
+  };
+  
+  return expressions[tone][language];
 }
 
 /**
