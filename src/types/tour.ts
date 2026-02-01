@@ -1,9 +1,167 @@
 import type { VoiceStyle, VoicePacing } from "@/lib/voice-config";
 
+// Re-export the new rich tour stop types
+export * from "./tour-stop";
+
 /**
  * Data provenance types for grounding exhibit facts
  */
 export type DataProvenance = "museum-verified" | "web-sourced" | "general-context" | "placeholder";
+
+// ========== CONFLICT SYSTEM ==========
+// Every tour MUST include at least one conflict to create engagement
+// A tour without conflict is not acceptable
+
+/**
+ * Types of conflict that can appear in a tour
+ */
+export type ConflictType = "moral" | "cultural" | "historical" | "technological";
+
+/**
+ * A conflict or tension point in a tour stop
+ * The guide MUST acknowledge uncertainty or present multiple perspectives
+ */
+export interface TourConflict {
+  /** Type of conflict */
+  type: ConflictType;
+  
+  /** A brief label for the conflict (e.g., "Colonial Acquisition Debate") */
+  label: string;
+  
+  /** 
+   * The conflict narration - how the guide presents this tension
+   * Should acknowledge multiple perspectives, not take sides
+   */
+  narration: string;
+  
+  /**
+   * How the guide acknowledges uncertainty
+   * MUST include hedging phrases like "scholars disagree", "the evidence is unclear"
+   */
+  uncertaintyAcknowledgment: string;
+  
+  /** The stop ID where this conflict is presented (optional) */
+  stopId?: string;
+}
+
+// ========== EMOTIONAL RANGE SYSTEM ==========
+// Every tour MUST have emotional variety
+// A flat emotional tone = failed tour
+
+/**
+ * Emotional tones the guide can express
+ * A tour must include variety - not all stops should have the same tone
+ */
+export type EmotionalTone = 
+  | "curiosity"      // "I wonder...", "What if...", "Have you ever noticed..."
+  | "wonder"         // "Isn't it remarkable...", "Just imagine...", "This still amazes me..."
+  | "discomfort"     // "This is uncomfortable to discuss...", "We have to acknowledge..."
+  | "admiration"     // "What incredible skill...", "I'm in awe of...", "This is masterful..."
+  | "critique"       // "But we should question...", "There's a problem here...", "Not everyone agrees..."
+  | "melancholy"     // "There's something sad about...", "This captures loss...", "The grief here..."
+  | "playfulness"    // "Here's something fun...", "Can you spot...", "I love this detail..."
+  | "reverence";     // "Stand quietly here...", "This is sacred...", "Take a moment to feel..."
+
+/**
+ * Emotional marker for a tour stop
+ */
+export interface StopEmotionalTone {
+  /** Primary emotional tone for this stop */
+  primaryTone: EmotionalTone;
+  /** Optional secondary tone for emotional depth */
+  secondaryTone?: EmotionalTone;
+  /** The spoken phrase that expresses this emotion */
+  expressionPhrase: string;
+}
+
+/**
+ * Validation result for emotional range across a tour
+ */
+export interface EmotionalRangeValidation {
+  isValid: boolean;
+  tonesPresent: EmotionalTone[];
+  tonesMissing: EmotionalTone[];
+  hasVariety: boolean;
+  reasons: string[];
+}
+
+/**
+ * Minimum required emotional tones for a valid tour
+ * A tour must include AT LEAST 3 different emotional tones
+ */
+export const MINIMUM_EMOTIONAL_TONES = 3;
+
+/**
+ * Required core emotions - at least ONE of these must appear
+ */
+export const REQUIRED_CORE_EMOTIONS: EmotionalTone[] = ["curiosity", "wonder"];
+
+/**
+ * Emotions that add depth - at least ONE of these should appear
+ */
+export const DEPTH_EMOTIONS: EmotionalTone[] = ["discomfort", "critique", "melancholy"];
+
+/**
+ * Validates emotional range across a tour
+ * A tour with flat emotional tone is NOT valid
+ */
+export function validateEmotionalRange(stops: VisitPlanStop[]): EmotionalRangeValidation {
+  const reasons: string[] = [];
+  const tonesPresent: EmotionalTone[] = [];
+  
+  // Collect all emotional tones from stops
+  for (const stop of stops) {
+    if (stop.narrative?.emotionalTone) {
+      const { primaryTone, secondaryTone } = stop.narrative.emotionalTone;
+      if (primaryTone && !tonesPresent.includes(primaryTone)) {
+        tonesPresent.push(primaryTone);
+      }
+      if (secondaryTone && !tonesPresent.includes(secondaryTone)) {
+        tonesPresent.push(secondaryTone);
+      }
+    }
+  }
+  
+  // Check for minimum variety
+  const hasEnoughVariety = tonesPresent.length >= MINIMUM_EMOTIONAL_TONES;
+  if (!hasEnoughVariety) {
+    reasons.push(
+      `FLAT EMOTIONAL TONE: Tour only has ${tonesPresent.length} emotional tones. ` +
+      `Minimum required is ${MINIMUM_EMOTIONAL_TONES}. ` +
+      `A flat emotional tone = failed tour.`
+    );
+  }
+  
+  // Check for core emotions (curiosity or wonder)
+  const hasCoreEmotion = REQUIRED_CORE_EMOTIONS.some(e => tonesPresent.includes(e));
+  if (!hasCoreEmotion) {
+    reasons.push(
+      `Missing core emotion: Tour must include either 'curiosity' or 'wonder'. ` +
+      `These are fundamental to engaging tour experiences.`
+    );
+  }
+  
+  // Check for depth emotions (discomfort, critique, or melancholy)
+  const hasDepthEmotion = DEPTH_EMOTIONS.some(e => tonesPresent.includes(e));
+  if (!hasDepthEmotion) {
+    reasons.push(
+      `Missing emotional depth: Tour should include at least one of 'discomfort', 'critique', or 'melancholy'. ` +
+      `Tours that only express positive emotions feel superficial.`
+    );
+  }
+  
+  // Identify missing tones for feedback
+  const allTones: EmotionalTone[] = ["curiosity", "wonder", "discomfort", "admiration", "critique", "melancholy", "playfulness", "reverence"];
+  const tonesMissing = allTones.filter(t => !tonesPresent.includes(t));
+  
+  return {
+    isValid: hasEnoughVariety && hasCoreEmotion && hasDepthEmotion,
+    tonesPresent,
+    tonesMissing,
+    hasVariety: hasEnoughVariety,
+    reasons,
+  };
+}
 
 /**
  * Source reference for provenance tracking
@@ -32,6 +190,70 @@ export interface ProvenanceInfo {
 }
 
 /**
+ * Rich narrative content for a tour stop - makes visitors CARE
+ * Every field is REQUIRED and must be specific (not generic)
+ */
+export interface TourStopNarrative {
+  /**
+   * Why this stop matters in the context of the tour/museum
+   * 2-3 sentences explaining significance, not just "this is important"
+   * Must answer: Why should someone stop here instead of walking past?
+   */
+  whyThisStopMatters: string;
+  
+  /**
+   * Specific visual details to notice
+   * Not generic "notice the brushwork" but specific: "Look at the figure's left hand - 
+   * the fingers are curled inward, a gesture the artist used to show grief"
+   */
+  whatToNotice: string;
+  
+  /**
+   * A human story - a person, moment, or conflict
+   * Every great stop has a HUMAN element: the artist's struggle, a historical moment,
+   * a person depicted, or a controversy. Must be specific and true.
+   */
+  humanStory: string;
+  
+  /**
+   * The emotional hook - why a human should care
+   * Connect to universal emotions: love, loss, ambition, fear, hope, rebellion
+   * Must answer: How does this relate to human experience?
+   */
+  emotionalHook: string;
+  
+  /**
+   * Natural spoken narration for the guide (30-60 seconds when read aloud)
+   * ~75-150 words. Should sound like a knowledgeable friend, not a textbook.
+   * Weaves together the above elements into compelling speech.
+   */
+  spokenNarration: string;
+  
+  /**
+   * Optional: Conflict or tension at this specific stop
+   * At least ONE stop in the tour MUST have a conflict
+   * The tour-level validation ensures this requirement is met
+   */
+  conflict?: TourConflict;
+  
+  /**
+   * REQUIRED: Emotional tone for this stop
+   * The guide must express genuine emotion, not deliver facts flatly
+   * A tour with flat emotional tone = failed tour
+   */
+  emotionalTone: StopEmotionalTone;
+}
+
+/**
+ * Validation result for a tour stop narrative
+ */
+export interface TourStopValidation {
+  isValid: boolean;
+  invalidFields: string[];
+  reasons: string[];
+}
+
+/**
  * A single stop in a museum tour
  */
 export interface VisitPlanStop {
@@ -45,22 +267,165 @@ export interface VisitPlanStop {
   sectionHint: string;
   /** Estimated duration at this stop in minutes */
   durationMin: number;
-  /** Short spoken text for TTS (legacy, use embodied fields) */
-  shortSpokenText: string;
-  /** Walking instruction to reach this stop (legacy, use transitionSpoken) */
+  
+  /** 
+   * REQUIRED: Rich narrative content that makes visitors care
+   * If any field is missing or generic, the stop is invalid
+   */
+  narrative: TourStopNarrative;
+  
+  /** Walking instruction to reach this stop */
   walkingInstruction: string;
-  /** Embodied arrival - spatial positioning when arriving at stop */
-  arrivalSpoken?: string;
-  /** Embodied look-at - directing attention spatially */
-  lookAtSpoken?: string;
-  /** Context about what they're seeing */
-  contextSpoken?: string;
   /** Transition to next stop - spatial movement */
   transitionSpoken?: string;
+  
   /** Data provenance label (legacy, use provenanceInfo) */
   dataProvenance: DataProvenance;
   /** Full provenance metadata with sources and confidence */
   provenanceInfo: ProvenanceInfo;
+  
+  // Legacy fields for backward compatibility (deprecated)
+  /** @deprecated Use narrative.spokenNarration instead */
+  shortSpokenText?: string;
+  /** @deprecated Use narrative fields instead */
+  arrivalSpoken?: string;
+  /** @deprecated Use narrative fields instead */
+  lookAtSpoken?: string;
+  /** @deprecated Use narrative fields instead */
+  contextSpoken?: string;
+}
+
+/**
+ * Generic/invalid phrases that indicate a stop narrative is not specific enough
+ */
+const GENERIC_PHRASES = [
+  // English
+  "this is important", "this is significant", "this is notable",
+  "notice the details", "look at the brushwork", "observe the technique",
+  "the artist was talented", "a masterpiece", "very famous",
+  "this piece is interesting", "worth seeing", "don't miss this",
+  "created during", "made in", "painted by",
+  // Filler phrases
+  "as you can see", "it goes without saying", "needless to say",
+  "it is believed", "some say", "many think",
+];
+
+/**
+ * Minimum word counts for narrative fields
+ */
+const NARRATIVE_MIN_WORDS = {
+  whyThisStopMatters: 20,    // 2-3 sentences
+  whatToNotice: 15,           // Specific visual detail
+  humanStory: 25,             // A real story needs substance
+  emotionalHook: 12,          // Connection to emotion
+  spokenNarration: 75,        // 30-60 seconds
+};
+
+const NARRATIVE_MAX_WORDS = {
+  spokenNarration: 175,       // Cap at ~70 seconds
+};
+
+/**
+ * Validates that a tour stop narrative is complete and specific
+ * Returns validation result with specific reasons for any failures
+ */
+export function validateTourStopNarrative(narrative: TourStopNarrative): TourStopValidation {
+  const invalidFields: string[] = [];
+  const reasons: string[] = [];
+  
+  // Only validate the text fields that have word count requirements
+  const fields = [
+    "whyThisStopMatters",
+    "whatToNotice", 
+    "humanStory",
+    "emotionalHook",
+    "spokenNarration",
+  ] as const;
+  
+  for (const field of fields) {
+    const value = narrative[field];
+    
+    // Check if field exists and is not empty
+    if (!value || typeof value !== "string" || value.trim().length === 0) {
+      invalidFields.push(field);
+      reasons.push(`${field} is missing or empty`);
+      continue;
+    }
+    
+    const wordCount = value.trim().split(/\s+/).length;
+    const minWords = NARRATIVE_MIN_WORDS[field];
+    const maxWords = NARRATIVE_MAX_WORDS[field as keyof typeof NARRATIVE_MAX_WORDS];
+    
+    // Check minimum word count
+    if (wordCount < minWords) {
+      invalidFields.push(field);
+      reasons.push(`${field} is too short (${wordCount} words, minimum ${minWords})`);
+      continue;
+    }
+    
+    // Check maximum word count (only for spokenNarration)
+    if (maxWords && wordCount > maxWords) {
+      invalidFields.push(field);
+      reasons.push(`${field} is too long (${wordCount} words, maximum ${maxWords})`);
+      continue;
+    }
+    
+    // Check for generic phrases
+    const lowerValue = value.toLowerCase();
+    for (const phrase of GENERIC_PHRASES) {
+      if (lowerValue.includes(phrase)) {
+        // Only flag if the generic phrase is a significant part of the content
+        // (avoid flagging if it's just incidental)
+        const phraseRatio = phrase.split(/\s+/).length / wordCount;
+        if (phraseRatio > 0.15) {
+          invalidFields.push(field);
+          reasons.push(`${field} contains generic phrase: "${phrase}"`);
+          break;
+        }
+      }
+    }
+  }
+  
+  // Additional validation: spokenNarration should weave in elements from other fields
+  if (!invalidFields.includes("spokenNarration") && narrative.spokenNarration) {
+    const narration = narrative.spokenNarration.toLowerCase();
+    let hasEmotionalElement = false;
+    let hasHumanElement = false;
+    
+    // Check for emotional language
+    const emotionalWords = ["feel", "heart", "soul", "passion", "love", "fear", "hope", "grief", "joy", "pain", "struggle", "triumph"];
+    hasEmotionalElement = emotionalWords.some(word => narration.includes(word));
+    
+    // Check for human references
+    const humanWords = ["he", "she", "they", "artist", "painter", "sculptor", "person", "man", "woman", "child", "family", "life", "death", "born", "died"];
+    hasHumanElement = humanWords.some(word => narration.includes(word));
+    
+    if (!hasEmotionalElement && !hasHumanElement) {
+      // This is a warning, not an automatic invalidation
+      reasons.push("spokenNarration may lack emotional/human connection (warning)");
+    }
+  }
+  
+  return {
+    isValid: invalidFields.length === 0,
+    invalidFields,
+    reasons,
+  };
+}
+
+/**
+ * Validates a complete tour stop
+ */
+export function validateVisitPlanStop(stop: VisitPlanStop): TourStopValidation {
+  if (!stop.narrative) {
+    return {
+      isValid: false,
+      invalidFields: ["narrative"],
+      reasons: ["Stop is missing narrative object entirely"],
+    };
+  }
+  
+  return validateTourStopNarrative(stop.narrative);
 }
 
 /**
@@ -79,16 +444,183 @@ export interface VisitPlan {
   estimatedDurationMin: number;
   /** Ordered list of stops (6-10 items) */
   stops: VisitPlanStop[];
+  
+  /**
+   * REQUIRED: All conflicts in the tour
+   * At least ONE conflict must be present for the tour to be valid
+   * A tour without conflict is NOT acceptable
+   */
+  conflicts: TourConflict[];
+}
+
+/**
+ * Validation result for a complete tour
+ */
+export interface TourValidation {
+  isValid: boolean;
+  hasConflict: boolean;
+  conflictTypes: ConflictType[];
+  hasEmotionalRange: boolean;
+  emotionalTonesPresent: EmotionalTone[];
+  invalidStops: { stopId: string; reasons: string[] }[];
+  tourLevelIssues: string[];
+}
+
+/**
+ * Validates that a complete tour meets all requirements
+ * CRITICAL: A tour without at least one conflict is NOT valid
+ */
+export function validateVisitPlan(plan: VisitPlan): TourValidation {
+  const invalidStops: { stopId: string; reasons: string[] }[] = [];
+  const tourLevelIssues: string[] = [];
+  
+  // Validate each stop
+  for (const stop of plan.stops) {
+    const stopValidation = validateVisitPlanStop(stop);
+    if (!stopValidation.isValid) {
+      invalidStops.push({
+        stopId: stop.id,
+        reasons: stopValidation.reasons,
+      });
+    }
+  }
+  
+  // Collect all conflicts (from tour level and from individual stops)
+  const allConflicts: TourConflict[] = [...(plan.conflicts || [])];
+  for (const stop of plan.stops) {
+    if (stop.narrative?.conflict) {
+      allConflicts.push(stop.narrative.conflict);
+    }
+  }
+  
+  const hasConflict = allConflicts.length > 0;
+  const conflictTypes = [...new Set(allConflicts.map(c => c.type))];
+  
+  // CRITICAL: Tour must have at least one conflict
+  if (!hasConflict) {
+    tourLevelIssues.push(
+      "INVALID TOUR: No conflict found. Every tour MUST include at least one conflict " +
+      "(cultural, moral, technological, or historical). " +
+      "A tour without tension or uncertainty is not acceptable. " +
+      "The guide must acknowledge that some matters are disputed, not settled."
+    );
+  }
+  
+  // Validate conflict quality
+  for (const conflict of allConflicts) {
+    const conflictValidation = validateConflict(conflict);
+    if (!conflictValidation.isValid) {
+      tourLevelIssues.push(...conflictValidation.reasons);
+    }
+  }
+  
+  // Check for minimum stops
+  if (plan.stops.length < 4) {
+    tourLevelIssues.push(`Tour has only ${plan.stops.length} stops. Minimum is 4 stops.`);
+  }
+  
+  // CRITICAL: Validate emotional range
+  // A tour with flat emotional tone = failed tour
+  const emotionalValidation = validateEmotionalRange(plan.stops);
+  if (!emotionalValidation.isValid) {
+    tourLevelIssues.push(...emotionalValidation.reasons);
+  }
+  
+  const hasEmotionalRange = emotionalValidation.isValid;
+  const emotionalTonesPresent = emotionalValidation.tonesPresent;
+  
+  return {
+    isValid: invalidStops.length === 0 && tourLevelIssues.length === 0 && hasConflict && hasEmotionalRange,
+    hasConflict,
+    conflictTypes,
+    hasEmotionalRange,
+    emotionalTonesPresent,
+    invalidStops,
+    tourLevelIssues,
+  };
+}
+
+/**
+ * Validates a single conflict for quality
+ */
+function validateConflict(conflict: TourConflict): { isValid: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  
+  // Check label
+  if (!conflict.label || conflict.label.length < 5) {
+    reasons.push("Conflict label is missing or too brief");
+  }
+  
+  // Check narration - must present the tension substantively
+  if (!conflict.narration || conflict.narration.length < 50) {
+    reasons.push("Conflict narration is missing or too brief (minimum 50 characters)");
+  }
+  
+  // Check uncertainty acknowledgment - MUST include hedging language
+  // The guide cannot present disputed matters as settled fact
+  if (!conflict.uncertaintyAcknowledgment) {
+    reasons.push("Conflict MUST include uncertainty acknowledgment - guide cannot present disputed matters as fact");
+  } else {
+    const uncertaintyPhrases = [
+      "scholars disagree", "debated", "disputed", "unclear", "uncertain",
+      "we can't know", "remains contested", "some argue", "others believe",
+      "the evidence suggests", "it's possible", "we may never know",
+      "historians differ", "open question", "multiple interpretations",
+      "not always", "don't always know", "not fully agree", "more questions than answers",
+      "wrestling with", "struggling with", "still argue", "never ends",
+    ];
+    const hasUncertainty = uncertaintyPhrases.some(phrase => 
+      conflict.uncertaintyAcknowledgment.toLowerCase().includes(phrase)
+    );
+    if (!hasUncertainty) {
+      reasons.push(
+        "Uncertainty acknowledgment MUST include hedging language like 'scholars disagree', " +
+        "'the evidence is unclear', 'we don't always know', etc. The guide must acknowledge tension, not settle it."
+      );
+    }
+  }
+  
+  return {
+    isValid: reasons.length === 0,
+    reasons,
+  };
 }
 
 /**
  * API response for tour generation
  */
+/**
+ * Error codes for tour generation failures
+ */
+export type TourGenerationErrorCode = 
+  | "INSUFFICIENT_MUSEUM_DATA"  // Not enough real exhibit data
+  | "MUSEUM_NOT_FOUND"          // Museum ID not recognized
+  | "VALIDATION_FAILED"         // Tour failed quality validation
+  | "PROVIDER_ERROR"            // External data provider failed
+  | "INTERNAL_ERROR";           // Unexpected server error
+
+/**
+ * Detailed error information for failed tour generation
+ */
+export interface TourGenerationErrorDetails {
+  museumId: string;
+  museumName?: string;
+  stopsFound?: number;
+  stopsRequired?: number;
+  suggestion?: string;
+  validationErrors?: string[];
+}
+
 export interface GenerateTourResponse {
   success: boolean;
   visitPlan?: VisitPlan;
   sessionId?: string;
-  error?: string;
+  /** Error code for programmatic handling */
+  error?: TourGenerationErrorCode | string;
+  /** Human-readable error message */
+  message?: string;
+  /** Additional error context */
+  details?: TourGenerationErrorDetails;
 }
 
 /**

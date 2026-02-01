@@ -13,6 +13,12 @@ import {
   createSimplerExplanation,
   createDeeperExplanation,
 } from "@/lib/micro-learning";
+import {
+  generateLiveGuideResponse,
+  validateQAResponse,
+  type LiveGuideQAResponse,
+} from "@/lib/live-guide-qa";
+import type { Language } from "@/lib/i18n/languages";
 
 interface QARequest {
   question: string;
@@ -28,6 +34,12 @@ interface QAResponse {
   answer?: string;
   /** Whether this was a follow-up question */
   isFollowUp?: boolean;
+  /** Full live guide response with acknowledgment and reconnection */
+  liveGuideResponse?: LiveGuideQAResponse;
+  /** Whether the tour is paused for Q&A */
+  tourPaused?: boolean;
+  /** Narrative reconnection phrase */
+  narrativeReconnection?: string;
   error?: string;
 }
 
@@ -328,6 +340,17 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
               confidence: dbStop.provenanceConfidence,
               note: dbStop.provenanceNote || undefined,
             },
+            narrative: {
+              whyThisStopMatters: dbStop.shortSpokenText || "This piece is significant.",
+              whatToNotice: "Take a moment to observe the details.",
+              humanStory: "Every artwork has a story behind it.",
+              emotionalHook: "Consider how this makes you feel.",
+              spokenNarration: dbStop.shortSpokenText || "",
+              emotionalTone: {
+                primaryTone: "curiosity",
+                expressionPhrase: "Let me share something fascinating with you...",
+              },
+            },
           };
 
           visitPlan = {
@@ -337,6 +360,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
             estimatedDurationMin: dbPlan.estimatedDurationMin,
             createdAt: dbPlan.createdAt.toISOString(),
             stops: [], // We don't need all stops for Q&A
+            conflicts: [], // Conflicts not needed for Q&A context
           };
         }
       } catch (err) {
@@ -345,7 +369,36 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
       }
     }
 
-    // Generate conversational answer
+    // Check if this is a follow-up question
+    const isFollowUp = conversationHistory.length > 0;
+
+    // Use Live Guide Q&A system for current stop context
+    if (currentStop) {
+      // Generate live guide response that pauses tour and reconnects to narrative
+      const liveGuideResponse = generateLiveGuideResponse({
+        question,
+        currentStop,
+        language: language as Language,
+        narrativeContext: currentStop.contextSpoken || currentStop.shortSpokenText,
+      });
+      
+      // Validate the response
+      const validation = validateQAResponse(liveGuideResponse);
+      if (!validation.isValid) {
+        console.warn("[/api/qa] Live guide response validation warnings:", validation.violations);
+      }
+      
+      return NextResponse.json({
+        success: true,
+        answer: liveGuideResponse.fullResponse,
+        isFollowUp,
+        liveGuideResponse,
+        tourPaused: true, // Tour is paused for Q&A
+        narrativeReconnection: liveGuideResponse.narrativeReconnection,
+      });
+    }
+
+    // Fallback: Generate conversational answer without stop context
     const answer = generateAnswer(
       question,
       museumId,
@@ -355,13 +408,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
       language
     );
 
-    // Check if this is a follow-up question
-    const isFollowUp = conversationHistory.length > 0;
-
     return NextResponse.json({
       success: true,
       answer,
       isFollowUp,
+      tourPaused: true,
     });
   } catch (error) {
     console.error("[/api/qa] Error:", error);

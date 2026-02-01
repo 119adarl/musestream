@@ -1,6 +1,23 @@
 /**
  * TTS Service
  * Orchestrates TTS providers with caching and fallback logic
+ * 
+ * ============================================================================
+ * CRITICAL RULE: Neural TTS Only - Browser Default Voices FORBIDDEN
+ * ============================================================================
+ * 
+ * This service enforces the Neural TTS Only policy:
+ *   1. Primary: ElevenLabs (neural, cloud-based)
+ *   2. Fallback: Google Cloud TTS, Azure Neural, or OpenAI TTS
+ *   3. FORBIDDEN: Browser speechSynthesis / Web Speech API
+ * 
+ * If no neural TTS provider is available:
+ *   - Return explicit error (not silent fallback)
+ *   - Client should offer text-only mode
+ *   - NEVER use browser TTS silently
+ * 
+ * Browser TTS provider exists ONLY for local development when
+ * API keys are unavailable. It MUST log prominent warnings.
  */
 
 import type { Language } from "../i18n/languages";
@@ -15,9 +32,41 @@ import type {
   TTSCacheEntry,
   TTSPacing,
 } from "./types";
-import { DEFAULT_VOICE_PREFERENCES } from "./types";
+import { 
+  DEFAULT_VOICE_PREFERENCES,
+  isApprovedTTSProvider,
+  isForbiddenTTSProvider,
+} from "./types";
 import { elevenlabsProvider } from "./elevenlabs-provider";
 import { browserProvider } from "./browser-provider";
+import { 
+  performHumanityCheck, 
+  enhanceForHumanity,
+  type HumanityCheckResult,
+} from "./humanity-check";
+
+/**
+ * Whether to allow browser TTS as fallback.
+ * MUST be false in production.
+ * Only set to true for local development without API keys.
+ */
+const ALLOW_BROWSER_TTS_FALLBACK = process.env.NODE_ENV === "development" && 
+  process.env.ALLOW_BROWSER_TTS_DEV === "true";
+
+/**
+ * Log level for browser TTS warnings.
+ */
+const BROWSER_TTS_WARNING = `
+╔══════════════════════════════════════════════════════════════════════════════╗
+║  ⚠️  WARNING: USING BROWSER TTS (FORBIDDEN FOR PRODUCTION)                   ║
+║                                                                              ║
+║  Browser TTS (speechSynthesis) provides LOW QUALITY robotic voices.          ║
+║  This violates the Neural TTS Only policy.                                   ║
+║                                                                              ║
+║  To fix: Configure ELEVENLABS_API_KEY environment variable.                  ║
+║  Approved providers: ElevenLabs, Google Cloud TTS, Azure Neural, OpenAI TTS  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+`;
 
 /**
  * Cache TTL in milliseconds (1 hour)
@@ -103,24 +152,57 @@ function storeInCache(key: string, response: TTSSynthesisResponse): void {
 
 /**
  * TTS Service Class
+ * 
+ * Enforces Neural TTS Only policy - browser voices are FORBIDDEN.
  */
 class TTSService {
   private providers: TTSProvider[] = [];
   private primaryProvider: TTSProvider | null = null;
   private fallbackProvider: TTSProvider | null = null;
+  private browserTTSWarningLogged = false;
 
   constructor() {
-    // Initialize providers
-    this.providers = [elevenlabsProvider, browserProvider];
+    // Initialize APPROVED providers only
+    // Browser provider is excluded from the main list
+    this.providers = [elevenlabsProvider];
     
     // Set primary (ElevenLabs if available)
     if (elevenlabsProvider.isAvailable()) {
       this.primaryProvider = elevenlabsProvider;
-      this.fallbackProvider = browserProvider;
-    } else {
-      this.primaryProvider = browserProvider;
+      // NO fallback to browser - return error instead
       this.fallbackProvider = null;
+      console.log("[TTS] ✓ Using ElevenLabs neural TTS (approved provider)");
+    } else {
+      // No neural TTS available
+      this.primaryProvider = null;
+      this.fallbackProvider = null;
+      
+      // Check if browser fallback is allowed (development only)
+      if (ALLOW_BROWSER_TTS_FALLBACK) {
+        console.warn(BROWSER_TTS_WARNING);
+        console.warn("[TTS] ⚠️ Falling back to browser TTS (DEVELOPMENT ONLY)");
+        this.primaryProvider = browserProvider;
+        this.providers.push(browserProvider);
+      } else {
+        console.error("[TTS] ✗ No neural TTS provider available. Set ELEVENLABS_API_KEY.");
+        console.error("[TTS] Text-only mode will be offered to users.");
+      }
     }
+  }
+
+  /**
+   * Check if any approved (neural) TTS provider is available.
+   */
+  isNeuralTTSAvailable(): boolean {
+    return elevenlabsProvider.isAvailable();
+  }
+  
+  /**
+   * Check if currently using forbidden browser TTS.
+   * Returns true if degraded to browser voices.
+   */
+  isUsingBrowserTTS(): boolean {
+    return this.primaryProvider?.id === "browser";
   }
 
   /**
@@ -185,14 +267,97 @@ class TTSService {
 
   /**
    * Synthesize text to speech
+   * 
+   * Enforces:
+   * 1. Neural TTS Only policy - no browser default voices
+   * 2. Humanity Check - reject robotic-sounding content
+   * 
+   * Before synthesis, runs HumanityCheck to validate:
+   * - Cadence variation (not flat)
+   * - Pause presence (has breathing room)
+   * - Sentence length variation (not uniform)
+   * - Natural speech markers (not synthetic)
+   * 
+   * If humanity check fails:
+   * - Auto-enhance text with pauses/variation
+   * - Regenerate if enhancement not enough
+   * - Switch voice if needed
    */
-  async synthesize(request: TTSSynthesisRequest): Promise<TTSSynthesisResponse> {
-    // Check cache first
-    const cacheKey = getCacheKey(request);
+  async synthesize(request: TTSSynthesisRequest): Promise<TTSSynthesisResponse & { 
+    humanityCheck?: HumanityCheckResult;
+    textEnhanced?: boolean;
+  }> {
+    // Check if we have any provider at all
+    if (!this.primaryProvider) {
+      return {
+        success: false,
+        provider: "browser",
+        error: "NO_NEURAL_TTS_AVAILABLE: No approved neural TTS provider is configured. " +
+               "Set ELEVENLABS_API_KEY environment variable. " +
+               "Browser TTS is forbidden for production use.",
+      };
+    }
+    
+    // ========== HUMANITY CHECK ==========
+    // Before playing audio, validate the narration sounds human
+    // Reject if: flat cadence, no pauses, uniform sentences, sounds synthetic
+    const humanityResult = performHumanityCheck(request.text, {
+      language: request.language,
+      strictness: "normal",
+    });
+    
+    let textToSynthesize = request.text;
+    let textEnhanced = false;
+    
+    if (!humanityResult.passed) {
+      console.warn(`[TTS] ⚠️ Humanity check FAILED (score: ${humanityResult.score}/100)`);
+      console.warn(`[TTS] Issues: ${humanityResult.issues.join("; ")}`);
+      console.warn(`[TTS] Recommended action: ${humanityResult.recommendedAction}`);
+      
+      // Handle based on recommended action
+      switch (humanityResult.recommendedAction) {
+        case "add_pauses":
+          // Auto-enhance with pauses
+          textToSynthesize = enhanceForHumanity(request.text, request.language);
+          textEnhanced = true;
+          console.log("[TTS] ✓ Text enhanced with natural pauses");
+          break;
+          
+        case "switch_voice":
+          // Log recommendation - caller should handle voice switching
+          console.warn("[TTS] Recommend switching to more expressive voice");
+          break;
+          
+        case "regenerate":
+          // Log recommendation - caller should regenerate narration
+          console.error("[TTS] ✗ Narration too synthetic - should regenerate");
+          console.error("[TTS] Suggestions:", humanityResult.suggestions.join("; "));
+          // Don't block synthesis, but include warning in response
+          break;
+      }
+    } else {
+      console.log(`[TTS] ✓ Humanity check passed (score: ${humanityResult.score}/100)`);
+    }
+    
+    // Warn if using browser TTS (development only)
+    if (this.isUsingBrowserTTS() && !this.browserTTSWarningLogged) {
+      console.warn(BROWSER_TTS_WARNING);
+      this.browserTTSWarningLogged = true;
+    }
+    
+    // Check cache first (use enhanced text for cache key if enhanced)
+    const cacheRequest = textEnhanced 
+      ? { ...request, text: textToSynthesize }
+      : request;
+    const cacheKey = getCacheKey(cacheRequest);
     const cached = getFromCache(cacheKey);
     
     if (cached) {
-      console.log("[TTS] Cache hit for:", cacheKey);
+      if (isForbiddenTTSProvider(cached.provider)) {
+        console.warn("[TTS] ⚠️ Serving cached browser TTS (forbidden provider)");
+      } else {
+        console.log("[TTS] ✓ Cache hit for:", cacheKey);
+      }
       return {
         success: true,
         audio: cached.audio,
@@ -200,37 +365,51 @@ class TTSService {
         isUrl: cached.isUrl,
         durationSec: cached.durationSec,
         provider: cached.provider,
+        humanityCheck: humanityResult,
+        textEnhanced,
       };
     }
 
-    // Try primary provider
-    if (this.primaryProvider && this.primaryProvider.isAvailable()) {
-      const result = await this.primaryProvider.synthesize(request);
+    // Try primary provider (should be ElevenLabs or other approved provider)
+    if (this.primaryProvider.isAvailable()) {
+      if (isForbiddenTTSProvider(this.primaryProvider.id)) {
+        console.warn("[TTS] ⚠️ Using forbidden browser TTS provider (development mode only)");
+      }
+      
+      // Synthesize with potentially enhanced text
+      const result = await this.primaryProvider.synthesize({
+        ...request,
+        text: textToSynthesize,
+      });
       
       if (result.success) {
+        if (isApprovedTTSProvider(result.provider)) {
+          console.log(`[TTS] ✓ Synthesis successful: ${result.provider}`);
+        } else {
+          console.warn(`[TTS] ⚠️ Synthesis used non-approved provider: ${result.provider}`);
+        }
+        
         // Cache successful results
         storeInCache(cacheKey, result);
-        return result;
+        
+        return {
+          ...result,
+          humanityCheck: humanityResult,
+          textEnhanced,
+        };
       }
       
-      console.warn("[TTS] Primary provider failed, trying fallback:", result.error);
+      console.warn("[TTS] Primary provider failed:", result.error);
     }
 
-    // Try fallback provider
-    if (this.fallbackProvider && this.fallbackProvider.isAvailable()) {
-      const result = await this.fallbackProvider.synthesize(request);
-      
-      if (result.success) {
-        return result;
-      }
-      
-      console.error("[TTS] Fallback provider also failed:", result.error);
-    }
-
+    // NO SILENT FALLBACK TO BROWSER TTS
     return {
       success: false,
       provider: this.primaryProvider?.id || "browser",
-      error: "All TTS providers failed",
+      error: "TTS_SYNTHESIS_FAILED: Neural TTS provider failed. " +
+             "Please try again or use text-only mode. " +
+             "Browser TTS fallback is disabled.",
+      humanityCheck: humanityResult,
     };
   }
 

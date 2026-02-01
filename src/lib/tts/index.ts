@@ -61,4 +61,31 @@ export type {
 export {
   TTS_PACING_RATES,
   DEFAULT_VOICE_PREFERENCES,
+  // Neural TTS Only policy enforcement
+  APPROVED_TTS_PROVIDERS,
+  FORBIDDEN_TTS_PROVIDERS,
+  isApprovedTTSProvider,
+  isForbiddenTTSProvider,
 } from "./types";
+
+export type {
+  ApprovedTTSProviderType,
+} from "./types";
+
+// Humanity Check - validate audio sounds human before playing
+export {
+  performHumanityCheck,
+  validateBeforePlay,
+  quickHumanityCheck,
+  enhanceForHumanity,
+  PAUSE_MARKERS,
+  NATURAL_MARKERS,
+  CHECK_WEIGHTS,
+  DEFAULT_MIN_SCORE,
+} from "./humanity-check";
+
+export type {
+  HumanityCheckResult,
+  HumanityCheckOptions,
+  CheckDetail,
+} from "./humanity-check";

@@ -1,6 +1,39 @@
 /**
  * TTS Provider Types and Interfaces
  * Defines the contract for text-to-speech providers
+ * 
+ * ============================================================================
+ * CRITICAL RULE: Neural TTS Only - Browser/OS Default Voices FORBIDDEN
+ * ============================================================================
+ * 
+ * The TTS engine MUST be:
+ *   1. NEURAL - Not concatenative or formant-based synthesis
+ *   2. CLOUD-BASED or HIGH-QUALITY LOCAL - No browser defaults
+ *   3. EXPLICITLY NAMED IN CODE - Every voice must be traceable
+ * 
+ * APPROVED TTS PROVIDERS (explicitly named):
+ *   - ElevenLabs (primary): Neural, cloud-based, high quality
+ *   - Google Cloud TTS (WaveNet/Neural2): Neural, cloud-based
+ *   - Azure Cognitive Services (Neural): Neural, cloud-based
+ *   - Amazon Polly (Neural): Neural, cloud-based
+ *   - OpenAI TTS: Neural, cloud-based
+ * 
+ * FORBIDDEN:
+ *   - window.speechSynthesis (browser default)
+ *   - SpeechSynthesisUtterance (Web Speech API)
+ *   - OS system voices (macOS Say, Windows SAPI, etc.)
+ *   - Any voice not explicitly identified by name/ID
+ *   - Fallback to browser TTS under ANY circumstances
+ * 
+ * If neural TTS is unavailable, the system MUST:
+ *   - Display a clear error message
+ *   - Offer text-only mode as alternative
+ *   - NEVER silently fall back to browser voices
+ * 
+ * Detection: If speechSynthesis or SpeechSynthesisUtterance is detected
+ * in TTS playback code, it MUST be replaced or blocked.
+ * 
+ * Violation = degraded user experience = unacceptable.
  */
 
 import type { Language } from "../i18n/languages";
@@ -51,8 +84,55 @@ export interface VoiceProfile {
 
 /**
  * TTS provider types
+ * 
+ * APPROVED NEURAL PROVIDERS:
+ *   - elevenlabs: Primary provider, highest quality
+ *   - google: Google Cloud TTS (WaveNet/Neural2)
+ *   - azure: Azure Cognitive Services (Neural voices)
+ *   - openai: OpenAI TTS
+ *   - amazon: Amazon Polly (Neural voices)
+ * 
+ * FORBIDDEN (legacy, for migration only):
+ *   - browser: Web Speech API - FORBIDDEN for production use
  */
-export type TTSProviderType = "elevenlabs" | "browser" | "google" | "azure";
+export type TTSProviderType = "elevenlabs" | "browser" | "google" | "azure" | "openai" | "amazon";
+
+/**
+ * Approved neural TTS providers only.
+ * Browser TTS is explicitly excluded.
+ */
+export type ApprovedTTSProviderType = Exclude<TTSProviderType, "browser">;
+
+/**
+ * List of approved neural TTS providers.
+ * Any provider not in this list should trigger an error.
+ */
+export const APPROVED_TTS_PROVIDERS: ApprovedTTSProviderType[] = [
+  "elevenlabs",
+  "google", 
+  "azure",
+  "openai",
+  "amazon",
+];
+
+/**
+ * Check if a provider is approved (neural, not browser default).
+ */
+export function isApprovedTTSProvider(provider: TTSProviderType): provider is ApprovedTTSProviderType {
+  return APPROVED_TTS_PROVIDERS.includes(provider as ApprovedTTSProviderType);
+}
+
+/**
+ * FORBIDDEN TTS providers - must never be used in production.
+ */
+export const FORBIDDEN_TTS_PROVIDERS: TTSProviderType[] = ["browser"];
+
+/**
+ * Check if a provider is forbidden.
+ */
+export function isForbiddenTTSProvider(provider: TTSProviderType): boolean {
+  return FORBIDDEN_TTS_PROVIDERS.includes(provider);
+}
 
 /**
  * Guide character types for voice selection

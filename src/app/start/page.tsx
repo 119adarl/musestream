@@ -414,7 +414,15 @@ export default function StartPage() {
       const generateData = await generateRes.json();
 
       if (!generateData.success || !generateData.visitPlan) {
-        throw new Error("Failed to generate tour");
+        // Handle specific error codes with helpful messages
+        if (generateData.error === "INSUFFICIENT_MUSEUM_DATA") {
+          const details = generateData.details;
+          throw new Error(
+            `${selectedMuseum?.name || "This museum"} doesn't have enough exhibit data yet. ` +
+            `Try "${details?.suggestion || "a museum with verified data"}" instead.`
+          );
+        }
+        throw new Error(generateData.message || "Failed to generate tour");
       }
 
       // Success - navigate to visit

@@ -107,7 +107,7 @@ export function updateProfile(
 ): InterestProfile {
   const classification = classifyExhibit(
     stop.title,
-    stop.contextSpoken || stop.shortSpokenText,
+    stop.contextSpoken || stop.shortSpokenText || "",
     stop.sectionHint
   );
   
@@ -194,7 +194,7 @@ export function calculateMatchScore(
 ): { score: number; matchedCategories: string[] } {
   const classification = classifyExhibit(
     stop.title,
-    stop.contextSpoken || stop.shortSpokenText,
+    stop.contextSpoken || stop.shortSpokenText || "",
     stop.sectionHint
   );
   
@@ -289,7 +289,7 @@ export function generateRecommendations(
       
       const classification = classifyExhibit(
         stop.stop.title,
-        stop.stop.contextSpoken || stop.stop.shortSpokenText,
+        stop.stop.contextSpoken || stop.stop.shortSpokenText || "",
         stop.stop.sectionHint
       );
       

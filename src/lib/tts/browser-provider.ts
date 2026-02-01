@@ -1,7 +1,26 @@
 /**
- * Browser TTS Provider (Fallback)
- * Uses the Web Speech API for basic text-to-speech
- * Used as fallback when ElevenLabs is unavailable
+ * Browser TTS Provider (DEPRECATED - FORBIDDEN FOR PRODUCTION)
+ * 
+ * ============================================================================
+ * WARNING: THIS PROVIDER IS FORBIDDEN FOR PRODUCTION USE
+ * ============================================================================
+ * 
+ * Browser TTS (Web Speech API) is FORBIDDEN because:
+ *   - Uses OS default voices, not neural synthesis
+ *   - Quality is inconsistent across browsers/platforms
+ *   - Sounds robotic and impersonal
+ *   - Violates the Neural TTS Only policy
+ * 
+ * This file exists ONLY for:
+ *   - Development/testing when API keys are unavailable
+ *   - Graceful degradation with clear user warning
+ * 
+ * In production, if no neural TTS is available:
+ *   - Display error message to user
+ *   - Offer text-only mode
+ *   - NEVER silently use browser TTS
+ * 
+ * @deprecated Use ElevenLabs, Google Cloud TTS, or Azure Neural TTS instead.
  */
 
 import type { Language } from "../i18n/languages";

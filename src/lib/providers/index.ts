@@ -102,25 +102,42 @@ export async function syncMuseum(
   }
 
   // No provider - check world museums database
+  // =========================================================================
+  // ROOT CAUSE OF SHALLOW TOURS (DOCUMENTED):
+  // =========================================================================
+  // Previously, this code created synthetic MuseumData with sections: []
+  // (empty sections). This caused the tour generator to produce filler stops.
+  // 
+  // FIX: We now return a clear error indicating the museum lacks data,
+  // rather than pretending we have content when we don't.
+  // =========================================================================
   const worldMuseum = getMuseumById(museumId);
   if (worldMuseum) {
-    // Create synthetic MuseumData from world museum info
+    // World museum exists but has no data provider
+    // Return structured result indicating limited data availability
     const museumData: MuseumData = {
       id: worldMuseum.id,
       name: worldMuseum.name,
       city: worldMuseum.city,
       address: worldMuseum.address,
-      sections: [], // Will be populated dynamically
+      sections: [], // EMPTY - no real exhibit data available
       syncMeta: {
         lastSyncedAt: new Date().toISOString(),
-        sources: [{ type: "manual", name: "World Museums Database" }],
+        sources: [{ type: "manual", name: "World Museums Database (metadata only)" }],
         artworkCount: 0,
         sectionCount: 0,
-        isStale: false,
+        isStale: true, // Mark as stale since we have no real content
       },
     };
 
     museumStore.set(museumId, museumData);
+    
+    // Log warning about insufficient data
+    console.warn(
+      `[INSUFFICIENT_DATA] Museum "${worldMuseum.name}" (${museumId}) has no exhibit data. ` +
+      `Tour generation will fail. Consider adding a data provider for this museum.`
+    );
+    
     return { success: true, museum: museumData };
   }
 

@@ -19,6 +19,167 @@ NON-NEGOTIABLES
 3) Tour must auto-start: after generation finishes, the guide begins speaking within 5 seconds.
 4) Accuracy: never hallucinate. Every answer m grounded with sources and confidence labels.
 5) Simple UX: user can start a spoken tour in under 30 seconds.
+6) GALLERY NARRATION POLICY: Gallery numbers must NEVER be the focus of narration.
+   - ALLOWED (navigation only): "We're heading to Gallery 3", "Follow me to the next gallery"
+   - FORBIDDEN (substance of stop): "Welcome to Gallery 3", "Gallery 3 contains...", stop titles like "Gallery 5"
+   - All narration must be OBJECT-FIRST or STORY-FIRST: "Before you stands Monet's Water Lilies..."
+   - Violation = generation failure.
+7) FIRST-PERSON GUIDE VOICE POLICY: This is a HUMAN-LED WALK, not an audio description.
+   - REQUIRED TONE (guide is physically present with visitor):
+     * "Stand with me here…"
+     * "Notice this detail…"
+     * "Most people miss this…"
+     * "Let me tell you why this matters…"
+     * "Come closer with me…"
+     * "Here's what I love about this…"
+   - FORBIDDEN TONE:
+     * Encyclopedic: "This painting was created in 1889 and depicts..."
+     * Instructional signage: "The viewer will observe..."
+     * Audio label style: "Oil on canvas, 73.7 × 92.1 cm..."
+     * Third-person: "Visitors often notice..."
+     * Passive voice: "It can be seen that..."
+   - Violation = generation failure.
+8) TOUR PACING POLICY: Tours MUST follow a natural narrative arc.
+   - EARLY STOPS (first 25%): Short, accessible, inviting. Build comfort. NO heavy info.
+   - MIDDLE STOPS (25%-75%): Deeper, more complex. Rich stories, detailed observations.
+   - LATE STOPS (final 25%): Reflective, connective. Tie themes together.
+   - REJECTED TOURS:
+     * Heavy info dump in early stops
+     * Same depth/complexity throughout (flat pacing)
+     * Late stops that ignore earlier content
+     * No narrative progression
+   - Violation = generation failure.
+9) TOUR CLOSING POLICY: Every tour MUST end with a proper human closing.
+   - REQUIRED CLOSING ELEMENTS (in order):
+     1. REFLECTION: "What we've really seen today..." (look back, connect threads)
+     2. PRESENT-DAY CONNECTION: "This matters today because..." (relevance to visitor's life)
+     3. HUMAN THANK-YOU: "Thank you for walking with me..." (genuine appreciation)
+   - FORBIDDEN ENDINGS:
+     * Abrupt: "That's all the stops on the tour."
+     * Logistical: "The exit is to your left." / "Gift shop is..."
+     * Factual: "This museum was founded in..."
+     * Generic: "Thank you for visiting."
+   - Violation = generation failure.
+10) LIVE GUIDE Q&A POLICY: Questions must integrate naturally into the tour.
+   - QUESTIONS PAUSE THE TOUR:
+     * Guide stops mid-narrative
+     * Acknowledges the question: "Oh, good question..." / "I'm glad you asked..."
+     * Gives full attention before answering
+   - ANSWERS REFERENCE CURRENT STOP:
+     * Connect every answer to what we're looking at
+     * "Looking at [piece] here..." / "Right here, you can see..."
+     * No generic encyclopedic answers disconnected from the object
+   - RECONNECT TO NARRATIVE AFTER ANSWERING:
+     * "But coming back to what we're looking at here..."
+     * "As I was saying before you asked..."
+     * "And that brings us back to this..."
+   - FORBIDDEN Q&A PATTERNS:
+     * Chatbot language: "Your question has been received"
+     * Abrupt returns: Immediately continuing without bridge
+     * Generic answers: Not referencing the current stop
+     * Corporate tone: "I'm sorry, but I cannot..."
+   - Q&A must feel like a live guide responding, not a chatbot.
+11) VOICE COMPARISON POLICY: Use the voice comparison tool before selecting default voices.
+   - SAME NARRATION, MULTIPLE VOICES:
+     * Play identical text through all candidate voices
+     * Use real museum narration samples (hooks, stories, transitions)
+     * Include varied content types for thorough evaluation
+   - CHOOSE MOST HUMAN-SOUNDING:
+     * Evaluate: naturalness, warmth, clarity, emotional range, museum fit
+     * Score each voice on all criteria (0-10)
+     * Rank voices and select the best overall
+   - LOCK AS DEFAULT:
+     * Selected voice becomes the locked default for its language/personality/gender
+     * Stored with developer name, timestamp, and rationale
+     * Prevents accidental voice changes in production
+   - REJECT SIMILAR VOICES:
+     * Voices with same gender + same personality = too similar (reject)
+     * Similarity threshold: 75%
+     * Only compare voices that offer distinct character
+   - API: POST /api/voice/compare for samples, ?action=lock to lock, ?action=evaluate for scoring
+8) CONFLICT REQUIREMENT: Every tour MUST include at least one conflict or tension.
+   - REQUIRED TYPES (at least one per tour):
+     * Cultural conflict: clashing values, traditions, or worldviews
+     * Moral conflict: ethical dilemmas, right vs. wrong debates
+     * Technological conflict: old vs. new methods, innovation struggles
+     * Historical disagreement: disputed facts, competing narratives
+   - The guide MUST acknowledge uncertainty or tension:
+     * "Scholars still disagree about..."
+     * "This raises an uncomfortable question..."
+     * "Not everyone sees it this way..."
+     * "The debate continues to this day..."
+   - FORBIDDEN: Sanitized narratives that avoid all controversy
+   - A tour without conflict = generation failure.
+9) INTENTIONAL SILENCE REQUIREMENT: Every tour MUST include at least one silence moment.
+   - At least one stop must include: "Let's stop talking for a moment and just look."
+   - Silence duration: 5-10 seconds (intentional, not accidental)
+   - EXAMPLE SILENCE PROMPTS:
+     * "Let's stop talking for a moment and just look."
+     * "I'm going to be quiet now. Just take it in."
+     * "No words for this one. Just... be here with it."
+     * "Sometimes the best thing a guide can do is shut up. This is one of those times."
+     * "Take a breath. Really see it. I'll wait."
+   - WHY: Gives visitors time to form their own impressions, prevents tour fatigue
+   - A tour without silence = rushed, impersonal, failed.
+10) MEANING OVER FACTS: Narration must PRIORITIZE meaning over facts.
+   - REQUIRED STRUCTURE (in this order):
+     1. MEANING: "This object exists because..." (why does this matter?)
+     2. CONTEXT: Only what's needed to illuminate the meaning
+     3. OPTIONAL FACTS: Dates/names only if they pass the "So What?" test
+   - GOOD EXAMPLE:
+     "This exists because someone was terrified of being forgotten.
+      They commissioned the greatest artist of their time to make sure
+      their face would outlast their body. That artist was Rembrandt."
+   - BAD EXAMPLE (facts without meaning):
+     "This is a portrait by Rembrandt van Rijn, painted in 1654.
+      Oil on canvas, 72 x 58 cm."
+   - FORBIDDEN:
+     * Leading with dates: "In 1654..."
+     * Leading with dimensions: "This 72 x 58 cm painting..."
+     * Leading with medium: "Oil on canvas..."
+     * Listing facts without explaining why they matter
+     * Encyclopedia-style descriptions
+   - Every fact must pass the "So What?" test
+   - Facts without meaning = generation failure.
+11) NEURAL TTS ONLY: Browser/OS default voices are FORBIDDEN.
+   - The TTS engine MUST be:
+     * NEURAL - Not concatenative or formant-based synthesis
+     * CLOUD-BASED or HIGH-QUALITY LOCAL - No browser defaults
+     * EXPLICITLY NAMED IN CODE - Every voice must be traceable
+   - APPROVED PROVIDERS (explicitly named):
+     * ElevenLabs (primary)
+     * Google Cloud TTS (WaveNet/Neural2)
+     * Azure Cognitive Services (Neural)
+     * Amazon Polly (Neural)
+     * OpenAI TTS
+   - FORBIDDEN:
+     * window.speechSynthesis (browser default)
+     * SpeechSynthesisUtterance (Web Speech API)
+     * OS system voices (macOS Say, Windows SAPI, etc.)
+     * Silent fallback to browser TTS under ANY circumstances
+   - If neural TTS unavailable:
+     * Display clear error message
+     * Offer text-only mode
+     * NEVER silently fall back to browser voices
+   - Browser TTS in production = degraded experience = failure.
+12) HUMANITY CHECK: Before playing audio, validate it sounds human.
+   - REJECT audio if:
+     * FLAT CADENCE: No variation in rhythm, monotone delivery
+     * NO PAUSES: Continuous text without breathing room
+     * UNIFORM SENTENCE LENGTH: All sentences same length (robotic pattern)
+     * SOUNDS SYNTHETIC: Missing natural speech markers
+   - REQUIRED natural markers:
+     * Conversational starters: "You know...", "Here's the thing..."
+     * Direct address: "Notice how...", "Look at this..."
+     * Uncertainty/hedging: "Perhaps...", "It seems like..."
+     * Emotional language: "beautiful", "fascinating", "moving"
+     * Varied sentence lengths (mix short and long)
+     * Pause markers: "...", "—", commas, [SILENCE: X seconds]
+   - If check fails:
+     * auto_pauses: Enhance text with natural pauses
+     * switch_voice: Use more expressive voice
+     * regenerate: Regenerate narration with more variation
+   - Robotic audio = failed tour.
 
 SCOPE + REALISM (non-biased constraints)
 We cannot guarantee perfect exhibit-level accuracy for every museum globally unless the museum provides structured data or we have a reliable official data source.
@@ -40,6 +201,30 @@ Use:
 If the user insists on Base44 as backend later, keep provider interfaces abstract so the backend can be swapped.
 
 VOICE SYSTEM (must sound human & soothing)
+
+CRITICAL: NEURAL TTS ONLY - BROWSER/OS DEFAULT VOICES FORBIDDEN
+- The TTS engine MUST be:
+  * NEURAL - Not concatenative or formant-based synthesis
+  * CLOUD-BASED or HIGH-QUALITY LOCAL - No browser defaults
+  * EXPLICITLY NAMED IN CODE - Every voice must be traceable
+- APPROVED TTS PROVIDERS (explicitly named):
+  * ElevenLabs (primary): Neural, cloud-based, high quality
+  * Google Cloud TTS (WaveNet/Neural2): Neural, cloud-based
+  * Azure Cognitive Services (Neural): Neural, cloud-based
+  * Amazon Polly (Neural): Neural, cloud-based
+  * OpenAI TTS: Neural, cloud-based
+- FORBIDDEN:
+  * window.speechSynthesis (browser default)
+  * SpeechSynthesisUtterance (Web Speech API)
+  * OS system voices (macOS Say, Windows SAPI, etc.)
+  * Any voice not explicitly identified by name/ID
+  * Silent fallback to browser TTS under ANY circumstances
+- If neural TTS is unavailable:
+  * Display a clear error message
+  * Offer text-only mode as alternative
+  * NEVER silently fall back to browser voices
+- Violation = degraded user experience = unacceptable
+
 Use a high-quality TTS provider and implement:
 - “short_spoken” (1–3 sentences) always generated first, auto-played.
 - “long_form” as optional deeper explanation.

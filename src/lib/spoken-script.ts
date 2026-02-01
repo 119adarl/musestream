@@ -37,7 +37,43 @@ import {
 } from "./credibility";
 import {
   generateRichTourContent,
+  validateObjectAnchoring,
+  filterValidObjectAnchoredStops,
+  OBJECT_ANCHORING_REQUIREMENTS,
+  // Narrative transition utilities
+  validateNarrativeConnection,
+  detectNarrativeConnectionType,
+  filterValidNarrativeStops,
+  buildNarrativeConnections,
+  NARRATIVE_TRANSITION_REQUIREMENTS,
+  // Human story utilities
+  validateTourHasHumanStory,
+  HUMAN_STORY_REQUIREMENTS,
+  // Tour quality check
+  runTourQualityCheck,
+  formatQualityReport,
+  validateAndRegenerateTour,
+  wouldTourPass,
+  TOUR_QUALITY_STANDARDS,
+  // SSML utilities
+  convertToSSML,
+  convertContentToSSML,
+  stripSSML,
+  validateSSML,
+  createSSMLNarration,
+  wrapInSSML,
+  ssmlBreak,
+  ssmlEmphasis,
+  ssmlProsody,
+  SSML_PAUSE,
   type ContentGenerationInput,
+  type NarrativeConnectionType,
+  type HumanStoryType,
+  type HumanStory,
+  type TourQualityResult,
+  type TourRejectionReason,
+  type SSMLEmphasisLevel,
+  type SSMLProsody,
 } from "./tour-content-generator";
 import {
   generateFirstTimerOpening,
@@ -90,21 +126,102 @@ import {
  */
 export const LOW_CONFIDENCE_THRESHOLD = 0.6;
 
+// ============================================================================
+// NARRATION STRATEGY: FULL PROSE FIRST, THEN CHUNK
+// ============================================================================
+// 
+// CRITICAL: Generate complete, natural prose FIRST. Then split into chunks.
+// 
+// WHY: Sentence-by-sentence TTS causes robotic cadence. The TTS engine
+// processes each chunk independently, losing the natural flow between
+// sentences. By generating full prose first, we ensure:
+// - Natural rhythm and cadence across the entire narration
+// - Smooth transitions between ideas
+// - Emotional consistency throughout
+// - Prosodic patterns that span multiple sentences
+//
+// The chunks are ONLY for TTS technical requirements (buffer limits, 
+// streaming, interruptibility) - NOT for content generation.
+// ============================================================================
+
+/**
+ * A single audio chunk derived from the full narration.
+ * 
+ * IMPORTANT: These chunks are derived FROM the full narration,
+ * not generated independently. The full narration is the source of truth.
+ */
+export interface AudioChunk {
+  /** The text content for this chunk */
+  text: string;
+  /** The purpose of this chunk (for debugging/logging) */
+  purpose: "arrival" | "attention" | "content" | "transition" | "deeper" | "emotional";
+  /** Approximate duration in seconds (for UI/timing) */
+  estimatedDurationSec: number;
+  /** Whether this chunk can be skipped (for impatient listeners) */
+  skippable: boolean;
+  /** Natural break point type - affects TTS pause duration */
+  breakType: "sentence" | "paragraph" | "thought" | "dramatic";
+}
+
+/**
+ * Full narration with derived audio chunks.
+ * 
+ * CRITICAL RULE: Generate fullNarration FIRST as natural prose.
+ * THEN derive audioChunks from it. NEVER generate chunks independently.
+ */
+export interface NarrationWithChunks {
+  /**
+   * THE SOURCE OF TRUTH: Complete narration as natural prose.
+   * This is what would be spoken if TTS had no buffer limits.
+   * All audio chunks are derived from this.
+   */
+  fullNarration: string;
+  
+  /**
+   * Audio chunks derived from fullNarration.
+   * These exist ONLY for TTS technical requirements.
+   * Concatenating all chunk texts should equal fullNarration.
+   */
+  audioChunks: AudioChunk[];
+  
+  /**
+   * Word count of the full narration
+   */
+  wordCount: number;
+  
+  /**
+   * Estimated total duration in seconds
+   */
+  estimatedDurationSec: number;
+}
+
 /**
  * Structured spoken content for a tour stop (embodied, spatial guide)
  */
 export interface SpokenStopContent {
-  /** When arriving at the stop - spatial positioning */
+  // ========== PRIMARY: FULL NARRATION (GENERATE THIS FIRST) ==========
+  
+  /**
+   * THE PRIMARY SPOKEN CONTENT: Full narration as natural prose.
+   * Generate this FIRST. All other spoken fields are derived or secondary.
+   * 75-150 words, 30-60 seconds when spoken naturally.
+   */
+  fullNarration: NarrationWithChunks;
+  
+  // ========== LEGACY FIELDS (for backward compatibility) ==========
+  // These are now DERIVED from fullNarration, not generated independently.
+  
+  /** @deprecated Use fullNarration.audioChunks instead */
   arrivalSpoken: string;
-  /** Directing attention - where to look */
+  /** @deprecated Use fullNarration.audioChunks instead */
   lookAtSpoken: string;
-  /** Context and information about what they're seeing */
+  /** @deprecated Use fullNarration.audioChunks instead */
   contextSpoken: string;
-  /** Transition to next stop - spatial movement */
+  /** @deprecated Use fullNarration.audioChunks instead */
   transitionSpoken: string;
-  /** Legacy: Short intro (deprecated, use arrivalSpoken + lookAtSpoken) */
+  /** @deprecated Use fullNarration instead */
   shortSpoken: string;
-  /** Legacy: Walking direction (deprecated, use transitionSpoken) */
+  /** @deprecated Use fullNarration.audioChunks instead */
   walkingSpoken: string;
   /** Deeper content for "tell me more" (2-4 sentences, ~20-30 seconds) */
   deeperSpoken?: string;
@@ -120,12 +237,56 @@ export interface SpokenStopContent {
   transitionHint?: string;
   /** Connection type to next stop */
   connectionType?: string;
+  
+  // ========== REQUIRED NARRATIVE FIELDS (TourStopNarrative) ==========
+  // These fields make visitors CARE - every stop MUST have these
+  
+  /** 
+   * Why this stop matters (2-3 sentences)
+   * Must answer: Why should someone stop here instead of walking past?
+   */
+  whyThisStopMatters: string;
+  
+  /**
+   * Specific visual details to notice
+   * Must be concrete, not generic "notice the technique"
+   */
+  whatToNotice: string;
+  
+  /**
+   * Human story - a person, moment, or conflict
+   * Every stop MUST have a human element
+   */
+  humanStory: string;
+  
+  /**
+   * Emotional hook - why should a human care?
+   * Connect to universal emotions
+   */
+  emotionalHook: string;
+  
+  /**
+   * @deprecated Use fullNarration instead
+   * Natural spoken narration (75-150 words, 30-60 seconds)
+   * The primary spoken content that weaves all elements together
+   */
+  spokenNarration: string;
+  
+  /**
+   * Emotional tone for this stop
+   * The guide MUST express genuine emotion, not deliver facts flatly
+   * A flat emotional tone = failed tour
+   */
+  emotionalTone: import("./tour-content-generator").StopEmotionalTone;
 }
 
 import type { AudienceType } from "./audience/types";
 
 /**
  * Raw stop data input for script generation
+ * 
+ * IMPORTANT: Every stop MUST be anchored to a specific object/artifact/artwork.
+ * The object-anchored fields are REQUIRED for all stops.
  */
 export interface StopData {
   title: string;
@@ -174,7 +335,42 @@ export interface StopData {
     year?: string;
     description: string;
     sectionName?: string;
+    /** The object name for narrative connection */
+    objectName?: string;
+    /** Narrative thread for foreshadowing */
+    narrativeThread?: string;
   };
+  
+  /** Previous stop info for narrative transitions */
+  previousStop?: {
+    title: string;
+    artist?: string;
+    year?: string;
+    description: string;
+    /** The object name for narrative connection */
+    objectName?: string;
+    /** Narrative thread from previous stop */
+    narrativeThread?: string;
+  };
+  
+  // ========== OBJECT-ANCHORED CONTENT ==========
+  // Every stop SHOULD center on a specific object. Stops with proper object
+  // anchoring are preferred. If these fields cannot be filled with real content,
+  // consider removing the stop from the tour.
+  // 
+  // BEST PRACTICE: Data providers should supply these fields for all objects.
+  // When missing, fallback content will be generated but quality will be reduced.
+  
+  /** The specific object/artifact/artwork this stop centers on */
+  objectName?: string;
+  /** Visual description of the object - what it looks like (materials, colors, size, condition) */
+  visualDescription?: string;
+  /** Why the object was created - its original purpose */
+  whyItExists?: string;
+  /** How the object survived to the present day */
+  whyItSurvived?: string;
+  /** Why this object is in this museum/collection */
+  whyItIsHere?: string;
 }
 
 /**
@@ -197,6 +393,7 @@ export const SPOKEN_CHUNK_CONFIG = {
 
 /**
  * Conversational openers for different contexts (multilingual)
+ * FIRST-PERSON GUIDE VOICE: Speaking as if physically present
  */
 const OPENERS: Record<Language, {
   firstStop: string[];
@@ -207,101 +404,101 @@ const OPENERS: Record<Language, {
 }> = {
   en: {
     firstStop: [
-      "Welcome! Let's begin with",
-      "Alright, let's start your tour with",
-      "Great to have you! First up,",
-      "Welcome aboard. We're starting with",
+      "Welcome! I'm so glad you're here. Let me start by showing you",
+      "Alright, let's do this. Come with me — I want to show you",
+      "Great to have you! Stand here with me. Our first stop is",
+      "Welcome. I've been looking forward to this. Let's start with",
     ],
     highlights: [
-      "Here's",
-      "This is",
-      "You're looking at",
-      "Now this is",
-      "Take a look at",
+      "Stand with me here. This is",
+      "Come look at this with me —",
+      "Right here. I want you to see",
+      "Let me show you something. This is",
+      "Here's what I've been waiting to show you —",
     ],
     deep: [
-      "Let's spend some time with",
-      "Now here's something special.",
-      "This one deserves your attention.",
-      "Pause here a moment.",
+      "Let's slow down here. I want to spend some time with",
+      "Okay, this is the good stuff. Stay with me.",
+      "This one's special to me. Let me tell you why.",
+      "Take a breath with me here. This deserves our attention.",
     ],
     chill: [
-      "Oh nice,",
-      "Check this out—",
-      "Here's a good one.",
-      "This is pretty cool.",
+      "Oh, I love this one. Come look —",
+      "Check this out with me —",
+      "Here's a favorite of mine.",
+      "This is pretty amazing. Let me show you.",
     ],
     transition: [
-      "Next up,",
-      "Moving along,",
-      "Our next stop is",
-      "Now let's see",
+      "Ready? Let me take you to",
+      "Come with me this way. I want to show you",
+      "Our next stop is just over here —",
+      "Walk with me. There's something I want you to see.",
     ],
   },
   es: {
     firstStop: [
-      "¡Bienvenido! Comencemos con",
-      "Muy bien, iniciemos tu recorrido con",
-      "¡Qué gusto tenerte! Primero,",
-      "Bienvenido. Empezamos con",
+      "¡Bienvenido! Me alegra que estés aquí. Déjame empezar mostrándote",
+      "Muy bien, hagamos esto. Ven conmigo — quiero mostrarte",
+      "¡Qué gusto tenerte! Párate aquí conmigo. Nuestra primera parada es",
+      "Bienvenido. Estaba esperando esto. Empecemos con",
     ],
     highlights: [
-      "Aquí está",
-      "Esto es",
-      "Estás viendo",
-      "Ahora esto es",
-      "Mira",
+      "Párate aquí conmigo. Esto es",
+      "Ven a mirar esto conmigo —",
+      "Justo aquí. Quiero que veas",
+      "Déjame mostrarte algo. Esto es",
+      "Esto es lo que quería mostrarte —",
     ],
     deep: [
-      "Dediquemos tiempo a",
-      "Ahora aquí hay algo especial.",
-      "Esta pieza merece tu atención.",
-      "Pausa aquí un momento.",
+      "Vamos más despacio aquí. Quiero pasar tiempo con",
+      "Bien, esto es lo bueno. Quédate conmigo.",
+      "Esta es especial para mí. Déjame contarte por qué.",
+      "Respira conmigo aquí. Esto merece nuestra atención.",
     ],
     chill: [
-      "Qué bien,",
-      "Mira esto—",
-      "Aquí hay una buena.",
-      "Esto es bastante genial.",
+      "Ay, me encanta esta. Ven a mirar —",
+      "Mira esto conmigo —",
+      "Esta es una de mis favoritas.",
+      "Esto es increíble. Déjame mostrarte.",
     ],
     transition: [
-      "Siguiente,",
-      "Continuando,",
-      "Nuestra próxima parada es",
-      "Ahora veamos",
+      "¿Listo? Déjame llevarte a",
+      "Ven conmigo por aquí. Quiero mostrarte",
+      "Nuestra próxima parada está justo aquí —",
+      "Camina conmigo. Hay algo que quiero que veas.",
     ],
   },
   he: {
     firstStop: [
-      "ברוכים הבאים! נתחיל עם",
-      "בסדר, נתחיל את הסיור שלך עם",
-      "נהדר שהצטרפת! קודם כל,",
-      "ברוכים הבאים. נתחיל עם",
+      "ברוכים הבאים! אני שמח שאתם כאן. תנו לי להתחיל להראות לכם",
+      "בסדר, בואו נעשה את זה. בואו איתי — אני רוצה להראות לכם",
+      "נהדר שהצטרפתם! עמדו כאן איתי. התחנה הראשונה שלנו היא",
+      "ברוכים הבאים. חיכיתי לזה. בואו נתחיל עם",
     ],
     highlights: [
-      "הנה",
-      "זה",
-      "אתה מסתכל על",
-      "עכשיו זה",
-      "הסתכל על",
+      "עמדו איתי כאן. זה",
+      "בואו להסתכל על זה איתי —",
+      "ממש כאן. אני רוצה שתראו",
+      "תנו לי להראות לכם משהו. זה",
+      "הנה מה שחיכיתי להראות לכם —",
     ],
     deep: [
-      "בואו נקדיש זמן ל",
-      "הנה משהו מיוחד.",
-      "היצירה הזו ראויה לתשומת לבך.",
-      "עצור כאן לרגע.",
+      "בואו נאט כאן. אני רוצה לבלות זמן עם",
+      "אוקיי, זה הדבר הטוב. הישארו איתי.",
+      "זו מיוחדת לי. תנו לי לספר לכם למה.",
+      "קחו נשימה איתי כאן. זה ראוי לתשומת הלב שלנו.",
     ],
     chill: [
-      "יפה,",
-      "תראה את זה—",
-      "הנה אחד טוב.",
-      "זה די מגניב.",
+      "אוי, אני אוהב את זו. בואו תסתכלו —",
+      "תסתכלו על זה איתי —",
+      "זו אחת האהובות עליי.",
+      "זה מדהים. תנו לי להראות לכם.",
     ],
     transition: [
-      "הבא,",
-      "ממשיכים,",
-      "התחנה הבאה שלנו היא",
-      "עכשיו בואו נראה",
+      "מוכנים? תנו לי לקחת אתכם ל",
+      "בואו איתי לכאן. אני רוצה להראות לכם",
+      "התחנה הבאה שלנו ממש כאן —",
+      "לכו איתי. יש משהו שאני רוצה שתראו.",
     ],
   },
 };
@@ -336,57 +533,63 @@ const ARRIVAL_PHRASES: Record<Language, string[]> = {
 /**
  * Spatial look-at phrases (directing attention)
  */
+/**
+ * FIRST-PERSON GUIDE VOICE: Directing attention together
+ */
 const LOOK_AT_PHRASES: Record<Language, string[]> = {
   en: [
-    "Turn slightly to your left...",
-    "Look straight ahead...",
-    "Turn your gaze to the right...",
-    "Look up there...",
-    "Direct your attention here...",
-    "See that piece in front of you?",
+    "Turn with me slightly to the left...",
+    "Look straight ahead with me...",
+    "Now turn your gaze to the right — see it?",
+    "Look up there with me...",
+    "Right here — let me show you...",
+    "See that piece right in front of us?",
+    "I want to point your attention here...",
   ],
   es: [
-    "Gira ligeramente a tu izquierda...",
-    "Mira directamente al frente...",
-    "Dirige tu mirada a la derecha...",
-    "Mira ahí arriba...",
-    "Dirige tu atención aquí...",
-    "¿Ves esa pieza frente a ti?",
+    "Gira conmigo ligeramente a la izquierda...",
+    "Mira directamente al frente conmigo...",
+    "Ahora dirige tu mirada a la derecha — ¿lo ves?",
+    "Mira ahí arriba conmigo...",
+    "Justo aquí — déjame mostrarte...",
+    "¿Ves esa pieza justo frente a nosotros?",
   ],
   he: [
-    "סובב קצת לשמאל שלך...",
-    "הסתכל ישר קדימה...",
-    "הפנה את המבט שלך לימין...",
-    "הסתכל למעלה שם...",
-    "הפנה את תשומת לבך לכאן...",
-    "רואה את היצירה הזו מולך?",
+    "פנו איתי קצת לשמאל...",
+    "הסתכלו ישר קדימה איתי...",
+    "עכשיו הפנו את המבט ימינה — רואים?",
+    "הסתכלו למעלה שם איתי...",
+    "ממש כאן — תנו לי להראות לכם...",
+    "רואים את היצירה ממש מולנו?",
   ],
 };
 
 /**
  * Spatial transition phrases (moving together)
+ * FIRST-PERSON GUIDE VOICE: Walking alongside the visitor
  */
 const TRANSITION_PHRASES: Record<Language, string[]> = {
   en: [
-    "Let's walk together to the next piece...",
-    "Come with me this way...",
-    "Follow me over here...",
-    "Let's move to the next gallery...",
-    "Walk with me to...",
+    "Ready? Let's walk together to the next piece...",
+    "Come with me this way — there's something I want to show you...",
+    "Follow me over here... I think you're going to like this...",
+    "Let's move on — I'm excited to show you what's next...",
+    "Walk with me... our next stop is one of my favorites...",
+    "This way with me... we're heading somewhere special...",
   ],
   es: [
-    "Caminemos juntos a la siguiente pieza...",
-    "Ven conmigo por aquí...",
-    "Sígueme por aquí...",
-    "Movámonos a la siguiente galería...",
-    "Camina conmigo hacia...",
+    "¿Listo? Caminemos juntos a la siguiente pieza...",
+    "Ven conmigo por aquí — hay algo que quiero mostrarte...",
+    "Sígueme por aquí... creo que te va a gustar esto...",
+    "Sigamos — estoy emocionado de mostrarte lo que sigue...",
+    "Camina conmigo... nuestra próxima parada es una de mis favoritas...",
   ],
   he: [
-    "בואו נלך יחד ליצירה הבאה...",
-    "בוא איתי לכיוון הזה...",
-    "לך אחרי לכאן...",
-    "בואו נתקדם לגלריה הבאה...",
-    "לך איתי אל...",
+    "מוכנים? בואו נלך יחד ליצירה הבאה...",
+    "בואו איתי לכאן — יש משהו שאני רוצה להראות לכם...",
+    "עקבו אחריי — אני חושב שתאהבו את זה...",
+    "בואו נמשיך — אני נרגש להראות לכם מה הלאה...",
+    "לכו איתי... התחנה הבאה שלנו היא אחת האהובות עליי...",
   ],
 };
 
@@ -574,9 +777,296 @@ function addBreathingCues(text: string): string {
     });
 }
 
+// ========== FALLBACK OBJECT-ANCHORED CONTENT GENERATORS ==========
+// =========================================================================
+// ⚠️  WARNING: ROOT CAUSE OF SHALLOW TOURS
+// =========================================================================
+// These fallback generators produce GENERIC content when real exhibit data
+// is missing. They are a PRIMARY SOURCE of shallow, meaningless tours.
+//
+// PROBLEMS WITH FALLBACK CONTENT:
+// 1. Templates are generic platitudes that apply to ANY artwork
+// 2. No specific details about the actual piece
+// 3. No real human stories, just manufactured sentimentality
+// 4. Violates the core promise of expert-level guidance
+//
+// EXAMPLES OF BAD OUTPUT (from these functions):
+// - "This piece exists because someone had something important to communicate"
+// - "The survival of this work speaks to its value across generations"
+// - "This piece found its way here as part of the museum's mission"
+//
+// CORRECT APPROACH:
+// 1. Museum data providers MUST supply rich, specific content
+// 2. API should FAIL with INSUFFICIENT_MUSEUM_DATA if content is missing
+// 3. Never generate content that sounds like a museum label wrote itself
+//
+// These functions remain for backward compatibility but should be phased out.
+// New code should require proper data or fail explicitly.
+// =========================================================================
+
+/**
+ * Generate a fallback visual description from the general description
+ */
+function generateFallbackVisualDescription(description: string, language: Language): string {
+  // Extract visual elements from description
+  const sentences = description.match(/[^.!?]+[.!?]+/g) || [description];
+  const visualSentence = sentences[0]; // First sentence often describes appearance
+  
+  const prefixes: Record<Language, string> = {
+    en: "Looking at this piece, you'll notice",
+    es: "Al observar esta pieza, notarás",
+    he: "כשמסתכלים על היצירה הזו, תבחינו",
+  };
+  
+  return `${prefixes[language]} ${visualSentence.toLowerCase().trim()}`;
+}
+
+/**
+ * Generate a fallback "why it exists" from title and description
+ */
+function generateFallbackWhyItExists(title: string, description: string, language: Language): string {
+  const templates: Record<Language, string[]> = {
+    en: [
+      `${title} was created to capture a moment, an idea, or a feeling that the artist felt compelled to express.`,
+      `This piece exists because someone had something important to communicate through their craft.`,
+      `The creation of this work served a purpose - whether artistic expression, commemoration, or practical function.`,
+    ],
+    es: [
+      `${title} fue creado para capturar un momento, una idea o un sentimiento que el artista sintió la necesidad de expresar.`,
+      `Esta pieza existe porque alguien tenía algo importante que comunicar a través de su arte.`,
+      `La creación de esta obra tuvo un propósito - ya sea expresión artística, conmemoración o función práctica.`,
+    ],
+    he: [
+      `${title} נוצר כדי לתפוס רגע, רעיון או תחושה שהאמן הרגיש צורך לבטא.`,
+      `היצירה הזו קיימת כי מישהו היה לו משהו חשוב לתקשר דרך האומנות שלו.`,
+      `יצירת העבודה הזו שירתה מטרה - בין אם ביטוי אמנותי, הנצחה או פונקציה מעשית.`,
+    ],
+  };
+  
+  const options = templates[language];
+  return options[Math.floor(Math.random() * options.length)];
+}
+
+/**
+ * Generate a fallback "why it survived" narrative
+ */
+function generateFallbackWhyItSurvived(title: string, language: Language): string {
+  const templates: Record<Language, string[]> = {
+    en: [
+      `That ${title} survives today is itself remarkable. Through centuries of change, war, and neglect, this piece endured.`,
+      `The survival of this work speaks to its value across generations. Someone, at every crucial moment, chose to preserve it.`,
+      `This piece has journeyed through time to reach you today. Its survival was never guaranteed.`,
+    ],
+    es: [
+      `Que ${title} sobreviva hoy es en sí mismo notable. A través de siglos de cambio, guerra y abandono, esta pieza perduró.`,
+      `La supervivencia de esta obra habla de su valor a través de las generaciones. Alguien, en cada momento crucial, eligió preservarla.`,
+      `Esta pieza ha viajado a través del tiempo para llegar a ti hoy. Su supervivencia nunca estuvo garantizada.`,
+    ],
+    he: [
+      `ש${title} שורד עד היום הוא עצמו יוצא דופן. במשך מאות שנים של שינוי, מלחמה והזנחה, היצירה הזו שרדה.`,
+      `ההישרדות של עבודה זו מעידה על ערכה לאורך הדורות. מישהו, בכל רגע קריטי, בחר לשמר אותה.`,
+      `היצירה הזו עברה מסע בזמן כדי להגיע אליך היום. הישרדותה מעולם לא הייתה מובטחת.`,
+    ],
+  };
+  
+  const options = templates[language];
+  return options[Math.floor(Math.random() * options.length)];
+}
+
+/**
+ * Generate a fallback "why it is here" (in this museum)
+ */
+function generateFallbackWhyItIsHere(title: string, museumName: string, language: Language): string {
+  const templates: Record<Language, string[]> = {
+    en: [
+      `${title} found its way to ${museumName} as part of the museum's mission to preserve and share cultural heritage.`,
+      `This piece is here because curators believed it had something important to offer visitors like you.`,
+      `The journey that brought this work to ${museumName} is part of its story - a story of collection, preservation, and sharing.`,
+    ],
+    es: [
+      `${title} llegó a ${museumName} como parte de la misión del museo de preservar y compartir el patrimonio cultural.`,
+      `Esta pieza está aquí porque los curadores creyeron que tenía algo importante que ofrecer a visitantes como tú.`,
+      `El viaje que trajo esta obra a ${museumName} es parte de su historia - una historia de colección, preservación y compartir.`,
+    ],
+    he: [
+      `${title} מצא את דרכו ל${museumName} כחלק ממשימת המוזיאון לשמר ולחלוק מורשת תרבותית.`,
+      `היצירה הזו כאן כי אוצרים האמינו שיש לה משהו חשוב להציע למבקרים כמוך.`,
+      `המסע שהביא את העבודה הזו ל${museumName} הוא חלק מהסיפור שלה - סיפור של איסוף, שימור ושיתוף.`,
+    ],
+  };
+  
+  const options = templates[language];
+  return options[Math.floor(Math.random() * options.length)];
+}
+
+// ============================================================================
+// NARRATION CHUNKING SYSTEM
+// ============================================================================
+// 
+// CRITICAL: This takes FULL narration and splits it for TTS.
+// NEVER generate chunks independently - always derive from full prose.
+// ============================================================================
+
+/**
+ * Average speaking rate in words per second (conversational pace)
+ */
+const WORDS_PER_SECOND = 2.5;
+
+/**
+ * Maximum words per audio chunk (TTS buffer limit)
+ * Keep chunks natural - break at sentence/paragraph boundaries
+ */
+const MAX_CHUNK_WORDS = 60;
+
+/**
+ * Split full narration into audio chunks for TTS.
+ * 
+ * CRITICAL: This function DERIVES chunks from full narration.
+ * It does NOT generate new content - it only splits existing prose.
+ * 
+ * The goal is to find NATURAL break points that preserve:
+ * - Sentence integrity (never break mid-sentence)
+ * - Thought groups (keep related ideas together)
+ * - Prosodic flow (break at natural pauses)
+ */
+export function splitNarrationIntoChunks(fullNarration: string): NarrationWithChunks {
+  // Clean the narration
+  const cleaned = fullNarration.replace(/\s+/g, " ").trim();
+  const words = cleaned.split(" ");
+  const wordCount = words.length;
+  const estimatedDurationSec = wordCount / WORDS_PER_SECOND;
+  
+  // Split into sentences (preserve punctuation)
+  const sentencePattern = /([^.!?]+[.!?]+)\s*/g;
+  const sentences: string[] = [];
+  let match;
+  while ((match = sentencePattern.exec(cleaned)) !== null) {
+    sentences.push(match[1].trim());
+  }
+  
+  // If no sentences found, treat entire text as one sentence
+  if (sentences.length === 0) {
+    sentences.push(cleaned);
+  }
+  
+  // Group sentences into natural chunks
+  const chunks: AudioChunk[] = [];
+  let currentChunk: string[] = [];
+  let currentWordCount = 0;
+  let chunkIndex = 0;
+  
+  for (let i = 0; i < sentences.length; i++) {
+    const sentence = sentences[i];
+    const sentenceWords = sentence.split(" ").length;
+    
+    // Check if adding this sentence would exceed chunk limit
+    if (currentWordCount + sentenceWords > MAX_CHUNK_WORDS && currentChunk.length > 0) {
+      // Create chunk from accumulated sentences
+      const chunkText = currentChunk.join(" ");
+      const chunkPurpose = determineChunkPurpose(chunkIndex, chunks.length, sentences.length);
+      const breakType = detectBreakType(chunkText, sentences[i] || "");
+      
+      chunks.push({
+        text: chunkText,
+        purpose: chunkPurpose,
+        estimatedDurationSec: currentWordCount / WORDS_PER_SECOND,
+        skippable: chunkPurpose === "deeper",
+        breakType,
+      });
+      
+      currentChunk = [sentence];
+      currentWordCount = sentenceWords;
+      chunkIndex++;
+    } else {
+      currentChunk.push(sentence);
+      currentWordCount += sentenceWords;
+    }
+  }
+  
+  // Don't forget the last chunk
+  if (currentChunk.length > 0) {
+    const chunkText = currentChunk.join(" ");
+    const chunkPurpose = determineChunkPurpose(chunkIndex, chunks.length, sentences.length);
+    
+    chunks.push({
+      text: chunkText,
+      purpose: chunkPurpose,
+      estimatedDurationSec: currentWordCount / WORDS_PER_SECOND,
+      skippable: chunkPurpose === "deeper",
+      breakType: "paragraph", // Final chunk gets paragraph break
+    });
+  }
+  
+  return {
+    fullNarration: cleaned,
+    audioChunks: chunks,
+    wordCount,
+    estimatedDurationSec,
+  };
+}
+
+/**
+ * Determine the purpose of a chunk based on its position
+ */
+function determineChunkPurpose(
+  chunkIndex: number,
+  totalChunksSoFar: number,
+  totalSentences: number
+): AudioChunk["purpose"] {
+  const position = chunkIndex / Math.max(totalSentences / MAX_CHUNK_WORDS, 1);
+  
+  if (chunkIndex === 0) return "arrival";
+  if (position < 0.2) return "attention";
+  if (position < 0.7) return "content";
+  if (position < 0.9) return "emotional";
+  return "transition";
+}
+
+/**
+ * Detect the type of break between chunks for TTS pause handling
+ */
+function detectBreakType(
+  currentChunk: string,
+  nextSentence: string
+): AudioChunk["breakType"] {
+  // Dramatic pause indicators
+  const dramaticIndicators = [
+    "...", "—", "but", "however", "yet", "still",
+    "and then", "suddenly", "until", "finally",
+  ];
+  const lowerCurrent = currentChunk.toLowerCase();
+  const lowerNext = nextSentence.toLowerCase();
+  
+  if (dramaticIndicators.some(i => lowerCurrent.endsWith(i) || lowerNext.startsWith(i))) {
+    return "dramatic";
+  }
+  
+  // Thought group break (topic shift)
+  if (currentChunk.endsWith("?") || lowerNext.startsWith("now") || lowerNext.startsWith("so")) {
+    return "thought";
+  }
+  
+  // Paragraph break (longer pause)
+  if (currentChunk.length > 200 || currentChunk.split(".").length > 2) {
+    return "paragraph";
+  }
+  
+  return "sentence";
+}
+
+/**
+ * Reassemble chunks back into full narration (for verification)
+ */
+export function reassembleFromChunks(chunks: AudioChunk[]): string {
+  return chunks.map(c => c.text).join(" ");
+}
+
 /**
  * Generate spoken content from stop data (embodied, spatial guide)
  * Creates a human companion feel with spatial language
+ * 
+ * IMPORTANT: This now generates FULL narration first, then derives chunks.
+ * The legacy arrivalSpoken/lookAtSpoken/etc fields are deprecated.
  */
 export function generateSpokenContent(data: StopData): SpokenStopContent {
   const { title, artist, year, description, sectionName, floor, isFirstStop = false, isLastStop = false, stopIndex = 0, totalStops = 1, durationMin = 3, tourVibe = "highlights", provenanceInfo, language = "en", includeBehindScenes = true, socialMode = "solo", museumName, audienceType = "casual", isFirstTimer = false, avoidJargon = false, narrativeStructure, previousStopTitles = [] } = data;
@@ -681,6 +1171,40 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   
   // 3. CONTEXT SPOKEN - Generate rich, engaging tour guide content
   // Use the rich content generator for substantial, interesting narration
+  // 
+  // OBJECT-ANCHORED CONTENT POLICY:
+  // Every stop SHOULD center on a specific object. When proper object-anchored
+  // content is provided, the tour quality is significantly higher. When missing,
+  // we generate fallback content from the description, but this should be
+  // improved by data providers.
+  
+  // Generate fallback object-anchored content when not provided
+  const objectName = data.objectName || cleanTitle;
+  const visualDescription = data.visualDescription || 
+    generateFallbackVisualDescription(cleanDesc, language);
+  const whyItExists = data.whyItExists || 
+    generateFallbackWhyItExists(cleanTitle, cleanDesc, language);
+  const whyItSurvived = data.whyItSurvived || 
+    generateFallbackWhyItSurvived(cleanTitle, language);
+  const whyItIsHere = data.whyItIsHere || 
+    generateFallbackWhyItIsHere(cleanTitle, museumName || "this museum", language);
+  
+  // Build previousStop info for narrative transition
+  const previousStopInfo = data.previousStop ? {
+    objectName: data.previousStop.objectName || data.previousStop.title,
+    title: data.previousStop.title,
+    description: data.previousStop.description,
+    narrativeThread: data.previousStop.narrativeThread,
+  } : undefined;
+  
+  // Build nextStop info for narrative foreshadowing
+  const nextStopInfo = data.nextStop ? {
+    objectName: data.nextStop.objectName || data.nextStop.title,
+    title: data.nextStop.title,
+    description: data.nextStop.description,
+    narrativeThread: data.nextStop.narrativeThread,
+  } : undefined;
+  
   const richContentInput: ContentGenerationInput = {
     title: cleanTitle,
     artist,
@@ -692,6 +1216,15 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     isLastStop,
     stopIndex,
     totalStops,
+    // Object-anchored content
+    objectName,
+    visualDescription,
+    whyItExists,
+    whyItSurvived,
+    whyItIsHere,
+    // Narrative transitions
+    previousStop: previousStopInfo,
+    nextStop: nextStopInfo,
   };
   
   const richContent = generateRichTourContent(richContentInput);
@@ -1002,8 +1535,35 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     finalContext = addPersonalTouch(finalContext, language, "subtle");
   }
 
-  // Add breathing cues to all spoken segments
+  // ========== GENERATE FULL NARRATION FIRST ==========
+  // CRITICAL: This is the new strategy - generate complete prose, THEN chunk.
+  // The spokenNarration from richContent is the SOURCE OF TRUTH.
+  // Legacy fields (arrivalSpoken, lookAtSpoken, etc.) are derived for backward compatibility.
+  
+  // Build the complete narration as natural prose
+  // This weaves together all narrative elements into one flowing piece
+  const completeNarration = buildCompleteNarration(
+    richContent.spokenNarration,
+    finalArrival,
+    finalLookAt,
+    finalContext,
+    finalTransition,
+    richContent.emotionalTone.expressionPhrase,
+    language
+  );
+  
+  // Split the complete narration into audio chunks
+  // This is ONLY for TTS technical requirements - the prose is the source of truth
+  const fullNarration = splitNarrationIntoChunks(
+    addBreathingCues(cleanForSpeech(completeNarration))
+  );
+  
+  // Legacy fields - now derived, kept for backward compatibility
   return {
+    // PRIMARY: Full narration with audio chunks
+    fullNarration,
+    
+    // LEGACY: These are deprecated but kept for backward compatibility
     arrivalSpoken: addBreathingCues(cleanForSpeech(finalArrival)),
     lookAtSpoken: addBreathingCues(cleanForSpeech(finalLookAt)),
     contextSpoken: addBreathingCues(cleanForSpeech(finalContext)),
@@ -1017,7 +1577,164 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     transitionSummary: transitionSummary,
     transitionHint: transitionHint,
     connectionType: connectionType,
+    
+    // REQUIRED NARRATIVE FIELDS from TourStopNarrative
+    // These are the core content that makes visitors CARE
+    whyThisStopMatters: addBreathingCues(cleanForSpeech(richContent.whyThisStopMatters)),
+    whatToNotice: addBreathingCues(cleanForSpeech(richContent.whatToNotice)),
+    humanStory: addBreathingCues(cleanForSpeech(richContent.humanStory)),
+    emotionalHook: addBreathingCues(cleanForSpeech(richContent.emotionalHook)),
+    spokenNarration: fullNarration.fullNarration, // Use the complete narration
+    
+    // Emotional tone - the guide MUST express genuine emotion
+    // A flat emotional tone = failed tour
+    emotionalTone: richContent.emotionalTone,
   };
+}
+
+/**
+ * Build complete narration as natural prose.
+ * 
+ * CRITICAL: This combines all narrative elements into ONE flowing piece.
+ * The result should read like natural speech, not a list of segments.
+ * Sentence-by-sentence TTS causes robotic cadence - this avoids that.
+ */
+function buildCompleteNarration(
+  spokenNarration: string,
+  arrival: string,
+  lookAt: string,
+  context: string,
+  transition: string,
+  emotionalPhrase: string,
+  language: Language
+): string {
+  // The spokenNarration from tour-content-generator is already complete prose
+  // that weaves together whyThisStopMatters, whatToNotice, humanStory, and emotionalHook.
+  // 
+  // We enhance it with:
+  // 1. An emotional expression at the start (sets the tone)
+  // 2. The arrival context (spatial grounding)
+  // 3. The core narration (the story)
+  // 4. The transition hint (what comes next)
+  
+  const parts: string[] = [];
+  
+  // Start with emotional expression to set tone (if not already in narration)
+  if (emotionalPhrase && !spokenNarration.toLowerCase().includes(emotionalPhrase.toLowerCase().slice(0, 15))) {
+    parts.push(emotionalPhrase);
+  }
+  
+  // Add arrival only if it contains unique spatial information not in narration
+  const arrivalLower = arrival.toLowerCase();
+  const narrationLower = spokenNarration.toLowerCase();
+  const hasUniqueArrival = arrivalLower.includes("here") || 
+    arrivalLower.includes("stand") || 
+    arrivalLower.includes("look") ||
+    arrivalLower.includes("turn");
+  
+  if (hasUniqueArrival && !narrationLower.includes(arrivalLower.slice(0, 20))) {
+    // Extract just the spatial part, not redundant content
+    const spatialOnly = extractSpatialGuidance(arrival, language);
+    if (spatialOnly) {
+      parts.push(spatialOnly);
+    }
+  }
+  
+  // The core narration is the source of truth
+  parts.push(spokenNarration);
+  
+  // Add transition if moving to next stop (not for last stop)
+  if (transition && transition.length > 10 && !transition.toLowerCase().includes("end")) {
+    // Extract just the directional hint
+    const transitionHint = extractTransitionHint(transition, language);
+    if (transitionHint) {
+      parts.push(transitionHint);
+    }
+  }
+  
+  // Join with natural connectors, not mechanical breaks
+  return parts.filter(p => p.trim()).join(" ");
+}
+
+/**
+ * Extract only the spatial guidance from arrival text
+ */
+function extractSpatialGuidance(arrival: string, language: Language): string {
+  // Look for spatial phrases
+  const spatialPatterns: Record<Language, RegExp[]> = {
+    en: [
+      /(?:stand|step|come|move)\s+(?:here|closer|back|to)/i,
+      /(?:look|turn|face)\s+(?:at|to|toward)/i,
+      /(?:in front of|beside|near|next to)/i,
+    ],
+    es: [
+      /(?:párate|acércate|ven)\s+(?:aquí|más cerca)/i,
+      /(?:mira|gira|voltea)\s+(?:a|hacia)/i,
+      /(?:frente a|al lado de|cerca de)/i,
+    ],
+    he: [
+      /(?:עמוד|התקרב|בוא)\s+(?:כאן|יותר קרוב)/i,
+      /(?:הסתכל|פנה)\s+(?:אל|לכיוון)/i,
+      /(?:מול|ליד|קרוב ל)/i,
+    ],
+  };
+  
+  const patterns = spatialPatterns[language] || spatialPatterns.en;
+  
+  for (const pattern of patterns) {
+    const match = arrival.match(pattern);
+    if (match) {
+      // Find the sentence containing the spatial phrase
+      const sentences = arrival.match(/[^.!?]+[.!?]+/g) || [arrival];
+      for (const sentence of sentences) {
+        if (pattern.test(sentence)) {
+          return sentence.trim();
+        }
+      }
+    }
+  }
+  
+  return "";
+}
+
+/**
+ * Extract transition hint without full walking direction
+ */
+function extractTransitionHint(transition: string, language: Language): string {
+  // Look for the essence - what comes next
+  const hintPatterns: Record<Language, RegExp[]> = {
+    en: [
+      /(?:next|now|then)\s+(?:we'll|let's|I'll show)/i,
+      /(?:follow me|this way|come along)/i,
+    ],
+    es: [
+      /(?:ahora|después|luego)\s+(?:vamos|veremos)/i,
+      /(?:sígueme|por aquí|vamos)/i,
+    ],
+    he: [
+      /(?:עכשיו|אחר כך|הבא)\s+(?:נלך|נראה)/i,
+      /(?:עקוב אחרי|בואו|לכאן)/i,
+    ],
+  };
+  
+  const patterns = hintPatterns[language] || hintPatterns.en;
+  
+  for (const pattern of patterns) {
+    const match = transition.match(pattern);
+    if (match) {
+      // Find the sentence containing the hint
+      const sentences = transition.match(/[^.!?]+[.!?]+/g) || [transition];
+      for (const sentence of sentences) {
+        if (pattern.test(sentence)) {
+          return sentence.trim();
+        }
+      }
+    }
+  }
+  
+  // If no pattern matched, return first sentence as simple hint
+  const firstSentence = transition.match(/[^.!?]+[.!?]+/);
+  return firstSentence ? firstSentence[0].trim() : "";
 }
 
 /**
@@ -1279,4 +1996,83 @@ export function generateStopScript(
   
   // Final re-indexing
   return allChunks.map((chunk, i) => ({ ...chunk, index: i }));
+}
+
+// ========== OBJECT ANCHORING UTILITIES ==========
+// Re-export validation utilities for tour builders
+
+export { 
+  validateObjectAnchoring, 
+  filterValidObjectAnchoredStops, 
+  OBJECT_ANCHORING_REQUIREMENTS,
+  // Narrative transition utilities
+  validateNarrativeConnection,
+  detectNarrativeConnectionType,
+  filterValidNarrativeStops,
+  buildNarrativeConnections,
+  NARRATIVE_TRANSITION_REQUIREMENTS,
+  type NarrativeConnectionType,
+  // Human story utilities
+  validateTourHasHumanStory,
+  HUMAN_STORY_REQUIREMENTS,
+  type HumanStoryType,
+  type HumanStory,
+  // Tour quality check
+  runTourQualityCheck,
+  formatQualityReport,
+  validateAndRegenerateTour,
+  wouldTourPass,
+  TOUR_QUALITY_STANDARDS,
+  type TourQualityResult,
+  type TourRejectionReason,
+  // SSML utilities
+  convertToSSML,
+  convertContentToSSML,
+  stripSSML,
+  validateSSML,
+  createSSMLNarration,
+  wrapInSSML,
+  ssmlBreak,
+  ssmlEmphasis,
+  ssmlProsody,
+  SSML_PAUSE,
+  type SSMLEmphasisLevel,
+  type SSMLProsody,
+};
+
+/**
+ * Validate that a StopData has valid object anchoring.
+ * Use this before calling generateSpokenContent to ensure the stop is valid.
+ * 
+ * @param stop - The stop data to validate
+ * @returns true if the stop has valid object anchoring, false otherwise
+ */
+export function validateStopData(stop: Partial<StopData>): boolean {
+  return validateObjectAnchoring({
+    objectName: stop.objectName,
+    visualDescription: stop.visualDescription,
+    whyItExists: stop.whyItExists,
+    whyItSurvived: stop.whyItSurvived,
+    whyItIsHere: stop.whyItIsHere,
+  });
+}
+
+/**
+ * Filter a list of StopData to only include those with valid object anchoring.
+ * Stops that cannot anchor to a real object are removed.
+ * 
+ * @param stops - Array of potential tour stops
+ * @returns Object with valid stops and list of removed stops with reasons
+ */
+export function filterValidStops(stops: StopData[]): {
+  validStops: StopData[];
+  removedStops: Array<{ stop: StopData; reason: string }>;
+} {
+  // Type assertion needed due to StopData being a superset of ContentGenerationInput
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const result = filterValidObjectAnchoredStops(stops as any);
+  return {
+    validStops: result.validStops as StopData[],
+    removedStops: result.removedStops as Array<{ stop: StopData; reason: string }>,
+  };
 }

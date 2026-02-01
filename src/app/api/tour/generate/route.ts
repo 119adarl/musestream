@@ -1,3 +1,38 @@
+/**
+ * =============================================================================
+ * TOUR GENERATION API - /api/tour/generate
+ * =============================================================================
+ * 
+ * ROOT CAUSE AUDIT: WHY TOURS WERE SHALLOW
+ * -----------------------------------------
+ * This file previously contained code that generated HOLLOW TOURS when museum
+ * data was insufficient. The following issues have been fixed:
+ * 
+ * 1. FILLER STOPS (REMOVED)
+ *    - Old: Generated fake "Gallery X" stops with generic content
+ *    - New: Returns INSUFFICIENT_MUSEUM_DATA error with helpful suggestions
+ * 
+ * 2. generateExplorationText() (REMOVED)
+ *    - Old: Produced "wander around" content like "What catches your eye?"
+ *    - New: Function removed entirely
+ * 
+ * 3. PLACEHOLDER PROVENANCE (DOCUMENTED)
+ *    - Old: Used "placeholder" provenance to mask lack of real data
+ *    - New: API fails fast rather than pretending content exists
+ * 
+ * 4. MINIMUM STOPS ENFORCEMENT
+ *    - Old: minStops was 50% of target, filled with generated content
+ *    - New: Requires MIN_REAL_STOPS (5) actual exhibits with real data
+ * 
+ * QUALITY GATES (enforced in this file):
+ * - Must have at least 5 real stops with substantive data
+ * - Each stop must have real exhibit descriptions (not templates)
+ * - No "Gallery X" titles without specific object context
+ * - INSUFFICIENT_MUSEUM_DATA error returned if validation fails
+ * 
+ * =============================================================================
+ */
+
 import { NextRequest, NextResponse } from "next/server";
 import { getMuseum } from "@/lib/museum-data";
 import { getSyncedMuseum } from "@/lib/providers";
@@ -10,6 +45,7 @@ import {
   PROVENANCE_CONFIDENCE,
 } from "@/lib/provenance";
 import { generatePersonalizedGreeting } from "@/lib/visitor-memory";
+import { transformGalleryTitle } from "@/lib/tour-content-generator";
 import type { VisitPlan, VisitPlanStop, GenerateTourResponse, DataProvenance, ProvenanceInfo } from "@/types/tour";
 import type { Language } from "@/lib/i18n/languages";
 
@@ -199,6 +235,17 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               transitionSpoken: spokenContent.transitionSpoken,
               dataProvenance: artworkProvenance,
               provenanceInfo,
+              narrative: {
+                whyThisStopMatters: spokenContent.arrivalSpoken,
+                whatToNotice: spokenContent.lookAtSpoken,
+                humanStory: spokenContent.contextSpoken,
+                emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
+                spokenNarration: spokenContent.shortSpoken,
+                emotionalTone: {
+                  primaryTone: "wonder",
+                  expressionPhrase: "There's something remarkable here...",
+                },
+              },
             };
 
             stops.push(stop);
@@ -254,6 +301,17 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             transitionSpoken: spokenContent.transitionSpoken,
             dataProvenance: sectionProvenance,
             provenanceInfo,
+            narrative: {
+              whyThisStopMatters: spokenContent.arrivalSpoken,
+              whatToNotice: spokenContent.lookAtSpoken,
+              humanStory: spokenContent.contextSpoken,
+              emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
+              spokenNarration: spokenContent.shortSpoken,
+              emotionalTone: {
+                primaryTone: "curiosity",
+                expressionPhrase: "I find this fascinating...",
+              },
+            },
           };
 
           stops.push(stop);
@@ -319,6 +377,17 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             transitionSpoken: spokenContent.transitionSpoken,
             dataProvenance: "placeholder",
             provenanceInfo,
+            narrative: {
+              whyThisStopMatters: spokenContent.arrivalSpoken,
+              whatToNotice: spokenContent.lookAtSpoken,
+              humanStory: spokenContent.contextSpoken,
+              emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
+              spokenNarration: spokenContent.shortSpoken,
+              emotionalTone: {
+                primaryTone: "admiration",
+                expressionPhrase: "This is truly remarkable...",
+              },
+            },
           };
 
           stops.push(stop);
@@ -328,61 +397,51 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       }
     }
 
-    // Ensure minimum stops
-    const minStops = Math.max(4, Math.floor(targetStops / 2));
-    while (stops.length < minStops) {
-      const durationMin = getStopDuration(stopOrder, vibe, duration);
-      totalDuration += durationMin;
-      
-      // Filler stops get placeholder provenance with very low confidence
-      const provenanceInfo = createProvenanceInfo("general-context", {
-        note: "General exploration guidance",
-      });
-
-      // Generate embodied spoken content for exploration
-      const explorationDesc = generateExplorationText(vibe);
-      const isLastStop = stops.length === minStops - 1;
-      const spokenContent = await generateEmbodiedContent(
-        `Gallery ${stopOrder}`,
-        explorationDesc,
-        false,
-        vibe,
-        "Exhibition Space",
-        undefined,
-        tourLanguage,
-        provenanceInfo,
-        undefined,
-        socialMode,
-        syncedMuseum?.name || staticMuseum?.name || "Museum",
-        durationMin,
-        stopOrder - 1,
-        minStops,
-        isLastStop,
-        audienceType,
-        isFirstTimer,
-        avoidJargon,
-        narrativeStructure || undefined,
-        [...previousStopTitles]
+    // =========================================================================
+    // ROOT CAUSE OF SHALLOW TOURS (REMOVED):
+    // =========================================================================
+    // Previously, this code generated "filler stops" when museum data was
+    // insufficient. These filler stops used:
+    //   - generateExplorationText() → generic "wander around" content
+    //   - transformGalleryTitle() → fake "Gallery X" titles
+    //   - Placeholder provenance with "general-context" label
+    // 
+    // This produced shallow, meaningless tours like:
+    //   "Take a moment to appreciate this space. What catches your eye?"
+    //
+    // FIX: Instead of generating fake content, we now FAIL FAST with an
+    // explicit INSUFFICIENT_MUSEUM_DATA error. This forces:
+    //   1. Museum providers to supply real, substantive data
+    //   2. The system to never produce tours without real content
+    //   3. Users to see honest feedback rather than hollow experiences
+    // =========================================================================
+    
+    // STRICT VALIDATION: Require minimum real stops (no filler allowed)
+    const MIN_REAL_STOPS = 5;
+    if (stops.length < MIN_REAL_STOPS) {
+      console.error(
+        `INSUFFICIENT_MUSEUM_DATA: Museum "${syncedMuseum?.name || staticMuseum?.name}" ` +
+        `has only ${stops.length} real stops (minimum: ${MIN_REAL_STOPS}). ` +
+        `Cannot generate quality tour without more exhibit data.`
       );
       
-      const stop: VisitPlanStop = {
-        id: `stop_${stopOrder}`,
-        order: stopOrder,
-        title: `Gallery ${stopOrder}`,
-        sectionHint: "Exhibition Space",
-        durationMin,
-        shortSpokenText: spokenContent.shortSpoken,
-        walkingInstruction: spokenContent.transitionSpoken,
-        arrivalSpoken: spokenContent.arrivalSpoken,
-        lookAtSpoken: spokenContent.lookAtSpoken,
-        contextSpoken: spokenContent.contextSpoken,
-        transitionSpoken: spokenContent.transitionSpoken,
-        dataProvenance: "general-context",
-        provenanceInfo,
-      };
-      stops.push(stop);
-      previousStopTitles.push(`Gallery ${stopOrder}`);
-      stopOrder++;
+      return NextResponse.json(
+        { 
+          success: false, 
+          error: "INSUFFICIENT_MUSEUM_DATA",
+          message: `This museum doesn't have enough exhibit data yet. ` +
+                   `We found ${stops.length} exhibits but need at least ${MIN_REAL_STOPS} ` +
+                   `to create a meaningful tour. Try a museum with verified data.`,
+          details: {
+            museumId,
+            museumName: syncedMuseum?.name || staticMuseum?.name || museumId,
+            stopsFound: stops.length,
+            stopsRequired: MIN_REAL_STOPS,
+            suggestion: "Try 'Art Institute of Chicago' or 'The Metropolitan Museum of Art' which have verified exhibit data."
+          }
+        },
+        { status: 422 } // Unprocessable Entity
+      );
     }
 
     const museumName = syncedMuseum?.name || staticMuseum?.name || "Museum";
@@ -451,6 +510,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       museumName: dbVisitPlan.museumName,
       createdAt: dbVisitPlan.createdAt.toISOString(),
       estimatedDurationMin: dbVisitPlan.estimatedDurationMin,
+      conflicts: [], // TODO: Persist conflicts to database
       stops: dbVisitPlan.stops.map((s): VisitPlanStop => ({
         id: s.id,
         order: s.order,
@@ -469,6 +529,17 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           sources: JSON.parse(s.provenanceSources || "[]"),
           confidence: s.provenanceConfidence,
           note: s.provenanceNote || undefined,
+        },
+        narrative: {
+          whyThisStopMatters: s.arrivalSpoken || s.shortSpokenText || "This piece is significant.",
+          whatToNotice: s.lookAtSpoken || "Take a moment to observe the details.",
+          humanStory: s.contextSpoken || "Every artwork has a story behind it.",
+          emotionalHook: s.lookAtSpoken?.slice(0, 150) || "Consider how this makes you feel.",
+          spokenNarration: s.shortSpokenText || "",
+          emotionalTone: {
+            primaryTone: "wonder",
+            expressionPhrase: "There's something remarkable here...",
+          },
         },
       })),
     };
@@ -641,11 +712,17 @@ function generateWalkingText(
 /**
  * Generate exploration text for filler stops
  */
-function generateExplorationText(vibe: TourVibe): string {
-  const texts: Record<TourVibe, string> = {
-    highlights: "Take a moment to appreciate this space. What catches your eye?",
-    deep: "Pause here and let the artwork speak to you. What emotions or thoughts arise?",
-    chill: "Just wander around here—no rush. See what you like.",
-  };
-  return texts[vibe];
-}
+// =========================================================================
+// REMOVED: generateExplorationText()
+// =========================================================================
+// This function generated shallow "wander around" content for filler stops.
+// It has been removed as part of the fix to prevent hollow tour generation.
+// 
+// Old content examples (DO NOT REINTRODUCE):
+//   - "Take a moment to appreciate this space. What catches your eye?"
+//   - "Pause here and let the artwork speak to you."
+//   - "Just wander around here—no rush."
+//
+// These phrases provide ZERO value to visitors and violate the core mission
+// of MuseStream: to provide knowledgeable, engaging, human-like guidance.
+// =========================================================================

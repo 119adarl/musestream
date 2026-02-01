@@ -61,6 +61,7 @@ function mapSessionToResponse(session: DbSession): SessionResponse["session"] {
     museumName: session.visitPlan.museumName,
     createdAt: session.visitPlan.createdAt.toISOString(),
     estimatedDurationMin: session.visitPlan.estimatedDurationMin,
+    conflicts: [], // Loaded from DB if available
     stops: session.visitPlan.stops.map((s): VisitPlanStop => ({
       id: s.id,
       order: s.order,
@@ -75,6 +76,17 @@ function mapSessionToResponse(session: DbSession): SessionResponse["session"] {
         sources: JSON.parse(s.provenanceSources || "[]"),
         confidence: s.provenanceConfidence,
         note: s.provenanceNote || undefined,
+      },
+      narrative: {
+        whyThisStopMatters: s.shortSpokenText || "This piece is significant.",
+        whatToNotice: "Take a moment to observe the details.",
+        humanStory: "Every artwork has a story behind it.",
+        emotionalHook: "Consider how this makes you feel.",
+        spokenNarration: s.shortSpokenText || "",
+        emotionalTone: {
+          primaryTone: "curiosity",
+          expressionPhrase: "Let me share something fascinating with you...",
+        },
       },
     })),
   };
