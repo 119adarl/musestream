@@ -46,8 +46,17 @@ import {
 } from "@/lib/provenance";
 import { generatePersonalizedGreeting } from "@/lib/visitor-memory";
 import { transformGalleryTitle } from "@/lib/tour-content-generator";
-import type { VisitPlan, VisitPlanStop, GenerateTourResponse, DataProvenance, ProvenanceInfo } from "@/types/tour";
+import type { VisitPlan, VisitPlanStop, GenerateTourResponse, DataProvenance, ProvenanceInfo, TourConflict } from "@/types/tour";
+import type { RichTourStop } from "@/types/tour-stop";
 import type { Language } from "@/lib/i18n/languages";
+import {
+  validateTourQuality,
+  formatQualityGateError,
+  type TourForValidation,
+  type QualityGateResult,
+  MIN_STOPS,
+  MIN_SCRIPT_WORDS,
+} from "@/lib/tour-quality-gate";
 
 type TourVibe = "highlights" | "deep" | "chill";
 
@@ -416,35 +425,100 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     //   3. Users to see honest feedback rather than hollow experiences
     // =========================================================================
     
-    // STRICT VALIDATION: Require minimum real stops (no filler allowed)
-    const MIN_REAL_STOPS = 5;
-    if (stops.length < MIN_REAL_STOPS) {
-      console.error(
-        `INSUFFICIENT_MUSEUM_DATA: Museum "${syncedMuseum?.name || staticMuseum?.name}" ` +
-        `has only ${stops.length} real stops (minimum: ${MIN_REAL_STOPS}). ` +
-        `Cannot generate quality tour without more exhibit data.`
-      );
+    const museumName = syncedMuseum?.name || staticMuseum?.name || "Museum";
+
+    // =========================================================================
+    // TOUR QUALITY GATE
+    // =========================================================================
+    // Validate tour quality BEFORE persisting. If quality is insufficient,
+    // return GENERATION_FAILED with specific reasons.
+    // =========================================================================
+    
+    // Convert stops to RichTourStop format for quality validation
+    const richStopsForValidation: Partial<RichTourStop>[] = stops.map((stop) => {
+      // Map confidence number to level
+      const confLevel = stop.provenanceInfo.confidence;
+      const confidenceLevel: "high" | "medium" | "low" = 
+        confLevel >= 0.8 ? "high" : confLevel >= 0.5 ? "medium" : "low";
+      
+      // Map provenance type
+      const provType = stop.dataProvenance === "placeholder" 
+        ? "general-context" as const
+        : stop.dataProvenance as "museum-verified" | "web-sourced" | "general-context";
+      
+      return {
+        id: stop.id,
+        order: stop.order,
+        objectTitle: stop.title,
+        objectArtist: "Unknown", // Not available in current format
+        objectDate: "Unknown", // Not available in current format
+        objectVisualDescription: stop.lookAtSpoken || "",
+        storyHook: stop.narrative?.emotionalHook || stop.arrivalSpoken?.slice(0, 150) || "",
+        context: stop.narrative?.humanStory || stop.contextSpoken || "",
+        whyItMattersNow: "", // Will be extracted if available
+        guideScriptSSML: `<speak>${stop.shortSpokenText || ""}</speak>`,
+        guideScriptPlainText: stop.shortSpokenText || "",
+        guideScriptDurationSec: Math.round((stop.shortSpokenText?.split(/\s+/).length || 0) / 150 * 60),
+        navigationInstruction: stop.walkingInstruction || stop.transitionSpoken || "",
+        sectionHint: stop.sectionHint,
+        durationMin: stop.durationMin,
+        provenance: {
+          provenance: provType,
+          confidence: confidenceLevel,
+          sources: stop.provenanceInfo.sources.map(s => ({
+            type: "other" as const,
+            name: s.title || s.url,
+            url: s.url,
+          })),
+        },
+      };
+    });
+    
+    // Build tour for validation
+    const tourForValidation: TourForValidation = {
+      stops: richStopsForValidation as RichTourStop[],
+      conflicts: [], // TODO: Extract conflicts from narrative structure
+      narrativeTheme: narrativeStructure?.theme || undefined,
+      endingReflection: stops.length > 0 
+        ? stops[stops.length - 1].transitionSpoken || ""
+        : "",
+      openingHook: stops.length > 0 
+        ? stops[0].arrivalSpoken || stops[0].shortSpokenText || ""
+        : "",
+    };
+    
+    // Run quality gate validation
+    const qualityResult = validateTourQuality(tourForValidation);
+    
+    console.log(`[QualityGate] Tour validation result:`, {
+      passed: qualityResult.passed,
+      score: qualityResult.score,
+      stats: qualityResult.stats,
+      rejectionReasons: qualityResult.rejectionReasons.map(r => r.message),
+    });
+    
+    // If quality gate fails, return detailed error
+    if (!qualityResult.passed) {
+      const errorResponse = formatQualityGateError({
+        success: false,
+        quality: qualityResult,
+        attempts: 1,
+      });
+      
+      console.error(`[QualityGate] Tour REJECTED:`, errorResponse);
       
       return NextResponse.json(
-        { 
-          success: false, 
-          error: "INSUFFICIENT_MUSEUM_DATA",
-          message: `This museum doesn't have enough exhibit data yet. ` +
-                   `We found ${stops.length} exhibits but need at least ${MIN_REAL_STOPS} ` +
-                   `to create a meaningful tour. Try a museum with verified data.`,
-          details: {
-            museumId,
-            museumName: syncedMuseum?.name || staticMuseum?.name || museumId,
-            stopsFound: stops.length,
-            stopsRequired: MIN_REAL_STOPS,
-            suggestion: "Try 'Art Institute of Chicago' or 'The Metropolitan Museum of Art' which have verified exhibit data."
-          }
+        {
+          success: false,
+          error: errorResponse.errorCode,
+          message: errorResponse.message,
+          details: errorResponse.details,
         },
-        { status: 422 } // Unprocessable Entity
+        { status: 422 }
       );
     }
-
-    const museumName = syncedMuseum?.name || staticMuseum?.name || "Museum";
+    
+    console.log(`[QualityGate] Tour PASSED with score ${qualityResult.score}/100`);
 
     // Persist to database with full rich spoken content
     const dbVisitPlan = await prisma.visitPlan.create({

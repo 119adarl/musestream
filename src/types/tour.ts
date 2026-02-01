@@ -596,6 +596,7 @@ export type TourGenerationErrorCode =
   | "INSUFFICIENT_MUSEUM_DATA"  // Not enough real exhibit data
   | "MUSEUM_NOT_FOUND"          // Museum ID not recognized
   | "VALIDATION_FAILED"         // Tour failed quality validation
+  | "GENERATION_FAILED"         // Quality gate rejected after retries
   | "PROVIDER_ERROR"            // External data provider failed
   | "INTERNAL_ERROR";           // Unexpected server error
 
@@ -603,12 +604,30 @@ export type TourGenerationErrorCode =
  * Detailed error information for failed tour generation
  */
 export interface TourGenerationErrorDetails {
-  museumId: string;
+  museumId?: string;
   museumName?: string;
   stopsFound?: number;
   stopsRequired?: number;
   suggestion?: string;
   validationErrors?: string[];
+  // Quality gate specific fields
+  attempts?: number;
+  score?: number;
+  reasons?: string[];
+  stats?: {
+    stopCount: number;
+    totalDurationSec: number;
+    avgScriptWords: number;
+    minScriptWords: number;
+    maxScriptWords: number;
+    conflictCount: number;
+    humanStoryCount: number;
+    emotionalTones: string[];
+    hasEndingReflection: boolean;
+    hasOpeningHook: boolean;
+    provenanceScore: number;
+  };
+  suggestions?: string[];
 }
 
 export interface GenerateTourResponse {

@@ -1,0 +1,672 @@
+/**
+ * =============================================================================
+ * TOUR QUALITY GATE
+ * =============================================================================
+ * 
+ * Validates tour quality BEFORE returning to users.
+ * Rejects shallow/incomplete tours and triggers regeneration.
+ * 
+ * This is the last line of defense against shallow content.
+ * =============================================================================
+ */
+
+import type { RichTourStop, StopProvenance } from "@/types/tour-stop";
+import type { TourConflict, StopEmotionalTone } from "@/types/tour";
+
+// =============================================================================
+// CONSTANTS
+// =============================================================================
+
+/** Minimum number of stops for a valid tour */
+export const MIN_STOPS = 6;
+
+/** Minimum words in guideScriptSSML for ~45 seconds (at ~150 WPM) */
+export const MIN_SCRIPT_WORDS = 110;
+
+/** Maximum words in guideScriptSSML for ~90 seconds */
+export const MAX_SCRIPT_WORDS = 225;
+
+/** Minimum human stories required across the tour */
+export const MIN_HUMAN_STORIES = 1;
+
+/** Minimum conflict/tension moments required */
+export const MIN_CONFLICTS = 1;
+
+/** Words per minute for speech duration estimation */
+const WORDS_PER_MINUTE = 150;
+
+// =============================================================================
+// TYPES
+// =============================================================================
+
+/**
+ * Quality gate rejection reason
+ */
+export interface QualityRejectionReason {
+  code: 
+    | "INSUFFICIENT_STOPS"
+    | "SCRIPT_TOO_SHORT"
+    | "SCRIPT_TOO_LONG"
+    | "NO_CONFLICTS"
+    | "NO_HUMAN_STORIES"
+    | "MISSING_ENDING"
+    | "GENERIC_CONTENT"
+    | "MISSING_PROVENANCE"
+    | "FLAT_EMOTIONAL_RANGE"
+    | "NO_HOOK"
+    | "NO_CONTEXT";
+  message: string;
+  details?: {
+    stopIndex?: number;
+    stopTitle?: string;
+    expected?: number | string;
+    actual?: number | string;
+  };
+}
+
+/**
+ * Result of quality gate validation
+ */
+export interface QualityGateResult {
+  passed: boolean;
+  score: number; // 0-100
+  rejectionReasons: QualityRejectionReason[];
+  warnings: string[];
+  stats: TourQualityStats;
+}
+
+/**
+ * Statistics about tour quality
+ */
+export interface TourQualityStats {
+  stopCount: number;
+  totalDurationSec: number;
+  avgScriptWords: number;
+  minScriptWords: number;
+  maxScriptWords: number;
+  conflictCount: number;
+  humanStoryCount: number;
+  emotionalTones: string[];
+  hasEndingReflection: boolean;
+  hasOpeningHook: boolean;
+  provenanceScore: number; // 0-100
+}
+
+/**
+ * A tour ready for quality validation
+ */
+export interface TourForValidation {
+  stops: RichTourStop[];
+  conflicts: TourConflict[];
+  narrativeTheme?: string;
+  endingReflection?: string;
+  openingHook?: string;
+}
+
+/**
+ * Error thrown when tour generation fails quality gate after retries
+ */
+export class TourGenerationFailedError extends Error {
+  constructor(
+    public reasons: QualityRejectionReason[],
+    public attempts: number
+  ) {
+    const reasonSummary = reasons.map(r => r.message).join("; ");
+    super(`Tour generation failed after ${attempts} attempts: ${reasonSummary}`);
+    this.name = "TourGenerationFailedError";
+  }
+}
+
+// =============================================================================
+// VALIDATION FUNCTIONS
+// =============================================================================
+
+/**
+ * Count words in a string
+ */
+function countWords(text: string): number {
+  if (!text) return 0;
+  return text.trim().split(/\s+/).filter(w => w.length > 0).length;
+}
+
+/**
+ * Estimate speech duration in seconds from word count
+ */
+function estimateDurationSec(wordCount: number): number {
+  return Math.round((wordCount / WORDS_PER_MINUTE) * 60);
+}
+
+/**
+ * Check if text contains a human story
+ * A human story typically mentions people, emotions, struggles, or personal details
+ */
+function containsHumanStory(text: string): boolean {
+  if (!text) return false;
+  
+  const storyIndicators = [
+    // Personal pronouns and names
+    /\b(he|she|they|his|her|their|named|called)\b/i,
+    // Life events
+    /\b(born|died|lived|married|child|family|parent|mother|father)\b/i,
+    // Emotional states
+    /\b(felt|loved|feared|hoped|dreamed|struggled|suffered|celebrated)\b/i,
+    // Personal actions
+    /\b(wrote|painted|created|built|designed|discovered)\s+this\b/i,
+    // Time references suggesting narrative
+    /\b(years later|at the age of|when \w+ was|in \d{4})\b/i,
+    // Conflict/struggle indicators
+    /\b(despite|although|even though|against all odds)\b/i,
+  ];
+  
+  return storyIndicators.some(pattern => pattern.test(text));
+}
+
+/**
+ * Check if text has generic/shallow content
+ */
+function hasGenericContent(text: string): boolean {
+  if (!text) return true;
+  
+  const genericPatterns = [
+    /\bbeautiful\s+(painting|artwork|piece)\b/i,
+    /\bnotice\s+the\s+details\b/i,
+    /\blook\s+at\s+this\b/i,
+    /\bappreciate\s+this\s+space\b/i,
+    /\bwander\s+around\b/i,
+    /\bwhat\s+catches\s+your\s+eye\b/i,
+    /\btake\s+a\s+moment\b/i,
+    /\binteresting\s+(work|piece|painting)\b/i,
+    /\bfamous\s+artist\b/i,
+    /\bimportant\s+work\b/i,
+  ];
+  
+  const matchCount = genericPatterns.filter(p => p.test(text)).length;
+  
+  // If more than 2 generic patterns, it's shallow
+  return matchCount >= 2;
+}
+
+/**
+ * Calculate provenance score (0-100)
+ * Higher score = more verified sources
+ */
+function calculateProvenanceScore(stops: RichTourStop[]): number {
+  if (stops.length === 0) return 0;
+  
+  let totalScore = 0;
+  
+  for (const stop of stops) {
+    const prov = stop.provenance;
+    if (!prov) {
+      totalScore += 0;
+      continue;
+    }
+    
+    // Base score from provenance type
+    let stopScore = 0;
+    switch (prov.provenance) {
+      case "museum-verified": stopScore = 100; break;
+      case "scholarly": stopScore = 90; break;
+      case "web-sourced": stopScore = 70; break;
+      case "general-context": stopScore = 50; break;
+      default: stopScore = 30;
+    }
+    
+    // Bonus for having sources
+    if (prov.sources && prov.sources.length > 0) {
+      stopScore = Math.min(100, stopScore + prov.sources.length * 5);
+    }
+    
+    // Confidence modifier
+    if (prov.confidence === "high") stopScore *= 1.0;
+    else if (prov.confidence === "medium") stopScore *= 0.8;
+    else if (prov.confidence === "low") stopScore *= 0.6;
+    
+    totalScore += stopScore;
+  }
+  
+  return Math.round(totalScore / stops.length);
+}
+
+/**
+ * Main quality gate validation
+ */
+export function validateTourQuality(tour: TourForValidation): QualityGateResult {
+  const reasons: QualityRejectionReason[] = [];
+  const warnings: string[] = [];
+  let score = 100;
+  
+  const { stops, conflicts, narrativeTheme, endingReflection, openingHook } = tour;
+  
+  // ==========================================================================
+  // STOP COUNT CHECK
+  // ==========================================================================
+  
+  if (stops.length < MIN_STOPS) {
+    reasons.push({
+      code: "INSUFFICIENT_STOPS",
+      message: `Tour has only ${stops.length} stops, minimum is ${MIN_STOPS}`,
+      details: { expected: MIN_STOPS, actual: stops.length },
+    });
+    score -= 30;
+  }
+  
+  // ==========================================================================
+  // SCRIPT LENGTH CHECKS (per stop)
+  // ==========================================================================
+  
+  let totalWords = 0;
+  let minWords = Infinity;
+  let maxWords = 0;
+  
+  for (let i = 0; i < stops.length; i++) {
+    const stop = stops[i];
+    const scriptText = stop.guideScriptPlainText || stop.guideScriptSSML?.replace(/<[^>]+>/g, "") || "";
+    const wordCount = countWords(scriptText);
+    
+    totalWords += wordCount;
+    minWords = Math.min(minWords, wordCount);
+    maxWords = Math.max(maxWords, wordCount);
+    
+    if (wordCount < MIN_SCRIPT_WORDS) {
+      reasons.push({
+        code: "SCRIPT_TOO_SHORT",
+        message: `Stop "${stop.objectTitle}" script is too short (${wordCount} words, ~${estimateDurationSec(wordCount)}s)`,
+        details: {
+          stopIndex: i,
+          stopTitle: stop.objectTitle,
+          expected: `${MIN_SCRIPT_WORDS} words (~45s)`,
+          actual: `${wordCount} words (~${estimateDurationSec(wordCount)}s)`,
+        },
+      });
+      score -= 10;
+    }
+    
+    if (wordCount > MAX_SCRIPT_WORDS) {
+      warnings.push(`Stop "${stop.objectTitle}" script is long (${wordCount} words, ~${estimateDurationSec(wordCount)}s)`);
+      score -= 2;
+    }
+    
+    // Check for generic content
+    if (hasGenericContent(scriptText)) {
+      reasons.push({
+        code: "GENERIC_CONTENT",
+        message: `Stop "${stop.objectTitle}" contains generic/shallow content`,
+        details: { stopIndex: i, stopTitle: stop.objectTitle },
+      });
+      score -= 15;
+    }
+    
+    // Check for missing hook
+    if (!stop.storyHook || countWords(stop.storyHook) < 10) {
+      reasons.push({
+        code: "NO_HOOK",
+        message: `Stop "${stop.objectTitle}" is missing a compelling hook`,
+        details: { stopIndex: i, stopTitle: stop.objectTitle },
+      });
+      score -= 5;
+    }
+    
+    // Check for missing context
+    if (!stop.context || countWords(stop.context) < 50) {
+      reasons.push({
+        code: "NO_CONTEXT",
+        message: `Stop "${stop.objectTitle}" has insufficient context`,
+        details: { stopIndex: i, stopTitle: stop.objectTitle },
+      });
+      score -= 8;
+    }
+  }
+  
+  const avgWords = stops.length > 0 ? Math.round(totalWords / stops.length) : 0;
+  
+  // ==========================================================================
+  // CONFLICT/TENSION CHECK
+  // ==========================================================================
+  
+  if (!conflicts || conflicts.length < MIN_CONFLICTS) {
+    reasons.push({
+      code: "NO_CONFLICTS",
+      message: `Tour has no conflict/tension moments (need at least ${MIN_CONFLICTS})`,
+      details: { expected: MIN_CONFLICTS, actual: conflicts?.length || 0 },
+    });
+    score -= 20;
+  }
+  
+  // ==========================================================================
+  // HUMAN STORY CHECK
+  // ==========================================================================
+  
+  let humanStoryCount = 0;
+  
+  for (const stop of stops) {
+    // Check multiple fields for human stories
+    const textToCheck = [
+      stop.storyHook,
+      stop.context,
+      stop.guideScriptPlainText || stop.guideScriptSSML?.replace(/<[^>]+>/g, ""),
+    ].filter(Boolean).join(" ");
+    
+    if (containsHumanStory(textToCheck)) {
+      humanStoryCount++;
+    }
+  }
+  
+  if (humanStoryCount < MIN_HUMAN_STORIES) {
+    reasons.push({
+      code: "NO_HUMAN_STORIES",
+      message: `Tour lacks human stories (found ${humanStoryCount}, need at least ${MIN_HUMAN_STORIES})`,
+      details: { expected: MIN_HUMAN_STORIES, actual: humanStoryCount },
+    });
+    score -= 15;
+  }
+  
+  // ==========================================================================
+  // ENDING REFLECTION CHECK
+  // ==========================================================================
+  
+  if (!endingReflection || countWords(endingReflection) < 30) {
+    reasons.push({
+      code: "MISSING_ENDING",
+      message: "Tour is missing a meaningful ending reflection",
+    });
+    score -= 10;
+  }
+  
+  // ==========================================================================
+  // EMOTIONAL RANGE CHECK
+  // ==========================================================================
+  
+  const emotionalTones = new Set<string>();
+  
+  for (const stop of stops) {
+    // Try to detect emotional tone from content if not explicitly set
+    const content = stop.guideScriptPlainText || stop.guideScriptSSML || "";
+    
+    if (/wonder|amazing|remarkable|incredible/i.test(content)) emotionalTones.add("wonder");
+    if (/curious|question|mystery|puzzle/i.test(content)) emotionalTones.add("curiosity");
+    if (/sad|loss|tragedy|grief|mourning/i.test(content)) emotionalTones.add("melancholy");
+    if (/funny|humor|playful|amusing/i.test(content)) emotionalTones.add("playfulness");
+    if (/troubling|uncomfortable|dark|violence/i.test(content)) emotionalTones.add("discomfort");
+    if (/masterful|skill|genius|incredible technique/i.test(content)) emotionalTones.add("admiration");
+    if (/sacred|spiritual|divine|holy/i.test(content)) emotionalTones.add("reverence");
+    if (/debate|controversy|disagree|question whether/i.test(content)) emotionalTones.add("critique");
+  }
+  
+  if (emotionalTones.size < 3) {
+    reasons.push({
+      code: "FLAT_EMOTIONAL_RANGE",
+      message: `Tour has flat emotional range (${emotionalTones.size} tones, need at least 3)`,
+      details: { expected: 3, actual: emotionalTones.size },
+    });
+    score -= 10;
+  }
+  
+  // ==========================================================================
+  // PROVENANCE CHECK
+  // ==========================================================================
+  
+  const provenanceScore = calculateProvenanceScore(stops);
+  
+  if (provenanceScore < 50) {
+    warnings.push(`Low provenance score (${provenanceScore}/100). Consider adding more verified sources.`);
+    score -= 5;
+  }
+  
+  // ==========================================================================
+  // OPENING HOOK CHECK
+  // ==========================================================================
+  
+  if (!openingHook || countWords(openingHook) < 20) {
+    reasons.push({
+      code: "NO_HOOK",
+      message: "Tour is missing a compelling opening hook",
+    });
+    score -= 10;
+  }
+  
+  // ==========================================================================
+  // COMPILE STATS
+  // ==========================================================================
+  
+  const stats: TourQualityStats = {
+    stopCount: stops.length,
+    totalDurationSec: estimateDurationSec(totalWords),
+    avgScriptWords: avgWords,
+    minScriptWords: minWords === Infinity ? 0 : minWords,
+    maxScriptWords: maxWords,
+    conflictCount: conflicts?.length || 0,
+    humanStoryCount,
+    emotionalTones: Array.from(emotionalTones),
+    hasEndingReflection: Boolean(endingReflection && countWords(endingReflection) >= 30),
+    hasOpeningHook: Boolean(openingHook && countWords(openingHook) >= 20),
+    provenanceScore,
+  };
+  
+  // ==========================================================================
+  // FINAL RESULT
+  // ==========================================================================
+  
+  // Critical failures (any of these = automatic rejection)
+  const criticalCodes: QualityRejectionReason["code"][] = [
+    "INSUFFICIENT_STOPS",
+    "NO_CONFLICTS",
+    "NO_HUMAN_STORIES",
+    "MISSING_ENDING",
+  ];
+  
+  const hasCriticalFailure = reasons.some(r => criticalCodes.includes(r.code));
+  
+  // Also reject if score is too low
+  const passed = !hasCriticalFailure && reasons.length === 0 && score >= 70;
+  
+  return {
+    passed,
+    score: Math.max(0, score),
+    rejectionReasons: reasons,
+    warnings,
+    stats,
+  };
+}
+
+// =============================================================================
+// QUALITY GATE WRAPPER
+// =============================================================================
+
+/**
+ * Options for tour generation with quality gate
+ */
+export interface QualityGateOptions {
+  /** Maximum regeneration attempts */
+  maxAttempts?: number;
+  /** Minimum acceptable quality score */
+  minScore?: number;
+  /** Whether to allow partial regeneration of failed stops */
+  allowPartialRegeneration?: boolean;
+}
+
+const DEFAULT_OPTIONS: Required<QualityGateOptions> = {
+  maxAttempts: 3, // 1 initial + 2 retries
+  minScore: 70,
+  allowPartialRegeneration: true,
+};
+
+/**
+ * Result of quality-gated tour generation
+ */
+export interface QualityGatedTourResult {
+  success: boolean;
+  tour?: TourForValidation;
+  quality: QualityGateResult;
+  attempts: number;
+  error?: TourGenerationFailedError;
+}
+
+/**
+ * Tour generator function type
+ */
+export type TourGeneratorFn = () => Promise<TourForValidation>;
+
+/**
+ * Wrap tour generation with quality gate
+ * Automatically retries generation if quality check fails
+ */
+export async function withQualityGate(
+  generateFn: TourGeneratorFn,
+  options: QualityGateOptions = {}
+): Promise<QualityGatedTourResult> {
+  const opts = { ...DEFAULT_OPTIONS, ...options };
+  
+  let attempts = 0;
+  let lastQuality: QualityGateResult | null = null;
+  let allReasons: QualityRejectionReason[] = [];
+  
+  while (attempts < opts.maxAttempts) {
+    attempts++;
+    
+    try {
+      // Generate tour
+      const tour = await generateFn();
+      
+      // Validate quality
+      const quality = validateTourQuality(tour);
+      lastQuality = quality;
+      
+      // Check if passed
+      if (quality.passed && quality.score >= opts.minScore) {
+        console.log(`[QualityGate] Tour passed on attempt ${attempts} with score ${quality.score}`);
+        return {
+          success: true,
+          tour,
+          quality,
+          attempts,
+        };
+      }
+      
+      // Log rejection reasons
+      console.warn(`[QualityGate] Tour rejected on attempt ${attempts}:`, {
+        score: quality.score,
+        reasons: quality.rejectionReasons.map(r => r.message),
+      });
+      
+      // Collect all reasons across attempts
+      allReasons = [...allReasons, ...quality.rejectionReasons];
+      
+      // If this isn't the last attempt, continue loop to retry
+      if (attempts < opts.maxAttempts) {
+        console.log(`[QualityGate] Retrying generation (attempt ${attempts + 1}/${opts.maxAttempts})...`);
+      }
+      
+    } catch (error) {
+      console.error(`[QualityGate] Generation error on attempt ${attempts}:`, error);
+      // Don't count generation errors as quality failures, just retry
+      if (attempts >= opts.maxAttempts) {
+        throw error;
+      }
+    }
+  }
+  
+  // All attempts exhausted
+  const finalReasons = deduplicateReasons(allReasons);
+  const error = new TourGenerationFailedError(finalReasons, attempts);
+  
+  console.error(`[QualityGate] Tour generation failed after ${attempts} attempts`, {
+    reasons: finalReasons.map(r => r.message),
+  });
+  
+  return {
+    success: false,
+    quality: lastQuality!,
+    attempts,
+    error,
+  };
+}
+
+/**
+ * Remove duplicate rejection reasons
+ */
+function deduplicateReasons(reasons: QualityRejectionReason[]): QualityRejectionReason[] {
+  const seen = new Set<string>();
+  const unique: QualityRejectionReason[] = [];
+  
+  for (const reason of reasons) {
+    const key = `${reason.code}:${reason.details?.stopIndex ?? ""}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(reason);
+    }
+  }
+  
+  return unique;
+}
+
+// =============================================================================
+// HELPER FOR API RESPONSE
+// =============================================================================
+
+/**
+ * Format quality gate failure for API response
+ * Returns a structure compatible with TourGenerationErrorDetails
+ */
+export function formatQualityGateError(result: QualityGatedTourResult): {
+  errorCode: "GENERATION_FAILED";
+  message: string;
+  details: {
+    attempts: number;
+    score: number;
+    reasons: string[];
+    stats: TourQualityStats;
+    suggestions: string[];
+    stopsFound: number;
+    stopsRequired: number;
+  };
+} {
+  const suggestions: string[] = [];
+  
+  // Generate helpful suggestions based on failure reasons
+  const codes = new Set(result.quality.rejectionReasons.map(r => r.code));
+  
+  if (codes.has("INSUFFICIENT_STOPS")) {
+    suggestions.push("Try a museum with more documented artworks");
+    suggestions.push("Consider the Art Institute of Chicago or Metropolitan Museum of Art");
+  }
+  
+  if (codes.has("NO_CONFLICTS")) {
+    suggestions.push("The museum may need richer historical context");
+  }
+  
+  if (codes.has("NO_HUMAN_STORIES")) {
+    suggestions.push("Museums with well-documented artist biographies work better");
+  }
+  
+  if (codes.has("SCRIPT_TOO_SHORT")) {
+    suggestions.push("Try a longer tour duration for more detailed narration");
+  }
+  
+  return {
+    errorCode: "GENERATION_FAILED",
+    message: "Unable to generate a quality tour. " + 
+             (result.quality.rejectionReasons[0]?.message || "Please try a different museum."),
+    details: {
+      attempts: result.attempts,
+      score: result.quality.score,
+      reasons: result.quality.rejectionReasons.map(r => r.message),
+      stats: result.quality.stats,
+      suggestions,
+      stopsFound: result.quality.stats.stopCount,
+      stopsRequired: MIN_STOPS,
+    },
+  };
+}
+
+// =============================================================================
+// EXPORTS
+// =============================================================================
+
+export {
+  countWords,
+  estimateDurationSec,
+  containsHumanStory,
+  hasGenericContent,
+  calculateProvenanceScore,
+};
