@@ -1,0 +1,264 @@
+/**
+ * =============================================================================
+ * TWO-STAGE TOUR GENERATION PIPELINE
+ * =============================================================================
+ * 
+ * Combines the Planner and Scriptwriter into a single pipeline.
+ * 
+ * STAGE 1: PLANNER
+ * - Select stops that fit the theme
+ * - Order by narrative arc
+ * - Extract vivid details and human connections
+ * - Does NOT write scripts
+ * 
+ * STAGE 2: SCRIPTWRITER
+ * - Writes guideScriptSSML for each stop
+ * - Uses short sentences
+ * - Includes spatial language
+ * - Includes 1 vivid detail + 1 human connection
+ * 
+ * WHY TWO STAGES:
+ * - Separation of concerns
+ * - Better content structure before writing
+ * - Easier to debug and improve each stage
+ * - Scriptwriter can focus on quality writing
+ */
+
+import { planTour, type ExhibitData, type MuseumContext, type PlannerOptions, type PlannedTour } from "./tour-planner";
+import { writeScripts, validateTourScripts, type ScriptedTour, type ScriptedStop } from "./tour-scriptwriter";
+import type { Language } from "./i18n/languages";
+
+// =============================================================================
+// TYPES
+// =============================================================================
+
+export interface TwoStageTourOptions {
+  targetStops?: number;
+  durationMinutes?: number;
+  language?: Language;
+  forceTheme?: string;
+  validateScripts?: boolean;
+}
+
+export interface TwoStageTourResult {
+  success: boolean;
+  tour?: ScriptedTour;
+  plannedTour?: PlannedTour;
+  validation?: ReturnType<typeof validateTourScripts>;
+  error?: string;
+  stages: {
+    planning: { durationMs: number; stopsPlanned: number };
+    scripting: { durationMs: number; totalScriptDurationSec: number };
+  };
+}
+
+// =============================================================================
+// MAIN PIPELINE
+// =============================================================================
+
+/**
+ * Generate a tour using the two-stage pipeline
+ * 
+ * @param exhibits - Raw exhibit data from database
+ * @param museum - Museum context
+ * @param options - Generation options
+ * @returns Complete scripted tour
+ */
+export async function generateTwoStageTour(
+  exhibits: ExhibitData[],
+  museum: MuseumContext,
+  options: TwoStageTourOptions = {}
+): Promise<TwoStageTourResult> {
+  const {
+    targetStops = 8,
+    durationMinutes = 60,
+    language = "en",
+    forceTheme,
+    validateScripts = true,
+  } = options;
+  
+  console.log("╔═══════════════════════════════════════════════════════════╗");
+  console.log("║  TWO-STAGE TOUR GENERATION                                ║");
+  console.log("╚═══════════════════════════════════════════════════════════╝");
+  console.log(`Museum: ${museum.name}`);
+  console.log(`Exhibits available: ${exhibits.length}`);
+  console.log(`Target stops: ${targetStops}`);
+  console.log(`Duration: ${durationMinutes} minutes`);
+  console.log(`Language: ${language}`);
+  
+  // ==========================================================================
+  // STAGE 1: PLANNING
+  // ==========================================================================
+  console.log("\n─── STAGE 1: PLANNING ───");
+  
+  const planningStart = Date.now();
+  
+  let plannedTour: PlannedTour;
+  try {
+    plannedTour = planTour(exhibits, museum, {
+      targetStops,
+      durationMinutes,
+      language,
+      forceTheme,
+    });
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    console.error(`[Stage 1] Planning failed: ${error}`);
+    return {
+      success: false,
+      error: `Planning failed: ${error}`,
+      stages: {
+        planning: { durationMs: Date.now() - planningStart, stopsPlanned: 0 },
+        scripting: { durationMs: 0, totalScriptDurationSec: 0 },
+      },
+    };
+  }
+  
+  const planningDuration = Date.now() - planningStart;
+  console.log(`✓ Planning complete: ${plannedTour.stopCount} stops in ${planningDuration}ms`);
+  console.log(`  Theme: ${plannedTour.theme.name}`);
+  console.log(`  Phases: ${plannedTour.stops.map(s => s.phase).join(" → ")}`);
+  
+  // ==========================================================================
+  // STAGE 2: SCRIPTWRITING
+  // ==========================================================================
+  console.log("\n─── STAGE 2: SCRIPTWRITING ───");
+  
+  const scriptingStart = Date.now();
+  
+  let scriptedTour: ScriptedTour;
+  try {
+    scriptedTour = writeScripts(plannedTour);
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    console.error(`[Stage 2] Scriptwriting failed: ${error}`);
+    return {
+      success: false,
+      plannedTour,
+      error: `Scriptwriting failed: ${error}`,
+      stages: {
+        planning: { durationMs: planningDuration, stopsPlanned: plannedTour.stopCount },
+        scripting: { durationMs: Date.now() - scriptingStart, totalScriptDurationSec: 0 },
+      },
+    };
+  }
+  
+  const scriptingDuration = Date.now() - scriptingStart;
+  const totalScriptDuration = scriptedTour.stops.reduce((sum, s) => sum + s.guideScriptDurationSec, 0);
+  
+  console.log(`✓ Scriptwriting complete in ${scriptingDuration}ms`);
+  console.log(`  Total script duration: ${Math.round(totalScriptDuration / 60)} minutes`);
+  
+  // ==========================================================================
+  // VALIDATION (optional)
+  // ==========================================================================
+  let validation: ReturnType<typeof validateTourScripts> | undefined;
+  
+  if (validateScripts) {
+    console.log("\n─── VALIDATION ───");
+    validation = validateTourScripts(scriptedTour);
+    
+    if (validation.isValid) {
+      console.log("✓ All scripts passed validation");
+    } else {
+      console.warn("⚠ Some scripts failed validation:");
+      validation.overallIssues.forEach(issue => console.warn(`  - ${issue}`));
+    }
+  }
+  
+  // ==========================================================================
+  // RESULT
+  // ==========================================================================
+  console.log("\n═══════════════════════════════════════════════════════════");
+  console.log("TOUR GENERATION COMPLETE");
+  console.log(`  Stops: ${scriptedTour.stops.length}`);
+  console.log(`  Theme: ${scriptedTour.theme.name}`);
+  console.log(`  Duration: ~${scriptedTour.estimatedDurationMin} minutes`);
+  console.log("═══════════════════════════════════════════════════════════\n");
+  
+  return {
+    success: true,
+    tour: scriptedTour,
+    plannedTour,
+    validation,
+    stages: {
+      planning: { durationMs: planningDuration, stopsPlanned: plannedTour.stopCount },
+      scripting: { durationMs: scriptingDuration, totalScriptDurationSec: totalScriptDuration },
+    },
+  };
+}
+
+// =============================================================================
+// CONVERSION TO VISIT PLAN FORMAT
+// =============================================================================
+
+import type { VisitPlan, VisitPlanStop, DataProvenance } from "@/types/tour";
+
+/**
+ * Convert a ScriptedTour to the legacy VisitPlan format
+ * This allows the two-stage pipeline to work with existing code
+ */
+export function convertToVisitPlan(tour: ScriptedTour): {
+  visitPlan: Omit<VisitPlan, "id" | "createdAt">;
+  stops: Omit<VisitPlanStop, "id">[];
+} {
+  const stops: Omit<VisitPlanStop, "id">[] = tour.stops.map((stop) => {
+    const provenance: DataProvenance = stop.provenance.type;
+    
+    return {
+      order: stop.order,
+      title: stop.exhibit.title,
+      sectionHint: stop.exhibit.department || stop.exhibit.galleryLocation || "Gallery",
+      durationMin: stop.durationMin,
+      
+      // Legacy spoken fields (derived from guideScriptPlainText)
+      shortSpokenText: stop.guideScriptPlainText,
+      walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",
+      arrivalSpoken: `Stand with me here. This is "${stop.exhibit.title}."`,
+      lookAtSpoken: stop.vividDetail,
+      contextSpoken: stop.humanConnection,
+      transitionSpoken: stop.transitionToNext,
+      
+      // Provenance
+      dataProvenance: provenance,
+      provenanceInfo: {
+        provenance,
+        sources: stop.provenance.sources,
+        confidence: stop.provenance.confidence === "high" ? 0.9 
+                   : stop.provenance.confidence === "medium" ? 0.7 : 0.5,
+        note: undefined,
+      },
+      
+      // Narrative (for rich tour content)
+      narrative: {
+        whyThisStopMatters: stop.narrativeRole,
+        whatToNotice: stop.vividDetail,
+        humanStory: stop.humanConnection,
+        emotionalHook: stop.emotionalTone.expressionPhrases[0] || "",
+        spokenNarration: stop.guideScriptPlainText,
+        emotionalTone: {
+          primaryTone: stop.emotionalTone.primary as "wonder" | "curiosity" | "admiration" | "reverence",
+          expressionPhrase: stop.emotionalTone.expressionPhrases[0] || "",
+        },
+        conflict: stop.conflict,
+      },
+    };
+  });
+  
+  const visitPlan = {
+    museumId: tour.museum.id,
+    museumName: tour.museum.name,
+    estimatedDurationMin: tour.estimatedDurationMin,
+    stops: [],
+    conflicts: tour.stops.filter(s => s.conflict).map(s => s.conflict!),
+  };
+  
+  return { visitPlan, stops };
+}
+
+// =============================================================================
+// EXPORTS
+// =============================================================================
+
+export { planTour, type PlannedTour, type PlannedStop, type ExhibitData, type MuseumContext } from "./tour-planner";
+export { writeScripts, validateTourScripts, type ScriptedTour, type ScriptedStop } from "./tour-scriptwriter";

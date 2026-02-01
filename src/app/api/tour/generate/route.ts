@@ -79,6 +79,12 @@ import {
   MIN_OBJECTS_FOR_TOUR,
   type DataSufficiencyResult,
 } from "@/lib/content-ingestion";
+import {
+  generateTwoStageTour,
+  convertToVisitPlan,
+  type ExhibitData,
+  type MuseumContext,
+} from "@/lib/two-stage-tour";
 
 interface TourPreferences {
   duration?: number;
@@ -90,6 +96,10 @@ interface TourPreferences {
   isFirstTimer?: boolean;
   avoidJargon?: boolean;
   extraReassurance?: boolean;
+  /** Use the new two-stage pipeline (planner + scriptwriter) */
+  useTwoStage?: boolean;
+  /** Force a specific theme for the tour */
+  forceTheme?: string;
 }
 
 /**
@@ -117,6 +127,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       isFirstTimer = false,
       avoidJargon = false,
       extraReassurance = false,
+      useTwoStage = false,
+      forceTheme,
     } = preferences as TourPreferences;
     
     // Get audience profile for content adaptation
@@ -229,6 +241,166 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     }
     
     console.log(`[DataSufficiency] PASSED for ${museumId}: ${totalObjectCount} objects, ${totalGalleryCount} galleries`);
+
+    // =========================================================================
+    // TWO-STAGE TOUR GENERATION (optional)
+    // =========================================================================
+    // If useTwoStage is enabled and we have database objects, use the new
+    // planner + scriptwriter pipeline for better tour quality.
+    // =========================================================================
+    
+    if (useTwoStage && hasDbObjects && dbMuseum) {
+      console.log(`[TwoStage] Using two-stage pipeline (planner + scriptwriter)`);
+      
+      // Convert database objects to ExhibitData format
+      const exhibits: ExhibitData[] = dbMuseum.objects.map(obj => ({
+        id: obj.id,
+        title: obj.title,
+        artist: obj.artist || undefined,
+        artistBio: obj.artistBio || undefined,
+        date: obj.date || undefined,
+        period: obj.period || undefined,
+        medium: obj.medium || undefined,
+        dimensions: obj.dimensions || undefined,
+        description: obj.description || undefined,
+        shortDescription: obj.shortDescription || undefined,
+        significance: obj.significance || undefined,
+        visualDetails: obj.visualDetails || undefined,
+        department: obj.department || undefined,
+        culture: obj.culture || undefined,
+        objectType: obj.objectType || undefined,
+        imageUrl: obj.primaryImageUrl || undefined,
+        galleryLocation: obj.galleryLocation || undefined,
+        floor: undefined,
+        dataSource: obj.dataSource,
+        sourceUrl: obj.sourceUrl || undefined,
+        confidence: obj.confidence,
+      }));
+      
+      // Build museum context
+      const museumContext: MuseumContext = {
+        id: dbMuseum.externalId,
+        name: dbMuseum.name,
+        city: dbMuseum.city,
+        website: dbMuseum.officialWebsite || undefined,
+        layoutNotes: dbMuseum.layoutNotes || undefined,
+        floorCount: dbMuseum.floorCount || undefined,
+      };
+      
+      // Generate tour using two-stage pipeline
+      // Note: Using 'duration' directly since 'effectiveDuration' (which factors in
+      // visitor preferences) is computed later. Two-stage runs early for performance.
+      const twoStageResult = await generateTwoStageTour(exhibits, museumContext, {
+        targetStops: getTargetStops(duration, vibe),
+        durationMinutes: duration,
+        language: tourLanguage,
+        forceTheme,
+        validateScripts: true,
+      });
+      
+      if (twoStageResult.success && twoStageResult.tour) {
+        console.log(`[TwoStage] Tour generated successfully`);
+        
+        // Convert to VisitPlan format
+        const { visitPlan: planData, stops: stopsData } = convertToVisitPlan(twoStageResult.tour);
+        
+        // Persist to database
+        const dbVisitPlan = await prisma.visitPlan.create({
+          data: {
+            museumId: planData.museumId,
+            museumName: planData.museumName,
+            estimatedDurationMin: planData.estimatedDurationMin,
+            preferences: JSON.stringify({ duration, vibe, useTwoStage: true }),
+            stops: {
+              create: stopsData.map((stop) => ({
+                order: stop.order,
+                title: stop.title,
+                sectionHint: stop.sectionHint,
+                durationMin: stop.durationMin,
+                shortSpokenText: stop.shortSpokenText || "",
+                walkingInstruction: stop.walkingInstruction || "",
+                arrivalSpoken: stop.arrivalSpoken || "",
+                lookAtSpoken: stop.lookAtSpoken || "",
+                contextSpoken: stop.contextSpoken || "",
+                transitionSpoken: stop.transitionSpoken || "",
+                dataProvenance: stop.dataProvenance,
+                provenanceSources: serializeSources(stop.provenanceInfo.sources),
+                provenanceConfidence: stop.provenanceInfo.confidence,
+                provenanceNote: stop.provenanceInfo.note,
+              })),
+            },
+          },
+          include: {
+            stops: {
+              orderBy: { order: "asc" },
+            },
+          },
+        });
+        
+        // Create session
+        const visitorId = request.headers.get("x-visitor-id") || `visitor_${Date.now()}`;
+        const session = await prisma.visitSession.create({
+          data: {
+            visitorId,
+            visitPlanId: dbVisitPlan.id,
+            currentStopIndex: 0,
+            status: "active",
+          },
+        });
+        
+        // Build response
+        const visitPlan: VisitPlan = {
+          id: dbVisitPlan.id,
+          museumId: dbVisitPlan.museumId,
+          museumName: dbVisitPlan.museumName,
+          createdAt: dbVisitPlan.createdAt.toISOString(),
+          estimatedDurationMin: dbVisitPlan.estimatedDurationMin,
+          conflicts: planData.conflicts || [],
+          stops: dbVisitPlan.stops.map((s): VisitPlanStop => ({
+            id: s.id,
+            order: s.order,
+            title: s.title,
+            sectionHint: s.sectionHint,
+            durationMin: s.durationMin,
+            shortSpokenText: s.shortSpokenText,
+            walkingInstruction: s.walkingInstruction,
+            arrivalSpoken: s.arrivalSpoken || undefined,
+            lookAtSpoken: s.lookAtSpoken || undefined,
+            contextSpoken: s.contextSpoken || undefined,
+            transitionSpoken: s.transitionSpoken || undefined,
+            dataProvenance: s.dataProvenance as DataProvenance,
+            provenanceInfo: {
+              provenance: s.dataProvenance as DataProvenance,
+              sources: JSON.parse(s.provenanceSources || "[]"),
+              confidence: s.provenanceConfidence,
+              note: s.provenanceNote || undefined,
+            },
+            narrative: {
+              whyThisStopMatters: s.arrivalSpoken || "This stop is significant.",
+              whatToNotice: s.lookAtSpoken || "Observe the details.",
+              humanStory: s.contextSpoken || "Every piece has a story.",
+              emotionalHook: s.lookAtSpoken?.slice(0, 100) || "",
+              spokenNarration: s.shortSpokenText || "",
+              emotionalTone: {
+                primaryTone: "wonder",
+                expressionPhrase: "Stand with me here...",
+              },
+            },
+          })),
+        };
+        
+        return NextResponse.json({
+          success: true,
+          visitPlan,
+          sessionId: session.id,
+          generationMethod: "two-stage",
+          stages: twoStageResult.stages,
+        });
+      } else {
+        console.warn(`[TwoStage] Failed: ${twoStageResult.error}`);
+        // Fall through to legacy generation
+      }
+    }
 
     // Get visitor preferences if available
     const visitorId = request.headers.get("x-visitor-id");
