@@ -18,6 +18,12 @@ import {
   validateQAResponse,
   type LiveGuideQAResponse,
 } from "@/lib/live-guide-qa";
+import {
+  generateGroundedAnswer,
+  type GroundedObjectData,
+  type GroundedMuseumData,
+  type GroundedQAResponse,
+} from "@/lib/grounded-qa";
 import type { Language } from "@/lib/i18n/languages";
 
 interface QARequest {
@@ -36,10 +42,18 @@ interface QAResponse {
   isFollowUp?: boolean;
   /** Full live guide response with acknowledgment and reconnection */
   liveGuideResponse?: LiveGuideQAResponse;
+  /** Grounded Q&A response with sources */
+  groundedResponse?: GroundedQAResponse;
   /** Whether the tour is paused for Q&A */
   tourPaused?: boolean;
   /** Narrative reconnection phrase */
   narrativeReconnection?: string;
+  /** Whether the answer is grounded in real data */
+  isGrounded?: boolean;
+  /** What data sources were used */
+  sources?: Array<{ type: string; name: string; url?: string }>;
+  /** Whether uncertainty was expressed */
+  uncertaintyExpressed?: boolean;
   error?: string;
 }
 
@@ -305,6 +319,10 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
     // Get current stop context if available
     let currentStop: VisitPlanStop | null = null;
     let visitPlan: VisitPlan | null = null;
+    
+    // GROUNDED Q&A: Fetch actual object and museum data from database
+    let groundedObject: GroundedObjectData | undefined;
+    let groundedMuseum: GroundedMuseumData | undefined;
 
     if (visitPlanId && currentStopId) {
       try {
@@ -362,18 +380,181 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
             stops: [], // We don't need all stops for Q&A
             conflicts: [], // Conflicts not needed for Q&A context
           };
+          
+          // =================================================================
+          // GROUNDED Q&A: Fetch REAL object data from MuseumObject table
+          // =================================================================
+          // Try to find the actual museum object by matching the stop title
+          const dbObject = await prisma.museumObject.findFirst({
+            where: {
+              title: dbStop.title,
+              museum: {
+                externalId: dbPlan.museumId,
+              },
+            },
+            include: {
+              museum: true,
+            },
+          });
+          
+          if (dbObject) {
+            console.log(`[Grounded Q&A] Found object: ${dbObject.title} (${dbObject.id})`);
+            
+            // Build grounded object data
+            groundedObject = {
+              id: dbObject.id,
+              title: dbObject.title,
+              artist: dbObject.artist || undefined,
+              artistBio: dbObject.artistBio || undefined,
+              date: dbObject.date || undefined,
+              period: dbObject.period || undefined,
+              medium: dbObject.medium || undefined,
+              dimensions: dbObject.dimensions || undefined,
+              description: dbObject.description || undefined,
+              shortDescription: dbObject.shortDescription || undefined,
+              significance: dbObject.significance || undefined,
+              visualDetails: dbObject.visualDetails || undefined,
+              department: dbObject.department || undefined,
+              culture: dbObject.culture || undefined,
+              objectType: dbObject.objectType || undefined,
+              galleryLocation: dbObject.galleryLocation || undefined,
+              imageUrl: dbObject.primaryImageUrl || undefined,
+              dataSource: dbObject.dataSource as GroundedObjectData["dataSource"],
+              sourceUrl: dbObject.sourceUrl || undefined,
+              confidence: dbObject.confidence,
+            };
+            
+            // Build grounded museum data
+            if (dbObject.museum) {
+              const m = dbObject.museum;
+              groundedMuseum = {
+                id: m.id,
+                externalId: m.externalId,
+                name: m.name,
+                city: m.city,
+                country: m.country || undefined,
+                address: m.address || undefined,
+                officialWebsite: m.officialWebsite || undefined,
+                openingHours: m.openingHours ? JSON.parse(m.openingHours) : undefined,
+                layoutNotes: m.layoutNotes || undefined,
+                floorCount: m.floorCount || undefined,
+                entranceInfo: m.entranceInfo || undefined,
+              };
+            }
+          } else {
+            console.log(`[Grounded Q&A] No object found for: ${dbStop.title}`);
+            
+            // Try to at least get museum data
+            const dbMuseum = await prisma.museum.findUnique({
+              where: { externalId: dbPlan.museumId },
+            });
+            
+            if (dbMuseum) {
+              groundedMuseum = {
+                id: dbMuseum.id,
+                externalId: dbMuseum.externalId,
+                name: dbMuseum.name,
+                city: dbMuseum.city,
+                country: dbMuseum.country || undefined,
+                address: dbMuseum.address || undefined,
+                officialWebsite: dbMuseum.officialWebsite || undefined,
+                openingHours: dbMuseum.openingHours ? JSON.parse(dbMuseum.openingHours) : undefined,
+                layoutNotes: dbMuseum.layoutNotes || undefined,
+                floorCount: dbMuseum.floorCount || undefined,
+                entranceInfo: dbMuseum.entranceInfo || undefined,
+              };
+            }
+          }
         }
       } catch (err) {
         console.error("Error fetching visit plan:", err);
         // Continue without DB context
       }
     }
+    
+    // If we don't have museum data yet, try to fetch it
+    if (!groundedMuseum && museumId) {
+      try {
+        const dbMuseum = await prisma.museum.findUnique({
+          where: { externalId: museumId },
+        });
+        
+        if (dbMuseum) {
+          groundedMuseum = {
+            id: dbMuseum.id,
+            externalId: dbMuseum.externalId,
+            name: dbMuseum.name,
+            city: dbMuseum.city,
+            country: dbMuseum.country || undefined,
+            address: dbMuseum.address || undefined,
+            officialWebsite: dbMuseum.officialWebsite || undefined,
+            openingHours: dbMuseum.openingHours ? JSON.parse(dbMuseum.openingHours) : undefined,
+            layoutNotes: dbMuseum.layoutNotes || undefined,
+            floorCount: dbMuseum.floorCount || undefined,
+            entranceInfo: dbMuseum.entranceInfo || undefined,
+          };
+        }
+      } catch (err) {
+        console.error("Error fetching museum:", err);
+      }
+    }
 
     // Check if this is a follow-up question
     const isFollowUp = conversationHistory.length > 0;
 
-    // Use Live Guide Q&A system for current stop context
+    // =========================================================================
+    // GROUNDED Q&A: Use real object/museum data when available
+    // =========================================================================
+    // Priority order:
+    // 1. Grounded Q&A with database object data (most reliable)
+    // 2. Live Guide Q&A with current stop context
+    // 3. Fallback conversational answer
+    // =========================================================================
+    
+    if (groundedObject || groundedMuseum) {
+      console.log(`[Grounded Q&A] Using grounded answer system`);
+      console.log(`  Object: ${groundedObject?.title || "none"}`);
+      console.log(`  Museum: ${groundedMuseum?.name || "none"}`);
+      
+      // Generate grounded answer using real data
+      const groundedResponse = generateGroundedAnswer({
+        question,
+        language: language as Language,
+        object: groundedObject,
+        museum: groundedMuseum,
+        narrativeContext: currentStop?.contextSpoken || currentStop?.shortSpokenText,
+        previousQuestions: conversationHistory
+          .filter(m => m.role === "user")
+          .map(m => m.content),
+      });
+      
+      console.log(`[Grounded Q&A] Response stats:`);
+      console.log(`  Grounded: ${groundedResponse.isGrounded}`);
+      console.log(`  Sources: ${groundedResponse.sources.length}`);
+      console.log(`  Uncertainty expressed: ${groundedResponse.uncertaintyExpressed}`);
+      console.log(`  Beyond sources: ${groundedResponse.beyondSources}`);
+      
+      return NextResponse.json({
+        success: true,
+        answer: groundedResponse.fullResponse,
+        isFollowUp,
+        groundedResponse,
+        tourPaused: true,
+        narrativeReconnection: groundedResponse.narrativeReconnection,
+        isGrounded: groundedResponse.isGrounded,
+        sources: groundedResponse.sources.map(s => ({
+          type: s.type,
+          name: s.name,
+          url: s.url,
+        })),
+        uncertaintyExpressed: groundedResponse.uncertaintyExpressed,
+      });
+    }
+
+    // Use Live Guide Q&A system for current stop context (legacy)
     if (currentStop) {
+      console.log(`[Q&A] Using legacy live guide system (no grounded data)`);
+      
       // Generate live guide response that pauses tour and reconnects to narrative
       const liveGuideResponse = generateLiveGuideResponse({
         question,
@@ -395,10 +576,13 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
         liveGuideResponse,
         tourPaused: true, // Tour is paused for Q&A
         narrativeReconnection: liveGuideResponse.narrativeReconnection,
+        isGrounded: false, // Not using grounded data
       });
     }
 
     // Fallback: Generate conversational answer without stop context
+    console.log(`[Q&A] Using fallback conversational answer (no context)`);
+    
     const answer = generateAnswer(
       question,
       museumId,
@@ -413,6 +597,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
       answer,
       isFollowUp,
       tourPaused: true,
+      isGrounded: false,
     });
   } catch (error) {
     console.error("[/api/qa] Error:", error);
