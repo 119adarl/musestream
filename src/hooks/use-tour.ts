@@ -7,7 +7,12 @@ import { getVisitorId } from "@/lib/visitor";
 import { useI18n } from "@/lib/i18n/context";
 import type { Language } from "@/lib/i18n/languages";
 import { LANGUAGE_TTS_CODES } from "@/lib/i18n/languages";
-import { getEmotionalAdjustments, generateEmotionalPrompt, shouldOfferEmotionalPrompt, type EmotionalState } from "@/lib/emotional-awareness";
+import { 
+  getEmotionalAdjustments, 
+  generateEmotionalPrompt, 
+  shouldOfferEmotionalPrompt, 
+  type EmotionalState 
+} from "@/lib/emotional-awareness";
 import { getBestBrowserVoice } from "@/lib/tts/browser-provider";
 import type { GuideCharacterType } from "@/lib/tts/types";
 

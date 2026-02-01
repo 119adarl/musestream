@@ -6,6 +6,7 @@ import type { VisitorPreferences, BehaviorEvent } from "@/lib/visitor-memory";
 import type { EmotionalContext, EmotionalSignals, EmotionalState } from "@/lib/emotional-awareness";
 import { detectEmotionalState, calculateEmotionalConfidence } from "@/lib/emotional-awareness";
 
+
 interface UseVisitorMemoryReturn {
   preferences: VisitorPreferences | null;
   loading: boolean;

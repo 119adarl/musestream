@@ -3,7 +3,7 @@
  * Detects user emotional state from behavior patterns
  */
 
-export type EmotionalState = "neutral" | "bored" | "curious" | "reflective" | "tired" | "engaged";
+export type EmotionalState = "neutral" | "bored" | "curious" | "reflective" | "tired" | "engaged" | "contemplative" | "energized" | "fatigued" | "overwhelmed" | "moved" | "excited";
 
 export interface EmotionalSignals {
   /** Number of stops skipped in quick succession */
@@ -235,6 +235,92 @@ export function generateEmotionalPrompt(
       en: [],
       es: [],
       he: [],
+    },
+    contemplative: {
+      en: [
+        "I'll give you a moment with your thoughts.",
+        "Take all the time you need.",
+        "Sometimes the quiet says more.",
+      ],
+      es: [
+        "Te daré un momento con tus pensamientos.",
+        "Toma todo el tiempo que necesites.",
+      ],
+      he: [
+        "אתן לך רגע עם המחשבות שלך.",
+        "קח את כל הזמן שאתה צריך.",
+      ],
+    },
+    energized: {
+      en: [
+        "I can feel your energy! Love it.",
+        "You're really into this. Let's keep going!",
+      ],
+      es: [
+        "¡Puedo sentir tu energía! Me encanta.",
+        "Realmente estás metido en esto. ¡Sigamos!",
+      ],
+      he: [
+        "אני מרגיש את האנרגיה שלך! אוהב את זה.",
+        "אתה באמת בעניין. בואו נמשיך!",
+      ],
+    },
+    fatigued: {
+      en: [
+        "Let's slow down for a bit.",
+        "I sense you might need a moment.",
+        "Museums can be tiring. Let's breathe.",
+      ],
+      es: [
+        "Vamos más despacio por un momento.",
+        "Siento que podrías necesitar un momento.",
+      ],
+      he: [
+        "בואו נאט קצת.",
+        "אני מרגיש שאולי אתה צריך רגע.",
+      ],
+    },
+    overwhelmed: {
+      en: [
+        "There's a lot here. Let's focus on just a few things.",
+        "We don't have to see everything.",
+      ],
+      es: [
+        "Hay mucho aquí. Enfoquémonos en algunas cosas.",
+        "No tenemos que ver todo.",
+      ],
+      he: [
+        "יש פה הרבה. בואו נתמקד בכמה דברים.",
+        "אנחנו לא חייבים לראות הכל.",
+      ],
+    },
+    moved: {
+      en: [
+        "This one touched you, didn't it?",
+        "Take your time. Some things need a moment.",
+      ],
+      es: [
+        "Este te tocó, ¿verdad?",
+        "Toma tu tiempo. Algunas cosas necesitan un momento.",
+      ],
+      he: [
+        "זה נגע בך, נכון?",
+        "קח את הזמן שלך. יש דברים שצריכים רגע.",
+      ],
+    },
+    excited: {
+      en: [
+        "This seems to be sparking something—let's stay here.",
+        "I can tell this one's hitting different.",
+      ],
+      es: [
+        "Esto parece estar despertando algo—quedémonos aquí.",
+        "Puedo ver que este te está llegando diferente.",
+      ],
+      he: [
+        "זה נראה שמדליק משהו — בואו נישאר כאן.",
+        "אני רואה שזה פוגע אחרת.",
+      ],
     },
   };
 
