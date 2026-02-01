@@ -62,9 +62,10 @@ import { AccessibilitySettingsPanel } from "@/components/accessibility-settings"
 import { useAccessibility } from "@/lib/accessibility/context";
 import { generateAudioDescription } from "@/lib/accessibility/audio-descriptions";
 import { useNavigation } from "@/hooks/use-navigation";
-// NOTE: MuseumMap disabled - was unreliable. Using PocketNavigation instead.
+// NOTE: Old MuseumMap disabled - was unreliable. Using PocketNavigation + FloorplanMap instead.
 // import { MuseumMap, MapButton } from "@/components/museum-map";
 import { PocketNavigation, CompactNavigation } from "@/components/pocket-navigation";
+import { FloorplanMap, CompactMapPreview, type FloorplanData, type StopPin } from "@/components/floorplan-map";
 import { TourPreview } from "@/components/tour-preview";
 
 const PACING_LABELS: Record<VoicePacing, { label: string }> = {
@@ -307,8 +308,10 @@ function VisitContent() {
     },
   });
   
-  // NOTE: Map disabled - using pocket navigation instead
+  // Navigation (pocket nav + floorplan map)
   const [showNavigation, setShowNavigation] = useState(false);
+  const [showFloorplanMap, setShowFloorplanMap] = useState(false);
+  const [floorplans, setFloorplans] = useState<FloorplanData[]>([]);
   const [showRecommendations, setShowRecommendations] = useState(false);
   const [currentRecommendationHint, setCurrentRecommendationHint] = useState<typeof recommendations[0] | null>(null);
   
@@ -391,6 +394,27 @@ function VisitContent() {
       precacheUpcomingStops(initialPlan, initialStopIndex);
     }
   }, [initialPlan, initialStopIndex, visitPlan, loadPlan]);
+  
+  // Fetch floorplans for the museum
+  useEffect(() => {
+    if (!museumId) return;
+    
+    const fetchFloorplans = async () => {
+      try {
+        const response = await fetch(`/api/museum/floorplan?museumId=${encodeURIComponent(museumId)}`);
+        if (response.ok) {
+          const data = await response.json();
+          if (data.success && data.floorplans) {
+            setFloorplans(data.floorplans);
+          }
+        }
+      } catch (error) {
+        console.warn("[Visit] Failed to fetch floorplans:", error);
+      }
+    };
+    
+    fetchFloorplans();
+  }, [museumId]);
   
   // Pre-cache upcoming stops when stop changes
   useEffect(() => {
@@ -703,6 +727,42 @@ function VisitContent() {
   const isLoading = state === "generating" || state === "idle" || sessionLoading;
   const hasNextStop = visitPlan && currentStopIndex < visitPlan.stops.length - 1;
   const hasPreviousStop = currentStopIndex > 0;
+  
+  // Convert visit plan stops to StopPin format for floorplan map
+  const stopPins: StopPin[] = React.useMemo(() => {
+    if (!visitPlan?.stops) return [];
+    
+    return visitPlan.stops
+      .filter((stop) => {
+        // Only include stops that have pin coordinates
+        // For now, extract floor from sectionHint or use default
+        return true; // Include all stops, pins without coords will be filtered in component
+      })
+      .map((stop, index) => {
+        // Extract floor from sectionHint (e.g., "Floor 2, Gallery 205")
+        const floorMatch = stop.sectionHint.match(/floor\s*(\d+|ground|basement)/i);
+        const floor = floorMatch ? floorMatch[1] : "1";
+        
+        // For now, use placeholder coordinates if not set
+        // In production, these come from VisitPlanStop.pinX/pinY
+        const pinX = (stop as unknown as { pinX?: number }).pinX ?? (0.2 + (index * 0.1) % 0.6);
+        const pinY = (stop as unknown as { pinY?: number }).pinY ?? (0.3 + (index * 0.08) % 0.4);
+        const pinFloor = (stop as unknown as { pinFloor?: string }).pinFloor ?? floor;
+        
+        return {
+          id: stop.id,
+          order: stop.order,
+          title: stop.title,
+          sectionHint: stop.sectionHint,
+          floor: pinFloor,
+          pinX,
+          pinY,
+          isCurrentStop: index === currentStopIndex,
+          isVisited: index < currentStopIndex,
+          isUpcoming: index > currentStopIndex,
+        };
+      });
+  }, [visitPlan?.stops, currentStopIndex]);
 
   // Auto-resume after Q&A if interrupted and answer is complete
   useEffect(() => {
@@ -959,18 +1019,28 @@ function VisitContent() {
                   {directionsToNext || currentStop?.walkingInstruction || ""}
                 </p>
                 
-                {/* Compact navigation bar */}
-                <CompactNavigation
-                  sectionHint={currentStop.sectionHint}
-                  onRepeatDirections={() => {
-                    const directions = currentStop.walkingInstruction || directionsToNext;
-                    if (directions) {
-                      speakText(directions);
-                    }
-                  }}
-                  onImLost={() => setShowNavigation(true)}
-                  language={language as "en" | "es" | "he"}
-                />
+                {/* Compact navigation bar or map preview */}
+                {floorplans.length > 0 ? (
+                  <CompactMapPreview
+                    floorplans={floorplans}
+                    stops={stopPins}
+                    currentStopIndex={currentStopIndex}
+                    onExpand={() => setShowFloorplanMap(true)}
+                    language={language as "en" | "es" | "he"}
+                  />
+                ) : (
+                  <CompactNavigation
+                    sectionHint={currentStop.sectionHint}
+                    onRepeatDirections={() => {
+                      const directions = currentStop.walkingInstruction || directionsToNext;
+                      if (directions) {
+                        speakText(directions);
+                      }
+                    }}
+                    onImLost={() => setShowNavigation(true)}
+                    language={language as "en" | "es" | "he"}
+                  />
+                )}
               </div>
             )}
 
@@ -1151,19 +1221,36 @@ function VisitContent() {
             className="h-14"
           />
 
-          {/* Navigation (replaces unreliable map) */}
+          {/* Map button (shows floorplan if available, else nav) */}
           <Button
             variant="outline"
             className={cn(
               "h-14 flex-col gap-1 rounded-xl border-border hover:bg-accent/50 touch-target relative",
-              "border-[var(--sage)]/30"
+              floorplans.length > 0 ? "border-[var(--terracotta)]/30" : "border-[var(--sage)]/30"
             )}
-            onClick={() => setShowNavigation(true)}
+            onClick={() => {
+              if (floorplans.length > 0) {
+                setShowFloorplanMap(true);
+              } else {
+                setShowNavigation(true);
+              }
+            }}
           >
-            <Navigation className="w-5 h-5 text-[var(--sage)]" />
-            <span className="text-[10px] font-medium">
-              {language === "he" ? "ניווט" : language === "es" ? "Nav" : "Nav"}
-            </span>
+            {floorplans.length > 0 ? (
+              <>
+                <Map className="w-5 h-5 text-[var(--terracotta)]" />
+                <span className="text-[10px] font-medium">
+                  {language === "he" ? "מפה" : language === "es" ? "Mapa" : "Map"}
+                </span>
+              </>
+            ) : (
+              <>
+                <Navigation className="w-5 h-5 text-[var(--sage)]" />
+                <span className="text-[10px] font-medium">
+                  {language === "he" ? "ניווט" : language === "es" ? "Nav" : "Nav"}
+                </span>
+              </>
+            )}
           </Button>
 
           {/* Explore / Recommendations */}
@@ -1338,6 +1425,30 @@ function VisitContent() {
                 Close
               </Button>
             </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Floorplan Map (full screen) */}
+      <AnimatePresence>
+        {showFloorplanMap && floorplans.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50"
+          >
+            <FloorplanMap
+              floorplans={floorplans}
+              stops={stopPins}
+              currentStopIndex={currentStopIndex}
+              isFullScreen={true}
+              onStopTap={(stopId, order) => {
+                console.log("[Map] Stop tapped:", stopId, order);
+              }}
+              onClose={() => setShowFloorplanMap(false)}
+              language={language as "en" | "es" | "he"}
+            />
           </motion.div>
         )}
       </AnimatePresence>

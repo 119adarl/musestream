@@ -52,6 +52,7 @@ model Museum {
   galleries         Gallery[]
   objects           MuseumObject[]
   contentVersions   ContentVersion[]
+  floorplans        FloorplanImage[]
   
   @@index([externalId])
   @@index([syncStatus])
@@ -122,6 +123,12 @@ model MuseumObject {
   isOnView          Boolean  @default(true)
   galleryLocation   String?  // Specific location within gallery
   
+  // Map pin location (for floorplan display)
+  pinFloor          String?  // Which floor this object is on
+  pinX              Float?   // X coordinate (0-1 normalized, left to right)
+  pinY              Float?   // Y coordinate (0-1 normalized, top to bottom)
+  pinVerified       Boolean  @default(false) // Has admin verified this position?
+  
   // Media
   primaryImageUrl   String?
   thumbnailUrl      String?
@@ -145,6 +152,36 @@ model MuseumObject {
   @@index([galleryId])
   @@index([isOnView])
   @@index([dataSource])
+}
+
+// Floorplan images for map display
+model FloorplanImage {
+  id            String   @id @default(cuid())
+  museumId      String
+  
+  // Floor identification
+  floor         String   // e.g., "1", "2", "Ground", "Basement"
+  floorLabel    String?  // Display name, e.g., "First Floor", "Level 2"
+  floorOrder    Int      @default(0) // For sorting floors
+  
+  // Image data
+  imageUrl      String   // URL to the floorplan image
+  imageWidth    Int      // Original image width in pixels
+  imageHeight   Int      // Original image height in pixels
+  
+  // Optional metadata
+  wingName      String?  // If this is a specific wing
+  description   String?  // Notes about this floor
+  
+  // Timestamps
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  // Relations
+  museum        Museum   @relation(fields: [museumId], references: [id], onDelete: Cascade)
+  
+  @@unique([museumId, floor])
+  @@index([museumId])
 }
 
 // Content versioning for tracking sync history
@@ -223,6 +260,11 @@ model VisitPlanStop {
   provenanceSources  String  @default("[]") // JSON array of source URLs
   provenanceConfidence Float @default(0.5)
   provenanceNote     String? // Optional note about data quality
+  
+  // Map pin location (copied from MuseumObject or manually set)
+  pinFloor           String? // Which floor this stop is on
+  pinX               Float?  // X coordinate (0-1 normalized)
+  pinY               Float?  // Y coordinate (0-1 normalized)
   
   // Relations
   visitPlan VisitPlan @relation(fields: [visitPlanId], references: [id], onDelete: Cascade)
