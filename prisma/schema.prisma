@@ -53,6 +53,7 @@ model Museum {
   objects           MuseumObject[]
   contentVersions   ContentVersion[]
   floorplans        FloorplanImage[]
+  qrAnchors         QrAnchor[]
   
   @@index([externalId])
   @@index([syncStatus])
@@ -182,6 +183,42 @@ model FloorplanImage {
   
   @@unique([museumId, floor])
   @@index([museumId])
+}
+
+// QR anchors for navigation (placed at key junctions)
+model QrAnchor {
+  id            String   @id @default(cuid())
+  museumId      String
+  
+  // QR code identification
+  code          String   // Unique code embedded in QR (e.g., "met-floor2-european-east")
+  
+  // Location info
+  floor         String   // Floor this anchor is on
+  locationName  String   // Human-readable: "European Paintings, East Wing"
+  locationHint  String?  // Additional context: "Near Gallery 205 entrance"
+  
+  // Map position (for floorplan display)
+  pinX          Float?   // 0-1 normalized X position
+  pinY          Float?   // 0-1 normalized Y position
+  
+  // Navigation data
+  nearbyGalleries String? // JSON array of nearby gallery numbers/names
+  directions    String?   // JSON object with directions to key destinations
+  
+  // Status
+  isActive      Boolean  @default(true)
+  
+  // Timestamps
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  // Relations
+  museum        Museum   @relation(fields: [museumId], references: [id], onDelete: Cascade)
+  
+  @@unique([museumId, code])
+  @@index([museumId])
+  @@index([code])
 }
 
 // Content versioning for tracking sync history

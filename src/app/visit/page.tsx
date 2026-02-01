@@ -25,6 +25,7 @@ import {
   Heart,
   Trophy,
   Navigation,
+  QrCode,
 } from "lucide-react";
 import { useTour } from "@/hooks/use-tour";
 import { useSession } from "@/hooks/use-session";
@@ -66,6 +67,7 @@ import { useNavigation } from "@/hooks/use-navigation";
 // import { MuseumMap, MapButton } from "@/components/museum-map";
 import { PocketNavigation, CompactNavigation } from "@/components/pocket-navigation";
 import { FloorplanMap, CompactMapPreview, type FloorplanData, type StopPin } from "@/components/floorplan-map";
+import { QrAnchorScanner, LocationIndicator, type AnchorLocation, type DirectionToStop } from "@/components/qr-anchor-scanner";
 import { TourPreview } from "@/components/tour-preview";
 
 const PACING_LABELS: Record<VoicePacing, { label: string }> = {
@@ -308,10 +310,13 @@ function VisitContent() {
     },
   });
   
-  // Navigation (pocket nav + floorplan map)
+  // Navigation (pocket nav + floorplan map + QR anchors)
   const [showNavigation, setShowNavigation] = useState(false);
   const [showFloorplanMap, setShowFloorplanMap] = useState(false);
+  const [showQrScanner, setShowQrScanner] = useState(false);
   const [floorplans, setFloorplans] = useState<FloorplanData[]>([]);
+  const [currentAnchor, setCurrentAnchor] = useState<AnchorLocation | null>(null);
+  const [anchorDirections, setAnchorDirections] = useState<DirectionToStop[]>([]);
   const [showRecommendations, setShowRecommendations] = useState(false);
   const [currentRecommendationHint, setCurrentRecommendationHint] = useState<typeof recommendations[0] | null>(null);
   
@@ -1019,6 +1024,24 @@ function VisitContent() {
                   {directionsToNext || currentStop?.walkingInstruction || ""}
                 </p>
                 
+                {/* Location indicator from QR scan */}
+                {currentAnchor && (
+                  <div className="mb-3">
+                    <LocationIndicator
+                      anchor={currentAnchor}
+                      nextDirection={anchorDirections.find((d, i) => i >= currentStopIndex)}
+                      onRescan={() => setShowQrScanner(true)}
+                      onSpeakDirections={() => {
+                        const dir = anchorDirections.find((d, i) => i >= currentStopIndex);
+                        if (dir) {
+                          speakText(`You are near ${currentAnchor.locationName}. ${dir.direction}`);
+                        }
+                      }}
+                      language={language as "en" | "es" | "he"}
+                    />
+                  </div>
+                )}
+                
                 {/* Compact navigation bar or map preview */}
                 {floorplans.length > 0 ? (
                   <CompactMapPreview
@@ -1253,6 +1276,27 @@ function VisitContent() {
             )}
           </Button>
 
+          {/* QR Scan button (for location anchoring) */}
+          <Button
+            variant="outline"
+            className={cn(
+              "h-14 flex-col gap-1 rounded-xl border-border hover:bg-accent/50 touch-target relative",
+              currentAnchor && "border-[var(--terracotta)]/30"
+            )}
+            onClick={() => setShowQrScanner(true)}
+          >
+            <QrCode className={cn(
+              "w-5 h-5",
+              currentAnchor ? "text-[var(--terracotta)]" : "text-muted-foreground"
+            )} />
+            <span className="text-[10px] font-medium">
+              {language === "he" ? "סרוק" : language === "es" ? "Scan" : "Scan"}
+            </span>
+            {currentAnchor && (
+              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[var(--terracotta)]" />
+            )}
+          </Button>
+
           {/* Explore / Recommendations */}
           <Button
             variant="outline"
@@ -1450,6 +1494,25 @@ function VisitContent() {
               language={language as "en" | "es" | "he"}
             />
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* QR Anchor Scanner */}
+      <AnimatePresence>
+        {showQrScanner && (
+          <QrAnchorScanner
+            museumId={museumId}
+            visitPlanId={visitPlan?.id}
+            currentStopIndex={currentStopIndex}
+            onLocationUpdate={(anchor, directions) => {
+              setCurrentAnchor(anchor);
+              setAnchorDirections(directions);
+              console.log("[QR] Location updated:", anchor.locationName);
+            }}
+            onSpeakDirections={(text) => speakText(text)}
+            onClose={() => setShowQrScanner(false)}
+            language={language as "en" | "es" | "he"}
+          />
         )}
       </AnimatePresence>
 
