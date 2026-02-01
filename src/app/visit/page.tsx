@@ -62,6 +62,7 @@ import { useAccessibility } from "@/lib/accessibility/context";
 import { generateAudioDescription } from "@/lib/accessibility/audio-descriptions";
 import { useNavigation } from "@/hooks/use-navigation";
 import { MuseumMap, MapButton } from "@/components/museum-map";
+import { TourPreview } from "@/components/tour-preview";
 
 const PACING_LABELS: Record<VoicePacing, { label: string }> = {
   calm: { label: "Calm" },
@@ -791,56 +792,47 @@ function VisitContent() {
         )}
       </AnimatePresence>
 
-      {/* Tap to Start overlay - required for browser speech permissions */}
+      {/* Tour Preview - shows before audio starts */}
       <AnimatePresence>
         {!isLoading && visitPlan && !hasUserStarted && state === "ready" && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-background/95 backdrop-blur-sm z-50 flex flex-col items-center justify-center p-8"
+            className="fixed inset-0 bg-background z-50"
           >
-            <motion.div
-              animate={{ scale: [1, 1.02, 1] }}
-              transition={{ duration: 2, repeat: Infinity }}
-              className="text-center"
-            >
-              <motion.div
-                animate={{ opacity: [0.7, 1, 0.7] }}
-                transition={{ duration: 1.5, repeat: Infinity }}
-                className="mb-6"
-              >
-                <Headphones className="w-20 h-20 text-[var(--terracotta)] mx-auto" />
-              </motion.div>
-              <h2 className="font-serif text-3xl text-foreground mb-3">
-                {language === "he" ? "מוכנים להתחיל?" : language === "es" ? "¿Listo para empezar?" : "Ready to Begin?"}
-              </h2>
-              <p className="text-muted-foreground text-lg mb-8 max-w-sm mx-auto">
-                {language === "he" 
-                  ? "הרכיבו אוזניות ליהנות מחוויית הסיור המלאה"
-                  : language === "es"
-                  ? "Ponte los auriculares para la mejor experiencia"
-                  : "Put on your headphones for the best experience"}
-              </p>
-              <Button
-                onClick={() => {
-                  setHasUserStarted(true);
-                  // Small delay then start speaking
-                  setTimeout(() => {
-                    speakCurrentStop();
-                  }, 300);
-                }}
-                className="h-16 px-12 text-xl font-bold rounded-2xl bg-gradient-to-r from-[var(--terracotta)] to-[#D96248] hover:opacity-90 text-white shadow-lg touch-target"
-              >
-                <Play className="w-6 h-6 mr-3" />
-                {language === "he" ? "התחל סיור" : language === "es" ? "Iniciar Tour" : "Start Tour"}
-              </Button>
-              <p className="text-muted-foreground/60 text-sm mt-6">
-                {language === "he" 
-                  ? `${visitPlan.stops.length} תחנות • ${visitPlan.estimatedDurationMin} דקות`
-                  : `${visitPlan.stops.length} stops • ${visitPlan.estimatedDurationMin} min`}
-              </p>
-            </motion.div>
+            <TourPreview
+              visitPlan={visitPlan}
+              themeName={
+                // Extract theme from narrative if available
+                visitPlan.stops[0]?.narrative?.whyThisStopMatters?.includes("human") 
+                  ? "What It Means to Be Human"
+                  : visitPlan.stops[0]?.narrative?.whyThisStopMatters?.includes("power")
+                  ? "Power and Resistance"
+                  : visitPlan.stops[0]?.narrative?.whyThisStopMatters?.includes("beauty")
+                  ? "Beauty and Truth"
+                  : undefined
+              }
+              onStartTour={() => {
+                setHasUserStarted(true);
+                // Small delay then start speaking
+                setTimeout(() => {
+                  speakCurrentStop();
+                }, 300);
+              }}
+              onRegenerate={async () => {
+                // Regenerate tour with different stops
+                if (museumId) {
+                  setHasUserStarted(false);
+                  await generateTour(museumId, {
+                    duration: visitPlan.estimatedDurationMin,
+                    vibe: "highlights",
+                    language: language as "en" | "es",
+                  });
+                }
+              }}
+              language={language as "en" | "es" | "he"}
+            />
           </motion.div>
         )}
       </AnimatePresence>
