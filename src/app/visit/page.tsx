@@ -24,6 +24,7 @@ import {
   Map,
   Heart,
   Trophy,
+  Navigation,
 } from "lucide-react";
 import { useTour } from "@/hooks/use-tour";
 import { useSession } from "@/hooks/use-session";
@@ -61,7 +62,9 @@ import { AccessibilitySettingsPanel } from "@/components/accessibility-settings"
 import { useAccessibility } from "@/lib/accessibility/context";
 import { generateAudioDescription } from "@/lib/accessibility/audio-descriptions";
 import { useNavigation } from "@/hooks/use-navigation";
-import { MuseumMap, MapButton } from "@/components/museum-map";
+// NOTE: MuseumMap disabled - was unreliable. Using PocketNavigation instead.
+// import { MuseumMap, MapButton } from "@/components/museum-map";
+import { PocketNavigation, CompactNavigation } from "@/components/pocket-navigation";
 import { TourPreview } from "@/components/tour-preview";
 
 const PACING_LABELS: Record<VoicePacing, { label: string }> = {
@@ -304,7 +307,8 @@ function VisitContent() {
     },
   });
   
-  const [showMap, setShowMap] = useState(false);
+  // NOTE: Map disabled - using pocket navigation instead
+  const [showNavigation, setShowNavigation] = useState(false);
   const [showRecommendations, setShowRecommendations] = useState(false);
   const [currentRecommendationHint, setCurrentRecommendationHint] = useState<typeof recommendations[0] | null>(null);
   
@@ -674,16 +678,16 @@ function VisitContent() {
       }
     },
     escape: () => {
-      // Escape: Exit tour or close map
-      if (showMap) {
-        setShowMap(false);
+      // Escape: Exit tour or close navigation
+      if (showNavigation) {
+        setShowNavigation(false);
       } else {
         handleBack();
       }
     },
-    m: () => {
-      // M: Toggle map
-      setShowMap((prev) => !prev);
+    n: () => {
+      // N: Toggle navigation panel
+      setShowNavigation((prev) => !prev);
     },
     d: () => {
       // D: Speak directions
@@ -936,47 +940,37 @@ function VisitContent() {
       >
         <Card className="bg-card border-border overflow-hidden">
           <CardContent className="p-6">
-            {/* Walking instruction with mini-map */}
+            {/* Walking instruction with compact navigation */}
             {(currentStop?.walkingInstruction || directionsToNext) && (
               <div className="mb-4 pb-4 border-b border-border">
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-xs font-medium text-[var(--sage)] uppercase">
                     {t.visit.walkingDirection}
                   </p>
-                  {nextStopPosition && (
-                    <button
-                      onClick={() => setShowMap(true)}
-                      className="text-xs text-[var(--sage)] hover:underline flex items-center gap-1"
-                    >
-                      <Map className="w-3 h-3" />
-                      {language === "he" ? "הצג מפה" : language === "es" ? "Ver mapa" : "View map"}
-                    </button>
-                  )}
+                  <button
+                    onClick={() => setShowNavigation(true)}
+                    className="text-xs text-[var(--sage)] hover:underline flex items-center gap-1"
+                  >
+                    <Navigation className="w-3 h-3" />
+                    {language === "he" ? "ניווט" : language === "es" ? "Navegación" : "Navigation"}
+                  </button>
                 </div>
-                <p className="text-sm text-foreground">
+                <p className="text-sm text-foreground mb-3">
                   {directionsToNext || currentStop?.walkingInstruction || ""}
                 </p>
                 
-                {/* Compact inline map preview */}
-                {museumLayout && stopPositions.length > 0 && (
-                  <div 
-                    className="mt-3 cursor-pointer"
-                    onClick={() => setShowMap(true)}
-                  >
-                    <MuseumMap
-                      layout={museumLayout}
-                      position={visitorPosition}
-                      stopPositions={stopPositions}
-                      currentStopIndex={currentStopIndex}
-                      currentFloor={currentFloor}
-                      floors={floors}
-                      isFullScreen={false}
-                      onFloorChange={setCurrentFloor}
-                      onCenterCurrent={centerOnCurrentStop}
-                      language={language}
-                    />
-                  </div>
-                )}
+                {/* Compact navigation bar */}
+                <CompactNavigation
+                  sectionHint={currentStop.sectionHint}
+                  onRepeatDirections={() => {
+                    const directions = currentStop.walkingInstruction || directionsToNext;
+                    if (directions) {
+                      speakText(directions);
+                    }
+                  }}
+                  onImLost={() => setShowNavigation(true)}
+                  language={language as "en" | "es" | "he"}
+                />
               </div>
             )}
 
@@ -1157,27 +1151,19 @@ function VisitContent() {
             className="h-14"
           />
 
-          {/* Map / Navigation */}
+          {/* Navigation (replaces unreliable map) */}
           <Button
             variant="outline"
             className={cn(
               "h-14 flex-col gap-1 rounded-xl border-border hover:bg-accent/50 touch-target relative",
-              nextStopPosition && "border-[var(--sage)]/30"
+              "border-[var(--sage)]/30"
             )}
-            onClick={() => setShowMap(true)}
+            onClick={() => setShowNavigation(true)}
           >
-            <Map className={cn(
-              "w-5 h-5",
-              nextStopPosition ? "text-[var(--sage)]" : "text-muted-foreground"
-            )} />
-            <span className="text-[10px] font-medium">Map</span>
-            {nextStopPosition && (
-              <motion.span
-                animate={{ scale: [1, 1.2, 1] }}
-                transition={{ duration: 1.5, repeat: Infinity }}
-                className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[var(--sage)]"
-              />
-            )}
+            <Navigation className="w-5 h-5 text-[var(--sage)]" />
+            <span className="text-[10px] font-medium">
+              {language === "he" ? "ניווט" : language === "es" ? "Nav" : "Nav"}
+            </span>
           </Button>
 
           {/* Explore / Recommendations */}
@@ -1311,36 +1297,47 @@ function VisitContent() {
         )}
       </AnimatePresence>
 
-      {/* Full Screen Map */}
+      {/* Pocket Navigation Panel (replaces unreliable map) */}
       <AnimatePresence>
-        {showMap && (
+        {showNavigation && currentStop && (
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50"
+            initial={{ opacity: 0, y: 100 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 100 }}
+            className="fixed inset-x-0 bottom-0 z-50 p-4 bg-background/95 backdrop-blur-sm border-t safe-area-bottom"
           >
-            <MuseumMap
-              layout={museumLayout}
-              position={visitorPosition}
-              stopPositions={stopPositions}
-              currentStopIndex={currentStopIndex}
-              currentFloor={currentFloor}
-              floors={floors}
-              directionsText={directionsToNext}
-              isFullScreen={true}
-              onFloorChange={setCurrentFloor}
-              onMapTap={(x, y, floor) => updateManually(x, y, floor)}
-              onCenterCurrent={centerOnCurrentStop}
-              onSpeakDirections={() => {
-                const directions = speakDirections();
-                if (directions) {
-                  speakText(directions);
-                }
-              }}
-              onClose={() => setShowMap(false)}
-              language={language}
-            />
+            <div className="max-w-lg mx-auto">
+              <PocketNavigation
+                sectionHint={currentStop.sectionHint}
+                stopTitle={currentStop.title}
+                walkingInstruction={currentStop.walkingInstruction}
+                galleryNumber={undefined} // Extracted from sectionHint
+                floor={undefined}
+                isLastStop={currentStopIndex === (visitPlan?.stops.length ?? 1) - 1}
+                onNext={() => {
+                  nextStop();
+                  setShowNavigation(false);
+                }}
+                onRepeatDirections={() => {
+                  const directions = currentStop.walkingInstruction || directionsToNext;
+                  if (directions) {
+                    speakText(directions);
+                  }
+                }}
+                onImLost={() => {
+                  // Log that user was lost for analytics
+                  console.log("[Navigation] User reported being lost at stop:", currentStop.title);
+                }}
+                language={language as "en" | "es" | "he"}
+              />
+              <Button
+                variant="ghost"
+                onClick={() => setShowNavigation(false)}
+                className="w-full mt-2 text-muted-foreground"
+              >
+                Close
+              </Button>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
