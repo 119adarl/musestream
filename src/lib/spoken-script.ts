@@ -64,6 +64,14 @@ import {
   addPersonalTouch,
 } from "./companion-voice";
 import {
+  generateTransition,
+  generateShortTransition,
+  detectConnectionType,
+  generateSectionTransition,
+  generateThematicTransition,
+  type ConnectionType,
+} from "./thoughtful-transitions";
+import {
   generateNarrativeStructure,
   generateStopNarrative,
   generateNarrativeOpening,
@@ -106,6 +114,12 @@ export interface SpokenStopContent {
   recapOffer?: string;
   /** Main idea for recap */
   mainIdea?: string;
+  /** Summary of what was just seen (for transition) */
+  transitionSummary?: string;
+  /** Hint about next stop (for transition) */
+  transitionHint?: string;
+  /** Connection type to next stop */
+  connectionType?: string;
 }
 
 import type { AudienceType } from "./audience/types";
@@ -151,6 +165,16 @@ export interface StopData {
   isHighlight?: boolean;
   /** Does this piece have emotional content */
   hasEmotionalContent?: boolean;
+  /** Key takeaway from this stop (for transitions) */
+  keyTakeaway?: string;
+  /** Next stop info for generating thoughtful transitions */
+  nextStop?: {
+    title: string;
+    artist?: string;
+    year?: string;
+    description: string;
+    sectionName?: string;
+  };
 }
 
 /**
@@ -854,8 +878,65 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     }
   }
   
-  // 4. TRANSITION SPOKEN - Moving to next stop (spatial movement)
-  let transitionSpoken = generateWalkingDirection(sectionName, floor, language);
+  // 4. TRANSITION SPOKEN - Thoughtful connection to next stop
+  let transitionSpoken = "";
+  let transitionSummary: string | undefined;
+  let transitionHint: string | undefined;
+  let connectionType: string | undefined;
+  
+  // Use thoughtful transitions if we have next stop info
+  if (data.nextStop && !isLastStop) {
+    const currentSectionName = sectionName || "";
+    const nextSectionName = data.nextStop.sectionName || "";
+    
+    // Detect connection type for all transitions
+    connectionType = detectConnectionType(
+      cleanTitle,
+      cleanDesc,
+      artist,
+      year,
+      data.nextStop.title,
+      data.nextStop.description,
+      data.nextStop.artist,
+      data.nextStop.year
+    );
+    
+    // If changing sections, add section transition
+    if (currentSectionName && nextSectionName && currentSectionName !== nextSectionName) {
+      transitionSpoken = generateSectionTransition(currentSectionName, nextSectionName, language);
+    } else {
+      // Generate thoughtful transition with summary, connection, and hint
+      const transitionContent = generateTransition(
+        {
+          title: cleanTitle,
+          artist: artist,
+          year: year,
+          description: cleanDesc,
+          keyTakeaway: data.keyTakeaway,
+        },
+        {
+          title: data.nextStop.title,
+          artist: data.nextStop.artist,
+          year: data.nextStop.year,
+          description: data.nextStop.description,
+        },
+        language
+      );
+      transitionSpoken = transitionContent.spoken;
+      transitionSummary = transitionContent.summary;
+      transitionHint = transitionContent.hint;
+    }
+    
+    // Add walking direction
+    const walkingDir = generateWalkingDirection(sectionName, floor, language);
+    transitionSpoken = `${transitionSpoken}... ${walkingDir}`;
+  } else if (!isLastStop) {
+    // Fallback to basic walking direction
+    transitionSpoken = generateWalkingDirection(sectionName, floor, language);
+  } else {
+    // Last stop - no transition needed
+    transitionSpoken = "";
+  }
   
   // Add curiosity hook sparingly to create anticipation (not on last stop)
   if (!isLastStop && shouldAddHook(stopIndex, totalStops, -3)) {
@@ -863,6 +944,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     const hook = generateCuriosityHook(stopIndex, totalStops, language, hookContext);
     if (hook) {
       const hookText = formatHookForSpeech(hook);
+      // Insert hook before the transition for better flow
       transitionSpoken = `${hookText}... ${transitionSpoken}`;
     }
   }
@@ -932,6 +1014,9 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     hasDisclaimer: needsDisclaimer || false,
     recapOffer: recapOffer ? addBreathingCues(cleanForSpeech(recapOffer)) : undefined,
     mainIdea: mainIdeaForRecap,
+    transitionSummary: transitionSummary,
+    transitionHint: transitionHint,
+    connectionType: connectionType,
   };
 }
 
