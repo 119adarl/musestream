@@ -73,7 +73,9 @@ import {
   NARRATIVE_THEMES,
 } from "@/lib/narrative-first-builder";
 import {
+  checkDataSufficiency,
   checkDataSufficiencyInMemory,
+  getMuseumContent,
   MIN_OBJECTS_FOR_TOUR,
   type DataSufficiencyResult,
 } from "@/lib/content-ingestion";
@@ -139,15 +141,27 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       );
     }
 
-    // Try synced data first, fall back to static data
+    // ==========================================================================
+    // PRIORITY: Try database-stored objects first (from content ingestion)
+    // ==========================================================================
+    const dbMuseum = await getMuseumContent(museumId);
+    
+    // Fall back to synced/static data if not in database
     const syncedMuseum = getSyncedMuseum(museumId);
     const staticMuseum = getMuseum(museumId);
     
-    if (!syncedMuseum && !staticMuseum) {
+    if (!dbMuseum && !syncedMuseum && !staticMuseum) {
       return NextResponse.json(
         { success: false, error: `Museum not found: ${museumId}` },
         { status: 404 }
       );
+    }
+    
+    // If we have database objects, use those (they're from real APIs)
+    const hasDbObjects = dbMuseum && dbMuseum.objects.length >= MIN_OBJECTS_FOR_TOUR;
+    
+    if (hasDbObjects) {
+      console.log(`[TourGenerate] Using ${dbMuseum.objects.length} objects from database for ${museumId}`);
     }
 
     // =========================================================================
@@ -156,20 +170,26 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     // Tour generation MUST REFUSE if there are fewer than N=30 object records
     // =========================================================================
     
-    // Count available objects
+    // Count available objects - prioritize database objects
+    const dbObjectCount = dbMuseum?.objects.length || 0;
     const syncedObjectCount = syncedMuseum?.sections.reduce((acc, s) => 
       acc + (s.artworks?.length || 0), 0) || 0;
     const staticObjectCount = staticMuseum?.sections.reduce((acc, s) => 
       acc + (s.highlights?.length || 0), 0) || 0;
-    const totalObjectCount = syncedObjectCount + staticObjectCount;
     
+    // Use DB count if available, otherwise use synced/static
+    const totalObjectCount = hasDbObjects ? dbObjectCount : (syncedObjectCount + staticObjectCount);
+    
+    const dbGalleryCount = dbMuseum?.galleries.length || 0;
     const syncedGalleryCount = syncedMuseum?.sections.length || 0;
     const staticGalleryCount = staticMuseum?.sections.length || 0;
-    const totalGalleryCount = syncedGalleryCount + staticGalleryCount;
+    const totalGalleryCount = hasDbObjects ? dbGalleryCount : (syncedGalleryCount + staticGalleryCount);
     
-    const hasOfficialWebsite = !!syncedMuseum?.website;
-    const hasApiOrIiif = !!syncedMuseum?.syncMeta?.sources?.some(
-      s => s.type === "api" || s.type === "iiif"
+    const hasOfficialWebsite = !!(dbMuseum?.officialWebsite || syncedMuseum?.website);
+    const hasApiOrIiif = !!(
+      dbMuseum?.apiEndpoint || 
+      dbMuseum?.iiifManifest ||
+      syncedMuseum?.syncMeta?.sources?.some(s => s.type === "api" || s.type === "iiif")
     );
     
     // Check sufficiency
@@ -192,14 +212,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           message: `Cannot generate tour: museum has insufficient content (${totalObjectCount} objects, need ${MIN_OBJECTS_FOR_TOUR})`,
           details: {
             museumId,
-            museumName: syncedMuseum?.name || staticMuseum?.name,
+            museumName: dbMuseum?.name || syncedMuseum?.name || staticMuseum?.name,
             objectCount: totalObjectCount,
             requiredMinimum: MIN_OBJECTS_FOR_TOUR,
             galleryCount: totalGalleryCount,
             reasons: sufficiencyCheck.reasons,
             suggestions: [
-              "Run content sync to fetch more objects from museum sources",
-              `POST /api/museum/sync with museumId: "${museumId}"`,
+              "Run content ingestion to fetch objects from museum APIs",
+              `POST /api/museum/ingest with museumId: "${museumId}"`,
               ...sufficiencyCheck.suggestions,
             ],
           },
@@ -240,7 +260,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     const targetStops = getTargetStops(effectiveDuration, vibe);
     
     // Generate the narrative structure for story-based tour
-    const museumNameForNarrative = syncedMuseum?.name || staticMuseum?.name || "Museum";
+    const museumNameForNarrative = dbMuseum?.name || syncedMuseum?.name || staticMuseum?.name || "Museum";
     narrativeStructure = generateNarrativeStructure(
       museumNameForNarrative,
       targetStops,
@@ -258,10 +278,32 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     // ==========================================================================
     
     // Convert museum data to exhibit candidates
-    const exhibitCandidates = convertToExhibitCandidates(
-      syncedMuseum as { sections: MuseumSectionData[] } | null,
-      staticMuseum
-    );
+    // PRIORITY: Use database objects if available (they're from real APIs)
+    let exhibitCandidates: ExhibitCandidate[];
+    
+    if (hasDbObjects && dbMuseum) {
+      // Use database-stored objects from content ingestion
+      exhibitCandidates = dbMuseum.objects.map(obj => ({
+        id: obj.id,
+        title: obj.title,
+        artist: obj.artist || undefined,
+        description: obj.description || obj.shortDescription || `A remarkable ${obj.objectType || "work"} in the collection.`,
+        location: obj.department || undefined,
+        floor: undefined, // Not directly available in MuseumObject
+        section: obj.department || undefined,
+        period: obj.period || undefined,
+        culture: obj.culture || undefined,
+        medium: obj.medium || undefined,
+        imageUrl: obj.thumbnailUrl || obj.primaryImageUrl || undefined,
+      }));
+      console.log(`[NarrativeFirst] Using ${exhibitCandidates.length} DB objects for narrative tour`);
+    } else {
+      // Fall back to synced/static data
+      exhibitCandidates = convertToExhibitCandidates(
+        syncedMuseum as { sections: MuseumSectionData[] } | null,
+        staticMuseum
+      );
+    }
     
     console.log(`[NarrativeFirst] Found ${exhibitCandidates.length} exhibit candidates`);
     
@@ -296,13 +338,21 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         totalDuration += durationMin;
         
         // Determine provenance based on exhibit source
+        // DB objects from API ingestion = museum-verified (highest trust)
+        // Static data = placeholder
+        const isDbObject = hasDbObjects && dbMuseum;
         const isStaticData = exhibit.id.startsWith("static_");
-        const dataProvenance: DataProvenance = isStaticData ? "placeholder" : "web-sourced";
+        const dataProvenance: DataProvenance = isDbObject 
+          ? "museum-verified" 
+          : isStaticData ? "placeholder" : "web-sourced";
         const provenanceInfo = isStaticData 
           ? createPlaceholderProvenance()
           : createProvenanceInfo(dataProvenance, {
-              sources: syncedMuseum?.website ? 
-                [{ url: syncedMuseum.website, title: `${syncedMuseum.name} Collection` }] : [],
+              sources: isDbObject && dbMuseum?.officialWebsite
+                ? [{ url: dbMuseum.officialWebsite, title: `${dbMuseum.name} Collection` }]
+                : syncedMuseum?.website 
+                  ? [{ url: syncedMuseum.website, title: `${syncedMuseum.name} Collection` }] 
+                  : [],
             });
         
         // Get phase-appropriate emotional tone
@@ -652,7 +702,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     //   3. Users to see honest feedback rather than hollow experiences
     // =========================================================================
     
-    const museumName = syncedMuseum?.name || staticMuseum?.name || "Museum";
+    const museumName = dbMuseum?.name || syncedMuseum?.name || staticMuseum?.name || "Museum";
 
     // =========================================================================
     // TOUR QUALITY GATE
