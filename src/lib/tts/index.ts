@@ -21,6 +21,37 @@ export { audioCache, generateCacheKey } from "./audio-cache";
 export type { CachedAudio, CacheStats } from "./audio-cache";
 
 // =============================================================================
+// SSML & PRONUNCIATION
+// =============================================================================
+
+// SSML builder for natural speech
+export {
+  wrapInSSML,
+  buildStopNarrationSSML,
+  buildQAAnswerSSML,
+  buildNavigationSSML,
+  buildIntroOutroSSML,
+  validateSSML,
+  ssmlToPlainText,
+  PAUSE,
+  EMPHASIS,
+} from "./ssml-builder";
+export type { SSMLOptions, SSMLSegment } from "./ssml-builder";
+
+// Pronunciation dictionary
+export {
+  pronunciationDictionary,
+  lookupPronunciation,
+  getEntriesByCategory,
+  getEntriesByLanguage,
+  applyPronunciationRules,
+  applyPronunciationRulesPlain,
+  addPronunciation,
+  getDictionaryStats,
+} from "./pronunciation-dictionary";
+export type { PronunciationEntry } from "./pronunciation-dictionary";
+
+// =============================================================================
 // LEGACY PROVIDERS (for backwards compatibility)
 // =============================================================================
 export { elevenlabsProvider, HEBREW_VOICE_PRESETS } from "./elevenlabs-provider";
