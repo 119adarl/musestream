@@ -253,6 +253,9 @@ export interface PlannedStop {
   environment: EnvironmentSignals;
   environmentAdjustments?: EnvironmentAdjustments;
   
+  // Curator insight - insider knowledge moments (RARE and MEANINGFUL)
+  curatorInsight?: CuratorInsight;
+  
   // Optional conflict/tension
   conflict?: TourConflict;
   
@@ -265,6 +268,42 @@ export interface PlannedStop {
     confidence: ConfidenceLevel;
     sources: SourceReference[];
   };
+}
+
+/**
+ * Curator insight - insider knowledge that feels like access beyond signage.
+ * 
+ * RULES:
+ * - Must be RARE (1-2 per tour maximum)
+ * - Must be MEANINGFUL (not trivia)
+ * - Must be GROUNDED in sources or LABELED as interpretation
+ * 
+ * TYPES:
+ * - debate: "Curators still debate this..."
+ * - display: "This wasn't always displayed like this..."
+ * - placement: "There's a reason this is placed here."
+ * - acquisition: "The story of how this got here..."
+ * - restoration: "This has been restored/changed..."
+ * - hidden: "Most visitors don't notice..."
+ */
+export interface CuratorInsight {
+  /** Type of insider knowledge */
+  type: "debate" | "display" | "placement" | "acquisition" | "restoration" | "hidden";
+  
+  /** The insight content */
+  content: string;
+  
+  /** Opening phrase that signals insider knowledge */
+  leadIn: string;
+  
+  /** Whether this is grounded in verifiable sources */
+  isGrounded: boolean;
+  
+  /** Source reference if grounded */
+  source?: string;
+  
+  /** If not grounded, label as interpretation */
+  interpretationLabel?: string;
 }
 
 /**
@@ -1414,6 +1453,329 @@ function generateEnvironmentAdjustments(
 }
 
 // =============================================================================
+// CURATOR INSIGHTS (INSIDER KNOWLEDGE)
+// =============================================================================
+
+/**
+ * Curator insight lead-in phrases by type.
+ * These signal to the visitor that they're getting privileged access.
+ */
+const CURATOR_INSIGHT_LEADS: Record<Language, Record<CuratorInsight["type"], string[]>> = {
+  en: {
+    debate: [
+      "Curators still debate this...",
+      "There's disagreement among scholars about...",
+      "Not everyone agrees on this, but...",
+      "The experts are still arguing over...",
+      "Here's something the placard won't tell you...",
+    ],
+    display: [
+      "This wasn't always displayed like this...",
+      "They used to show this differently...",
+      "The way this is hung has a story...",
+      "This display decision was controversial...",
+      "There's a reason it's positioned this way now...",
+    ],
+    placement: [
+      "There's a reason this is placed here...",
+      "This position in the gallery isn't random...",
+      "Notice what they put next to it...",
+      "The curators wanted you to see this after...",
+      "The placement tells you something...",
+    ],
+    acquisition: [
+      "The story of how this got here...",
+      "The museum almost didn't get this...",
+      "Getting this piece was complicated...",
+      "There's drama behind this acquisition...",
+      "This arrived here under unusual circumstances...",
+    ],
+    restoration: [
+      "This has been restored, and not everyone was happy about it...",
+      "Look closely — this was once in pieces...",
+      "The restoration revealed something unexpected...",
+      "We almost lost this, but...",
+      "What you see now isn't what they saw 50 years ago...",
+    ],
+    hidden: [
+      "Most visitors walk right past this detail...",
+      "Here's what the crowds miss...",
+      "Almost nobody notices this, but...",
+      "If you look very closely, you'll see...",
+      "There's a secret hidden in plain sight...",
+    ],
+  },
+  es: {
+    debate: [
+      "Los curadores todavía debaten esto...",
+      "No todos están de acuerdo en esto, pero...",
+      "Aquí hay algo que el cartel no te dirá...",
+    ],
+    display: [
+      "Esto no siempre se exhibió así...",
+      "Solían mostrar esto de manera diferente...",
+      "La forma en que está colgado tiene una historia...",
+    ],
+    placement: [
+      "Hay una razón por la que esto está aquí...",
+      "Esta posición en la galería no es aleatoria...",
+      "Nota lo que pusieron al lado...",
+    ],
+    acquisition: [
+      "La historia de cómo esto llegó aquí...",
+      "El museo casi no obtiene esto...",
+      "Hay drama detrás de esta adquisición...",
+    ],
+    restoration: [
+      "Esto ha sido restaurado, y no todos estuvieron contentos...",
+      "Mira de cerca — esto una vez estuvo en pedazos...",
+      "La restauración reveló algo inesperado...",
+    ],
+    hidden: [
+      "La mayoría de los visitantes pasan de largo este detalle...",
+      "Aquí está lo que las multitudes se pierden...",
+      "Casi nadie nota esto, pero...",
+    ],
+  },
+  he: {
+    debate: [
+      "האוצרים עדיין מתווכחים על זה...",
+      "לא כולם מסכימים על זה, אבל...",
+      "הנה משהו שהשלט לא יגיד לך...",
+    ],
+    display: [
+      "זה לא תמיד הוצג ככה...",
+      "הם היו מראים את זה אחרת...",
+      "לאופן התצוגה יש סיפור...",
+    ],
+    placement: [
+      "יש סיבה שזה ממוקם כאן...",
+      "המיקום הזה בגלריה לא מקרי...",
+      "שים לב מה שמו לידו...",
+    ],
+    acquisition: [
+      "הסיפור של איך זה הגיע לכאן...",
+      "המוזיאון כמעט לא קיבל את זה...",
+      "יש דרמה מאחורי הרכישה הזו...",
+    ],
+    restoration: [
+      "זה שוחזר, ולא כולם היו מרוצים...",
+      "תסתכל מקרוב — זה פעם היה בחתיכות...",
+      "השחזור חשף משהו בלתי צפוי...",
+    ],
+    hidden: [
+      "רוב המבקרים עוברים ליד הפרט הזה...",
+      "הנה מה שההמונים מפספסים...",
+      "כמעט אף אחד לא שם לב לזה, אבל...",
+    ],
+  },
+};
+
+/**
+ * Interpretation labels for non-grounded insights
+ */
+const INTERPRETATION_LABELS: Record<Language, string[]> = {
+  en: [
+    "At least, that's one interpretation.",
+    "Of course, we can't know for certain.",
+    "This is my reading of it, anyway.",
+    "Scholars have different views on this.",
+  ],
+  es: [
+    "Al menos, esa es una interpretación.",
+    "Por supuesto, no podemos saberlo con certeza.",
+    "Esta es mi lectura, de todos modos.",
+  ],
+  he: [
+    "לפחות, זו פרשנות אחת.",
+    "כמובן, אנחנו לא יכולים לדעת בוודאות.",
+    "זו הקריאה שלי לזה, בכל מקרה.",
+  ],
+};
+
+/**
+ * Determine if this stop should have a curator insight.
+ * 
+ * RULES:
+ * - Only 1-2 insights per tour (RARE)
+ * - Only on high-quality stops (climax or high confidence)
+ * - Must have enough content to generate insight
+ * - Random chance to prevent predictability
+ */
+function shouldHaveCuratorInsight(
+  stopIndex: number,
+  totalStops: number,
+  phase: NarrativePhase,
+  exhibit: ExhibitData,
+  insightsAlreadyAssigned: number
+): boolean {
+  // Maximum 2 insights per tour
+  if (insightsAlreadyAssigned >= 2) return false;
+  
+  // Must be past orientation phase (not too early)
+  if (phase === "orientation") return false;
+  
+  // Higher chance for climax stops
+  const isClimax = phase === "climax";
+  
+  // Higher chance for high-confidence exhibits with rich content
+  const hasRichContent = (exhibit.significance && exhibit.significance.length > 100) ||
+                         (exhibit.description && exhibit.description.length > 200);
+  
+  // Base chance
+  let chance = 0.15; // 15% base
+  
+  if (isClimax) chance += 0.25;
+  if (hasRichContent) chance += 0.15;
+  if (exhibit.confidence >= 0.8) chance += 0.1;
+  
+  // Position-based: prefer middle-to-late stops
+  const position = stopIndex / totalStops;
+  if (position > 0.4 && position < 0.8) chance += 0.1;
+  
+  return Math.random() < chance;
+}
+
+/**
+ * Determine insight type based on exhibit content
+ */
+function determineInsightType(exhibit: ExhibitData): CuratorInsight["type"] {
+  const text = [exhibit.description, exhibit.significance].filter(Boolean).join(" ").toLowerCase();
+  
+  // Check for content that suggests specific types
+  if (text.includes("debate") || text.includes("controversy") || text.includes("disagree")) {
+    return "debate";
+  }
+  if (text.includes("restored") || text.includes("conservation") || text.includes("damaged")) {
+    return "restoration";
+  }
+  if (text.includes("acquired") || text.includes("donated") || text.includes("purchased")) {
+    return "acquisition";
+  }
+  if (text.includes("display") || text.includes("exhibition") || text.includes("hung")) {
+    return "display";
+  }
+  if (text.includes("detail") || text.includes("hidden") || text.includes("notice")) {
+    return "hidden";
+  }
+  
+  // Default to hidden (most universally applicable)
+  const types: CuratorInsight["type"][] = ["hidden", "placement", "debate"];
+  return types[Math.floor(Math.random() * types.length)];
+}
+
+/**
+ * Generate a curator insight for a stop
+ */
+function generateCuratorInsight(
+  exhibit: ExhibitData,
+  language: Language
+): CuratorInsight | undefined {
+  const insightType = determineInsightType(exhibit);
+  
+  // Get lead-in phrases
+  const leadIns = CURATOR_INSIGHT_LEADS[language]?.[insightType] || CURATOR_INSIGHT_LEADS.en[insightType];
+  const leadIn = leadIns[Math.floor(Math.random() * leadIns.length)];
+  
+  // Generate content based on type and exhibit
+  let content = "";
+  let isGrounded = false;
+  let source: string | undefined;
+  
+  // Try to extract content from exhibit data
+  const significanceText = exhibit.significance || "";
+  const descriptionText = exhibit.description || "";
+  
+  switch (insightType) {
+    case "debate":
+      content = significanceText.includes("debate") || significanceText.includes("controversy")
+        ? extractSentenceContaining(significanceText, ["debate", "controversy", "disagree"]) || 
+          "the true meaning of this piece is still contested."
+        : "there's more to this than the label suggests.";
+      isGrounded = significanceText.length > 50;
+      break;
+      
+    case "restoration":
+      content = significanceText.includes("restored") || descriptionText.includes("conservation")
+        ? extractSentenceContaining(significanceText + " " + descriptionText, ["restored", "conservation", "damaged"]) ||
+          "this piece has been through a lot to look like this today."
+        : "what you're seeing has been carefully preserved and sometimes altered.";
+      isGrounded = significanceText.includes("restored") || descriptionText.includes("conservation");
+      break;
+      
+    case "hidden":
+      content = exhibit.visualDetails 
+        ? `Look at ${extractFirstDetail(exhibit.visualDetails)}. Most people miss it entirely.`
+        : "there's a detail here that rewards a closer look.";
+      isGrounded = !!exhibit.visualDetails;
+      break;
+      
+    case "placement":
+      content = exhibit.department
+        ? `The curators placed this in ${exhibit.department} for a reason. Think about what came before and after.`
+        : "the position of this piece in the gallery tells a story.";
+      isGrounded = false;
+      break;
+      
+    case "acquisition":
+      content = significanceText.includes("acquired") || significanceText.includes("donated")
+        ? extractSentenceContaining(significanceText, ["acquired", "donated", "purchased", "gift"]) ||
+          "the journey of this piece to the museum is a story in itself."
+        : "getting this piece here wasn't straightforward.";
+      isGrounded = significanceText.includes("acquired") || significanceText.includes("donated");
+      break;
+      
+    case "display":
+      content = "the way you see this now is a curatorial choice. It hasn't always been this way.";
+      isGrounded = false;
+      break;
+  }
+  
+  // Add interpretation label if not grounded
+  let interpretationLabel: string | undefined;
+  if (!isGrounded) {
+    const labels = INTERPRETATION_LABELS[language] || INTERPRETATION_LABELS.en;
+    interpretationLabel = labels[Math.floor(Math.random() * labels.length)];
+  }
+  
+  // Add source if grounded
+  if (isGrounded && exhibit.sourceUrl) {
+    source = exhibit.sourceUrl;
+  }
+  
+  return {
+    type: insightType,
+    content,
+    leadIn,
+    isGrounded,
+    source,
+    interpretationLabel,
+  };
+}
+
+/**
+ * Extract a sentence containing any of the given keywords
+ */
+function extractSentenceContaining(text: string, keywords: string[]): string | undefined {
+  const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 20);
+  for (const sentence of sentences) {
+    const lower = sentence.toLowerCase();
+    if (keywords.some(kw => lower.includes(kw))) {
+      return sentence.trim();
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Extract the first visual detail
+ */
+function extractFirstDetail(visualDetails: string): string {
+  const details = visualDetails.split(/[,;.]/).filter(d => d.trim().length > 10);
+  return details[0]?.trim().toLowerCase() || "the subtle details";
+}
+
+// =============================================================================
 // THEME SCORING
 // =============================================================================
 
@@ -1519,6 +1881,7 @@ export function planTour(
   
   // Build planned stops
   const plannedStops: PlannedStop[] = [];
+  let curatorInsightsAssigned = 0; // Track to enforce rarity (max 2 per tour)
   
   for (let i = 0; i < selectedExhibits.length; i++) {
     const exhibit = selectedExhibits[i];
@@ -1570,6 +1933,16 @@ export function planTour(
       language
     );
     
+    // Generate curator insight (RARE - only 1-2 per tour)
+    let curatorInsight: CuratorInsight | undefined;
+    if (shouldHaveCuratorInsight(i, selectedExhibits.length, phase, exhibit, curatorInsightsAssigned)) {
+      curatorInsight = generateCuratorInsight(exhibit, language);
+      if (curatorInsight) {
+        curatorInsightsAssigned++;
+        console.log(`[TourPlanner] Curator insight assigned to stop ${i + 1}: ${curatorInsight.type}`);
+      }
+    }
+    
     // Apply duration adjustment from environment
     const adjustedDuration = Math.round(durationPerStop * environmentAdjustments.durationMultiplier);
     
@@ -1588,6 +1961,7 @@ export function planTour(
       guideThinking,
       environment,
       environmentAdjustments,
+      curatorInsight,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 

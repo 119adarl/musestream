@@ -868,7 +868,22 @@ function generateStopScript(stop: PlannedStop, language: Language): {
   }
   
   // ==========================================================================
-  // 6. GUIDE INTUITION (spoken naturally, not as options)
+  // 6. CURATOR INSIGHT (rare insider knowledge - grounded or labeled)
+  // ==========================================================================
+  if (stop.curatorInsight) {
+    const { leadIn, content, interpretationLabel } = stop.curatorInsight;
+    let insightText = `${leadIn} ${content}`;
+    
+    // Add interpretation label if not grounded in sources
+    if (interpretationLabel) {
+      insightText += ` ${interpretationLabel}`;
+    }
+    
+    sections.push(insightText);
+  }
+  
+  // ==========================================================================
+  // 7. GUIDE INTUITION (spoken naturally, not as options)
   // ==========================================================================
   const intuitionPhrase = generateIntuitionPhrase(stop, language);
   if (intuitionPhrase) {
@@ -876,7 +891,7 @@ function generateStopScript(stop: PlannedStop, language: Language): {
   }
   
   // ==========================================================================
-  // 7. TRANSITION (if not last stop)
+  // 8. TRANSITION (if not last stop)
   // ==========================================================================
   if (stop.transitionToNext) {
     const transitionShort = shortenToMaxWords(stop.transitionToNext, 12);
