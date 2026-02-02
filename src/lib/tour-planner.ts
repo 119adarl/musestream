@@ -133,6 +133,47 @@ export interface GuideThinking {
 }
 
 /**
+ * Layered meaning for a stop - adapts to visitor curiosity
+ * 
+ * Each stop supports 3 optional layers:
+ * 1) Surface layer — what it is (short, accessible)
+ * 2) Deeper layer — why it exists (historical/cultural context)
+ * 3) Human layer — what it reveals about people (universal meaning)
+ * 
+ * RULES:
+ * - Default: Layer 1 + 3 (accessible + meaningful)
+ * - Layer 2 offered gently: "If you want to go a bit deeper..."
+ * - Adapts based on user engagement patterns
+ */
+export interface MeaningLayers {
+  /** Layer 1: Surface - What it is (short, accessible) */
+  surface: {
+    text: string;
+    durationSec: number;
+  };
+  
+  /** Layer 2: Deeper - Why it exists (historical/cultural) - OPTIONAL */
+  deeper?: {
+    text: string;
+    durationSec: number;
+    /** Gentle offer phrase: "If you want to go a bit deeper..." */
+    offerPhrase: string;
+  };
+  
+  /** Layer 3: Human - What it reveals about people (universal) */
+  human: {
+    text: string;
+    durationSec: number;
+  };
+  
+  /** Which layers to speak by default */
+  defaultLayers: (1 | 2 | 3)[];
+  
+  /** Recommendation for this specific stop */
+  recommendation: "surface-only" | "surface-human" | "all-layers";
+}
+
+/**
  * A planned stop (before scriptwriting)
  */
 export interface PlannedStop {
@@ -151,6 +192,9 @@ export interface PlannedStop {
   // Content planning (NOT the actual script)
   vividDetail: string;         // The ONE specific visual detail to highlight
   humanConnection: string;     // The ONE human story/emotion to connect with
+  
+  // Layered meaning - adapts to visitor curiosity
+  meaningLayers: MeaningLayers;
   
   // Guide intuition and judgment
   guideIntuition: GuideIntuition;
@@ -916,6 +960,168 @@ function generateGuideThinking(
 }
 
 // =============================================================================
+// MEANING LAYERS GENERATION
+// =============================================================================
+
+/**
+ * Gentle offer phrases for Layer 2 (deeper context)
+ */
+const DEEPER_LAYER_OFFER_PHRASES: Record<Language, string[]> = {
+  en: [
+    "If you want to go a bit deeper...",
+    "For those who want more context...",
+    "Here's something interesting if you have a moment...",
+    "If you're curious about the history...",
+    "Want to know why this exists?",
+    "There's a story behind this, if you're interested...",
+    "For the curious among you...",
+  ],
+  es: [
+    "Si quieres profundizar un poco...",
+    "Para los que quieren más contexto...",
+    "Aquí hay algo interesante si tienes un momento...",
+    "Si tienes curiosidad sobre la historia...",
+  ],
+  he: [
+    "אם רוצים להעמיק קצת...",
+    "למי שרוצה יותר הקשר...",
+    "הנה משהו מעניין אם יש לך רגע...",
+    "אם אתה סקרן לגבי ההיסטוריה...",
+  ],
+};
+
+/**
+ * Generate meaning layers for a stop
+ * 
+ * Layer 1 (Surface): What it is - short and accessible
+ * Layer 2 (Deeper): Why it exists - historical/cultural context
+ * Layer 3 (Human): What it reveals about people - universal meaning
+ */
+function generateMeaningLayers(
+  exhibit: ExhibitData,
+  phase: NarrativePhase,
+  vividDetail: string,
+  humanConnection: string,
+  language: Language
+): MeaningLayers {
+  // ==========================================================================
+  // LAYER 1: SURFACE - What it is (short)
+  // ==========================================================================
+  let surfaceText = "";
+  
+  if (exhibit.artist && exhibit.date) {
+    surfaceText = `This is ${exhibit.title}, created by ${exhibit.artist} around ${exhibit.date}.`;
+  } else if (exhibit.artist) {
+    surfaceText = `This is ${exhibit.title} by ${exhibit.artist}.`;
+  } else if (exhibit.date) {
+    surfaceText = `This is ${exhibit.title}, from around ${exhibit.date}.`;
+  } else {
+    surfaceText = `This is ${exhibit.title}.`;
+  }
+  
+  // Add medium/material if interesting
+  if (exhibit.medium && exhibit.medium.length < 50) {
+    surfaceText += ` It's made with ${exhibit.medium.toLowerCase()}.`;
+  }
+  
+  const surfaceDuration = Math.round(surfaceText.split(/\s+/).length / 2.5); // ~150 wpm
+  
+  // ==========================================================================
+  // LAYER 2: DEEPER - Why it exists (historical/cultural) - OPTIONAL
+  // ==========================================================================
+  let deeperText: string | undefined;
+  let deeperDuration = 0;
+  
+  // Extract historical/cultural context from description or significance
+  const contextSource = exhibit.significance || exhibit.description || "";
+  
+  if (contextSource.length > 50) {
+    // Extract 1-3 sentences of context
+    const sentences = contextSource.split(/[.!?]+/).filter(s => s.trim().length > 20);
+    const contextSentences = sentences.slice(0, 2).map(s => s.trim());
+    
+    if (contextSentences.length > 0) {
+      deeperText = contextSentences.join(". ") + ".";
+      
+      // Add cultural context if available
+      if (exhibit.culture && !deeperText.toLowerCase().includes(exhibit.culture.toLowerCase())) {
+        deeperText = `In ${exhibit.culture}, ` + deeperText.charAt(0).toLowerCase() + deeperText.slice(1);
+      }
+      
+      // Add period context if available
+      if (exhibit.period && !deeperText.toLowerCase().includes(exhibit.period.toLowerCase())) {
+        deeperText += ` This was during the ${exhibit.period}.`;
+      }
+      
+      deeperDuration = Math.round(deeperText.split(/\s+/).length / 2.5);
+    }
+  }
+  
+  // Get offer phrase for layer 2
+  const offerPhrases = DEEPER_LAYER_OFFER_PHRASES[language] || DEEPER_LAYER_OFFER_PHRASES.en;
+  const offerPhrase = offerPhrases[Math.floor(Math.random() * offerPhrases.length)];
+  
+  // ==========================================================================
+  // LAYER 3: HUMAN - What it reveals about people (universal)
+  // ==========================================================================
+  let humanText = humanConnection;
+  
+  // Enhance with universal framing
+  const universalFramings = [
+    "This tells us something about all of us: ",
+    "What this reveals about people is simple: ",
+    "The human story here is: ",
+    "What connects this to us today: ",
+    "This is really about: ",
+  ];
+  
+  // Only add framing if humanConnection doesn't already have one
+  const hasFraming = /this (tells|reveals|shows|is about)/i.test(humanConnection);
+  if (!hasFraming && humanConnection.length > 20) {
+    const framing = universalFramings[Math.floor(Math.random() * universalFramings.length)];
+    humanText = framing + humanConnection.charAt(0).toLowerCase() + humanConnection.slice(1);
+  }
+  
+  const humanDuration = Math.round(humanText.split(/\s+/).length / 2.5);
+  
+  // ==========================================================================
+  // DETERMINE RECOMMENDATION
+  // ==========================================================================
+  let recommendation: MeaningLayers["recommendation"] = "surface-human";
+  
+  // Recommend all layers for climax and if deeper content is rich
+  if (phase === "climax" && deeperText && deeperText.length > 100) {
+    recommendation = "all-layers";
+  }
+  // Recommend surface-only for orientation (keep it light)
+  else if (phase === "orientation") {
+    recommendation = "surface-human";
+  }
+  // If there's no deeper content, just surface + human
+  else if (!deeperText) {
+    recommendation = "surface-human";
+  }
+  
+  return {
+    surface: {
+      text: surfaceText,
+      durationSec: surfaceDuration,
+    },
+    deeper: deeperText ? {
+      text: deeperText,
+      durationSec: deeperDuration,
+      offerPhrase,
+    } : undefined,
+    human: {
+      text: humanText,
+      durationSec: humanDuration,
+    },
+    defaultLayers: recommendation === "all-layers" ? [1, 2, 3] : [1, 3],
+    recommendation,
+  };
+}
+
+// =============================================================================
 // THEME SCORING
 // =============================================================================
 
@@ -1049,6 +1255,19 @@ export function planTour(
       language
     );
     
+    // Extract vivid detail and human connection first (used in layers)
+    const vividDetail = extractVividDetail(exhibit);
+    const humanConnection = extractHumanConnection(exhibit);
+    
+    // Generate meaning layers (adapts to visitor curiosity)
+    const meaningLayers = generateMeaningLayers(
+      exhibit,
+      phase,
+      vividDetail,
+      humanConnection,
+      language
+    );
+    
     const plannedStop: PlannedStop = {
       order: i + 1,
       phase,
@@ -1057,8 +1276,9 @@ export function planTour(
       transitionFromPrevious: generateTransitionFrom(phase, previousStop, exhibit),
       transitionToNext: generateTransitionTo(phase, nextPhase),
       emotionalTone: getPhaseEmotionalTone(phase),
-      vividDetail: extractVividDetail(exhibit),
-      humanConnection: extractHumanConnection(exhibit),
+      vividDetail,
+      humanConnection,
+      meaningLayers,
       guideIntuition,
       guideThinking,
       durationMin: durationPerStop,

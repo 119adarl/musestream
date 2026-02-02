@@ -67,12 +67,23 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { PlannedTour, PlannedStop, GuideThinking } from "./tour-planner";
+import type { PlannedTour, PlannedStop, GuideThinking, MeaningLayers } from "./tour-planner";
 import { BACK_REFERENCE_PHRASES } from "./tour-memory";
 
 // =============================================================================
 // TYPES
 // =============================================================================
+
+/**
+ * Which layers were spoken at this stop
+ */
+export interface SpokenLayers {
+  surface: boolean;
+  deeper: boolean;
+  human: boolean;
+  /** If deeper was offered but not spoken yet */
+  deeperOffered: boolean;
+}
 
 /**
  * A scripted stop with complete guide script
@@ -81,6 +92,13 @@ export interface ScriptedStop extends PlannedStop {
   guideScriptSSML: string;
   guideScriptPlainText: string;
   guideScriptDurationSec: number;
+  
+  /** Which layers were included in this script */
+  spokenLayers: SpokenLayers;
+  
+  /** Optional deeper layer script (spoken only if user is curious) */
+  deeperLayerScriptSSML?: string;
+  deeperLayerPlainText?: string;
 }
 
 /**
@@ -653,6 +671,70 @@ function generateThinkingSection(stop: PlannedStop, language: Language): string 
 }
 
 // =============================================================================
+// LAYERED CONTENT GENERATION
+// =============================================================================
+
+/**
+ * Generate the layered content for a stop.
+ * 
+ * LAYERS:
+ * 1) Surface - What it is (short) - ALWAYS included
+ * 2) Deeper - Why it exists (historical/cultural) - OPTIONAL, offered gently
+ * 3) Human - What it reveals about people - ALWAYS included
+ * 
+ * DEFAULT: Layer 1 + 3 (accessible + meaningful)
+ * Layer 2 is stored separately for dynamic inclusion.
+ */
+function generateLayeredContent(
+  stop: PlannedStop,
+  language: Language
+): {
+  mainScript: string;
+  deeperScript?: string;
+  spokenLayers: SpokenLayers;
+} {
+  const { meaningLayers } = stop;
+  const mainParts: string[] = [];
+  
+  // Layer 1: Surface (always included)
+  mainParts.push(meaningLayers.surface.text);
+  
+  // Layer 3: Human (always included for default)
+  // Note: We put human layer last for emotional impact
+  const humanText = meaningLayers.human.text;
+  
+  // Build spoken layers tracking
+  const spokenLayers: SpokenLayers = {
+    surface: true,
+    deeper: false,
+    human: true,
+    deeperOffered: !!meaningLayers.deeper,
+  };
+  
+  // If recommendation is all-layers, include deeper in main script
+  if (meaningLayers.recommendation === "all-layers" && meaningLayers.deeper) {
+    mainParts.push(meaningLayers.deeper.text);
+    spokenLayers.deeper = true;
+    spokenLayers.deeperOffered = false;
+  }
+  
+  // Add human layer at the end
+  mainParts.push(humanText);
+  
+  // Generate separate deeper script for optional inclusion
+  let deeperScript: string | undefined;
+  if (meaningLayers.deeper && !spokenLayers.deeper) {
+    deeperScript = `${meaningLayers.deeper.offerPhrase} ${meaningLayers.deeper.text}`;
+  }
+  
+  return {
+    mainScript: mainParts.join(" "),
+    deeperScript,
+    spokenLayers,
+  };
+}
+
+// =============================================================================
 // SCRIPT GENERATION
 // =============================================================================
 
@@ -660,17 +742,18 @@ function generateThinkingSection(stop: PlannedStop, language: Language): string 
  * Generate guide script for a single stop
  * 
  * =============================================================================
- * STORY-FIRST STRUCTURE (ENFORCED)
+ * STORY-FIRST STRUCTURE (ENFORCED) + LAYERED MEANING
  * =============================================================================
  * 
  * 0) GUIDE THINKING - "I want to show you this because..." (optional)
  * 1) STORY HOOK - Question, tension, or moment in time (NO object name!)
- * 2) HUMAN CONTEXT - Who made this? Why? What were they feeling?
- * 3) REVEAL - NOW we say what the object is
- * 4) VIVID DETAIL - "Notice this..." with specific observation
- * 5) WHY IT MATTERS - Connection to the visitor
- * 6) GUIDE INTUITION - Natural judgment (linger, skip, etc.)
- * 7) TRANSITION - Lead to next stop
+ * 2) LAYERED CONTENT:
+ *    - Layer 1 (Surface): What it is
+ *    - Layer 3 (Human): What it reveals about people
+ *    - Layer 2 (Deeper): Optional, offered gently
+ * 3) VIVID DETAIL - "Notice this..." with specific observation
+ * 4) GUIDE INTUITION - Natural judgment (linger, skip, etc.)
+ * 5) TRANSITION - Lead to next stop
  * 
  * VALIDATION:
  * - First sentence must NOT contain object title or gallery number
@@ -680,6 +763,9 @@ function generateStopScript(stop: PlannedStop, language: Language): {
   ssml: string;
   plainText: string;
   durationSec: number;
+  spokenLayers: SpokenLayers;
+  deeperLayerSSML?: string;
+  deeperLayerPlainText?: string;
 } {
   const exhibit = stop.exhibit;
   const title = exhibit.title;
@@ -705,73 +791,19 @@ function generateStopScript(stop: PlannedStop, language: Language): {
   sections.push(storyHook);
   
   // ==========================================================================
-  // 2. HUMAN CONTEXT (emotional/historical)
+  // 2. LAYERED CONTENT (Surface + Human, with optional Deeper)
   // ==========================================================================
-  const humanConnectionShort = shortenToMaxWords(stop.humanConnection, 20);
-  sections.push(humanConnectionShort + ".");
+  const layeredContent = generateLayeredContent(stop, language);
+  
+  // Add the main layered script (Surface + Human, or all layers if recommended)
+  sections.push(layeredContent.mainScript);
   
   // ==========================================================================
-  // 3. REVEAL - Now we say what it is
-  // ==========================================================================
-  const standPhrase = getSpatialPhrase("standWithMe", language);
-  const revealSentence = language === "es"
-    ? (artist 
-      ? `${standPhrase} Esto es "${title}" de ${artist}.`
-      : `${standPhrase} Esto es "${title}."`)
-    : language === "he"
-    ? (artist 
-      ? `${standPhrase} זו "${title}" מאת ${artist}.`
-      : `${standPhrase} זו "${title}."`)
-    : (artist 
-      ? `${standPhrase} This is "${title}" by ${artist}.`
-      : `${standPhrase} This is "${title}."`);
-  sections.push(revealSentence);
-  
-  // ==========================================================================
-  // 4. VIVID DETAIL (with "notice this")
+  // 3. VIVID DETAIL (with "notice this")
   // ==========================================================================
   const noticePhrase = getSpatialPhrase("noticeThis", language);
   const vividDetailShort = shortenToMaxWords(stop.vividDetail, 15);
   sections.push(`${noticePhrase} ${vividDetailShort}.`);
-  
-  // ==========================================================================
-  // 5. WHY IT MATTERS - Connection to visitor
-  // ==========================================================================
-  const whyItMattersTemplates = language === "es"
-    ? [
-      "Esto importa porque nos muestra que...",
-      "Lo que me encanta de esto es...",
-      "La próxima vez que sientas...",
-      "Esta es la razón por la que vine aquí hoy...",
-    ]
-    : language === "he"
-    ? [
-      "זה חשוב כי זה מראה לנו ש...",
-      "מה שאני אוהב בזה זה...",
-      "בפעם הבאה שתרגיש...",
-      "זו הסיבה שבאתי לכאן היום...",
-    ]
-    : [
-      "This matters because it shows us that...",
-      "What I love about this is...",
-      "Next time you feel...",
-      "This is why I brought you here today...",
-    ];
-  
-  // Add context from description if available
-  if (exhibit.description || exhibit.shortDescription) {
-    const contextSource = exhibit.shortDescription || exhibit.description || "";
-    const contextSentences = contextSource
-      .split(/[.!?]+/)
-      .filter(s => s.trim().length > 10)
-      .slice(0, 1)
-      .map(s => shortenToMaxWords(s.trim(), 15));
-    
-    if (contextSentences.length > 0) {
-      const whyPrefix = whyItMattersTemplates[Math.floor(Math.random() * whyItMattersTemplates.length)];
-      sections.push(whyPrefix + " " + contextSentences[0] + ".");
-    }
-  }
   
   // Add phase-specific reflection
   switch (stop.phase) {
@@ -867,10 +899,27 @@ function generateStopScript(stop: PlannedStop, language: Language): {
   const wordCount = plainText.split(/\s+/).length;
   const durationSec = Math.round((wordCount / 150) * 60);
   
+  // Build optional deeper layer script
+  let deeperLayerSSML: string | undefined;
+  let deeperLayerPlainText: string | undefined;
+  
+  if (layeredContent.deeperScript) {
+    deeperLayerPlainText = layeredContent.deeperScript;
+    const deeperParts = [
+      pause(400),
+      slow(layeredContent.deeperScript),
+      pause(300),
+    ];
+    deeperLayerSSML = wrapSSML(deeperParts.join(" "));
+  }
+  
   return {
     ssml,
     plainText,
     durationSec: Math.max(durationSec, 30), // Minimum 30 seconds
+    spokenLayers: layeredContent.spokenLayers,
+    deeperLayerSSML,
+    deeperLayerPlainText,
   };
 }
 
@@ -1068,13 +1117,21 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
   const scriptedStops: ScriptedStop[] = plannedTour.stops.map((stop, index) => {
     const script = generateStopScript(stop, language);
     
-    console.log(`[TourScriptwriter] Stop ${index + 1} (${stop.exhibit.title}): ${script.durationSec}s`);
+    const layerInfo = script.spokenLayers.deeper 
+      ? "all-layers" 
+      : script.spokenLayers.deeperOffered 
+        ? "surface+human (deeper available)" 
+        : "surface+human";
+    console.log(`[TourScriptwriter] Stop ${index + 1} (${stop.exhibit.title}): ${script.durationSec}s [${layerInfo}]`);
     
     return {
       ...stop,
       guideScriptSSML: script.ssml,
       guideScriptPlainText: script.plainText,
       guideScriptDurationSec: script.durationSec,
+      spokenLayers: script.spokenLayers,
+      deeperLayerScriptSSML: script.deeperLayerSSML,
+      deeperLayerPlainText: script.deeperLayerPlainText,
     };
   });
   
