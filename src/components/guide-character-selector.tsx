@@ -1,43 +1,74 @@
 "use client";
 
 /**
- * Guide Character Selector Component
+ * =============================================================================
+ * GUIDE CHARACTER SELECTOR
+ * =============================================================================
  * 
- * Allows users to choose from distinct guide personalities,
- * each with its own voice style and narration approach.
+ * Allows users to choose from distinct guide personalities during onboarding.
+ * 
+ * Personalities:
+ * - Warm Companion: Friendly, conversational
+ * - Professional Docent: Authoritative, educational
+ * - Storyteller: Dramatic, expressive
+ * - Energetic Friend: Upbeat, fun
+ * 
+ * Each personality has:
+ * - Distinct ElevenLabs voice
+ * - SSML style parameters (rate, pitch, emphasis)
+ * - "Preview voice" button
  */
 
-import { useState } from "react";
+import { useState, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Check, Volume2, Mic2 } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Check, Volume2, Mic2, Play, Square, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/context";
 import { 
   type GuideCharacter, 
   GUIDE_CHARACTERS,
   getAllGuideCharacters,
+  getPreviewTextForCharacter,
 } from "@/lib/tts";
 
 interface GuideCharacterSelectorProps {
   currentCharacter: GuideCharacter;
   onCharacterChange: (character: GuideCharacter) => void;
   className?: string;
+  /** Show expanded view with more details */
+  expanded?: boolean;
 }
 
 export function GuideCharacterSelector({
   currentCharacter,
   onCharacterChange,
   className = "",
+  expanded = true,
 }: GuideCharacterSelectorProps) {
   const { language } = useI18n();
   const characters = getAllGuideCharacters();
   const [previewingCharacter, setPreviewingCharacter] = useState<GuideCharacter | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const handlePreviewVoice = async (character: GuideCharacter) => {
+  const stopPreview = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    setPreviewingCharacter(null);
+  }, []);
+
+  const handlePreviewVoice = useCallback(async (character: GuideCharacter) => {
+    // Stop any existing preview
+    stopPreview();
+    setPreviewError(null);
     setPreviewingCharacter(character);
     
     try {
+      // Get character-specific preview text
+      const previewText = getPreviewTextForCharacter(character, language);
+      
       // Request a short sample from the TTS API
       const response = await fetch("/api/voice/preview", {
         method: "POST",
@@ -45,11 +76,7 @@ export function GuideCharacterSelector({
         body: JSON.stringify({
           character,
           language,
-          text: language === "he" 
-            ? "שלום וברוכים הבאים למוזיאון"
-            : language === "es"
-            ? "Hola y bienvenidos al museo"
-            : "Welcome to the museum. I'll be your guide today.",
+          text: previewText,
         }),
       });
       
@@ -57,108 +84,190 @@ export function GuideCharacterSelector({
         const data = await response.json();
         if (data.audio) {
           const audio = new Audio(`data:audio/mp3;base64,${data.audio}`);
-          audio.onended = () => setPreviewingCharacter(null);
-          audio.onerror = () => setPreviewingCharacter(null);
+          audioRef.current = audio;
+          audio.onended = () => {
+            setPreviewingCharacter(null);
+            audioRef.current = null;
+          };
+          audio.onerror = () => {
+            setPreviewError("Audio playback failed");
+            setPreviewingCharacter(null);
+            audioRef.current = null;
+          };
           await audio.play();
         } else {
+          setPreviewError("No audio returned");
           setPreviewingCharacter(null);
         }
       } else {
+        const errorData = await response.json().catch(() => ({}));
+        setPreviewError(errorData.error || "Preview unavailable");
         setPreviewingCharacter(null);
       }
     } catch (error) {
       console.error("Voice preview error:", error);
+      setPreviewError("Preview failed");
       setPreviewingCharacter(null);
     }
-  };
+  }, [language, stopPreview]);
 
   return (
-    <div className={`space-y-3 ${className}`}>
-      <label className="text-sm font-medium text-foreground flex items-center gap-2">
-        <Mic2 className="w-4 h-4 text-[var(--sage)]" />
-        Guide Voice
-      </label>
+    <div className={`space-y-4 ${className}`}>
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <label className="text-sm font-medium text-foreground flex items-center gap-2">
+          <Mic2 className="w-4 h-4 text-[var(--sage)]" />
+          Choose Your Guide
+        </label>
+        {previewError && (
+          <span className="text-xs text-destructive">{previewError}</span>
+        )}
+      </div>
       
-      <div className="space-y-2">
-        {characters.map((char) => (
-          <motion.button
-            key={char.id}
-            onClick={() => onCharacterChange(char.id)}
-            className={`w-full p-4 rounded-xl border-2 transition-all text-left flex items-center justify-between ${
-              currentCharacter === char.id
-                ? "border-[var(--terracotta)] bg-[var(--terracotta)]/5"
-                : "border-border hover:border-muted-foreground"
-            }`}
-            whileTap={{ scale: 0.98 }}
-          >
-            <div className="flex items-start gap-3 flex-1">
-              {/* Character emoji */}
-              <span className="text-2xl">{char.emoji}</span>
-              
-              {/* Character info */}
-              <div className="flex-1 min-w-0">
-                <p className={`font-medium ${
-                  currentCharacter === char.id ? "text-[var(--terracotta)]" : "text-foreground"
-                }`}>
-                  {char.name[language]}
-                </p>
-                <p className="text-sm text-muted-foreground line-clamp-2">
-                  {char.description[language]}
-                </p>
-              </div>
-            </div>
-            
-            <div className="flex items-center gap-2 ml-2">
-              {/* Preview button */}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handlePreviewVoice(char.id);
-                }}
-                disabled={previewingCharacter !== null}
-                className="h-8 w-8 p-0 rounded-full"
+      {/* Character cards */}
+      <div className="space-y-3">
+        {characters.map((char) => {
+          const isSelected = currentCharacter === char.id;
+          const isPreviewing = previewingCharacter === char.id;
+          
+          return (
+            <motion.div
+              key={char.id}
+              layout
+              className={`relative rounded-xl border-2 transition-all overflow-hidden ${
+                isSelected
+                  ? "border-[var(--terracotta)] bg-[var(--terracotta)]/5"
+                  : "border-border hover:border-muted-foreground bg-card"
+              }`}
+            >
+              {/* Main button area */}
+              <button
+                onClick={() => onCharacterChange(char.id)}
+                className="w-full p-4 text-left flex items-start gap-4"
               >
-                <AnimatePresence mode="wait">
-                  {previewingCharacter === char.id ? (
-                    <motion.div
-                      key="playing"
-                      initial={{ scale: 0.8, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0.8, opacity: 0 }}
-                      className="flex items-center justify-center"
-                    >
-                      <span className="relative flex h-3 w-3">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--terracotta)] opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-3 w-3 bg-[var(--terracotta)]"></span>
-                      </span>
-                    </motion.div>
-                  ) : (
-                    <motion.div
-                      key="idle"
-                      initial={{ scale: 0.8, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0.8, opacity: 0 }}
-                    >
-                      <Volume2 className="h-4 w-4 text-muted-foreground" />
-                    </motion.div>
+                {/* Character emoji/avatar */}
+                <div className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center text-2xl ${
+                  isSelected 
+                    ? "bg-[var(--terracotta)]/20" 
+                    : "bg-muted"
+                }`}>
+                  {char.emoji}
+                </div>
+                
+                {/* Character info */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className={`font-semibold ${
+                      isSelected ? "text-[var(--terracotta)]" : "text-foreground"
+                    }`}>
+                      {char.name[language]}
+                    </h3>
+                    {isSelected && (
+                      <motion.div
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--terracotta)] text-white text-xs"
+                      >
+                        <Check className="w-3 h-3" />
+                        Selected
+                      </motion.div>
+                    )}
+                  </div>
+                  
+                  {/* Tagline */}
+                  <p className="text-sm text-muted-foreground">
+                    {char.tagline[language]}
+                  </p>
+                  
+                  {/* Full description (expanded view) */}
+                  {expanded && (
+                    <p className="text-sm text-muted-foreground mt-2 line-clamp-2">
+                      {char.description[language]}
+                    </p>
                   )}
-                </AnimatePresence>
-              </Button>
+                  
+                  {/* Best for tags (expanded view) */}
+                  {expanded && char.bestFor && (
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {char.bestFor.slice(0, 3).map((tag, idx) => (
+                        <span
+                          key={idx}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-muted text-muted-foreground"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </button>
               
-              {/* Selection indicator */}
-              {currentCharacter === char.id && (
-                <Check className="w-5 h-5 text-[var(--terracotta)]" />
+              {/* Preview voice button - always visible */}
+              <div className="absolute top-4 right-4">
+                <Button
+                  variant={isPreviewing ? "default" : "outline"}
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (isPreviewing) {
+                      stopPreview();
+                    } else {
+                      handlePreviewVoice(char.id);
+                    }
+                  }}
+                  disabled={previewingCharacter !== null && !isPreviewing}
+                  className={`h-9 gap-2 ${
+                    isPreviewing 
+                      ? "bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white" 
+                      : ""
+                  }`}
+                >
+                  <AnimatePresence mode="wait">
+                    {isPreviewing ? (
+                      <motion.div
+                        key="playing"
+                        initial={{ scale: 0.8, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0.8, opacity: 0 }}
+                        className="flex items-center gap-2"
+                      >
+                        <Square className="w-3 h-3 fill-current" />
+                        <span className="text-xs">Stop</span>
+                      </motion.div>
+                    ) : (
+                      <motion.div
+                        key="idle"
+                        initial={{ scale: 0.8, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0.8, opacity: 0 }}
+                        className="flex items-center gap-2"
+                      >
+                        <Play className="w-3 h-3" />
+                        <span className="text-xs">Preview</span>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </Button>
+              </div>
+              
+              {/* Playing indicator bar */}
+              {isPreviewing && (
+                <motion.div
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ duration: 5, ease: "linear" }}
+                  className="absolute bottom-0 left-0 right-0 h-1 bg-[var(--terracotta)] origin-left"
+                />
               )}
-            </div>
-          </motion.button>
-        ))}
+            </motion.div>
+          );
+        })}
       </div>
       
       {/* Helper text */}
-      <p className="text-xs text-muted-foreground text-center mt-2">
-        Tap the speaker icon to preview each voice
+      <p className="text-xs text-muted-foreground text-center">
+        Tap <Play className="w-3 h-3 inline mx-1" /> to hear each guide's voice
       </p>
     </div>
   );
@@ -170,30 +279,63 @@ export function GuideCharacterSelector({
 export function GuideCharacterSelectorCompact({
   currentCharacter,
   onCharacterChange,
-}: GuideCharacterSelectorProps) {
+}: Omit<GuideCharacterSelectorProps, 'expanded'>) {
   const { language } = useI18n();
   const characters = getAllGuideCharacters();
 
   return (
     <div className="grid grid-cols-2 gap-2">
-      {characters.map((char) => (
-        <button
-          key={char.id}
-          onClick={() => onCharacterChange(char.id)}
-          className={`p-3 rounded-lg border-2 transition-all text-center ${
-            currentCharacter === char.id
-              ? "border-[var(--terracotta)] bg-[var(--terracotta)]/5"
-              : "border-border hover:border-muted-foreground"
-          }`}
-        >
-          <span className="text-xl">{char.emoji}</span>
-          <p className={`text-sm font-medium mt-1 ${
-            currentCharacter === char.id ? "text-[var(--terracotta)]" : "text-foreground"
-          }`}>
-            {char.name[language]}
-          </p>
-        </button>
-      ))}
+      {characters.map((char) => {
+        const isSelected = currentCharacter === char.id;
+        return (
+          <button
+            key={char.id}
+            onClick={() => onCharacterChange(char.id)}
+            className={`p-3 rounded-lg border-2 transition-all text-center ${
+              isSelected
+                ? "border-[var(--terracotta)] bg-[var(--terracotta)]/5"
+                : "border-border hover:border-muted-foreground"
+            }`}
+          >
+            <span className="text-xl">{char.emoji}</span>
+            <p className={`text-sm font-medium mt-1 ${
+              isSelected ? "text-[var(--terracotta)]" : "text-foreground"
+            }`}>
+              {char.name[language]}
+            </p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {char.tagline[language]}
+            </p>
+          </button>
+        );
+      })}
     </div>
+  );
+}
+
+/**
+ * Current guide indicator for header/footer
+ */
+export function CurrentGuideIndicator({
+  character,
+  onClick,
+}: {
+  character: GuideCharacter;
+  onClick?: () => void;
+}) {
+  const { language } = useI18n();
+  const charInfo = GUIDE_CHARACTERS[character];
+  
+  return (
+    <button
+      onClick={onClick}
+      className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-muted hover:bg-muted/80 transition-colors"
+    >
+      <span className="text-sm">{charInfo.emoji}</span>
+      <span className="text-xs font-medium text-foreground">
+        {charInfo.name[language]}
+      </span>
+      <Volume2 className="w-3 h-3 text-muted-foreground" />
+    </button>
   );
 }

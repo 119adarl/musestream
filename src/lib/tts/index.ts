@@ -84,9 +84,12 @@ export {
   getAllGuideCharacters,
   getVoiceIdForCharacter,
   getVoiceSettingsForCharacter,
+  getSSMLStyleForCharacter,
+  getRecommendedCharacter,
   createVoiceProfileForCharacter,
+  getPreviewTextForCharacter,
 } from "./guide-characters";
-export type { GuideCharacter, GuideCharacterInfo } from "./guide-characters";
+export type { GuideCharacter, GuideCharacterInfo, SSMLStyleConfig } from "./guide-characters";
 
 // Types
 export type {
