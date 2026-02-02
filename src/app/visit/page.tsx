@@ -66,6 +66,7 @@ import {
 import { useTour } from "@/hooks/use-tour";
 import { useSession } from "@/hooks/use-session";
 import { useVisitorMemory } from "@/hooks/use-visitor-memory";
+import { useHeartbeat } from "@/hooks/use-heartbeat";
 import { QAButton } from "@/components/qa-button";
 import { useI18n } from "@/lib/i18n/context";
 import type { VisitPlan } from "@/types/tour";
@@ -292,6 +293,19 @@ function VisitContent() {
   const [pocketMode, setPocketMode] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   
+  // Tour heartbeat - periodic acknowledgments and adaptive adjustments
+  const heartbeat = useHeartbeat({
+    totalStops: visitPlan?.stops.length ?? 0,
+    expectedStopDurationMin: 5,
+    onHeartbeat: (phrase) => {
+      // Speak the heartbeat phrase naturally, with a brief pause
+      setTimeout(() => {
+        speakText(phrase);
+      }, 500);
+    },
+    enabled: hasUserStarted && !!visitPlan,
+  });
+  
   // Accessibility settings
   const { settings: a11ySettings } = useAccessibility();
   
@@ -313,7 +327,7 @@ function VisitContent() {
     }
   }, [autoplay, hasUserStarted, visitPlan, state, isLoading, speakCurrentStop]);
 
-  // Track stop views
+  // Track stop views and notify heartbeat
   useEffect(() => {
     if (currentStop && hasUserStarted) {
       trackBehavior({
@@ -321,8 +335,10 @@ function VisitContent() {
           stopId: currentStop.id,
         timestamp: Date.now(),
       });
+      // Notify heartbeat of stop change
+      heartbeat.onStopChange(currentStopIndex);
     }
-  }, [currentStop?.id, hasUserStarted, trackBehavior]);
+  }, [currentStop?.id, currentStopIndex, hasUserStarted, trackBehavior, heartbeat]);
 
   const handleBack = () => {
     router.push("/");
@@ -499,9 +515,12 @@ function VisitContent() {
           {/* Playback controls - centered, calm */}
           <div className="flex items-center justify-center mt-8 gap-6">
             {/* Replay */}
-              {isReady && (
+            {isReady && (
               <button
-                  onClick={speakCurrentStop}
+                onClick={() => {
+                  heartbeat.onReplay();
+                  speakCurrentStop();
+                }}
                 className="p-3 text-muted-foreground hover:text-foreground transition-colors"
                 aria-label="Replay"
               >
@@ -542,12 +561,13 @@ function VisitContent() {
               </Button>
 
             {/* Ask a question */}
-          <QAButton
-            onQuestion={async (question) => {
-              await interruptForQuestion(question);
-            }}
-            isActive={isInterrupted}
-            isSpeaking={isPlaying}
+            <QAButton
+              onQuestion={async (question) => {
+                heartbeat.onQuestion();
+                await interruptForQuestion(question);
+              }}
+              isActive={isInterrupted}
+              isSpeaking={isPlaying}
               variant="minimal"
               className="p-3"
             />
