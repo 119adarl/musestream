@@ -89,6 +89,17 @@ export interface ScriptedTour extends Omit<PlannedTour, "stops"> {
   stops: ScriptedStop[];
   openingScriptSSML: string;
   closingScriptSSML: string;
+  
+  /**
+   * Final reflection script - the personal takeaway that leaves visitors changed.
+   * 
+   * SPOKEN VERY SLOWLY. Focus on:
+   * - Universal human themes
+   * - Meaning, not facts
+   * - Invitation to feel, not quiz
+   */
+  finalReflectionScriptSSML: string;
+  finalReflectionPlainText: string;
 }
 
 // =============================================================================
@@ -927,6 +938,51 @@ function generateClosingScript(tour: PlannedTour): { ssml: string; plainText: st
   return { ssml, plainText };
 }
 
+/**
+ * Generate final reflection script - the personal takeaway
+ * 
+ * This is spoken VERY SLOWLY and focuses on:
+ * - Universal human themes (not facts)
+ * - Meaning over information
+ * - Invitation to feel, not to answer
+ * 
+ * GOAL: The user leaves feeling CHANGED, not just informed.
+ */
+function generateFinalReflectionScript(tour: PlannedTour): { ssml: string; plainText: string } {
+  const { finalReflection } = tour;
+  
+  // Build the three parts of the personal takeaway
+  const sections = [
+    finalReflection.universalTheme,
+    finalReflection.momentOfReflection,
+    finalReflection.lastingImpression,
+  ];
+  
+  const plainText = sections.join(" ");
+  
+  // Build SSML with VERY SLOW delivery and long pauses
+  const ssmlParts = [
+    // Long pause before starting - let the tour sink in
+    pause(1500),
+    
+    // Universal theme - very slow, contemplative
+    `<prosody rate="x-slow">${emphasis(finalReflection.universalTheme, "moderate")}</prosody>`,
+    pause(1200),
+    
+    // Moment of reflection - even slower, almost whispered
+    `<prosody rate="x-slow" volume="soft">${finalReflection.momentOfReflection}</prosody>`,
+    pause(1500),
+    
+    // Lasting impression - slow, warm, final
+    `<prosody rate="slow">${emphasis(finalReflection.lastingImpression, "strong")}</prosody>`,
+    pause(2000), // Long final pause
+  ];
+  
+  const ssml = wrapSSML(ssmlParts.join(" "));
+  
+  return { ssml, plainText };
+}
+
 // =============================================================================
 // MAIN SCRIPTWRITER
 // =============================================================================
@@ -966,6 +1022,10 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
   const closing = generateClosingScript(plannedTour);
   console.log(`[TourScriptwriter] Closing: ${closing.plainText.split(/\s+/).length} words`);
   
+  // Generate final reflection script (personal takeaway)
+  const finalReflection = generateFinalReflectionScript(plannedTour);
+  console.log(`[TourScriptwriter] Final Reflection: ${finalReflection.plainText.split(/\s+/).length} words`);
+  
   // Calculate total duration
   const totalDurationSec = scriptedStops.reduce((sum, s) => sum + s.guideScriptDurationSec, 0);
   
@@ -976,6 +1036,8 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
     stops: scriptedStops,
     openingScriptSSML: opening.ssml,
     closingScriptSSML: closing.ssml,
+    finalReflectionScriptSSML: finalReflection.ssml,
+    finalReflectionPlainText: finalReflection.plainText,
   };
 }
 

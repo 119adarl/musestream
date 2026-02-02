@@ -162,6 +162,26 @@ export interface PlannedTour {
     thankyou: string;
   };
   
+  /**
+   * Personal takeaway - the final reflection that leaves the visitor changed.
+   * 
+   * RULES:
+   * - Connect what the user saw to a universal human theme
+   * - Invite one moment of reflection (NOT a quiz)
+   * - Avoid facts, instructions
+   * - Focus on meaning
+   * - Spoken slowly
+   * 
+   * EXAMPLES:
+   * - "People thousands of years ago wrestled with the same fears we do."
+   * - "Art survives because humans need to be remembered."
+   */
+  finalReflection: {
+    universalTheme: string;      // Connection to humanity
+    momentOfReflection: string;  // Invitation to pause and feel
+    lastingImpression: string;   // What stays with them
+  };
+  
   // Metadata
   estimatedDurationMin: number;
   stopCount: number;
@@ -205,6 +225,120 @@ export const TOUR_THEMES: Record<string, TourTheme> = {
     keywords: ["modern", "traditional", "revolution", "experiment", "avant-garde", "classical", "change"],
   },
 };
+
+// =============================================================================
+// PERSONAL TAKEAWAY TEMPLATES
+// =============================================================================
+
+/**
+ * Personal takeaway templates organized by theme.
+ * 
+ * Each template focuses on:
+ * - Universal human themes (not facts)
+ * - Meaning over information
+ * - Invitation to feel, not to answer
+ * 
+ * These are spoken SLOWLY at the end of the tour.
+ */
+interface PersonalTakeaway {
+  universalTheme: string;
+  momentOfReflection: string;
+  lastingImpression: string;
+}
+
+const PERSONAL_TAKEAWAYS: Record<string, PersonalTakeaway[]> = {
+  "human-condition": [
+    {
+      universalTheme: "People thousands of years ago wrestled with the same fears we do. The same longing. The same hope that someone, someday, would understand.",
+      momentOfReflection: "Take a breath. Feel how ancient that feeling is. It didn't start with you.",
+      lastingImpression: "You're part of a very long story. And it's still being written.",
+    },
+    {
+      universalTheme: "Every face we've seen today was once alive. They laughed. They cried. They woke up in the middle of the night wondering if they mattered.",
+      momentOfReflection: "Right now, someone centuries from now might wonder the same about you.",
+      lastingImpression: "We're all just passing through. But we leave traces. That's what this place is.",
+    },
+    {
+      universalTheme: "Art survives because humans need to be remembered. That need hasn't changed in ten thousand years.",
+      momentOfReflection: "Think about what you'd want to leave behind. Not things. Feelings.",
+      lastingImpression: "Maybe that's why we make things. To say: I was here. I felt this.",
+    },
+  ],
+  "power-and-resistance": [
+    {
+      universalTheme: "Every empire thought it would last forever. Every rebel thought they were alone. Both were wrong.",
+      momentOfReflection: "Feel the weight of that. Power fades. Courage echoes.",
+      lastingImpression: "The question isn't who holds power. It's what you do with yours.",
+    },
+    {
+      universalTheme: "The powerful always write history. But art? Art remembers everyone. Even the ones who were supposed to be forgotten.",
+      momentOfReflection: "Think about whose stories you carry. Whose voices you amplify.",
+      lastingImpression: "You're not just a witness. You're part of the resistance too.",
+    },
+  ],
+  "beauty-and-truth": [
+    {
+      universalTheme: "We've spent centuries trying to capture beauty. Not because it's useful. Because we can't help it.",
+      momentOfReflection: "Let that sink in. The need for beauty is as old as hunger.",
+      lastingImpression: "Maybe beauty isn't optional. Maybe it's how we survive.",
+    },
+    {
+      universalTheme: "Everything we saw today was someone's attempt to freeze a moment. To make it last. To say: this mattered.",
+      momentOfReflection: "What would you freeze if you could?",
+      lastingImpression: "The world is full of moments like that. Most people don't notice. Now you do.",
+    },
+  ],
+  "innovation-and-tradition": [
+    {
+      universalTheme: "Every tradition was once someone's bold experiment. Every rebellion will someday be the old guard.",
+      momentOfReflection: "Feel how strange that is. Progress isn't a line. It's a spiral.",
+      lastingImpression: "The past isn't behind you. It's under your feet. And you're adding to it.",
+    },
+    {
+      universalTheme: "The artists we saw today didn't ask permission. They trusted their vision. Some were wrong. Some changed everything.",
+      momentOfReflection: "What would you make if you weren't afraid to fail?",
+      lastingImpression: "Maybe the world is waiting for exactly that.",
+    },
+  ],
+};
+
+/**
+ * Universal takeaways that work for any theme
+ */
+const UNIVERSAL_TAKEAWAYS: PersonalTakeaway[] = [
+  {
+    universalTheme: "Everything here was made by someone who wanted to be understood. Across time. Across language. Across everything.",
+    momentOfReflection: "Right now, that connection is happening. You're understanding them.",
+    lastingImpression: "That's what museums really are. Not buildings. Conversations.",
+  },
+  {
+    universalTheme: "Thousands of years of human creativity. All of it saying the same thing: I exist. I feel. This matters.",
+    momentOfReflection: "Feel how big that is. And how small. And how both are true.",
+    lastingImpression: "You're part of that now. These stories live in you.",
+  },
+  {
+    universalTheme: "We've walked through centuries today. But time doesn't move the way we think. The past is still here. In these walls. In us.",
+    momentOfReflection: "Take a moment. Let the weight of it settle.",
+    lastingImpression: "When you leave, you're not leaving this behind. You're carrying it with you.",
+  },
+];
+
+/**
+ * Get a personal takeaway for a theme
+ */
+function getPersonalTakeaway(themeId: string): PersonalTakeaway {
+  const themeSpecific = PERSONAL_TAKEAWAYS[themeId];
+  
+  if (themeSpecific && themeSpecific.length > 0) {
+    // 70% chance of theme-specific, 30% chance of universal
+    if (Math.random() < 0.7) {
+      return themeSpecific[Math.floor(Math.random() * themeSpecific.length)];
+    }
+  }
+  
+  // Fall back to universal
+  return UNIVERSAL_TAKEAWAYS[Math.floor(Math.random() * UNIVERSAL_TAKEAWAYS.length)];
+}
 
 // =============================================================================
 // PHASE DETERMINATION
@@ -785,6 +919,9 @@ export function planTour(
     plannedStops.push(plannedStop);
   }
   
+  // Get personal takeaway for the theme
+  const personalTakeaway = getPersonalTakeaway(theme.id);
+  
   // Build the planned tour
   const plannedTour: PlannedTour = {
     theme,
@@ -804,6 +941,9 @@ export function planTour(
       presentDayConnection: `What we've explored today isn't just history. It's a mirror for our own lives.`,
       thankyou: `Thank you for walking with me today. Take your time leaving — there's no rush. And remember: these stories are now part of yours.`,
     },
+    
+    // Personal takeaway - leaves the visitor changed, not just informed
+    finalReflection: personalTakeaway,
     
     estimatedDurationMin: durationMinutes,
     stopCount: plannedStops.length,
