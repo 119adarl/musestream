@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -245,6 +245,10 @@ export default function StartPage() {
   // Preferences dialog
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   
+  // Scroll tracking for Step 2 - must scroll to bottom to enable Start Tour
+  const [hasScrolledToBottom, setHasScrolledToBottom] = useState(false);
+  const step2ScrollRef = useRef<HTMLDivElement>(null);
+  
   // Visitor memory
   const { preferences } = useVisitorMemory();
 
@@ -452,9 +456,48 @@ export default function StartPage() {
     }
   };
 
+  // Reset scroll state when going back to step 1
+  useEffect(() => {
+    if (currentStep === 1) {
+      setHasScrolledToBottom(false);
+    }
+  }, [currentStep]);
+
+  // Track scroll position in Step 2
+  useEffect(() => {
+    const scrollContainer = step2ScrollRef.current;
+    if (!scrollContainer || currentStep !== 2) return;
+
+    const handleScroll = () => {
+      const { scrollTop, scrollHeight, clientHeight } = scrollContainer;
+      // Check if scrolled to bottom (with 50px tolerance)
+      const isAtBottom = scrollTop + clientHeight >= scrollHeight - 50;
+      if (isAtBottom && !hasScrolledToBottom) {
+        setHasScrolledToBottom(true);
+      }
+    };
+
+    // Check initial state (in case content is short enough to not scroll)
+    const checkIfNoScrollNeeded = () => {
+      const { scrollHeight, clientHeight } = scrollContainer;
+      if (scrollHeight <= clientHeight + 50) {
+        // Content fits without scrolling
+        setHasScrolledToBottom(true);
+      }
+    };
+
+    scrollContainer.addEventListener("scroll", handleScroll);
+    // Small delay to ensure content is rendered
+    setTimeout(checkIfNoScrollNeeded, 100);
+
+    return () => {
+      scrollContainer.removeEventListener("scroll", handleScroll);
+    };
+  }, [currentStep, hasScrolledToBottom]);
+
   // Navigate steps
   const canProceedStep1 = !!selectedMuseum;
-  const canProceedStep2 = true; // Always can proceed from preferences
+  const canProceedStep2 = hasScrolledToBottom; // Must scroll to bottom first
 
   return (
     <main className="min-h-dvh bg-background flex flex-col">
@@ -687,8 +730,24 @@ export default function StartPage() {
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }}
-              className="space-y-6"
+              ref={step2ScrollRef}
+              className="space-y-6 max-h-[calc(100vh-280px)] overflow-y-auto pr-2 scroll-smooth"
             >
+              {/* Scroll indicator */}
+              {!hasScrolledToBottom && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  className="sticky top-0 z-10 text-center py-2 bg-gradient-to-b from-background via-background to-transparent"
+                >
+                  <p className="text-xs text-muted-foreground flex items-center justify-center gap-1">
+                    <span className="animate-bounce">↓</span>
+                    Scroll through options to continue
+                    <span className="animate-bounce">↓</span>
+                  </p>
+                </motion.div>
+              )}
+
               <div className="text-center mb-6">
                 <h2 className="text-xl font-medium text-foreground mb-1">
                   {t.start.title}
@@ -805,6 +864,24 @@ export default function StartPage() {
                   </p>
                 </CardContent>
               </Card>
+
+              {/* Scroll completion indicator */}
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="text-center py-4"
+              >
+                {hasScrolledToBottom ? (
+                  <p className="text-sm text-[var(--sage)] flex items-center justify-center gap-2">
+                    <Check className="w-4 h-4" />
+                    You&apos;ve reviewed all options. Ready to start!
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    ↓ Keep scrolling to review all options ↓
+                  </p>
+                )}
+              </motion.div>
             </motion.div>
           )}
         </AnimatePresence>
@@ -838,12 +915,22 @@ export default function StartPage() {
             <Button
               onClick={handleStartTour}
               disabled={!canProceedStep2}
-              className="w-full h-16 text-lg font-bold rounded-2xl bg-gradient-to-r from-[#81B29A] via-[#6A9C86] to-[#5A8A75] hover:from-[#6A9C86] hover:to-[#4A7865] text-white shadow-lg shadow-[var(--sage)]/30 touch-target transition-all group"
+              className={`w-full h-16 text-lg font-bold rounded-2xl touch-target transition-all group ${
+                canProceedStep2
+                  ? "bg-gradient-to-r from-[#81B29A] via-[#6A9C86] to-[#5A8A75] hover:from-[#6A9C86] hover:to-[#4A7865] text-white shadow-lg shadow-[var(--sage)]/30"
+                  : "bg-muted text-muted-foreground cursor-not-allowed"
+              }`}
             >
               <span className="flex items-center gap-2">
-                <Play className="w-5 h-5 group-hover:scale-110 transition-transform" />
-                {t.start.startTour}
-                <ChevronRight className="w-6 h-6 group-hover:translate-x-1 transition-transform" />
+                {canProceedStep2 ? (
+                  <Play className="w-5 h-5 group-hover:scale-110 transition-transform" />
+                ) : (
+                  <span className="animate-bounce">↓</span>
+                )}
+                {canProceedStep2 ? t.start.startTour : "Scroll to continue"}
+                {canProceedStep2 && (
+                  <ChevronRight className="w-6 h-6 group-hover:translate-x-1 transition-transform" />
+                )}
               </span>
             </Button>
             <button
