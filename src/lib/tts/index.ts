@@ -137,3 +137,36 @@ export type {
   HumanityCheckOptions,
   CheckDetail,
 } from "./humanity-check";
+
+// =============================================================================
+// LONGFORM NARRATION (45-90 second chunks)
+// =============================================================================
+// 
+// IMPORTANT: Use longform chunking for all narration content.
+// Short sentence-by-sentence chunking causes robotic cadence.
+// 
+// Longform chunks allow the TTS engine to:
+// - Develop natural prosody across sentences
+// - Maintain emotional consistency
+// - Create smooth transitions between ideas
+// 
+// Short chunks (10-18s) are ONLY for:
+// - Walking directions (need interruptibility)
+// - Browser TTS fallback (technical limits)
+// - Real-time Q&A responses
+
+export {
+  chunkForLongform,
+  getPlaybackTiming,
+  estimateChunkCount,
+  migrateToLongform,
+  getChunksToPreload,
+  LONGFORM_CHUNK_CONFIG,
+  DEFAULT_STREAMING_CONFIG,
+} from "./longform-chunking";
+
+export type {
+  LongformChunk,
+  LongformChunkedNarration,
+  StreamingConfig,
+} from "./longform-chunking";

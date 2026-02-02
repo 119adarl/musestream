@@ -7,7 +7,7 @@ import {
   type VoicePacing,
   type VoiceStyle,
 } from "@/lib/voice-config";
-import { ttsService } from "@/lib/tts";
+import { ttsService, chunkForLongform } from "@/lib/tts";
 import type { Language } from "@/lib/i18n/languages";
 import type { VoicePersonality, VoiceGender, TTSPacing, VoiceProfile, GuideCharacterType } from "@/lib/tts/types";
 
@@ -28,6 +28,13 @@ interface ExtendedTTSRequest {
   usePremium?: boolean;
   /** Guide character for voice selection (overrides personality/gender) */
   guideCharacter?: GuideCharacterType;
+  /** 
+   * Use longform chunking (45-90 seconds) instead of short (10-18 seconds)
+   * 
+   * IMPORTANT: Longform is preferred for narration content.
+   * Short chunking should only be used for directions/Q&A.
+   */
+  useLongform?: boolean;
 }
 
 /**
@@ -80,6 +87,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
       previousRequestId,
       usePremium = true,
       guideCharacter,
+      useLongform = false,
     } = body;
 
     if (!text) {
@@ -98,7 +106,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
     }
 
     // Log request
-    console.log(`[TTS] Request: ${text.substring(0, 50)}... | lang=${language} | pacing=${pacing}${guideCharacter ? ` | character=${guideCharacter}` : ""}`);
+    const chunkMode = useLongform ? "longform (45-90s)" : "short (10-18s)";
+    console.log(`[TTS] Request: ${text.substring(0, 50)}... | lang=${language} | pacing=${pacing} | ${chunkMode}${guideCharacter ? ` | character=${guideCharacter}` : ""}`);
 
     // Map voice style to personality if not specified
     const finalPersonality: VoicePersonality = personality || 
@@ -128,6 +137,33 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
         console.log(`[TTS] ElevenLabs success: ${result.durationSec}s, voice=${result.voiceId}`);
         
         // Chunk text for progress tracking
+        // Use longform (45-90s) or short (10-18s) based on request
+        if (useLongform) {
+          const longformResult = chunkForLongform(text, pacing as VoicePacing);
+          
+          return NextResponse.json({
+            success: true,
+            audio: result.audio,
+            audioFormat: result.format,
+            isAudioUrl: result.isUrl,
+            chunks: longformResult.chunks.map((chunk) => ({
+              text: chunk.text,
+              durationSec: chunk.estimatedDurationSec,
+              index: chunk.index,
+              isFirst: chunk.isFirst,
+              isLast: chunk.isLast,
+              crossfade: chunk.crossfade,
+            })),
+            totalDurationSec: result.durationSec || longformResult.totalDurationSec,
+            cached: false,
+            pacing: pacing as VoicePacing,
+            voiceStyle: voiceStyle as VoiceStyle,
+            isPremiumVoice: true,
+            chunkingMode: "longform",
+          });
+        }
+        
+        // Short chunking (legacy mode for directions/Q&A)
         const textChunks = chunkText(text, pacing as VoicePacing);
 
         return NextResponse.json({
@@ -145,6 +181,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
           pacing: pacing as VoicePacing,
           voiceStyle: voiceStyle as VoiceStyle,
           isPremiumVoice: true,
+          chunkingMode: "short",
         });
       }
 
@@ -154,7 +191,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
     // Fallback: Return chunks for browser TTS
     console.log("[TTS] Using browser TTS fallback");
 
-    // Chunk the text for smooth playback
+    // Use SHORT chunking for browser TTS (technical limitation)
+    // Browser TTS can't handle 45-90 second chunks reliably
     const textChunks = chunkText(text, pacing as VoicePacing);
 
     // Build response chunks with duration estimates
@@ -174,6 +212,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
       pacing: pacing as VoicePacing,
       voiceStyle: voiceStyle as VoiceStyle,
       isPremiumVoice: false,
+      // Always use short chunking for browser TTS (technical limit)
+      chunkingMode: "short",
     });
   } catch (error) {
     console.error("[TTS] Error:", error);

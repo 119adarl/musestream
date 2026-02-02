@@ -58,8 +58,29 @@ export const PACING_CONFIG: Record<VoicePacing, {
 };
 
 /**
- * Configuration for speech chunking
- * Optimized for 10-18 second natural speech segments
+ * =============================================================================
+ * CHUNKING CONFIGURATION
+ * =============================================================================
+ * 
+ * IMPORTANT: Prefer LONGFORM chunking (45-90 seconds) for narration.
+ * Short chunking (10-18 seconds) causes robotic cadence.
+ * 
+ * Use short chunks ONLY for:
+ * - Walking directions (need interruptibility)
+ * - Browser TTS fallback (technical limits)
+ * - Real-time Q&A responses
+ * 
+ * Use longform chunks for:
+ * - Stop narration
+ * - Tour intros/outros
+ * - Storytelling content
+ */
+
+/**
+ * LEGACY: Short chunk configuration (10-18 seconds)
+ * 
+ * @deprecated Use LONGFORM_CHUNKING for narration content.
+ * This configuration is kept for walking directions and Q&A only.
  */
 export const CHUNKING_CONFIG = {
   /** Target duration per chunk in seconds */
@@ -77,6 +98,61 @@ export const CHUNKING_CONFIG = {
   /** Minimum characters for a valid chunk */
   minChunkLength: 10,
 };
+
+/**
+ * NEW: Longform chunk configuration (45-90 seconds)
+ * 
+ * This is the PREFERRED configuration for narration content.
+ * Generates natural, flowing speech with proper prosody.
+ */
+export const LONGFORM_CHUNKING_CONFIG = {
+  /** Target duration per chunk in seconds */
+  targetDurationSec: 60,
+  /** Minimum duration per chunk in seconds */
+  minDurationSec: 45,
+  /** Maximum duration per chunk in seconds */
+  maxDurationSec: 90,
+  /** Crossfade duration in milliseconds */
+  crossfadeDurationMs: 100,
+  /** Inter-chunk padding in milliseconds (if not crossfading) */
+  interChunkPaddingMs: 80,
+  /** Fade in duration for first chunk in milliseconds */
+  fadeInDurationMs: 50,
+  /** Fade out duration for last chunk in milliseconds */
+  fadeOutDurationMs: 100,
+  /** Average words per second at normal pace */
+  wordsPerSecond: 2.5,
+  /** Target words per chunk at normal pace (~60 seconds) */
+  targetWords: 150,
+  /** Minimum words per chunk */
+  minWords: 112,
+  /** Maximum words per chunk */
+  maxWords: 225,
+};
+
+/**
+ * Playback mode for audio chunks
+ */
+export type ChunkingMode = "longform" | "short" | "streaming";
+
+/**
+ * Get the appropriate chunking config based on content type
+ */
+export function getChunkingConfig(contentType: "narration" | "directions" | "qa" | "intro"): {
+  mode: ChunkingMode;
+  config: typeof CHUNKING_CONFIG | typeof LONGFORM_CHUNKING_CONFIG;
+} {
+  switch (contentType) {
+    case "narration":
+    case "intro":
+      return { mode: "longform", config: LONGFORM_CHUNKING_CONFIG };
+    case "directions":
+    case "qa":
+      return { mode: "short", config: CHUNKING_CONFIG };
+    default:
+      return { mode: "longform", config: LONGFORM_CHUNKING_CONFIG };
+  }
+}
 
 /**
  * Split text into speakable chunks targeting 10-18 seconds each.
