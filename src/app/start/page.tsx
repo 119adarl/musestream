@@ -33,7 +33,7 @@ import { FirstTimerToggle } from "@/components/first-timer-toggle";
 import { MuseumProfileCard, MuseumAvatar } from "@/components/museum-profile-card";
 import { getMuseumProfile } from "@/lib/museum-profiles";
 import type { SocialMode } from "@/lib/social-context";
-import type { GuideCharacter } from "@/lib/tts";
+import type { GuideCharacter } from "@/lib/tts/client";
 import type { AudienceConfig } from "@/lib/audience/types";
 import { DEFAULT_FIRST_TIMER_CONFIG, type FirstTimerConfig } from "@/lib/first-timer";
 

@@ -11,6 +11,9 @@
  * 2. Each stop has guideScriptSSML word count >= 140
  * 3. Each stop has objectVisualDescription length >= 200 chars
  * 4. At least 1 stop contains human guide phrasing
+ * 5. STORY-FIRST: Stops must NOT start with object name or gallery number
+ *    ❌ "This is a 15th-century mask..."
+ *    ✅ "Imagine standing here 600 years ago..."
  * 
  * Run with: npm run test:e2e
  * =============================================================================
@@ -47,6 +50,23 @@ const HUMAN_GUIDE_PHRASES = [
   "lean in",
   "take a moment",
   "pause here",
+  // Story-first phrases
+  "imagine",
+  "close your eyes",
+  "picture this",
+  "transport yourself",
+  "feel the weight",
+];
+
+// Object-first patterns (should NOT appear at the start of any stop)
+const OBJECT_FIRST_PATTERNS = [
+  /^this is\s+(a|an|the)/i,
+  /^this\s+(painting|sculpture|work|piece)/i,
+  /^before you\s+(is|stands)/i,
+  /^here we (have|see)/i,
+  /^welcome to/i,
+  /^in gallery\s*\d/i,
+  /^gallery\s*\d/i,
 ];
 
 // =============================================================================
@@ -366,6 +386,88 @@ async function runTourQualityTest(): Promise<TestResult[]> {
         message: "No human guide phrases found in tour",
         details: { expectedPhrases: HUMAN_GUIDE_PHRASES },
       });
+    }
+    
+    // =========================================================================
+    // TEST 5: Story-First Narration (CRITICAL)
+    // =========================================================================
+    console.log("→ TEST 5: Story-first narration (no object-first starts)");
+    
+    const storyFirstFailures: { title: string; firstSentence: string; pattern: string }[] = [];
+    
+    for (const stop of tour.stops) {
+      const plainText = stop.guideScriptPlainText || 
+                        stop.guideScriptSSML?.replace(/<[^>]*>/g, "") || "";
+      
+      // Get first sentence
+      const sentences = plainText.split(/[.!?]+/).filter(s => s.trim());
+      const firstSentence = sentences[0]?.trim() || "";
+      
+      // Check for object-first patterns
+      for (const pattern of OBJECT_FIRST_PATTERNS) {
+        if (pattern.test(firstSentence)) {
+          storyFirstFailures.push({
+            title: stop.exhibit.title,
+            firstSentence: firstSentence.substring(0, 50) + "...",
+            pattern: pattern.toString(),
+          });
+          break;
+        }
+      }
+      
+      // Also check if first sentence contains the object title
+      const lowerFirstSentence = firstSentence.toLowerCase();
+      const lowerTitle = stop.exhibit.title.toLowerCase();
+      if (lowerFirstSentence.includes(lowerTitle)) {
+        // Only fail if it's at the very start (within first 30 chars)
+        const titleIndex = lowerFirstSentence.indexOf(lowerTitle);
+        if (titleIndex >= 0 && titleIndex < 30) {
+          storyFirstFailures.push({
+            title: stop.exhibit.title,
+            firstSentence: firstSentence.substring(0, 50) + "...",
+            pattern: "Object title mentioned early",
+          });
+        }
+      }
+    }
+    
+    if (storyFirstFailures.length === 0) {
+      console.log(`  ✓ PASSED: All ${tour.stops.length} stops are story-first\n`);
+      results.push({
+        passed: true,
+        name: "Story-First Narration",
+        message: `All ${tour.stops.length} stops start with story, not object`,
+      });
+    } else {
+      // Allow up to 10% failures
+      const passRate = (tour.stops.length - storyFirstFailures.length) / tour.stops.length;
+      
+      if (passRate >= 0.9) {
+        console.log(`  ⚠ PARTIAL: ${storyFirstFailures.length} stops use object-first pattern`);
+        console.log(`    (${Math.round(passRate * 100)}% pass rate - acceptable)\n`);
+        results.push({
+          passed: true,
+          name: "Story-First Narration",
+          message: `${Math.round(passRate * 100)}% pass rate (>= 90% acceptable)`,
+          details: { failures: storyFirstFailures, passRate },
+        });
+      } else {
+        console.log(`  ✗ FAILED: ${storyFirstFailures.length} stops use object-first pattern`);
+        for (const f of storyFirstFailures.slice(0, 3)) {
+          console.log(`    - "${f.title}": "${f.firstSentence}"`);
+          console.log(`      Pattern matched: ${f.pattern}`);
+        }
+        if (storyFirstFailures.length > 3) {
+          console.log(`    ... and ${storyFirstFailures.length - 3} more`);
+        }
+        console.log();
+        results.push({
+          passed: false,
+          name: "Story-First Narration",
+          message: `${storyFirstFailures.length} stops use object-first narration (should start with story)`,
+          details: { failures: storyFirstFailures },
+        });
+      }
     }
     
     return results;

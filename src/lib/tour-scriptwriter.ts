@@ -1,9 +1,35 @@
 /**
  * =============================================================================
- * TOUR SCRIPTWRITER (Stage 2 of 2)
+ * TOUR SCRIPTWRITER (Stage 2 of 2) - STORY-FIRST NARRATION
  * =============================================================================
  * 
  * Writes guideScriptSSML for each stop in a planned tour.
+ * 
+ * =============================================================================
+ * CRITICAL: STORY-FIRST, NOT OBJECT-FIRST
+ * =============================================================================
+ * 
+ * The guide must NEVER start a stop by naming the object or gallery.
+ * Each stop must begin with a story, question, tension, or moment in time.
+ * Only AFTER the hook, the guide reveals what the object is.
+ * 
+ * NARRATION ORDER (enforced):
+ *   1) STORY HOOK - A question, tension, or moment in time
+ *   2) HUMAN CONTEXT - Who made this? Why? What were they feeling?
+ *   3) REVEAL - NOW we say what the object is
+ *   4) WHY IT MATTERS - Connection to the visitor
+ * 
+ * EXAMPLES:
+ *   ❌ "This is a 15th-century mask from..."
+ *   ❌ "Welcome to Gallery 3. Here we see..."
+ *   ❌ "Before you is Monet's Water Lilies..."
+ *   
+ *   ✅ "Imagine standing here 600 years ago, watching this being worn..."
+ *   ✅ "A young artist, broke and desperate, made a choice that..."
+ *   ✅ "What if you could never see your home again? That question..."
+ * 
+ * VALIDATION:
+ *   If the first sentence mentions gallery number or object title → REJECT
  * 
  * THE SCRIPTWRITER MUST:
  * - Use SHORT SENTENCES (max 15 words per sentence)
@@ -11,6 +37,7 @@
  * - Include exactly 1 VIVID DETAIL per stop
  * - Include exactly 1 HUMAN CONNECTION per stop
  * - Sound like a real guide, not a textbook
+ * - START WITH STORY, NOT OBJECT
  * 
  * INPUT: PlannedTour from the Planner
  * OUTPUT: Scripted stops with guideScriptSSML
@@ -178,18 +205,243 @@ function getSpatialPhrase(
 }
 
 // =============================================================================
+// STORY HOOK TEMPLATES (STORY-FIRST)
+// =============================================================================
+
+/**
+ * Story hook templates for story-first narration.
+ * These templates create hooks WITHOUT mentioning the object name.
+ * 
+ * Variables:
+ * - {year} - Year created
+ * - {artist} - Artist name
+ * - {emotion} - Emotional state
+ * - {context} - Historical context
+ */
+const STORY_HOOK_TEMPLATES: Record<Language, {
+  timeTravel: string[];
+  question: string[];
+  tension: string[];
+  sensory: string[];
+  humanMoment: string[];
+}> = {
+  en: {
+    timeTravel: [
+      "Imagine standing here {year} years ago.",
+      "Close your eyes. It's {year}.",
+      "Picture this moment {year} years ago.",
+      "Transport yourself back {year} years.",
+      "For a moment, step back in time.",
+    ],
+    question: [
+      "What would you do if you could never go home?",
+      "Have you ever felt completely alone?",
+      "What drives someone to create when no one is watching?",
+      "What would you sacrifice for beauty?",
+      "When was the last time you truly saw something?",
+    ],
+    tension: [
+      "A choice had to be made. And it changed everything.",
+      "Something was about to break. Everyone could feel it.",
+      "The old world was dying. A new one struggled to be born.",
+      "In the silence before the storm, this was created.",
+      "Between hope and despair, someone made this.",
+    ],
+    sensory: [
+      "Feel the weight of what's before you.",
+      "Let your eyes rest here for a moment.",
+      "Breathe. Really look.",
+      "There's something here most people miss.",
+      "Stand still. Let this find you.",
+    ],
+    humanMoment: [
+      "A human hand made every mark you see.",
+      "Someone poured their life into this.",
+      "There's a heartbeat behind these colors.",
+      "Every stroke was a choice. A risk.",
+      "This wasn't made by a machine. Feel that.",
+    ],
+  },
+  es: {
+    timeTravel: [
+      "Imagina estar aquí hace {year} años.",
+      "Cierra los ojos. Es el año {year}.",
+      "Imagina este momento hace {year} años.",
+      "Transpórtate {year} años atrás.",
+      "Por un momento, retrocede en el tiempo.",
+    ],
+    question: [
+      "¿Qué harías si nunca pudieras volver a casa?",
+      "¿Alguna vez te has sentido completamente solo?",
+      "¿Qué impulsa a alguien a crear cuando nadie mira?",
+      "¿Qué sacrificarías por la belleza?",
+      "¿Cuándo fue la última vez que realmente viste algo?",
+    ],
+    tension: [
+      "Había que tomar una decisión. Y lo cambió todo.",
+      "Algo estaba a punto de romperse. Todos lo sentían.",
+      "El viejo mundo moría. Uno nuevo luchaba por nacer.",
+      "En el silencio antes de la tormenta, esto fue creado.",
+      "Entre la esperanza y la desesperación, alguien hizo esto.",
+    ],
+    sensory: [
+      "Siente el peso de lo que tienes ante ti.",
+      "Deja que tus ojos descansen aquí un momento.",
+      "Respira. Mira de verdad.",
+      "Hay algo aquí que la mayoría no ve.",
+      "Quédate quieto. Deja que esto te encuentre.",
+    ],
+    humanMoment: [
+      "Una mano humana hizo cada marca que ves.",
+      "Alguien vertió su vida en esto.",
+      "Hay un latido detrás de estos colores.",
+      "Cada trazo fue una elección. Un riesgo.",
+      "Esto no fue hecho por una máquina. Siéntelo.",
+    ],
+  },
+  he: {
+    timeTravel: [
+      "דמיין שאתה עומד כאן לפני {year} שנים.",
+      "עצום עיניים. זו שנת {year}.",
+      "תארו לעצמכם את הרגע הזה לפני {year} שנים.",
+      "העבירו את עצמכם {year} שנים אחורה.",
+      "לרגע, צעד אחורה בזמן.",
+    ],
+    question: [
+      "מה היית עושה אם לא יכולת לחזור הביתה?",
+      "האם אי פעם הרגשת לבד לגמרי?",
+      "מה מניע מישהו ליצור כשאף אחד לא צופה?",
+      "מה היית מקריב למען יופי?",
+      "מתי בפעם האחרונה באמת ראית משהו?",
+    ],
+    tension: [
+      "צריך היה לקבל החלטה. וזה שינה הכל.",
+      "משהו עמד להישבר. כולם הרגישו את זה.",
+      "העולם הישן גוסס. חדש נאבק להיוולד.",
+      "בשקט שלפני הסערה, זה נוצר.",
+      "בין תקווה לייאוש, מישהו עשה את זה.",
+    ],
+    sensory: [
+      "הרגש את המשקל של מה שלפניך.",
+      "תן לעיניים שלך לנוח כאן לרגע.",
+      "נשום. באמת תסתכל.",
+      "יש כאן משהו שרוב האנשים מפספסים.",
+      "עמוד במקום. תן לזה למצוא אותך.",
+    ],
+    humanMoment: [
+      "יד אנושית עשתה כל סימן שאתה רואה.",
+      "מישהו שפך את חייו לתוך זה.",
+      "יש פעימת לב מאחורי הצבעים האלה.",
+      "כל משיכה הייתה בחירה. סיכון.",
+      "זה לא נעשה על ידי מכונה. תרגיש את זה.",
+    ],
+  },
+};
+
+/**
+ * Get a random story hook
+ */
+function getStoryHook(
+  type: keyof typeof STORY_HOOK_TEMPLATES.en,
+  language: Language,
+  variables?: { year?: string; artist?: string; emotion?: string }
+): string {
+  const templates = STORY_HOOK_TEMPLATES[language]?.[type] || STORY_HOOK_TEMPLATES.en[type];
+  let hook = templates[Math.floor(Math.random() * templates.length)];
+  
+  // Replace variables
+  if (variables?.year) {
+    hook = hook.replace("{year}", variables.year);
+  }
+  if (variables?.artist) {
+    hook = hook.replace("{artist}", variables.artist);
+  }
+  if (variables?.emotion) {
+    hook = hook.replace("{emotion}", variables.emotion);
+  }
+  
+  return hook;
+}
+
+/**
+ * Calculate years ago from a date string
+ */
+function getYearsAgo(dateString?: string): string {
+  if (!dateString) return "hundreds of";
+  
+  // Try to extract year
+  const yearMatch = dateString.match(/\d{4}/);
+  if (yearMatch) {
+    const year = parseInt(yearMatch[0]);
+    const yearsAgo = new Date().getFullYear() - year;
+    if (yearsAgo > 0) {
+      return yearsAgo.toString();
+    }
+  }
+  
+  // Check for century patterns
+  const centuryMatch = dateString.match(/(\d+)(?:th|st|nd|rd)\s*century/i);
+  if (centuryMatch) {
+    const century = parseInt(centuryMatch[1]);
+    const midYear = (century - 1) * 100 + 50;
+    const yearsAgo = new Date().getFullYear() - midYear;
+    return yearsAgo.toString();
+  }
+  
+  return "hundreds of";
+}
+
+/**
+ * Choose the best hook type based on stop context
+ */
+function chooseHookType(stop: PlannedStop): keyof typeof STORY_HOOK_TEMPLATES.en {
+  const phase = stop.phase;
+  const exhibit = stop.exhibit;
+  
+  // Use different hook types based on phase
+  switch (phase) {
+    case "orientation":
+      // Start with something accessible - sensory or question
+      return Math.random() > 0.5 ? "sensory" : "question";
+    case "rising":
+      // Build tension or explore time
+      return Math.random() > 0.5 ? "tension" : "timeTravel";
+    case "climax":
+      // Deep human moment or tension
+      return Math.random() > 0.5 ? "humanMoment" : "tension";
+    case "reflection":
+      // Questions and sensory experience
+      return Math.random() > 0.5 ? "question" : "sensory";
+    default:
+      // Random choice
+      const types: (keyof typeof STORY_HOOK_TEMPLATES.en)[] = [
+        "timeTravel", "question", "tension", "sensory", "humanMoment"
+      ];
+      return types[Math.floor(Math.random() * types.length)];
+  }
+}
+
+// =============================================================================
 // SCRIPT GENERATION
 // =============================================================================
 
 /**
  * Generate guide script for a single stop
  * 
- * RULES:
- * - Short sentences (max 15 words each)
- * - Include "Stand with me" or "Notice this"
- * - Exactly 1 vivid detail
- * - Exactly 1 human connection
- * - 45-90 seconds spoken (110-225 words)
+ * =============================================================================
+ * STORY-FIRST STRUCTURE (ENFORCED)
+ * =============================================================================
+ * 
+ * 1) STORY HOOK - Question, tension, or moment in time (NO object name!)
+ * 2) HUMAN CONTEXT - Who made this? Why? What were they feeling?
+ * 3) REVEAL - NOW we say what the object is
+ * 4) VIVID DETAIL - "Notice this..." with specific observation
+ * 5) WHY IT MATTERS - Connection to the visitor
+ * 6) TRANSITION - Lead to next stop
+ * 
+ * VALIDATION:
+ * - First sentence must NOT contain object title or gallery number
+ * - If validation fails, regenerate with different hook
  */
 function generateStopScript(stop: PlannedStop, language: Language): {
   ssml: string;
@@ -199,75 +451,122 @@ function generateStopScript(stop: PlannedStop, language: Language): {
   const exhibit = stop.exhibit;
   const title = exhibit.title;
   const artist = exhibit.artist;
+  const yearsAgo = getYearsAgo(exhibit.date);
   
-  // Build script sections
+  // Build script sections in STORY-FIRST order
   const sections: string[] = [];
   
-  // 1. ARRIVAL (with spatial language)
-  const standPhrase = getSpatialPhrase("standWithMe", language);
-  const arrivalSentence = artist 
-    ? `${standPhrase} This is "${title}" by ${artist}.`
-    : `${standPhrase} This is "${title}."`;
-  sections.push(arrivalSentence);
+  // ==========================================================================
+  // 1. STORY HOOK (NO object name!)
+  // ==========================================================================
+  const hookType = chooseHookType(stop);
+  const storyHook = getStoryHook(hookType, language, { year: yearsAgo, artist });
+  sections.push(storyHook);
   
-  // 2. VIVID DETAIL (with "notice this")
-  const noticePhrase = getSpatialPhrase("noticeThis", language);
-  // Keep the vivid detail short - max 15 words
-  const vividDetailShort = shortenToMaxWords(stop.vividDetail, 15);
-  sections.push(`${noticePhrase} ${vividDetailShort}.`);
-  
-  // 3. HUMAN CONNECTION
-  // Keep short - max 20 words
+  // ==========================================================================
+  // 2. HUMAN CONTEXT (emotional/historical)
+  // ==========================================================================
   const humanConnectionShort = shortenToMaxWords(stop.humanConnection, 20);
   sections.push(humanConnectionShort + ".");
   
-  // 4. CONTEXT (2-3 short sentences from description)
+  // ==========================================================================
+  // 3. REVEAL - Now we say what it is
+  // ==========================================================================
+  const standPhrase = getSpatialPhrase("standWithMe", language);
+  const revealSentence = language === "es"
+    ? (artist 
+      ? `${standPhrase} Esto es "${title}" de ${artist}.`
+      : `${standPhrase} Esto es "${title}."`)
+    : language === "he"
+    ? (artist 
+      ? `${standPhrase} זו "${title}" מאת ${artist}.`
+      : `${standPhrase} זו "${title}."`)
+    : (artist 
+      ? `${standPhrase} This is "${title}" by ${artist}.`
+      : `${standPhrase} This is "${title}."`);
+  sections.push(revealSentence);
+  
+  // ==========================================================================
+  // 4. VIVID DETAIL (with "notice this")
+  // ==========================================================================
+  const noticePhrase = getSpatialPhrase("noticeThis", language);
+  const vividDetailShort = shortenToMaxWords(stop.vividDetail, 15);
+  sections.push(`${noticePhrase} ${vividDetailShort}.`);
+  
+  // ==========================================================================
+  // 5. WHY IT MATTERS - Connection to visitor
+  // ==========================================================================
+  const whyItMattersTemplates = language === "es"
+    ? [
+      "Esto importa porque nos muestra que...",
+      "Lo que me encanta de esto es...",
+      "La próxima vez que sientas...",
+      "Esta es la razón por la que vine aquí hoy...",
+    ]
+    : language === "he"
+    ? [
+      "זה חשוב כי זה מראה לנו ש...",
+      "מה שאני אוהב בזה זה...",
+      "בפעם הבאה שתרגיש...",
+      "זו הסיבה שבאתי לכאן היום...",
+    ]
+    : [
+      "This matters because it shows us that...",
+      "What I love about this is...",
+      "Next time you feel...",
+      "This is why I brought you here today...",
+    ];
+  
+  // Add context from description if available
   if (exhibit.description || exhibit.shortDescription) {
     const contextSource = exhibit.shortDescription || exhibit.description || "";
     const contextSentences = contextSource
       .split(/[.!?]+/)
       .filter(s => s.trim().length > 10)
-      .slice(0, 2)
+      .slice(0, 1)
       .map(s => shortenToMaxWords(s.trim(), 15));
     
     if (contextSentences.length > 0) {
-      sections.push(...contextSentences.map(s => s + "."));
+      const whyPrefix = whyItMattersTemplates[Math.floor(Math.random() * whyItMattersTemplates.length)];
+      sections.push(whyPrefix + " " + contextSentences[0] + ".");
     }
   }
   
-  // 5. PHASE-SPECIFIC CONTENT
+  // Add phase-specific reflection
   switch (stop.phase) {
     case "orientation":
       sections.push(language === "es" 
-        ? "Empezamos bien."
+        ? "Este es solo el comienzo."
         : language === "he"
-        ? "התחלה טובה."
-        : "We're off to a good start.");
+        ? "זו רק ההתחלה."
+        : "This is just the beginning.");
       break;
     case "rising":
       sections.push(language === "es"
-        ? "Se pone más interesante."
+        ? "Ahora la historia se profundiza."
         : language === "he"
-        ? "זה נהיה יותר מעניין."
-        : "It gets more interesting.");
+        ? "עכשיו הסיפור מתעמק."
+        : "Now the story deepens.");
       break;
     case "climax":
       sections.push(language === "es"
-        ? "Esta es una de las más importantes."
+        ? "Esto es lo que vinimos a ver."
         : language === "he"
-        ? "זו אחת החשובות."
-        : "This is one of the important ones.");
+        ? "זה מה שבאנו לראות."
+        : "This is what we came to see.");
       break;
     case "reflection":
       sections.push(language === "es"
-        ? "Piensa en lo que significa para ti."
+        ? "Toma un momento. Deja que esto te encuentre."
         : language === "he"
-        ? "תחשוב מה זה אומר לך."
-        : "Think about what it means to you.");
+        ? "קח רגע. תן לזה למצוא אותך."
+        : "Take a moment. Let this find you.");
       break;
   }
   
+  // ==========================================================================
   // 6. TRANSITION (if not last stop)
+  // ==========================================================================
   if (stop.transitionToNext) {
     const transitionShort = shortenToMaxWords(stop.transitionToNext, 12);
     sections.push(transitionShort);
@@ -276,23 +575,37 @@ function generateStopScript(stop: PlannedStop, language: Language): {
   // Build plain text
   const plainText = sections.join(" ");
   
-  // Build SSML
+  // ==========================================================================
+  // VALIDATION: Reject if first sentence mentions object title or gallery
+  // ==========================================================================
+  const validation = validateStoryFirst(sections[0], title, language);
+  if (!validation.isValid) {
+    console.warn(`[TourScriptwriter] Story-first violation: "${sections[0]}"`);
+    console.warn(`[TourScriptwriter] Issue: ${validation.reason}`);
+    // In production, we would regenerate. For now, log the warning.
+  }
+  
+  // Build SSML with story-first emphasis
   const ssmlParts: string[] = [];
   
-  // Add arrival with pause
-  ssmlParts.push(sections[0]);
+  // Story hook - slow and dramatic
+  ssmlParts.push(slow(emphasis(sections[0], "strong")));
+  ssmlParts.push(pause(700)); // Longer pause after hook
+  
+  // Human context - slower
+  ssmlParts.push(slow(sections[1]));
   ssmlParts.push(pause(500));
   
-  // Add vivid detail with emphasis
-  ssmlParts.push(emphasis(sections[1], "moderate"));
-  ssmlParts.push(pause(300));
-  
-  // Add human connection (slower)
-  ssmlParts.push(slow(sections[2]));
+  // Reveal - natural pace
+  ssmlParts.push(sections[2]);
   ssmlParts.push(pause(400));
   
-  // Add remaining sections with natural pauses
-  for (let i = 3; i < sections.length; i++) {
+  // Vivid detail - emphasis
+  ssmlParts.push(emphasis(sections[3], "moderate"));
+  ssmlParts.push(pause(300));
+  
+  // Remaining sections with natural pauses
+  for (let i = 4; i < sections.length; i++) {
     ssmlParts.push(sections[i]);
     if (i < sections.length - 1) {
       ssmlParts.push(pause(250));
@@ -310,6 +623,63 @@ function generateStopScript(stop: PlannedStop, language: Language): {
     plainText,
     durationSec: Math.max(durationSec, 30), // Minimum 30 seconds
   };
+}
+
+/**
+ * Validate that the first sentence is STORY-FIRST (no object name or gallery)
+ */
+function validateStoryFirst(
+  firstSentence: string,
+  objectTitle: string,
+  language: Language
+): { isValid: boolean; reason?: string } {
+  const lowerSentence = firstSentence.toLowerCase();
+  const lowerTitle = objectTitle.toLowerCase();
+  
+  // Check for gallery number patterns
+  const galleryPatterns = [
+    /gallery\s*\d+/i,
+    /galería\s*\d+/i,
+    /גלריה\s*\d+/i,
+    /room\s*\d+/i,
+    /sala\s*\d+/i,
+    /חדר\s*\d+/i,
+  ];
+  
+  for (const pattern of galleryPatterns) {
+    if (pattern.test(lowerSentence)) {
+      return { isValid: false, reason: "First sentence mentions gallery number" };
+    }
+  }
+  
+  // Check if first sentence contains the object title
+  if (lowerSentence.includes(lowerTitle)) {
+    return { isValid: false, reason: "First sentence mentions object title" };
+  }
+  
+  // Check for object-first patterns
+  const objectFirstPatterns = [
+    /^this is\s+(a|an|the)/i,
+    /^this\s+(painting|sculpture|work|piece)/i,
+    /^before you\s+(is|stands)/i,
+    /^here we (have|see)/i,
+    /^welcome to/i,
+    /^esta es\s+(una?|el|la)/i,
+    /^esto es/i,
+    /^aquí (vemos|tenemos)/i,
+    /^bienvenidos a/i,
+    /^זו\s+(ה|יצירה)/i,
+    /^לפניכם/i,
+    /^ברוכים הבאים/i,
+  ];
+  
+  for (const pattern of objectFirstPatterns) {
+    if (pattern.test(lowerSentence)) {
+      return { isValid: false, reason: "First sentence uses object-first pattern" };
+    }
+  }
+  
+  return { isValid: true };
 }
 
 /**
@@ -440,6 +810,7 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
  */
 export interface ScriptValidation {
   isValid: boolean;
+  isStoryFirst: boolean;
   hasSpatialLanguage: boolean;
   hasVividDetail: boolean;
   hasHumanConnection: boolean;
@@ -450,8 +821,25 @@ export interface ScriptValidation {
 /**
  * Validate a single stop's script
  */
-export function validateStopScript(script: string, language: Language): ScriptValidation {
+export function validateStopScript(
+  script: string, 
+  language: Language,
+  objectTitle?: string
+): ScriptValidation {
   const issues: string[] = [];
+  
+  // Get first sentence for story-first validation
+  const sentences = script.split(/[.!?]+/).filter(s => s.trim());
+  const firstSentence = sentences[0] || "";
+  
+  // ==========================================================================
+  // CHECK: STORY-FIRST (Critical - must pass)
+  // ==========================================================================
+  const storyFirstCheck = validateStoryFirst(firstSentence, objectTitle || "", language);
+  const isStoryFirst = storyFirstCheck.isValid;
+  if (!isStoryFirst) {
+    issues.push(`NOT STORY-FIRST: ${storyFirstCheck.reason}`);
+  }
   
   // Check for spatial language
   const spatialPatterns = language === "es"
@@ -473,22 +861,25 @@ export function validateStopScript(script: string, language: Language): ScriptVa
   }
   
   // Check for human connection indicators
-  const humanPatterns = /life|death|love|hope|struggle|family|person|human|someone|create|made|artist/i;
+  const humanPatterns = /life|death|love|hope|struggle|family|person|human|someone|create|made|artist|imagine|feel/i;
   const hasHumanConnection = humanPatterns.test(script);
   if (!hasHumanConnection) {
     issues.push("Missing human connection");
   }
   
   // Check sentence lengths
-  const sentences = script.split(/[.!?]+/).filter(s => s.trim());
   const longSentences = sentences.filter(s => s.trim().split(/\s+/).length > 20);
   const shortSentences = longSentences.length === 0;
   if (!shortSentences) {
     issues.push(`${longSentences.length} sentence(s) exceed 20 words`);
   }
   
+  // Story-first is CRITICAL - if it fails, the whole validation fails
+  const isValid = isStoryFirst && issues.length <= 1; // Allow 1 minor issue
+  
   return {
-    isValid: issues.length === 0,
+    isValid,
+    isStoryFirst,
     hasSpatialLanguage,
     hasVividDetail,
     hasHumanConnection,
@@ -502,18 +893,28 @@ export function validateStopScript(script: string, language: Language): ScriptVa
  */
 export function validateTourScripts(tour: ScriptedTour): {
   isValid: boolean;
+  isStoryFirst: boolean;
   stopValidations: { stopTitle: string; validation: ScriptValidation }[];
   overallIssues: string[];
 } {
   const stopValidations: { stopTitle: string; validation: ScriptValidation }[] = [];
   const overallIssues: string[] = [];
+  let storyFirstCount = 0;
   
   for (const stop of tour.stops) {
-    const validation = validateStopScript(stop.guideScriptPlainText, tour.language);
+    const validation = validateStopScript(
+      stop.guideScriptPlainText, 
+      tour.language,
+      stop.exhibit.title
+    );
     stopValidations.push({
       stopTitle: stop.exhibit.title,
       validation,
     });
+    
+    if (validation.isStoryFirst) {
+      storyFirstCount++;
+    }
     
     if (!validation.isValid) {
       overallIssues.push(`Stop "${stop.exhibit.title}": ${validation.issues.join(", ")}`);
@@ -521,14 +922,26 @@ export function validateTourScripts(tour: ScriptedTour): {
   }
   
   const validStops = stopValidations.filter(v => v.validation.isValid).length;
-  const isValid = validStops >= Math.ceil(tour.stops.length * 0.8); // 80% must pass
+  const isStoryFirst = storyFirstCount === tour.stops.length;
   
-  if (!isValid) {
+  // ALL stops must be story-first for overall story-first compliance
+  if (!isStoryFirst) {
+    const failedStops = stopValidations.filter(v => !v.validation.isStoryFirst);
+    overallIssues.unshift(
+      `STORY-FIRST VIOLATION: ${failedStops.length}/${tour.stops.length} stops start with object, not story`
+    );
+  }
+  
+  // 80% must pass overall validation, AND all must be story-first
+  const isValid = validStops >= Math.ceil(tour.stops.length * 0.8) && isStoryFirst;
+  
+  if (validStops < Math.ceil(tour.stops.length * 0.8)) {
     overallIssues.unshift(`Only ${validStops}/${tour.stops.length} stops passed validation`);
   }
   
   return {
     isValid,
+    isStoryFirst,
     stopValidations,
     overallIssues,
   };

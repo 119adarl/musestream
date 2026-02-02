@@ -29,7 +29,7 @@ import {
   GUIDE_CHARACTERS,
   getAllGuideCharacters,
   getPreviewTextForCharacter,
-} from "@/lib/tts";
+} from "@/lib/tts/client";
 
 interface GuideCharacterSelectorProps {
   currentCharacter: GuideCharacter;
