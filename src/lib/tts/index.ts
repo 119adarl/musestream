@@ -170,3 +170,21 @@ export type {
   LongformChunkedNarration,
   StreamingConfig,
 } from "./longform-chunking";
+
+// =============================================================================
+// TTS QUALITY GATE
+// =============================================================================
+// 
+// Blocks production build if TTS quality standards are not met.
+// Run with: npm run tts:quality-gate
+
+export {
+  runTTSQualityGate,
+  isTTSProductionReady,
+  getTTSQualitySummary,
+} from "./quality-gate";
+
+export type {
+  QualityGateResult,
+  QualityCheck,
+} from "./quality-gate";
