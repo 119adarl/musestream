@@ -194,7 +194,8 @@ export interface TTSSynthesisResponse {
 }
 
 /**
- * TTS Provider Interface
+ * TTS Provider Interface (Legacy)
+ * @deprecated Use NeuralTTSProvider for new implementations
  */
 export interface TTSProvider {
   /** Provider identifier */
@@ -211,6 +212,125 @@ export interface TTSProvider {
   synthesize(request: TTSSynthesisRequest): Promise<TTSSynthesisResponse>;
   /** Get the default voice for a language */
   getDefaultVoice(language: Language, personality?: VoicePersonality, gender?: VoiceGender): VoiceProfile | null;
+}
+
+// =============================================================================
+// NEW NEURAL TTS PROVIDER INTERFACE
+// =============================================================================
+
+/**
+ * Voice info returned by listVoices()
+ */
+export interface NeuralVoiceInfo {
+  /** Unique voice ID (provider-specific) */
+  voiceId: string;
+  /** Human-readable voice name */
+  name: string;
+  /** Language code (e.g., "en-US", "es-ES", "he-IL") */
+  languageCode: string;
+  /** Gender */
+  gender: "male" | "female" | "neutral";
+  /** Voice style/personality */
+  style?: string;
+  /** Sample rate (e.g., 22050, 44100) */
+  sampleRate: number;
+  /** Whether this is a premium/neural voice */
+  isNeural: boolean;
+  /** Preview audio URL (if available) */
+  previewUrl?: string;
+}
+
+/**
+ * Synthesis result from synthesizeSSML()
+ */
+export interface SynthesisResult {
+  /** Audio data as base64-encoded string */
+  audioBase64?: string;
+  /** Audio data as Buffer (Node.js) */
+  audioBuffer?: Buffer;
+  /** Audio URL (if provider returns URL instead of data) */
+  audioUrl?: string;
+  /** Audio format */
+  format: "mp3" | "wav" | "ogg" | "opus";
+  /** Sample rate in Hz */
+  sampleRate: number;
+  /** Duration in seconds */
+  durationSec: number;
+  /** Voice ID used */
+  voiceId: string;
+  /** Whether result was from cache */
+  cached: boolean;
+  /** Cache key used (for debugging) */
+  cacheKey?: string;
+}
+
+/**
+ * NEW Neural TTS Provider Interface
+ * 
+ * Standard interface for all neural TTS providers.
+ * Supports SSML, voice listing, and caching.
+ */
+export interface NeuralTTSProvider {
+  /** Provider identifier */
+  readonly providerId: ApprovedTTSProviderType;
+  
+  /** Human-readable provider name */
+  readonly providerName: string;
+  
+  /** Whether this provider supports SSML input */
+  readonly supportsSSML: boolean;
+  
+  /** Default sample rate for this provider */
+  readonly defaultSampleRate: number;
+  
+  /** Supported audio formats */
+  readonly supportedFormats: ("mp3" | "wav" | "ogg" | "opus")[];
+  
+  /**
+   * Check if provider is available (API key configured, etc.)
+   */
+  isAvailable(): boolean;
+  
+  /**
+   * List available voices, optionally filtered by language
+   * @param languageCode Optional language code to filter (e.g., "en", "en-US")
+   */
+  listVoices(languageCode?: string): Promise<NeuralVoiceInfo[]>;
+  
+  /**
+   * Synthesize text or SSML to audio
+   * @param text Plain text or SSML markup
+   * @param voiceId Voice ID to use
+   * @param options Optional synthesis options
+   * @returns Audio data or URL
+   */
+  synthesizeSSML(
+    text: string,
+    voiceId: string,
+    options?: {
+      /** Whether input is SSML (provider will check supportsSSML) */
+      isSSML?: boolean;
+      /** Output format (default: mp3) */
+      format?: "mp3" | "wav" | "ogg" | "opus";
+      /** Speaking rate multiplier (0.5 - 2.0, default: 1.0) */
+      rate?: number;
+      /** Pitch adjustment (-20 to 20 semitones, default: 0) */
+      pitch?: number;
+      /** Volume adjustment (0.0 - 1.0, default: 1.0) */
+      volume?: number;
+    }
+  ): Promise<SynthesisResult>;
+  
+  /**
+   * Get provider info for dev banner
+   */
+  getProviderInfo(): {
+    providerId: string;
+    providerName: string;
+    supportsSSML: boolean;
+    sampleRate: number;
+    isAvailable: boolean;
+  };
 }
 
 /**

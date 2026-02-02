@@ -4,12 +4,25 @@
  * - Natural Hebrew support
  * - Expressive English guide character voices
  * - Pronunciation enhancement for museum terms
+ * - Neural TTS Only policy (browser TTS forbidden)
+ * - Audio caching per (textHash, voiceId)
  */
 
 // Main service
 export { ttsService } from "./tts-service";
 
-// Providers
+// =============================================================================
+// NEW NEURAL TTS PROVIDERS (Recommended)
+// =============================================================================
+export { elevenLabsNeural, ElevenLabsNeuralProvider } from "./elevenlabs-neural";
+
+// Audio cache
+export { audioCache, generateCacheKey } from "./audio-cache";
+export type { CachedAudio, CacheStats } from "./audio-cache";
+
+// =============================================================================
+// LEGACY PROVIDERS (for backwards compatibility)
+// =============================================================================
 export { elevenlabsProvider, HEBREW_VOICE_PRESETS } from "./elevenlabs-provider";
 export { browserProvider, getBestBrowserVoice } from "./browser-provider";
 
@@ -56,6 +69,11 @@ export type {
   TTSPacing,
   TTSCacheEntry,
   GuideCharacterType,
+  // New Neural TTS types
+  NeuralTTSProvider,
+  NeuralVoiceInfo,
+  SynthesisResult,
+  ApprovedTTSProviderType,
 } from "./types";
 
 export {
@@ -66,10 +84,6 @@ export {
   FORBIDDEN_TTS_PROVIDERS,
   isApprovedTTSProvider,
   isForbiddenTTSProvider,
-} from "./types";
-
-export type {
-  ApprovedTTSProviderType,
 } from "./types";
 
 // Humanity Check - validate audio sounds human before playing
