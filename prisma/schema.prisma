@@ -206,6 +206,9 @@ model QrAnchor {
   nearbyGalleries String? // JSON array of nearby gallery numbers/names
   directions    String?   // JSON object with directions to key destinations
   
+  // Link to nearest stop (for routing to tour stops)
+  nearestStopSection String? // e.g., "Gallery 205" - matches VisitPlanStop.sectionHint
+  
   // Status
   isActive      Boolean  @default(true)
   
@@ -215,10 +218,48 @@ model QrAnchor {
   
   // Relations
   museum        Museum   @relation(fields: [museumId], references: [id], onDelete: Cascade)
+  edgesFrom     AnchorEdge[] @relation("EdgeFrom")
+  edgesTo       AnchorEdge[] @relation("EdgeTo")
   
   @@unique([museumId, code])
   @@index([museumId])
   @@index([code])
+  @@index([nearestStopSection])
+}
+
+// Edges between QR anchors for graph-based routing
+model AnchorEdge {
+  id            String   @id @default(cuid())
+  
+  // Source and target anchors
+  fromAnchorId  String
+  toAnchorId    String
+  
+  // Edge properties
+  walkingTimeSeconds Int      // Estimated walking time
+  distance      Float?         // Distance in meters (optional)
+  direction     String         // Human-readable: "Go straight, then turn left at the sculpture"
+  
+  // Bidirectional flag (if true, edge works both ways)
+  bidirectional Boolean  @default(true)
+  
+  // Reverse direction text (for bidirectional edges)
+  reverseDirection String?    // "Go back past the sculpture, turn right"
+  
+  // Edge type for routing preferences
+  edgeType      String   @default("normal") // "normal" | "stairs" | "elevator" | "ramp"
+  
+  // Timestamps
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  // Relations
+  fromAnchor    QrAnchor @relation("EdgeFrom", fields: [fromAnchorId], references: [id], onDelete: Cascade)
+  toAnchor      QrAnchor @relation("EdgeTo", fields: [toAnchorId], references: [id], onDelete: Cascade)
+  
+  @@unique([fromAnchorId, toAnchorId])
+  @@index([fromAnchorId])
+  @@index([toAnchorId])
 }
 
 // Content versioning for tracking sync history

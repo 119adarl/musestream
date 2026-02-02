@@ -68,6 +68,7 @@ import { useNavigation } from "@/hooks/use-navigation";
 import { PocketNavigation, CompactNavigation } from "@/components/pocket-navigation";
 import { FloorplanMap, CompactMapPreview, type FloorplanData, type StopPin } from "@/components/floorplan-map";
 import { QrAnchorScanner, LocationIndicator, type AnchorLocation, type DirectionToStop } from "@/components/qr-anchor-scanner";
+import { StepByStepDirections, CompactRouteSummary, type RouteStep } from "@/components/step-by-step-directions";
 import { TourPreview } from "@/components/tour-preview";
 
 const PACING_LABELS: Record<VoicePacing, { label: string }> = {
@@ -310,13 +311,20 @@ function VisitContent() {
     },
   });
   
-  // Navigation (pocket nav + floorplan map + QR anchors)
+  // Navigation (pocket nav + floorplan map + QR anchors + routing)
   const [showNavigation, setShowNavigation] = useState(false);
   const [showFloorplanMap, setShowFloorplanMap] = useState(false);
   const [showQrScanner, setShowQrScanner] = useState(false);
+  const [showStepByStep, setShowStepByStep] = useState(false);
   const [floorplans, setFloorplans] = useState<FloorplanData[]>([]);
   const [currentAnchor, setCurrentAnchor] = useState<AnchorLocation | null>(null);
   const [anchorDirections, setAnchorDirections] = useState<DirectionToStop[]>([]);
+  const [calculatedRoute, setCalculatedRoute] = useState<{
+    route: RouteStep[];
+    totalTimeSeconds: number;
+    toLocationName: string;
+    hasRoutingData: boolean;
+  } | null>(null);
   const [showRecommendations, setShowRecommendations] = useState(false);
   const [currentRecommendationHint, setCurrentRecommendationHint] = useState<typeof recommendations[0] | null>(null);
   
@@ -1026,7 +1034,7 @@ function VisitContent() {
                 
                 {/* Location indicator from QR scan */}
                 {currentAnchor && (
-                  <div className="mb-3">
+                  <div className="mb-3 space-y-2">
                     <LocationIndicator
                       anchor={currentAnchor}
                       nextDirection={anchorDirections.find((d, i) => i >= currentStopIndex)}
@@ -1039,6 +1047,23 @@ function VisitContent() {
                       }}
                       language={language as "en" | "es" | "he"}
                     />
+                    
+                    {/* Route summary (if anchor graph routing available) */}
+                    {calculatedRoute && calculatedRoute.route.length > 0 && (
+                      <CompactRouteSummary
+                        stepCount={calculatedRoute.route.length}
+                        totalTimeSeconds={calculatedRoute.totalTimeSeconds}
+                        toLocationName={calculatedRoute.toLocationName}
+                        onExpand={() => setShowStepByStep(true)}
+                        onSpeak={() => {
+                          const steps = calculatedRoute.route.map((s, i) => 
+                            `${i === 0 ? "First" : i === calculatedRoute.route.length - 1 ? "Finally" : "Then"}, ${s.direction}`
+                          ).join(". ");
+                          speakText(`Here's how to get there. ${steps}.`);
+                        }}
+                        language={language as "en" | "es" | "he"}
+                      />
+                    )}
                   </div>
                 )}
                 
@@ -1504,14 +1529,66 @@ function VisitContent() {
             museumId={museumId}
             visitPlanId={visitPlan?.id}
             currentStopIndex={currentStopIndex}
-            onLocationUpdate={(anchor, directions) => {
+            onLocationUpdate={async (anchor, directions) => {
               setCurrentAnchor(anchor);
               setAnchorDirections(directions);
               console.log("[QR] Location updated:", anchor.locationName);
+              
+              // Try to calculate route to next stop
+              if (currentStop) {
+                try {
+                  const params = new URLSearchParams({
+                    museumId,
+                    fromAnchorId: anchor.id,
+                    toSection: currentStop.sectionHint,
+                    language,
+                  });
+                  const response = await fetch(`/api/museum/route-to-stop?${params}`);
+                  const data = await response.json();
+                  
+                  if (data.success && data.hasRoutingData && data.route?.length > 0) {
+                    setCalculatedRoute({
+                      route: data.route,
+                      totalTimeSeconds: data.totalTimeSeconds,
+                      toLocationName: data.toAnchor?.locationName || currentStop.sectionHint,
+                      hasRoutingData: true,
+                    });
+                    console.log("[Route] Calculated route with", data.route.length, "steps");
+                  } else {
+                    setCalculatedRoute(null);
+                    console.log("[Route] No route available:", data.noRouteReason || data.error);
+                  }
+                } catch (error) {
+                  console.warn("[Route] Failed to calculate route:", error);
+                  setCalculatedRoute(null);
+                }
+              }
             }}
             onSpeakDirections={(text) => speakText(text)}
             onClose={() => setShowQrScanner(false)}
             language={language as "en" | "es" | "he"}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Step-by-Step Directions (from anchor routing) */}
+      <AnimatePresence>
+        {showStepByStep && calculatedRoute && calculatedRoute.route.length > 0 && (
+          <StepByStepDirections
+            route={calculatedRoute.route}
+            fromLocationName={currentAnchor?.locationName || "Current location"}
+            toLocationName={calculatedRoute.toLocationName}
+            totalTimeSeconds={calculatedRoute.totalTimeSeconds}
+            onSpeak={(text) => speakText(text)}
+            onComplete={() => {
+              setShowStepByStep(false);
+              setCalculatedRoute(null);
+              // Clear anchor after arriving
+              setCurrentAnchor(null);
+            }}
+            onClose={() => setShowStepByStep(false)}
+            language={language as "en" | "es" | "he"}
+            autoSpeak={true}
           />
         )}
       </AnimatePresence>
