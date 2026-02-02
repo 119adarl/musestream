@@ -693,27 +693,50 @@ function generateLayeredContent(
   deeperScript?: string;
   spokenLayers: SpokenLayers;
 } {
-  const { meaningLayers } = stop;
+  const { meaningLayers, environmentAdjustments } = stop;
   const mainParts: string[] = [];
   
   // Layer 1: Surface (always included)
-  mainParts.push(meaningLayers.surface.text);
+  let surfaceText = meaningLayers.surface.text;
+  
+  // Shorten surface if environment suggests it
+  if (environmentAdjustments?.shortenNarration) {
+    // Take first sentence only
+    const firstSentence = surfaceText.split(/[.!?]/)[0];
+    if (firstSentence && firstSentence.length > 20) {
+      surfaceText = firstSentence + ".";
+    }
+  }
+  
+  mainParts.push(surfaceText);
   
   // Layer 3: Human (always included for default)
   // Note: We put human layer last for emotional impact
-  const humanText = meaningLayers.human.text;
+  let humanText = meaningLayers.human.text;
+  
+  // Shorten human layer if environment suggests it
+  if (environmentAdjustments?.shortenNarration) {
+    const firstSentence = humanText.split(/[.!?]/)[0];
+    if (firstSentence && firstSentence.length > 20) {
+      humanText = firstSentence + ".";
+    }
+  }
   
   // Build spoken layers tracking
   const spokenLayers: SpokenLayers = {
     surface: true,
     deeper: false,
     human: true,
-    deeperOffered: !!meaningLayers.deeper,
+    deeperOffered: !!meaningLayers.deeper && !environmentAdjustments?.skipDeeperLayer,
   };
   
-  // If recommendation is all-layers, include deeper in main script
-  if (meaningLayers.recommendation === "all-layers" && meaningLayers.deeper) {
-    mainParts.push(meaningLayers.deeper.text);
+  // If recommendation is all-layers AND environment doesn't say to skip, include deeper
+  const shouldIncludeDeeper = meaningLayers.recommendation === "all-layers" 
+    && meaningLayers.deeper 
+    && !environmentAdjustments?.skipDeeperLayer;
+    
+  if (shouldIncludeDeeper) {
+    mainParts.push(meaningLayers.deeper!.text);
     spokenLayers.deeper = true;
     spokenLayers.deeperOffered = false;
   }
@@ -721,9 +744,9 @@ function generateLayeredContent(
   // Add human layer at the end
   mainParts.push(humanText);
   
-  // Generate separate deeper script for optional inclusion
+  // Generate separate deeper script for optional inclusion (unless environment says skip)
   let deeperScript: string | undefined;
-  if (meaningLayers.deeper && !spokenLayers.deeper) {
+  if (meaningLayers.deeper && !spokenLayers.deeper && !environmentAdjustments?.skipDeeperLayer) {
     deeperScript = `${meaningLayers.deeper.offerPhrase} ${meaningLayers.deeper.text}`;
   }
   
@@ -781,6 +804,13 @@ function generateStopScript(stop: PlannedStop, language: Language): {
   const thinkingSection = generateThinkingSection(stop, language);
   if (thinkingSection) {
     sections.push(thinkingSection);
+  }
+  
+  // ==========================================================================
+  // 0.5. ENVIRONMENT ACKNOWLEDGEMENT (physically present guide)
+  // ==========================================================================
+  if (stop.environmentAdjustments?.acknowledgement) {
+    sections.push(stop.environmentAdjustments.acknowledgement);
   }
   
   // ==========================================================================

@@ -174,6 +174,53 @@ export interface MeaningLayers {
 }
 
 /**
+ * Environmental signals that affect how the guide behaves.
+ * Makes the guide feel physically present in the museum.
+ */
+export interface EnvironmentSignals {
+  /** Crowd density at this stop */
+  crowdLevel: "empty" | "quiet" | "moderate" | "crowded" | "packed";
+  
+  /** Ambient noise level */
+  noiseLevel: "silent" | "quiet" | "moderate" | "noisy" | "loud";
+  
+  /** Lighting conditions */
+  lighting: "dim" | "normal" | "bright" | "natural" | "dramatic";
+  
+  /** Visitor fatigue estimate (based on time/stops so far) */
+  fatigueLevel: "fresh" | "engaged" | "tiring" | "tired" | "exhausted";
+  
+  /** Time pressure (museum closing soon, etc.) */
+  timePressure: "relaxed" | "normal" | "rushed" | "urgent";
+  
+  /** Source of these signals */
+  signalSource: "sensor" | "estimate" | "default";
+}
+
+/**
+ * Environment-based adjustments the guide should make
+ */
+export interface EnvironmentAdjustments {
+  /** Spoken phrase acknowledging the environment */
+  acknowledgement?: string;
+  
+  /** Duration adjustment multiplier (1.0 = normal) */
+  durationMultiplier: number;
+  
+  /** Whether to shorten narration */
+  shortenNarration: boolean;
+  
+  /** Whether to skip the deeper layer */
+  skipDeeperLayer: boolean;
+  
+  /** Whether to suggest a break */
+  suggestBreak: boolean;
+  
+  /** Focus recommendation */
+  focusRecommendation?: "single-detail" | "overview" | "contemplative";
+}
+
+/**
  * A planned stop (before scriptwriting)
  */
 export interface PlannedStop {
@@ -201,6 +248,10 @@ export interface PlannedStop {
   
   // Guide thinking presence - awareness and intentionality
   guideThinking?: GuideThinking;
+  
+  // Environment awareness - physically present guide
+  environment: EnvironmentSignals;
+  environmentAdjustments?: EnvironmentAdjustments;
   
   // Optional conflict/tension
   conflict?: TourConflict;
@@ -1122,6 +1173,247 @@ function generateMeaningLayers(
 }
 
 // =============================================================================
+// ENVIRONMENT AWARENESS
+// =============================================================================
+
+/**
+ * Environment acknowledgement phrases by condition
+ */
+const ENVIRONMENT_PHRASES: Record<Language, {
+  crowded: string[];
+  quiet: string[];
+  noisy: string[];
+  dim: string[];
+  bright: string[];
+  tired: string[];
+  rushed: string[];
+  lightingNote: string[];
+}> = {
+  en: {
+    crowded: [
+      "It's a bit busy here, so let's focus on one key detail.",
+      "Lots of people around this one — must be worth the crowd.",
+      "It's crowded, but there's a reason everyone's here.",
+      "Don't worry about the crowd. Just focus on this...",
+    ],
+    quiet: [
+      "It's nice and quiet here. Let's take our time.",
+      "We have this space to ourselves for a moment.",
+      "The quiet here is part of the experience.",
+    ],
+    noisy: [
+      "It's a bit noisy, but try to tune it out...",
+      "I know it's loud in here. Just focus on what I'm showing you.",
+      "Let's block out the noise and look closely...",
+    ],
+    dim: [
+      "The lighting is low here — deliberately so.",
+      "They keep it dim to protect the piece. Look carefully.",
+      "Your eyes will adjust. The darkness is intentional.",
+    ],
+    bright: [
+      "The light here is beautiful on this piece.",
+      "Notice how the light catches it from this angle.",
+      "They've lit this one perfectly.",
+    ],
+    tired: [
+      "Let's take a lighter stop here. You've earned it.",
+      "I can tell we've been walking a while. This one's quick.",
+      "Let's rest our minds for a moment before the next big one.",
+      "This is a gentler stop. Take a breath.",
+    ],
+    rushed: [
+      "We're a bit pressed for time, so I'll keep this brief.",
+      "Quick stop here — but it's worth seeing.",
+      "Let me give you the essentials on this one.",
+    ],
+    lightingNote: [
+      "This piece changes depending on where you stand.",
+      "Move a little to the left — the light hits it differently.",
+      "The way they've lit this... watch how it shifts as you move.",
+    ],
+  },
+  es: {
+    crowded: [
+      "Hay bastante gente aquí, así que enfoquémonos en un detalle clave.",
+      "Mucha gente alrededor — debe valer la pena.",
+    ],
+    quiet: [
+      "Está tranquilo aquí. Tomemos nuestro tiempo.",
+      "Tenemos este espacio para nosotros por un momento.",
+    ],
+    noisy: [
+      "Está un poco ruidoso, pero intenta ignorarlo...",
+      "Sé que está ruidoso. Solo enfócate en lo que te muestro.",
+    ],
+    dim: [
+      "La iluminación es baja aquí — a propósito.",
+      "Lo mantienen oscuro para proteger la pieza.",
+    ],
+    bright: [
+      "La luz aquí es hermosa en esta pieza.",
+      "Nota cómo la luz la atrapa desde este ángulo.",
+    ],
+    tired: [
+      "Tomemos una parada más ligera aquí. Te lo has ganado.",
+      "Esta es una parada más suave. Respira.",
+    ],
+    rushed: [
+      "Estamos un poco apurados, así que seré breve.",
+      "Parada rápida aquí — pero vale la pena verla.",
+    ],
+    lightingNote: [
+      "Esta pieza cambia según dónde te pares.",
+      "Muévete un poco — la luz la golpea diferente.",
+    ],
+  },
+  he: {
+    crowded: [
+      "יש פה קצת עומס, אז בואו נתמקד בפרט אחד מרכזי.",
+      "הרבה אנשים סביב זה — כנראה שווה את ההמתנה.",
+    ],
+    quiet: [
+      "שקט ונעים כאן. בואו ניקח את הזמן שלנו.",
+      "יש לנו את המקום לעצמנו לרגע.",
+    ],
+    noisy: [
+      "קצת רועש כאן, אבל נסה להתעלם...",
+      "אני יודע שרועש. פשוט התמקד במה שאני מראה לך.",
+    ],
+    dim: [
+      "התאורה נמוכה כאן — בכוונה.",
+      "הם שומרים על חושך כדי להגן על היצירה.",
+    ],
+    bright: [
+      "האור כאן יפהפה על היצירה הזו.",
+      "שים לב איך האור תופס אותה מזווית זו.",
+    ],
+    tired: [
+      "בואו ניקח תחנה קלה יותר. מגיע לך.",
+      "זו תחנה עדינה יותר. קח נשימה.",
+    ],
+    rushed: [
+      "אנחנו קצת לחוצים בזמן, אז אהיה קצר.",
+      "תחנה מהירה כאן — אבל שווה לראות.",
+    ],
+    lightingNote: [
+      "היצירה הזו משתנה בהתאם למקום שאתה עומד בו.",
+      "זוז קצת — האור פוגע בה אחרת.",
+    ],
+  },
+};
+
+/**
+ * Estimate environment signals based on stop position and time
+ * Uses defaults if sensors are unavailable
+ */
+function estimateEnvironment(
+  stopIndex: number,
+  totalStops: number,
+  phase: NarrativePhase
+): EnvironmentSignals {
+  // Estimate fatigue based on position in tour
+  let fatigueLevel: EnvironmentSignals["fatigueLevel"] = "fresh";
+  const progress = stopIndex / totalStops;
+  
+  if (progress < 0.2) {
+    fatigueLevel = "fresh";
+  } else if (progress < 0.4) {
+    fatigueLevel = "engaged";
+  } else if (progress < 0.7) {
+    fatigueLevel = "tiring";
+  } else if (progress < 0.9) {
+    fatigueLevel = "tired";
+  } else {
+    fatigueLevel = "exhausted";
+  }
+  
+  // Default environment (can be updated by sensors later)
+  return {
+    crowdLevel: "moderate",  // Default assumption
+    noiseLevel: "quiet",     // Museums are usually quiet
+    lighting: "normal",      // Default
+    fatigueLevel,
+    timePressure: "normal",
+    signalSource: "estimate",
+  };
+}
+
+/**
+ * Generate environment adjustments based on signals
+ */
+function generateEnvironmentAdjustments(
+  environment: EnvironmentSignals,
+  phase: NarrativePhase,
+  language: Language
+): EnvironmentAdjustments {
+  const phrases = ENVIRONMENT_PHRASES[language] || ENVIRONMENT_PHRASES.en;
+  const adjustments: EnvironmentAdjustments = {
+    durationMultiplier: 1.0,
+    shortenNarration: false,
+    skipDeeperLayer: false,
+    suggestBreak: false,
+  };
+  
+  // Crowd adjustments
+  if (environment.crowdLevel === "crowded" || environment.crowdLevel === "packed") {
+    adjustments.acknowledgement = getRandomPhrase(phrases.crowded);
+    adjustments.focusRecommendation = "single-detail";
+    adjustments.shortenNarration = true;
+    adjustments.durationMultiplier = 0.8;
+  } else if (environment.crowdLevel === "empty" || environment.crowdLevel === "quiet") {
+    // Sometimes mention the quiet (not always)
+    if (Math.random() > 0.7) {
+      adjustments.acknowledgement = getRandomPhrase(phrases.quiet);
+    }
+    adjustments.durationMultiplier = 1.2; // More time when quiet
+  }
+  
+  // Noise adjustments (only if not already acknowledging crowds)
+  if (!adjustments.acknowledgement && environment.noiseLevel === "noisy") {
+    adjustments.acknowledgement = getRandomPhrase(phrases.noisy);
+    adjustments.shortenNarration = true;
+  }
+  
+  // Lighting acknowledgement
+  if (!adjustments.acknowledgement && environment.lighting === "dim") {
+    adjustments.acknowledgement = getRandomPhrase(phrases.dim);
+  } else if (!adjustments.acknowledgement && environment.lighting === "dramatic") {
+    // Sometimes mention dramatic lighting
+    if (Math.random() > 0.6) {
+      adjustments.acknowledgement = getRandomPhrase(phrases.lightingNote);
+    }
+  }
+  
+  // Fatigue adjustments
+  if (environment.fatigueLevel === "tired" || environment.fatigueLevel === "exhausted") {
+    if (!adjustments.acknowledgement) {
+      adjustments.acknowledgement = getRandomPhrase(phrases.tired);
+    }
+    adjustments.shortenNarration = true;
+    adjustments.skipDeeperLayer = true;
+    adjustments.durationMultiplier = Math.min(adjustments.durationMultiplier, 0.7);
+    
+    // Suggest break at exhaustion (except during climax)
+    if (environment.fatigueLevel === "exhausted" && phase !== "climax") {
+      adjustments.suggestBreak = true;
+    }
+  }
+  
+  // Time pressure adjustments
+  if (environment.timePressure === "rushed" || environment.timePressure === "urgent") {
+    if (!adjustments.acknowledgement) {
+      adjustments.acknowledgement = getRandomPhrase(phrases.rushed);
+    }
+    adjustments.shortenNarration = true;
+    adjustments.skipDeeperLayer = true;
+    adjustments.durationMultiplier = environment.timePressure === "urgent" ? 0.5 : 0.7;
+  }
+  
+  return adjustments;
+}
+
+// =============================================================================
 // THEME SCORING
 // =============================================================================
 
@@ -1268,6 +1560,19 @@ export function planTour(
       language
     );
     
+    // Estimate environment signals (can be updated by sensors at runtime)
+    const environment = estimateEnvironment(i, selectedExhibits.length, phase);
+    
+    // Generate environment adjustments
+    const environmentAdjustments = generateEnvironmentAdjustments(
+      environment,
+      phase,
+      language
+    );
+    
+    // Apply duration adjustment from environment
+    const adjustedDuration = Math.round(durationPerStop * environmentAdjustments.durationMultiplier);
+    
     const plannedStop: PlannedStop = {
       order: i + 1,
       phase,
@@ -1281,7 +1586,9 @@ export function planTour(
       meaningLayers,
       guideIntuition,
       guideThinking,
-      durationMin: durationPerStop,
+      environment,
+      environmentAdjustments,
+      durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
               : exhibit.dataSource === "iiif" ? "web-sourced"
