@@ -256,6 +256,9 @@ export interface PlannedStop {
   // Curator insight - insider knowledge moments (RARE and MEANINGFUL)
   curatorInsight?: CuratorInsight;
   
+  // Closing loop - mid-tour summary (every 2-3 stops)
+  closingLoop?: ClosingLoop;
+  
   // Optional conflict/tension
   conflict?: TourConflict;
   
@@ -304,6 +307,66 @@ export interface CuratorInsight {
   
   /** If not grounded, label as interpretation */
   interpretationLabel?: string;
+}
+
+/**
+ * Mid-tour closing loop - summarizes what's emerging and reframes the theme.
+ * 
+ * These happen every 2-3 stops to create continuity and build momentum.
+ * They make the tour feel like an evolving conversation, not a checklist.
+ */
+export interface ClosingLoop {
+  /** What we've seen so far (dynamic summary) */
+  emergingSummary: string;
+  
+  /** Subtle reframe of the theme based on what's emerged */
+  themeReframe: string;
+  
+  /** Tease of what's coming (without spoiling) */
+  lookAhead?: string;
+  
+  /** Connection to visitor's observed engagement (if tracked) */
+  engagementAcknowledgement?: string;
+}
+
+/**
+ * Engagement signals for tracking visitor's journey
+ */
+export interface EngagementSignals {
+  /** Stops where visitor lingered */
+  lingeredStops: number[];
+  
+  /** Stops that were skipped */
+  skippedStops: number[];
+  
+  /** Topics the visitor asked about */
+  questionTopics: string[];
+  
+  /** Which layers were requested */
+  deeperLayersRequested: number[];
+  
+  /** Observed curiosity style */
+  curiosityStyle: "explorer" | "contemplative" | "efficient" | "questioner" | "unknown";
+}
+
+/**
+ * Personalized final reflection based on the actual journey
+ */
+export interface PersonalizedReflection {
+  /** Acknowledgement of their specific path */
+  journeyAcknowledgement: string;
+  
+  /** What they seemed most drawn to */
+  resonanceObservation: string;
+  
+  /** Their curiosity style */
+  curiosityStyleNote: string;
+  
+  /** The universal theme, personalized */
+  personalizedTheme: string;
+  
+  /** Final invitation */
+  closingInvitation: string;
 }
 
 /**
@@ -1776,6 +1839,350 @@ function extractFirstDetail(visualDetails: string): string {
 }
 
 // =============================================================================
+// ADAPTIVE CLOSING LOOPS
+// =============================================================================
+
+/**
+ * Closing loop templates for summarizing what's emerging
+ */
+const CLOSING_LOOP_TEMPLATES: Record<Language, {
+  summary: string[];
+  reframe: string[];
+  lookAhead: string[];
+}> = {
+  en: {
+    summary: [
+      "So far, we've seen {count} pieces that all share something: {thread}.",
+      "What's emerging here is a pattern: {thread}.",
+      "Notice what connects these pieces: {thread}.",
+      "Step back for a moment. What we're really looking at is {thread}.",
+      "These aren't random stops. They all touch on {thread}.",
+    ],
+    reframe: [
+      "But it's not just about {oldFrame}. It's really about {newFrame}.",
+      "The theme I started with was {oldFrame}. Now I'm thinking it's more about {newFrame}.",
+      "What started as {oldFrame} is becoming something deeper: {newFrame}.",
+      "I thought I'd show you {oldFrame}. But you're showing me it's about {newFrame}.",
+    ],
+    lookAhead: [
+      "The next piece changes everything.",
+      "What's coming next will surprise you.",
+      "Hold that thought. Something's coming that will connect it.",
+      "We're building to something. Stay with me.",
+      "The best is still ahead.",
+    ],
+  },
+  es: {
+    summary: [
+      "Hasta ahora, hemos visto {count} piezas que comparten algo: {thread}.",
+      "Lo que está surgiendo es un patrón: {thread}.",
+      "Nota lo que conecta estas piezas: {thread}.",
+    ],
+    reframe: [
+      "Pero no se trata solo de {oldFrame}. Realmente se trata de {newFrame}.",
+      "El tema con el que empecé era {oldFrame}. Ahora pienso que es más sobre {newFrame}.",
+    ],
+    lookAhead: [
+      "La siguiente pieza cambia todo.",
+      "Lo que viene te sorprenderá.",
+      "Estamos construyendo hacia algo. Quédate conmigo.",
+    ],
+  },
+  he: {
+    summary: [
+      "עד כה, ראינו {count} יצירות שמשתפות משהו: {thread}.",
+      "מה שמתגלה כאן הוא דפוס: {thread}.",
+      "שים לב למה שמחבר את היצירות האלה: {thread}.",
+    ],
+    reframe: [
+      "אבל זה לא רק על {oldFrame}. זה באמת על {newFrame}.",
+      "הנושא שהתחלתי איתו היה {oldFrame}. עכשיו אני חושב שזה יותר על {newFrame}.",
+    ],
+    lookAhead: [
+      "היצירה הבאה משנה הכל.",
+      "מה שמגיע יפתיע אותך.",
+      "אנחנו בונים למשהו. הישאר איתי.",
+    ],
+  },
+};
+
+/**
+ * Curiosity style phrases for personalized reflections
+ */
+const CURIOSITY_STYLE_PHRASES: Record<Language, Record<EngagementSignals["curiosityStyle"], string[]>> = {
+  en: {
+    explorer: [
+      "You wanted to see everything. I love that.",
+      "Your curiosity took you everywhere today.",
+      "You covered more ground than most — and noticed more too.",
+    ],
+    contemplative: [
+      "You took your time. That's rare, and it shows.",
+      "You let the pieces speak to you. Not everyone does that.",
+      "You lingered where others rushed. That's how you see what matters.",
+    ],
+    efficient: [
+      "You knew what you wanted and went for it.",
+      "You were focused today. That's a skill.",
+      "You didn't waste time — and you still saw what mattered.",
+    ],
+    questioner: [
+      "You asked questions. That means you were really thinking.",
+      "Your questions showed you were engaging deeply.",
+      "The questions you asked — those are the right ones.",
+    ],
+    unknown: [
+      "Everyone experiences art differently. Today was your way.",
+      "Your path through this museum was uniquely yours.",
+      "However you experienced this — it was the right way for you.",
+    ],
+  },
+  es: {
+    explorer: ["Querías verlo todo. Me encanta eso."],
+    contemplative: ["Te tomaste tu tiempo. Eso es raro, y se nota."],
+    efficient: ["Sabías lo que querías y fuiste por ello."],
+    questioner: ["Hiciste preguntas. Eso significa que realmente estabas pensando."],
+    unknown: ["Cada uno experimenta el arte de manera diferente."],
+  },
+  he: {
+    explorer: ["רצית לראות הכל. אני אוהב את זה."],
+    contemplative: ["לקחת את הזמן. זה נדיר, וזה ניכר."],
+    efficient: ["ידעת מה אתה רוצה והלכת על זה."],
+    questioner: ["שאלת שאלות. זה אומר שבאמת חשבת."],
+    unknown: ["כל אחד חווה אמנות אחרת."],
+  },
+};
+
+/**
+ * Journey acknowledgement phrases
+ */
+const JOURNEY_ACKNOWLEDGEMENT_PHRASES: Record<Language, string[]> = {
+  en: [
+    "Of everything we saw today, you spent the most time with {piece}. I noticed.",
+    "You lingered at {piece}. There's a reason for that.",
+    "Something about {piece} caught you. I could tell.",
+    "The way you looked at {piece} — that was your moment today.",
+  ],
+  es: [
+    "De todo lo que vimos hoy, pasaste más tiempo con {piece}. Lo noté.",
+    "Te quedaste en {piece}. Hay una razón para eso.",
+  ],
+  he: [
+    "מכל מה שראינו היום, בילית הכי הרבה זמן עם {piece}. שמתי לב.",
+    "התעכבת ב-{piece}. יש סיבה לזה.",
+  ],
+};
+
+/**
+ * Determine if this stop should have a closing loop
+ * (every 2-3 stops after the first couple)
+ */
+function shouldHaveClosingLoop(
+  stopIndex: number,
+  totalStops: number,
+  phase: NarrativePhase
+): boolean {
+  // Not in orientation (too early)
+  if (phase === "orientation") return false;
+  
+  // Not at the very end (final reflection handles that)
+  if (stopIndex >= totalStops - 1) return false;
+  
+  // Every 2-3 stops, starting after stop 2
+  // Stop 2-3: first loop, Stop 5-6: second loop, etc.
+  const loopInterval = 3;
+  const offset = 2; // Start after stop 2
+  
+  return (stopIndex + 1 - offset) % loopInterval === 0 && stopIndex >= offset;
+}
+
+/**
+ * Find the emerging thread from previous stops
+ */
+function findEmergingThread(previousStops: PlannedStop[], theme: TourTheme): string {
+  // Look for common elements
+  const artists = previousStops.map(s => s.exhibit.artist).filter(Boolean);
+  const periods = previousStops.map(s => s.exhibit.period).filter(Boolean);
+  const cultures = previousStops.map(s => s.exhibit.culture).filter(Boolean);
+  
+  // Check for repeated artists
+  const artistCounts = new Map<string, number>();
+  artists.forEach(a => artistCounts.set(a!, (artistCounts.get(a!) || 0) + 1));
+  const repeatedArtist = [...artistCounts.entries()].find(([_, count]) => count >= 2);
+  
+  if (repeatedArtist) {
+    return `the vision of ${repeatedArtist[0]}`;
+  }
+  
+  // Check for common periods
+  const periodCounts = new Map<string, number>();
+  periods.forEach(p => periodCounts.set(p!, (periodCounts.get(p!) || 0) + 1));
+  const repeatedPeriod = [...periodCounts.entries()].find(([_, count]) => count >= 2);
+  
+  if (repeatedPeriod) {
+    return `how ${repeatedPeriod[0]} shaped our world`;
+  }
+  
+  // Check for common cultures
+  const cultureCounts = new Map<string, number>();
+  cultures.forEach(c => cultureCounts.set(c!, (cultureCounts.get(c!) || 0) + 1));
+  const repeatedCulture = [...cultureCounts.entries()].find(([_, count]) => count >= 2);
+  
+  if (repeatedCulture) {
+    return `the spirit of ${repeatedCulture[0]}`;
+  }
+  
+  // Fall back to theme
+  return theme.name.toLowerCase();
+}
+
+/**
+ * Generate a theme reframe based on what's emerged
+ */
+function generateThemeReframe(
+  theme: TourTheme,
+  previousStops: PlannedStop[],
+  language: Language
+): string {
+  const templates = CLOSING_LOOP_TEMPLATES[language]?.reframe || CLOSING_LOOP_TEMPLATES.en.reframe;
+  const template = templates[Math.floor(Math.random() * templates.length)];
+  
+  // Old frame is the original theme
+  const oldFrame = theme.name.toLowerCase();
+  
+  // New frame is derived from what we've actually seen
+  const humanConnections = previousStops.map(s => s.humanConnection).filter(Boolean);
+  let newFrame = "what it means to be human";
+  
+  if (humanConnections.length > 0) {
+    // Extract common themes from human connections
+    const combined = humanConnections.join(" ").toLowerCase();
+    if (combined.includes("love") || combined.includes("connection")) {
+      newFrame = "connection and belonging";
+    } else if (combined.includes("power") || combined.includes("control")) {
+      newFrame = "the struggle for meaning";
+    } else if (combined.includes("beauty") || combined.includes("see")) {
+      newFrame = "how we see and are seen";
+    } else if (combined.includes("time") || combined.includes("memory")) {
+      newFrame = "time and memory";
+    } else if (combined.includes("fear") || combined.includes("hope")) {
+      newFrame = "fear and hope";
+    }
+  }
+  
+  return template.replace("{oldFrame}", oldFrame).replace("{newFrame}", newFrame);
+}
+
+/**
+ * Generate a closing loop for a stop
+ */
+function generateClosingLoop(
+  previousStops: PlannedStop[],
+  theme: TourTheme,
+  language: Language
+): ClosingLoop {
+  const templates = CLOSING_LOOP_TEMPLATES[language] || CLOSING_LOOP_TEMPLATES.en;
+  
+  // Generate summary
+  const summaryTemplate = templates.summary[Math.floor(Math.random() * templates.summary.length)];
+  const emergingThread = findEmergingThread(previousStops, theme);
+  const emergingSummary = summaryTemplate
+    .replace("{count}", previousStops.length.toString())
+    .replace("{thread}", emergingThread);
+  
+  // Generate reframe
+  const themeReframe = generateThemeReframe(theme, previousStops, language);
+  
+  // Generate look ahead (optional, ~50% chance)
+  let lookAhead: string | undefined;
+  if (Math.random() > 0.5) {
+    lookAhead = templates.lookAhead[Math.floor(Math.random() * templates.lookAhead.length)];
+  }
+  
+  return {
+    emergingSummary,
+    themeReframe,
+    lookAhead,
+  };
+}
+
+/**
+ * Determine curiosity style from engagement signals
+ */
+export function determineCuriosityStyle(signals: EngagementSignals): EngagementSignals["curiosityStyle"] {
+  const { lingeredStops, skippedStops, questionTopics, deeperLayersRequested } = signals;
+  
+  // Questioner: asked multiple questions
+  if (questionTopics.length >= 2) return "questioner";
+  
+  // Contemplative: lingered on many stops
+  if (lingeredStops.length >= 3) return "contemplative";
+  
+  // Efficient: skipped some stops, requested few deeper layers
+  if (skippedStops.length >= 2 && deeperLayersRequested.length === 0) return "efficient";
+  
+  // Explorer: saw everything, requested deeper layers
+  if (skippedStops.length === 0 && deeperLayersRequested.length >= 2) return "explorer";
+  
+  return "unknown";
+}
+
+/**
+ * Generate personalized final reflection based on journey
+ */
+export function generatePersonalizedReflection(
+  stops: PlannedStop[],
+  engagement: EngagementSignals,
+  theme: TourTheme,
+  language: Language
+): PersonalizedReflection {
+  const curiosityStyle = determineCuriosityStyle(engagement);
+  
+  // Journey acknowledgement - what they lingered on
+  const journeyTemplates = JOURNEY_ACKNOWLEDGEMENT_PHRASES[language] || JOURNEY_ACKNOWLEDGEMENT_PHRASES.en;
+  let journeyAcknowledgement = "";
+  
+  if (engagement.lingeredStops.length > 0) {
+    const lingerIndex = engagement.lingeredStops[0];
+    const lingeredStop = stops[lingerIndex];
+    if (lingeredStop) {
+      const template = journeyTemplates[Math.floor(Math.random() * journeyTemplates.length)];
+      journeyAcknowledgement = template.replace("{piece}", `"${lingeredStop.exhibit.title}"`);
+    }
+  }
+  
+  // Resonance observation
+  const resonanceObservation = engagement.lingeredStops.length > 0
+    ? "Something here spoke to you today. Trust that."
+    : "Every piece you saw left something with you.";
+  
+  // Curiosity style note
+  const styleTemplates = CURIOSITY_STYLE_PHRASES[language]?.[curiosityStyle] || 
+                         CURIOSITY_STYLE_PHRASES.en[curiosityStyle];
+  const curiosityStyleNote = styleTemplates[Math.floor(Math.random() * styleTemplates.length)];
+  
+  // Personalized theme
+  const personalizedTheme = engagement.questionTopics.length > 0
+    ? `You asked about ${engagement.questionTopics[0]}. Keep asking. That's where the meaning is.`
+    : `${theme.name} was our theme. But your theme was whatever moved you.`;
+  
+  // Closing invitation
+  const closingInvitation = language === "es"
+    ? "Vuelve cuando quieras. Las piezas estarán aquí, pero tú serás diferente."
+    : language === "he"
+    ? "תחזור מתי שתרצה. היצירות יהיו כאן, אבל אתה תהיה שונה."
+    : "Come back whenever you want. The pieces will be here, but you'll be different.";
+  
+  return {
+    journeyAcknowledgement,
+    resonanceObservation,
+    curiosityStyleNote,
+    personalizedTheme,
+    closingInvitation,
+  };
+}
+
+// =============================================================================
 // THEME SCORING
 // =============================================================================
 
@@ -1943,6 +2350,13 @@ export function planTour(
       }
     }
     
+    // Generate closing loop (every 2-3 stops to summarize what's emerging)
+    let closingLoop: ClosingLoop | undefined;
+    if (shouldHaveClosingLoop(i, selectedExhibits.length, phase)) {
+      closingLoop = generateClosingLoop(plannedStops, theme, language);
+      console.log(`[TourPlanner] Closing loop at stop ${i + 1}`);
+    }
+    
     // Apply duration adjustment from environment
     const adjustedDuration = Math.round(durationPerStop * environmentAdjustments.durationMultiplier);
     
@@ -1962,6 +2376,7 @@ export function planTour(
       environment,
       environmentAdjustments,
       curatorInsight,
+      closingLoop,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 

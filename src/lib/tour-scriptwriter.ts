@@ -891,7 +891,25 @@ function generateStopScript(stop: PlannedStop, language: Language): {
   }
   
   // ==========================================================================
-  // 8. TRANSITION (if not last stop)
+  // 8. CLOSING LOOP (every 2-3 stops - summarize and reframe)
+  // ==========================================================================
+  if (stop.closingLoop) {
+    const { emergingSummary, themeReframe, lookAhead } = stop.closingLoop;
+    
+    // Add the emerging summary
+    sections.push(emergingSummary);
+    
+    // Add the theme reframe
+    sections.push(themeReframe);
+    
+    // Add look ahead if present
+    if (lookAhead) {
+      sections.push(lookAhead);
+    }
+  }
+  
+  // ==========================================================================
+  // 9. TRANSITION (if not last stop)
   // ==========================================================================
   if (stop.transitionToNext) {
     const transitionShort = shortenToMaxWords(stop.transitionToNext, 12);
