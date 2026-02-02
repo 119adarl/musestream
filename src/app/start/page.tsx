@@ -468,51 +468,63 @@ export default function StartPage() {
   useEffect(() => {
     if (currentStep !== 2) return;
     
-    const sentinel = scrollSentinelRef.current;
-    if (!sentinel) {
-      // If no sentinel, check after a delay when it might be rendered
-      const timeoutId = setTimeout(() => {
-        const sentinelLater = scrollSentinelRef.current;
-        if (!sentinelLater) return;
-        
-        const observer = new IntersectionObserver(
-          (entries) => {
-            entries.forEach((entry) => {
-              if (entry.isIntersecting) {
-                setHasScrolledToBottom(true);
-              }
-            });
-          },
-          { 
-            threshold: 0.1,
-            rootMargin: "100px 0px 0px 0px" // Trigger a bit before reaching bottom
-          }
-        );
-        
-        observer.observe(sentinelLater);
-      }, 200);
-      
-      return () => clearTimeout(timeoutId);
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            setHasScrolledToBottom(true);
-          }
-        });
-      },
-      { 
-        threshold: 0.1,
-        rootMargin: "100px 0px 0px 0px" // Trigger a bit before reaching bottom
+    let observer: IntersectionObserver | null = null;
+    let resizeHandler: (() => void) | null = null;
+    
+    // Small delay to ensure the DOM is fully rendered
+    const timeoutId = setTimeout(() => {
+      const sentinel = scrollSentinelRef.current;
+      if (!sentinel) {
+        // No sentinel found - enable button as fallback
+        setHasScrolledToBottom(true);
+        return;
       }
-    );
+      
+      // Check if page actually requires scrolling
+      const docHeight = document.documentElement.scrollHeight;
+      const windowHeight = window.innerHeight;
+      const isScrollable = docHeight > windowHeight + 100; // 100px buffer
+      
+      if (!isScrollable) {
+        // Content fits on screen - no scrolling needed, enable button
+        setHasScrolledToBottom(true);
+        return;
+      }
+      
+      // Page is scrollable - set up intersection observer
+      observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              setHasScrolledToBottom(true);
+            }
+          });
+        },
+        { 
+          threshold: 0.3, // Trigger when 30% of sentinel is visible
+        }
+      );
 
-    observer.observe(sentinel);
+      observer.observe(sentinel);
+      
+      // Also listen for resize in case window changes
+      resizeHandler = () => {
+        const newDocHeight = document.documentElement.scrollHeight;
+        const newWindowHeight = window.innerHeight;
+        if (newDocHeight <= newWindowHeight + 100) {
+          setHasScrolledToBottom(true);
+        }
+      };
+      
+      window.addEventListener("resize", resizeHandler);
+    }, 300);
 
     return () => {
-      observer.disconnect();
+      clearTimeout(timeoutId);
+      observer?.disconnect();
+      if (resizeHandler) {
+        window.removeEventListener("resize", resizeHandler);
+      }
     };
   }, [currentStep]);
 
