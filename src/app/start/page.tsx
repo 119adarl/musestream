@@ -248,6 +248,7 @@ export default function StartPage() {
   // Scroll tracking for Step 2 - must scroll to bottom to enable Start Tour
   const [hasScrolledToBottom, setHasScrolledToBottom] = useState(false);
   const step2ScrollRef = useRef<HTMLDivElement>(null);
+  const scrollSentinelRef = useRef<HTMLDivElement>(null);
   
   // Visitor memory
   const { preferences } = useVisitorMemory();
@@ -463,37 +464,57 @@ export default function StartPage() {
     }
   }, [currentStep]);
 
-  // Track scroll position in Step 2
+  // Track scroll position in Step 2 using IntersectionObserver on sentinel element
   useEffect(() => {
-    const scrollContainer = step2ScrollRef.current;
-    if (!scrollContainer || currentStep !== 2) return;
+    if (currentStep !== 2) return;
+    
+    const sentinel = scrollSentinelRef.current;
+    if (!sentinel) {
+      // If no sentinel, check after a delay when it might be rendered
+      const timeoutId = setTimeout(() => {
+        const sentinelLater = scrollSentinelRef.current;
+        if (!sentinelLater) return;
+        
+        const observer = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                setHasScrolledToBottom(true);
+              }
+            });
+          },
+          { 
+            threshold: 0.1,
+            rootMargin: "100px 0px 0px 0px" // Trigger a bit before reaching bottom
+          }
+        );
+        
+        observer.observe(sentinelLater);
+      }, 200);
+      
+      return () => clearTimeout(timeoutId);
+    }
 
-    const handleScroll = () => {
-      const { scrollTop, scrollHeight, clientHeight } = scrollContainer;
-      // Check if scrolled to bottom (with 50px tolerance)
-      const isAtBottom = scrollTop + clientHeight >= scrollHeight - 50;
-      if (isAtBottom && !hasScrolledToBottom) {
-        setHasScrolledToBottom(true);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            setHasScrolledToBottom(true);
+          }
+        });
+      },
+      { 
+        threshold: 0.1,
+        rootMargin: "100px 0px 0px 0px" // Trigger a bit before reaching bottom
       }
-    };
+    );
 
-    // Check initial state (in case content is short enough to not scroll)
-    const checkIfNoScrollNeeded = () => {
-      const { scrollHeight, clientHeight } = scrollContainer;
-      if (scrollHeight <= clientHeight + 50) {
-        // Content fits without scrolling
-        setHasScrolledToBottom(true);
-      }
-    };
-
-    scrollContainer.addEventListener("scroll", handleScroll);
-    // Small delay to ensure content is rendered
-    setTimeout(checkIfNoScrollNeeded, 100);
+    observer.observe(sentinel);
 
     return () => {
-      scrollContainer.removeEventListener("scroll", handleScroll);
+      observer.disconnect();
     };
-  }, [currentStep, hasScrolledToBottom]);
+  }, [currentStep]);
 
   // Navigate steps
   const canProceedStep1 = !!selectedMuseum;
@@ -730,19 +751,18 @@ export default function StartPage() {
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }}
-              ref={step2ScrollRef}
-              className="space-y-6 max-h-[calc(100vh-280px)] overflow-y-auto pr-2 scroll-smooth"
+              className="space-y-6"
             >
-              {/* Scroll indicator */}
+              {/* Scroll indicator - shows at top when not scrolled */}
               {!hasScrolledToBottom && (
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className="sticky top-0 z-10 text-center py-2 bg-gradient-to-b from-background via-background to-transparent"
+                  className="text-center py-2 bg-[var(--terracotta)]/10 rounded-lg border border-[var(--terracotta)]/20"
                 >
-                  <p className="text-xs text-muted-foreground flex items-center justify-center gap-1">
+                  <p className="text-sm text-[var(--terracotta)] flex items-center justify-center gap-2">
                     <span className="animate-bounce">↓</span>
-                    Scroll through options to continue
+                    Scroll through all options to continue
                     <span className="animate-bounce">↓</span>
                   </p>
                 </motion.div>
@@ -865,23 +885,26 @@ export default function StartPage() {
                 </CardContent>
               </Card>
 
-              {/* Scroll completion indicator */}
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
+              {/* Scroll completion indicator + sentinel for intersection observer */}
+              <div 
+                ref={scrollSentinelRef}
                 className="text-center py-4"
               >
                 {hasScrolledToBottom ? (
-                  <p className="text-sm text-[var(--sage)] flex items-center justify-center gap-2">
-                    <Check className="w-4 h-4" />
+                  <motion.p 
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    className="text-sm text-[var(--sage)] flex items-center justify-center gap-2 bg-[var(--sage)]/10 rounded-lg py-3 px-4 border border-[var(--sage)]/20"
+                  >
+                    <Check className="w-5 h-5" />
                     You&apos;ve reviewed all options. Ready to start!
-                  </p>
+                  </motion.p>
                 ) : (
-                  <p className="text-sm text-muted-foreground">
+                  <p className="text-sm text-muted-foreground animate-pulse">
                     ↓ Keep scrolling to review all options ↓
                   </p>
                 )}
-              </motion.div>
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
