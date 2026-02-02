@@ -69,6 +69,7 @@ import { PocketNavigation, CompactNavigation } from "@/components/pocket-navigat
 import { FloorplanMap, CompactMapPreview, type FloorplanData, type StopPin } from "@/components/floorplan-map";
 import { QrAnchorScanner, LocationIndicator, type AnchorLocation, type DirectionToStop } from "@/components/qr-anchor-scanner";
 import { StepByStepDirections, CompactRouteSummary, type RouteStep } from "@/components/step-by-step-directions";
+import { TTSInfoBanner } from "@/components/tts-info-banner";
 import { TourPreview } from "@/components/tour-preview";
 
 const PACING_LABELS: Record<VoicePacing, { label: string }> = {
@@ -252,6 +253,7 @@ function VisitContent() {
     totalChunks,
     conversationHistory,
     isInterrupted,
+    ttsProviderInfo,
     generateTour,
     loadPlan,
     nextStop,
@@ -1688,6 +1690,13 @@ function VisitContent() {
           <Trophy className="w-6 h-6" />
         </motion.button>
       )}
+      
+      {/* TTS Provider Info Banner (dev mode only) */}
+      <TTSInfoBanner
+        info={ttsProviderInfo}
+        show={!!ttsProviderInfo}
+        position="bottom"
+      />
     </main>
   );
 }

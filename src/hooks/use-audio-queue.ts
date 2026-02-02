@@ -1,8 +1,28 @@
 "use client";
 
+/**
+ * =============================================================================
+ * AUDIO QUEUE HOOK
+ * =============================================================================
+ * 
+ * WARNING: This hook uses browser speechSynthesis as fallback.
+ * Browser TTS is FORBIDDEN in production per Neural TTS Only policy.
+ * 
+ * This hook is kept for backwards compatibility but should be replaced
+ * with the neural TTS implementation in use-tour.ts where possible.
+ * 
+ * @deprecated Prefer using useTour().speakText() which enforces Neural TTS.
+ */
+
 import { useState, useCallback, useRef, useEffect } from "react";
 import type { TTSChunk, TTSResponse } from "@/types/tour";
 import { CHUNKING_CONFIG, PACING_CONFIG, type VoicePacing } from "@/lib/voice-config";
+
+/** Whether to show warnings for browser TTS usage */
+const WARN_BROWSER_TTS = process.env.NODE_ENV === "development";
+
+/** Whether to block browser TTS in production */
+const BLOCK_BROWSER_TTS = process.env.NODE_ENV === "production";
 
 /**
  * Audio queue state
@@ -127,12 +147,27 @@ export function useAudioQueue(): UseAudioQueueReturn {
 
   /**
    * Speak a single chunk
+   * 
+   * WARNING: Uses browser speechSynthesis which is FORBIDDEN in production.
+   * This should only be used in development when no neural TTS is available.
    */
   const speakChunk = useCallback((chunk: TTSChunk): Promise<void> => {
     return new Promise((resolve, reject) => {
       if (typeof window === "undefined" || !window.speechSynthesis) {
         reject(new Error("Speech synthesis not available"));
         return;
+      }
+      
+      // Block browser TTS in production
+      if (BLOCK_BROWSER_TTS) {
+        console.error("[AudioQueue] ✗ FORBIDDEN: Browser TTS blocked in production");
+        resolve(); // Don't play audio, just continue
+        return;
+      }
+      
+      // Warn in development
+      if (WARN_BROWSER_TTS) {
+        console.warn("[AudioQueue] ⚠️ Using browser TTS (FORBIDDEN in production)");
       }
 
       const utterance = new SpeechSynthesisUtterance(chunk.text);

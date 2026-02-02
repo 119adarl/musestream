@@ -17,6 +17,42 @@ import { getBestBrowserVoice } from "@/lib/tts/browser-provider";
 import type { GuideCharacterType } from "@/lib/tts/types";
 
 /**
+ * =============================================================================
+ * TTS PROVIDER POLICY
+ * =============================================================================
+ * 
+ * APPROVED PROVIDERS: ElevenLabs, Google Cloud, Azure Neural, OpenAI
+ * FORBIDDEN: Browser speechSynthesis, OS default voices
+ * 
+ * If no neural TTS available:
+ *   - Show clear error in dev mode
+ *   - Offer text-only mode
+ *   - NEVER silently use browser TTS
+ */
+
+/** Whether to block browser TTS entirely (production) */
+const BLOCK_BROWSER_TTS = process.env.NODE_ENV === "production";
+
+/** Whether to show warnings for browser TTS (dev) */
+const WARN_BROWSER_TTS = process.env.NODE_ENV === "development";
+
+/**
+ * TTS Provider Information (for dev banner)
+ */
+export interface TTSProviderInfo {
+  provider: "elevenlabs" | "google" | "azure" | "openai" | "browser" | "none";
+  providerName: string;
+  voiceId?: string;
+  voiceName?: string;
+  sampleRate?: number;
+  format?: string;
+  isNeural: boolean;
+  isForbidden: boolean;
+  isPremium: boolean;
+  lastUsed?: Date;
+}
+
+/**
  * Extended TTS Response with audio support
  */
 interface ExtendedTTSResponse extends TTSResponse {
@@ -64,6 +100,8 @@ interface UseTourReturn {
   conversationHistory: ConversationMessage[];
   /** Whether tour is currently interrupted by Q&A */
   isInterrupted: boolean;
+  /** TTS provider info for dev mode banner */
+  ttsProviderInfo: TTSProviderInfo | null;
   generateTour: (museumId: string, preferences?: { duration?: number; vibe?: string }) => Promise<string | null>;
   loadPlan: (plan: VisitPlan, stopIndex?: number) => void;
   nextStop: () => void;
@@ -99,6 +137,9 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   
   // Guide character for TTS voice selection (loaded from session storage)
   const [guideCharacter, setGuideCharacter] = useState<GuideCharacterType | null>(null);
+  
+  // TTS provider info for dev banner
+  const [ttsProviderInfo, setTtsProviderInfo] = useState<TTSProviderInfo | null>(null);
 
   const speechSynthRef = useRef<SpeechSynthesisUtterance | null>(null);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
@@ -420,8 +461,20 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
 
       // If we got premium audio (ElevenLabs), play it directly
       if (data.audio && data.audioFormat) {
-        console.log("[Tour] Playing premium TTS audio");
+        console.log("[Tour] ✓ Playing premium TTS audio (neural)");
         premiumAudioRef.current = data.audio;
+        
+        // Update TTS provider info (for dev banner)
+        setTtsProviderInfo({
+          provider: "elevenlabs",
+          providerName: "ElevenLabs Neural TTS",
+          format: data.audioFormat,
+          sampleRate: data.audioFormat === "mp3" ? 44100 : 22050,
+          isNeural: true,
+          isForbidden: false,
+          isPremium: true,
+          lastUsed: new Date(),
+        });
         
         // Still set chunks for progress tracking
         chunkQueueRef.current = data.chunks;
@@ -433,8 +486,41 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         return;
       }
 
-      // Fallback: Use browser TTS with chunks
-      console.log("[Tour] Using browser TTS fallback");
+      // =========================================================================
+      // BROWSER TTS FALLBACK - FORBIDDEN IN PRODUCTION
+      // =========================================================================
+      
+      // Update TTS provider info to show forbidden browser TTS
+      setTtsProviderInfo({
+        provider: "browser",
+        providerName: "Browser Web Speech API",
+        isNeural: false,
+        isForbidden: true,
+        isPremium: false,
+        lastUsed: new Date(),
+      });
+      
+      if (BLOCK_BROWSER_TTS) {
+        // In production, reject browser TTS entirely
+        console.error("[Tour] ✗ FORBIDDEN: Browser TTS blocked in production");
+        console.error("[Tour] Set ELEVENLABS_API_KEY environment variable");
+        setState("ready");
+        // Don't throw - just show text without audio
+        return;
+      }
+      
+      if (WARN_BROWSER_TTS) {
+        console.warn("═══════════════════════════════════════════════════════════");
+        console.warn("⚠️  FORBIDDEN TTS PROVIDER: Browser Web Speech API");
+        console.warn("═══════════════════════════════════════════════════════════");
+        console.warn("Browser TTS is FORBIDDEN for production use.");
+        console.warn("Set ELEVENLABS_API_KEY environment variable.");
+        console.warn("Using browser TTS in dev mode only.");
+        console.warn("═══════════════════════════════════════════════════════════");
+      }
+      
+      // Dev-only: Use browser TTS with chunks
+      console.log("[Tour] ⚠️ Using browser TTS fallback (DEV ONLY)");
       chunkQueueRef.current = data.chunks;
       setTotalChunks(data.chunks.length);
       setCurrentChunkIndex(0);
@@ -840,6 +926,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     sessionId,
     conversationHistory,
     isInterrupted,
+    /** TTS provider info for dev banner */
+    ttsProviderInfo,
     generateTour,
     loadPlan,
     nextStop,
