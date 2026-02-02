@@ -17,7 +17,10 @@
  *   1) STORY HOOK - A question, tension, or moment in time
  *   2) HUMAN CONTEXT - Who made this? Why? What were they feeling?
  *   3) REVEAL - NOW we say what the object is
- *   4) WHY IT MATTERS - Connection to the visitor
+ *   4) VIVID DETAIL - "Notice this..." with specific observation
+ *   5) WHY IT MATTERS - Connection to the visitor
+ *   6) GUIDE INTUITION - Natural judgment (linger, skip, etc.)
+ *   7) TRANSITION - Lead to next stop
  * 
  * EXAMPLES:
  *   ❌ "This is a 15th-century mask from..."
@@ -27,6 +30,25 @@
  *   ✅ "Imagine standing here 600 years ago, watching this being worn..."
  *   ✅ "A young artist, broke and desperate, made a choice that..."
  *   ✅ "What if you could never see your home again? That question..."
+ * 
+ * =============================================================================
+ * GUIDE INTUITION AND JUDGMENT
+ * =============================================================================
+ * 
+ * The guide must occasionally:
+ * - Suggest lingering longer: "This one rewards a slower look."
+ * - Suggest skipping if repetitive: "Honestly? This is optional."
+ * - Acknowledge when something may not be for everyone:
+ *   "If this doesn't speak to you, that's okay—let's move on."
+ * 
+ * Intuition types:
+ * - linger: "Take your time with this one"
+ * - optional: "Not everyone connects with this one, and that's fine"
+ * - skippable: "This is nice, but not essential"
+ * - hidden-gem: "Most people walk right past this. Their loss."
+ * - essential: (no intuition phrase - these are must-sees)
+ * 
+ * The guide speaks these INTUITIVELY, not as options or buttons.
  * 
  * VALIDATION:
  *   If the first sentence mentions gallery number or object title → REJECT
@@ -38,6 +60,7 @@
  * - Include exactly 1 HUMAN CONNECTION per stop
  * - Sound like a real guide, not a textbook
  * - START WITH STORY, NOT OBJECT
+ * - SPEAK INTUITION NATURALLY
  * 
  * INPUT: PlannedTour from the Planner
  * OUTPUT: Scripted stops with guideScriptSSML
@@ -422,6 +445,153 @@ function chooseHookType(stop: PlannedStop): keyof typeof STORY_HOOK_TEMPLATES.en
 }
 
 // =============================================================================
+// GUIDE INTUITION PHRASES
+// =============================================================================
+
+/**
+ * Intuition phrases spoken naturally by the guide.
+ * These are NOT buttons or options - the guide speaks them as judgment.
+ */
+const INTUITION_PHRASES: Record<Language, {
+  linger: string[];
+  optional: string[];
+  skippable: string[];
+  hiddenGem: string[];
+}> = {
+  en: {
+    linger: [
+      "This one rewards a slower look.",
+      "Take your time here. There's more than first meets the eye.",
+      "I'd linger here if I were you.",
+      "Don't rush this one.",
+      "Let it sink in. There's no hurry.",
+      "This is worth sitting with for a moment.",
+    ],
+    optional: [
+      "If this doesn't speak to you, that's okay—let's move on.",
+      "Not everyone connects with this one, and that's fine.",
+      "This piece can be polarizing. Trust your gut.",
+      "If you're not feeling it, we can keep going.",
+      "Art is subjective. If this isn't landing, let's find something that does.",
+      "I won't be offended if this isn't your thing.",
+    ],
+    skippable: [
+      "Honestly? This is optional. The next one is more essential.",
+      "If you're running low on energy, you could breeze past this.",
+      "We could skip this and circle back later if you want.",
+      "This is nice, but not essential to what we're exploring today.",
+      "If you need a break, this is a safe one to pass.",
+    ],
+    hiddenGem: [
+      "Most people walk right past this. Their loss.",
+      "Here's something the crowds miss.",
+      "Between you and me, this is underrated.",
+      "This one doesn't get the attention it deserves.",
+      "I always make sure to stop here, even when I'm alone.",
+      "This is my little secret. Don't tell the tour groups.",
+    ],
+  },
+  es: {
+    linger: [
+      "Este merece una mirada más lenta.",
+      "Tómate tu tiempo aquí. Hay más de lo que parece.",
+      "Yo me quedaría aquí un rato.",
+      "No te apures con este.",
+    ],
+    optional: [
+      "Si esto no te habla, está bien—sigamos adelante.",
+      "No todos conectan con esta pieza, y está bien.",
+      "Esta obra puede ser polarizante. Confía en tu instinto.",
+    ],
+    skippable: [
+      "Honestamente, este es opcional. El siguiente es más esencial.",
+      "Si te estás quedando sin energía, podrías pasar rápido.",
+      "Podríamos saltarnos esto y volver después si quieres.",
+    ],
+    hiddenGem: [
+      "La mayoría de la gente pasa de largo. Su pérdida.",
+      "Aquí hay algo que las multitudes se pierden.",
+      "Entre tú y yo, esto está subestimado.",
+    ],
+  },
+  he: {
+    linger: [
+      "זה שווה מבט ארוך יותר.",
+      "קחו את הזמן כאן. יש יותר ממה שנראה.",
+      "הייתי נשאר כאן עוד קצת.",
+      "אל תמהרו עם זה.",
+    ],
+    optional: [
+      "אם זה לא מדבר אליך, זה בסדר—נמשיך הלאה.",
+      "לא כולם מתחברים לזה, וזה בסדר.",
+      "היצירה הזו יכולה להיות מקטבת. סמוך על התחושה שלך.",
+    ],
+    skippable: [
+      "בכנות? זה אופציונלי. הבא יותר חשוב.",
+      "אם נגמר לך הכוח, אפשר לעבור מהר.",
+      "נוכל לדלג על זה ולחזור אחר כך אם תרצה.",
+    ],
+    hiddenGem: [
+      "רוב האנשים עוברים על זה. ההפסד שלהם.",
+      "הנה משהו שהקהל מפספס.",
+      "בינינו, זה לא מוערך מספיק.",
+    ],
+  },
+};
+
+/**
+ * Generate an intuition phrase for a stop based on its guideIntuition
+ * Returns undefined if no intuition should be spoken
+ */
+function generateIntuitionPhrase(stop: PlannedStop, language: Language): string | undefined {
+  const intuition = stop.guideIntuition;
+  if (!intuition) return undefined;
+  
+  const phrases = INTUITION_PHRASES[language] || INTUITION_PHRASES.en;
+  
+  // Choose phrase based on intuition type
+  switch (intuition.intuitionType) {
+    case "linger":
+      // Use the pre-generated linger suggestion if available
+      if (intuition.lingerSuggestion) {
+        return intuition.lingerSuggestion;
+      }
+      return getRandomFromArray(phrases.linger);
+      
+    case "optional":
+      // Use the pre-generated optional depth if available
+      if (intuition.optionalDepth) {
+        return intuition.optionalDepth;
+      }
+      return getRandomFromArray(phrases.optional);
+      
+    case "skippable":
+      // Only suggest skipping sometimes (not every skippable stop)
+      if (Math.random() > 0.6) {
+        return getRandomFromArray(phrases.skippable);
+      }
+      return undefined;
+      
+    case "hidden-gem":
+      return getRandomFromArray(phrases.hiddenGem);
+      
+    case "essential":
+      // Essential stops don't need intuition phrases
+      return undefined;
+      
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Get a random element from an array
+ */
+function getRandomFromArray<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+// =============================================================================
 // SCRIPT GENERATION
 // =============================================================================
 
@@ -565,7 +735,15 @@ function generateStopScript(stop: PlannedStop, language: Language): {
   }
   
   // ==========================================================================
-  // 6. TRANSITION (if not last stop)
+  // 6. GUIDE INTUITION (spoken naturally, not as options)
+  // ==========================================================================
+  const intuitionPhrase = generateIntuitionPhrase(stop, language);
+  if (intuitionPhrase) {
+    sections.push(intuitionPhrase);
+  }
+  
+  // ==========================================================================
+  // 7. TRANSITION (if not last stop)
   // ==========================================================================
   if (stop.transitionToNext) {
     const transitionShort = shortenToMaxWords(stop.transitionToNext, 12);

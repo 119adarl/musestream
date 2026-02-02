@@ -87,6 +87,22 @@ export interface TourTheme {
 }
 
 /**
+ * Guide intuition for a stop - reflects the guide's judgment and experience
+ */
+export interface GuideIntuition {
+  /** Suggests the visitor linger longer at this stop */
+  lingerSuggestion?: string;
+  /** Acknowledges this may not be for everyone, offers graceful exit */
+  optionalDepth?: string;
+  /** Whether the guide may suggest skipping if visitor is tired/uninterested */
+  skipAllowed: boolean;
+  /** Reason for skip allowance */
+  skipReason?: string;
+  /** Intuition type for scripting purposes */
+  intuitionType: "linger" | "optional" | "skippable" | "essential" | "hidden-gem";
+}
+
+/**
  * A planned stop (before scriptwriting)
  */
 export interface PlannedStop {
@@ -105,6 +121,9 @@ export interface PlannedStop {
   // Content planning (NOT the actual script)
   vividDetail: string;         // The ONE specific visual detail to highlight
   humanConnection: string;     // The ONE human story/emotion to connect with
+  
+  // Guide intuition and judgment
+  guideIntuition: GuideIntuition;
   
   // Optional conflict/tension
   conflict?: TourConflict;
@@ -428,6 +447,193 @@ function generateTransitionTo(
 }
 
 // =============================================================================
+// GUIDE INTUITION GENERATION
+// =============================================================================
+
+/**
+ * Linger suggestion phrases - used when the guide feels the visitor should stay longer
+ */
+const LINGER_SUGGESTIONS = {
+  en: [
+    "This one rewards a slower look.",
+    "Take your time with this one.",
+    "There's more here than first meets the eye.",
+    "I'd spend a few extra minutes here if I were you.",
+    "This is worth lingering over.",
+    "Don't rush past this one.",
+    "Let it sink in. There's no hurry.",
+  ],
+  es: [
+    "Este merece una mirada más lenta.",
+    "Tómate tu tiempo con este.",
+    "Hay más aquí de lo que parece a primera vista.",
+    "Yo pasaría unos minutos extra aquí.",
+    "Vale la pena quedarse un rato.",
+  ],
+  he: [
+    "זה שווה מבט ארוך יותר.",
+    "קחו את הזמן עם זה.",
+    "יש כאן יותר ממה שנראה במבט ראשון.",
+    "הייתי מבלה כאן עוד כמה דקות.",
+    "שווה להתעכב על זה.",
+  ],
+};
+
+/**
+ * Optional depth phrases - acknowledges this may not be for everyone
+ */
+const OPTIONAL_DEPTH_PHRASES = {
+  en: [
+    "If this doesn't speak to you, that's okay—let's move on.",
+    "Not everyone connects with this one, and that's fine.",
+    "This piece can be polarizing. Trust your gut.",
+    "If you're not feeling it, we can keep going.",
+    "Some people love this, some walk right by. Both are valid.",
+    "I won't be offended if this isn't your thing.",
+    "Art is subjective. If this isn't landing, let's find something that does.",
+  ],
+  es: [
+    "Si esto no te habla, está bien—sigamos adelante.",
+    "No todos conectan con esta pieza, y está bien.",
+    "Esta obra puede ser polarizante. Confía en tu instinto.",
+    "Si no lo sientes, podemos seguir.",
+  ],
+  he: [
+    "אם זה לא מדבר אליך, זה בסדר—נמשיך הלאה.",
+    "לא כולם מתחברים לזה, וזה בסדר.",
+    "היצירה הזו יכולה להיות מקטבת. סמוך על התחושה שלך.",
+    "אם לא מרגיש לך, נוכל להמשיך.",
+  ],
+};
+
+/**
+ * Skip suggestion phrases - used when the guide allows skipping
+ */
+const SKIP_SUGGESTIONS = {
+  en: [
+    "If you're running low on energy, you could skip this one.",
+    "Honestly? This is optional. The next one is more essential.",
+    "Feel free to breeze past this if you're tired.",
+    "We could skip this and circle back later if you want.",
+    "If you need a break, this is a safe one to pass.",
+  ],
+  es: [
+    "Si te estás quedando sin energía, podrías saltarte este.",
+    "¿Honestamente? Este es opcional. El siguiente es más esencial.",
+    "Siéntete libre de pasar rápido si estás cansado.",
+  ],
+  he: [
+    "אם נגמר לך הכוח, אפשר לדלג על זה.",
+    "בכנות? זה אופציונלי. הבא יותר חשוב.",
+    "תרגיש חופשי לעבור מהר אם אתה עייף.",
+  ],
+};
+
+/**
+ * Hidden gem phrases - guide's excitement about underrated pieces
+ */
+const HIDDEN_GEM_PHRASES = {
+  en: [
+    "Most people walk right past this. Their loss.",
+    "Here's something the crowds miss.",
+    "Between you and me, this is underrated.",
+    "This one doesn't get the attention it deserves.",
+    "I always make sure to stop here, even when I'm alone.",
+  ],
+  es: [
+    "La mayoría de la gente pasa de largo. Su pérdida.",
+    "Aquí hay algo que las multitudes se pierden.",
+    "Entre tú y yo, esto está subestimado.",
+  ],
+  he: [
+    "רוב האנשים עוברים על זה. ההפסד שלהם.",
+    "הנה משהו שהקהל מפספס.",
+    "בינינו, זה לא מוערך מספיק.",
+  ],
+};
+
+/**
+ * Determine guide intuition for a stop based on context
+ */
+function generateGuideIntuition(
+  exhibit: ExhibitData,
+  phase: NarrativePhase,
+  stopIndex: number,
+  totalStops: number,
+  previousStops: PlannedStop[]
+): GuideIntuition {
+  // Check for repetition with previous stops
+  const isRepetitive = previousStops.some(prev => {
+    const sameDepartment = prev.exhibit.department === exhibit.department;
+    const sameArtist = prev.exhibit.artist === exhibit.artist;
+    const samePeriod = prev.exhibit.period === exhibit.period;
+    return (sameDepartment && samePeriod) || sameArtist;
+  });
+  
+  // Check if this is a highlight or essential stop
+  const isHighlight = exhibit.significance && exhibit.significance.length > 100;
+  const isClimaxPhase = phase === "climax";
+  const isOrientationPhase = phase === "orientation";
+  
+  // Check if this might be a hidden gem (high quality but maybe not famous)
+  const isHiddenGem = exhibit.confidence >= 0.8 && 
+    exhibit.visualDetails && 
+    exhibit.visualDetails.length > 150 &&
+    !exhibit.significance?.toLowerCase().includes("famous");
+  
+  // Check if this is a good candidate for lingering
+  const isLingerWorthy = 
+    isClimaxPhase || 
+    (exhibit.visualDetails && exhibit.visualDetails.length > 200) ||
+    (exhibit.description && exhibit.description.length > 300);
+  
+  // Determine intuition type
+  let intuitionType: GuideIntuition["intuitionType"] = "essential";
+  
+  if (isRepetitive) {
+    intuitionType = "skippable";
+  } else if (isHiddenGem && !isClimaxPhase) {
+    intuitionType = "hidden-gem";
+  } else if (isLingerWorthy) {
+    intuitionType = "linger";
+  } else if (!isOrientationPhase && !isClimaxPhase && stopIndex > 1) {
+    // Middle stops that aren't special
+    intuitionType = "optional";
+  }
+  
+  // Generate specific phrases
+  const lingerSuggestion = intuitionType === "linger" || intuitionType === "hidden-gem"
+    ? getRandomPhrase(LINGER_SUGGESTIONS.en)
+    : undefined;
+  
+  const optionalDepth = intuitionType === "optional"
+    ? getRandomPhrase(OPTIONAL_DEPTH_PHRASES.en)
+    : undefined;
+  
+  const skipAllowed = intuitionType === "skippable" || intuitionType === "optional";
+  const skipReason = isRepetitive 
+    ? "Similar to what we've already seen"
+    : skipAllowed 
+    ? "Not essential to the main narrative"
+    : undefined;
+  
+  return {
+    lingerSuggestion,
+    optionalDepth,
+    skipAllowed,
+    skipReason,
+    intuitionType,
+  };
+}
+
+/**
+ * Get a random phrase from an array
+ */
+function getRandomPhrase(phrases: string[]): string {
+  return phrases[Math.floor(Math.random() * phrases.length)];
+}
+
+// =============================================================================
 // THEME SCORING
 // =============================================================================
 
@@ -542,6 +748,15 @@ export function planTour(
       ? determinePhase(i + 1, selectedExhibits.length)
       : null;
     
+    // Generate guide intuition based on context
+    const guideIntuition = generateGuideIntuition(
+      exhibit,
+      phase,
+      i,
+      selectedExhibits.length,
+      plannedStops
+    );
+    
     const plannedStop: PlannedStop = {
       order: i + 1,
       phase,
@@ -552,6 +767,7 @@ export function planTour(
       emotionalTone: getPhaseEmotionalTone(phase),
       vividDetail: extractVividDetail(exhibit),
       humanConnection: extractHumanConnection(exhibit),
+      guideIntuition,
       durationMin: durationPerStop,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
