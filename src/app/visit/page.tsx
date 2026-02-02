@@ -167,6 +167,7 @@ function VisitContent() {
   const router = useRouter();
   const { t, language } = useI18n();
   const museumId = searchParams.get("museum") || "";
+  const autoplay = searchParams.get("autoplay") === "true"; // Quick-start mode
   
   // Session management
   const {
@@ -275,6 +276,18 @@ function VisitContent() {
   
   // Track if user has initiated the tour with a gesture (required for speech)
   const [hasUserStarted, setHasUserStarted] = useState(false);
+  
+  // Auto-start tour when autoplay=true (quick-start mode)
+  useEffect(() => {
+    if (autoplay && !hasUserStarted && visitPlan && state === "ready" && !isLoading) {
+      console.log("[Visit] Autoplay mode - starting tour immediately");
+      setHasUserStarted(true);
+      // Start speaking immediately
+      setTimeout(() => {
+        speakCurrentStop();
+      }, 100);
+    }
+  }, [autoplay, hasUserStarted, visitPlan, state, isLoading]);
   
   // Personalized recommendations based on interests
   const {
