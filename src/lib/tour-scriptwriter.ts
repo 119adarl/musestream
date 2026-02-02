@@ -67,7 +67,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { PlannedTour, PlannedStop } from "./tour-planner";
+import type { PlannedTour, PlannedStop, GuideThinking } from "./tour-planner";
+import { BACK_REFERENCE_PHRASES } from "./tour-memory";
 
 // =============================================================================
 // TYPES
@@ -603,6 +604,55 @@ function getRandomFromArray<T>(arr: T[]): T {
 }
 
 // =============================================================================
+// GUIDE THINKING SECTION
+// =============================================================================
+
+/**
+ * Generate the guide's "thinking aloud" section.
+ * 
+ * This makes the guide feel like a THINKING PRESENCE, not pre-recorded.
+ * Examples:
+ * - "I want to show you this next because..."
+ * - "Remember that object we saw earlier? This connects to it..."
+ */
+function generateThinkingSection(stop: PlannedStop, language: Language): string | undefined {
+  const thinking = stop.guideThinking;
+  if (!thinking) return undefined;
+  
+  const parts: string[] = [];
+  
+  // Add back-reference if present
+  if (thinking.backReference) {
+    const { type, pastStopTitle, connectionReason } = thinking.backReference;
+    const phrases = BACK_REFERENCE_PHRASES[language]?.[type] || BACK_REFERENCE_PHRASES.en[type];
+    let phrase = getRandomFromArray(phrases);
+    phrase = phrase.replace("{title}", `"${pastStopTitle}"`);
+    
+    // Add the connection reason sometimes
+    if (connectionReason && Math.random() > 0.5) {
+      phrase += ` ${connectionReason}.`;
+    }
+    
+    parts.push(phrase);
+  }
+  
+  // Add thinking aloud if present
+  if (thinking.thinkingAloud) {
+    const { phrase, reason } = thinking.thinkingAloud;
+    
+    if (reason) {
+      parts.push(`${phrase} ${reason}.`);
+    } else {
+      parts.push(phrase);
+    }
+  }
+  
+  if (parts.length === 0) return undefined;
+  
+  return parts.join(" ");
+}
+
+// =============================================================================
 // SCRIPT GENERATION
 // =============================================================================
 
@@ -613,12 +663,14 @@ function getRandomFromArray<T>(arr: T[]): T {
  * STORY-FIRST STRUCTURE (ENFORCED)
  * =============================================================================
  * 
+ * 0) GUIDE THINKING - "I want to show you this because..." (optional)
  * 1) STORY HOOK - Question, tension, or moment in time (NO object name!)
  * 2) HUMAN CONTEXT - Who made this? Why? What were they feeling?
  * 3) REVEAL - NOW we say what the object is
  * 4) VIVID DETAIL - "Notice this..." with specific observation
  * 5) WHY IT MATTERS - Connection to the visitor
- * 6) TRANSITION - Lead to next stop
+ * 6) GUIDE INTUITION - Natural judgment (linger, skip, etc.)
+ * 7) TRANSITION - Lead to next stop
  * 
  * VALIDATION:
  * - First sentence must NOT contain object title or gallery number
@@ -636,6 +688,14 @@ function generateStopScript(stop: PlannedStop, language: Language): {
   
   // Build script sections in STORY-FIRST order
   const sections: string[] = [];
+  
+  // ==========================================================================
+  // 0. GUIDE THINKING (optional - makes guide feel present and intentional)
+  // ==========================================================================
+  const thinkingSection = generateThinkingSection(stop, language);
+  if (thinkingSection) {
+    sections.push(thinkingSection);
+  }
   
   // ==========================================================================
   // 1. STORY HOOK (NO object name!)

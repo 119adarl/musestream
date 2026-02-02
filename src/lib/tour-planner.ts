@@ -23,6 +23,10 @@
 import type { Language } from "./i18n/languages";
 import type { TourConflict, EmotionalTone } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
+import {
+  THINKING_ALOUD_PHRASES,
+  BACK_REFERENCE_PHRASES,
+} from "./tour-memory";
 
 // =============================================================================
 // TYPES
@@ -103,6 +107,32 @@ export interface GuideIntuition {
 }
 
 /**
+ * Guide thinking presence - makes the guide feel aware and intentional
+ */
+export interface GuideThinking {
+  /** 
+   * Thinking aloud moment: "I want to show you this next because..."
+   * Only set if this stop should have one.
+   */
+  thinkingAloud?: {
+    type: "showingNext" | "connecting" | "wondering" | "noticing" | "reflecting";
+    phrase: string;
+    reason?: string; // Why the guide is sharing this thought
+  };
+  
+  /**
+   * Back-reference to a past stop: "Remember that object we saw earlier..."
+   * Only set if there's a relevant connection.
+   */
+  backReference?: {
+    type: "remember" | "earlier" | "contrast" | "continuation";
+    pastStopTitle: string;
+    pastStopIndex: number;
+    connectionReason: string; // How this connects
+  };
+}
+
+/**
  * A planned stop (before scriptwriting)
  */
 export interface PlannedStop {
@@ -124,6 +154,9 @@ export interface PlannedStop {
   
   // Guide intuition and judgment
   guideIntuition: GuideIntuition;
+  
+  // Guide thinking presence - awareness and intentionality
+  guideThinking?: GuideThinking;
   
   // Optional conflict/tension
   conflict?: TourConflict;
@@ -358,33 +391,22 @@ function determinePhase(stopIndex: number, totalStops: number): NarrativePhase {
 
 /**
  * Get emotional tone for a phase
+ * Maps narrative phases to appropriate EmotionalTone values
  */
 function getPhaseEmotionalTone(phase: NarrativePhase): EmotionalTone {
   switch (phase) {
     case "orientation":
-      return {
-        primary: "welcoming",
-        intensity: 0.5,
-        expressionPhrases: ["Let me show you...", "Come stand here with me..."],
-      };
+      // Welcoming, accessible start - curiosity
+      return "curiosity";
     case "rising":
-      return {
-        primary: "curious",
-        intensity: 0.7,
-        expressionPhrases: ["Now this is where it gets interesting...", "Look closer..."],
-      };
+      // Building interest and engagement - wonder
+      return "wonder";
     case "climax":
-      return {
-        primary: "awe",
-        intensity: 0.9,
-        expressionPhrases: ["This is what we came for...", "Stand with me for a moment..."],
-      };
+      // Peak emotional moment - reverence/admiration
+      return "reverence";
     case "reflection":
-      return {
-        primary: "contemplative",
-        intensity: 0.6,
-        expressionPhrases: ["Before we finish...", "One more thing I want you to see..."],
-      };
+      // Contemplative close - melancholy or admiration
+      return "admiration";
   }
 }
 
@@ -768,6 +790,132 @@ function getRandomPhrase(phrases: string[]): string {
 }
 
 // =============================================================================
+// GUIDE THINKING GENERATION
+// =============================================================================
+
+/**
+ * Generate guide thinking (awareness and intentionality) for a stop
+ * 
+ * This makes the guide feel like a THINKING PRESENCE, not pre-recorded.
+ */
+function generateGuideThinking(
+  exhibit: ExhibitData,
+  phase: NarrativePhase,
+  stopIndex: number,
+  totalStops: number,
+  previousStops: PlannedStop[],
+  language: Language
+): GuideThinking | undefined {
+  const thinking: GuideThinking = {};
+  
+  // Determine if we should think aloud
+  const position = stopIndex / totalStops;
+  
+  // Don't think aloud at first stop (orientation) or too often
+  const shouldThinkAloud = stopIndex > 0 && Math.random() < 0.45;
+  
+  if (shouldThinkAloud) {
+    // Choose type based on position in tour
+    type ThinkingType = "showingNext" | "connecting" | "wondering" | "noticing" | "reflecting";
+    let type: ThinkingType = "showingNext";
+    
+    if (position < 0.3) {
+      type = "showingNext";
+    } else if (position < 0.6) {
+      type = Math.random() > 0.5 ? "connecting" : "wondering";
+    } else if (position < 0.85) {
+      type = Math.random() > 0.5 ? "connecting" : "noticing";
+    } else {
+      type = "reflecting";
+    }
+    
+    const phrasesForLang = THINKING_ALOUD_PHRASES[language] || THINKING_ALOUD_PHRASES.en;
+    const phrases = phrasesForLang[type];
+    const phrase = getRandomPhrase(phrases);
+    
+    // Generate a reason based on the exhibit
+    let reason: string | undefined;
+    if (type === "showingNext" && exhibit.significance) {
+      reason = exhibit.significance.split(".")[0];
+    } else if (type === "wondering" && exhibit.description) {
+      reason = "there's more here than meets the eye";
+    }
+    
+    thinking.thinkingAloud = { type, phrase, reason };
+  }
+  
+  // Determine if we should back-reference a past stop
+  // Only if we have at least 2 previous stops
+  const shouldBackReference = previousStops.length >= 2 && Math.random() < 0.35;
+  
+  if (shouldBackReference) {
+    // Find a relevant past stop to reference
+    // Prefer stops where we might have lingered (high-quality content)
+    const relevantStops = previousStops.filter(prev => {
+      // Look for thematic connections
+      const sameArtist = prev.exhibit.artist === exhibit.artist;
+      const samePeriod = prev.exhibit.period === exhibit.period;
+      const sameCulture = prev.exhibit.culture === exhibit.culture;
+      const sameTheme = prev.exhibit.significance && exhibit.significance &&
+        (prev.exhibit.significance.includes(exhibit.title) || 
+         exhibit.significance.includes(prev.exhibit.title));
+      
+      return sameArtist || samePeriod || sameCulture || sameTheme;
+    });
+    
+    // Fall back to any previous stop (not immediately previous)
+    const stopToReference = relevantStops.length > 0 
+      ? relevantStops[Math.floor(Math.random() * relevantStops.length)]
+      : previousStops.length >= 2 
+        ? previousStops[Math.floor(Math.random() * (previousStops.length - 1))] // Skip most recent
+        : undefined;
+    
+    if (stopToReference) {
+      // Determine connection type
+      const sameArtist = stopToReference.exhibit.artist === exhibit.artist;
+      const samePeriod = stopToReference.exhibit.period === exhibit.period;
+      
+      type BackRefType = "remember" | "earlier" | "contrast" | "continuation";
+      let backRefType: BackRefType = "remember";
+      let connectionReason = "there's a thread connecting them";
+      
+      if (sameArtist) {
+        backRefType = "continuation";
+        connectionReason = `both by ${exhibit.artist}`;
+      } else if (samePeriod) {
+        backRefType = "earlier";
+        connectionReason = "from the same era, but a different perspective";
+      } else if (relevantStops.length === 0) {
+        // Random connection for contrast
+        backRefType = Math.random() > 0.5 ? "contrast" : "remember";
+        connectionReason = backRefType === "contrast" 
+          ? "they're almost opposites" 
+          : "they share something deeper";
+      }
+      
+      const backRefPhrasesForLang = BACK_REFERENCE_PHRASES[language] || BACK_REFERENCE_PHRASES.en;
+      const backRefPhrases = backRefPhrasesForLang[backRefType];
+      // Note: phraseTemplate is used for logging/debugging if needed
+      const _phraseTemplate = getRandomPhrase(backRefPhrases);
+      
+      thinking.backReference = {
+        type: backRefType,
+        pastStopTitle: stopToReference.exhibit.title,
+        pastStopIndex: stopToReference.order,
+        connectionReason,
+      };
+    }
+  }
+  
+  // Only return if we have at least one thinking element
+  if (thinking.thinkingAloud || thinking.backReference) {
+    return thinking;
+  }
+  
+  return undefined;
+}
+
+// =============================================================================
 // THEME SCORING
 // =============================================================================
 
@@ -891,6 +1039,16 @@ export function planTour(
       plannedStops
     );
     
+    // Generate guide thinking (awareness and intentionality)
+    const guideThinking = generateGuideThinking(
+      exhibit,
+      phase,
+      i,
+      selectedExhibits.length,
+      plannedStops,
+      language
+    );
+    
     const plannedStop: PlannedStop = {
       order: i + 1,
       phase,
@@ -902,6 +1060,7 @@ export function planTour(
       vividDetail: extractVividDetail(exhibit),
       humanConnection: extractHumanConnection(exhibit),
       guideIntuition,
+      guideThinking,
       durationMin: durationPerStop,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
