@@ -99,3 +99,18 @@ export {
   NarrationRenderer,
   getNarrationRenderer,
 } from "./renderer";
+
+// Coexistence
+export {
+  CoexistenceEngine,
+  getCoexistenceEngine,
+  getRuleReminders,
+} from "./coexistence";
+export type {
+  CoexistenceSignal,
+  CoexistenceContext,
+  CoexistenceResponse,
+  BehaviorModification,
+  CulturalAdapter,
+  MuseumRules,
+} from "./coexistence";
