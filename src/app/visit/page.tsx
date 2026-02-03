@@ -498,10 +498,12 @@ function VisitContent() {
         >
             <div className="flex items-start gap-4">
             {/* Speaking avatar */}
-                <SpeakingAvatar 
-                  isSpeaking={isPlaying} 
-                  size="md"
-                  progress={currentChunkIndex / Math.max(totalChunks, 1)}
+            <SpeakingAvatar 
+              isSpeaking={isPlaying}
+              isListening={isInterrupted}
+              size="md"
+              progress={currentChunkIndex / Math.max(totalChunks, 1)}
+              tourProgress={visitPlan ? currentStopIndex / visitPlan.stops.length : 0}
                 />
             
             {/* Preview text */}
