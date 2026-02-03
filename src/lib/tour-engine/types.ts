@@ -122,6 +122,8 @@ export interface GeneratedTour {
     engineVersion: string;
     generationTimeMs: number;
   };
+  /** Internal explanation of choices (not user-facing) */
+  _explanation?: TourExplanation;
 }
 
 export interface TourStop {
@@ -263,6 +265,111 @@ export interface HeartbeatSignal {
   type: "progress" | "pace" | "depth" | "encouragement" | "transition";
   phrase: string;
   pacingAdjustment?: Partial<PacingConfig>;
+}
+
+// =============================================================================
+// EXPLANATION TYPES (Internal debugging - not user-facing)
+// =============================================================================
+
+export interface TourExplanation {
+  /** Why this theme was chosen */
+  themeReasoning: ThemeReasoning;
+  /** Why each stop was selected */
+  stopSelections: StopSelectionReason[];
+  /** Why objects were NOT selected */
+  exclusions: ExclusionReason[];
+  /** Narrative arc decisions */
+  narrativeDecisions: NarrativeDecision[];
+  /** Overall generation stats */
+  stats: GenerationStats;
+}
+
+export interface ThemeReasoning {
+  /** The chosen theme */
+  chosenTheme: TourTheme;
+  /** Score for chosen theme */
+  chosenScore: number;
+  /** All themes considered with scores */
+  allScores: { theme: TourTheme; score: number; matchedKeywords: string[] }[];
+  /** Why this theme won */
+  explanation: string;
+}
+
+export interface StopSelectionReason {
+  /** Object ID */
+  objectId: string;
+  /** Object title */
+  objectTitle: string;
+  /** Order in tour */
+  order: number;
+  /** Why it was selected */
+  reasons: string[];
+  /** Scores that contributed to selection */
+  scores: {
+    themeRelevance: number;    // 0-1: How well it fits the theme
+    sectionDiversity: number;  // 0-1: Adds variety to tour
+    narrativeFit: number;      // 0-1: Fits this position in arc
+    dataQuality: number;       // 0-1: How much info we have
+  };
+  /** Combined score */
+  totalScore: number;
+  /** Narrative phase assigned */
+  assignedPhase: NarrativePhase;
+  /** Why this phase */
+  phaseReasoning: string;
+}
+
+export interface ExclusionReason {
+  /** Object ID */
+  objectId: string;
+  /** Object title */
+  objectTitle: string;
+  /** Why it was NOT selected */
+  reason: ExclusionType;
+  /** Detailed explanation */
+  explanation: string;
+  /** Score it received (if scored) */
+  score?: number;
+}
+
+export type ExclusionType =
+  | "low_theme_relevance"    // Doesn't fit the theme
+  | "duplicate_section"      // Too many from same gallery
+  | "insufficient_data"      // Not enough info to narrate
+  | "quota_reached"          // Already have enough stops
+  | "poor_narrative_fit"     // Doesn't fit the arc
+  | "accessibility_issue"    // Location issues
+  | "visitor_avoided"        // User said to avoid this topic
+  | "recently_shown";        // Shown in recent tours
+
+export interface NarrativeDecision {
+  /** What decision was made */
+  decision: string;
+  /** Why */
+  reasoning: string;
+  /** Alternatives considered */
+  alternatives?: string[];
+}
+
+export interface GenerationStats {
+  /** Total objects available */
+  totalObjectsAvailable: number;
+  /** Objects scored */
+  objectsScored: number;
+  /** Objects selected */
+  objectsSelected: number;
+  /** Objects excluded */
+  objectsExcluded: number;
+  /** Time spent on each phase (ms) */
+  timings: {
+    themeSelection: number;
+    stopScoring: number;
+    stopSelection: number;
+    narrativeBuilding: number;
+    scriptGeneration: number;
+    validation: number;
+    total: number;
+  };
 }
 
 // =============================================================================

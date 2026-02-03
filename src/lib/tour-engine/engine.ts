@@ -33,6 +33,13 @@ import type {
   HeartbeatState,
   HeartbeatSignal,
   DepthLevel,
+  TourExplanation,
+  ThemeReasoning,
+  StopSelectionReason,
+  ExclusionReason,
+  ExclusionType,
+  NarrativeDecision,
+  GenerationStats,
 } from "./types";
 
 // =============================================================================
@@ -112,11 +119,25 @@ const TONES_BY_PHASE: Record<NarrativePhase, EmotionalTone[]> = {
 export class TourEngine implements ITourEngine {
   
   // ---------------------------------------------------------------------------
-  // GENERATE
+  // GENERATE (with explanation tracking)
   // ---------------------------------------------------------------------------
   
   async generate(request: TourRequest): Promise<GeneratedTour> {
     const startTime = Date.now();
+    const timings: GenerationStats["timings"] = {
+      themeSelection: 0,
+      stopScoring: 0,
+      stopSelection: 0,
+      narrativeBuilding: 0,
+      scriptGeneration: 0,
+      validation: 0,
+      total: 0,
+    };
+    
+    // Track explanations
+    const stopSelections: StopSelectionReason[] = [];
+    const exclusions: ExclusionReason[] = [];
+    const narrativeDecisions: NarrativeDecision[] = [];
     
     // 1. Check data sufficiency
     const sufficiency = await this.checkDataSufficiency(request.museumId);
@@ -128,20 +149,73 @@ export class TourEngine implements ITourEngine {
     const museum = await this.loadMuseum(request.museumId);
     const objects = await this.loadObjects(request.museumId);
     
-    // 3. Select theme
-    const theme = this.selectTheme(objects, request.preferences);
+    // 3. Select theme (with reasoning)
+    const themeStart = Date.now();
+    const themeResult = this.selectThemeWithReasoning(objects, request.preferences);
+    timings.themeSelection = Date.now() - themeStart;
     
-    // 4. Select stops
-    const selectedObjects = this.selectStops(objects, theme, request.preferences);
+    narrativeDecisions.push({
+      decision: `Selected theme: ${themeResult.theme.title}`,
+      reasoning: themeResult.reasoning.explanation,
+      alternatives: themeResult.reasoning.allScores
+        .filter(s => s.theme !== themeResult.theme.type)
+        .slice(0, 3)
+        .map(s => `${THEMES[s.theme].title} (score: ${s.score})`),
+    });
     
-    // 5. Build narrative structure
-    const stops = this.buildNarrative(selectedObjects, theme, request.preferences);
+    // 4. Score and select stops (with reasoning)
+    const scoringStart = Date.now();
+    const scoredObjects = this.scoreAllObjects(objects, themeResult.theme, request.preferences);
+    timings.stopScoring = Date.now() - scoringStart;
+    
+    const selectionStart = Date.now();
+    const { selected, excluded } = this.selectStopsWithReasoning(
+      scoredObjects,
+      themeResult.theme,
+      request.preferences
+    );
+    timings.stopSelection = Date.now() - selectionStart;
+    
+    // Record exclusions
+    exclusions.push(...excluded);
+    
+    // 5. Build narrative structure (with reasoning)
+    const narrativeStart = Date.now();
+    const { stops, decisions } = this.buildNarrativeWithReasoning(
+      selected,
+      themeResult.theme,
+      request.preferences
+    );
+    timings.narrativeBuilding = Date.now() - narrativeStart;
+    narrativeDecisions.push(...decisions);
+    
+    // Record stop selections with full reasoning
+    stops.forEach((stop, index) => {
+      const scoredObj = selected.find(s => s.object.id === stop.object.id);
+      stopSelections.push({
+        objectId: stop.object.id,
+        objectTitle: stop.object.title,
+        order: index + 1,
+        reasons: scoredObj?.reasons || [],
+        scores: scoredObj?.scores || {
+          themeRelevance: 0,
+          sectionDiversity: 0,
+          narrativeFit: 0,
+          dataQuality: 0,
+        },
+        totalScore: scoredObj?.totalScore || 0,
+        assignedPhase: stop.narrative.phase,
+        phaseReasoning: `Position ${index + 1}/${stops.length} maps to ${stop.narrative.phase} phase`,
+      });
+    });
     
     // 6. Generate scripts for each stop
-    const stopsWithScripts = await this.generateScripts(stops, theme, request);
+    const scriptStart = Date.now();
+    const stopsWithScripts = await this.generateScripts(stops, themeResult.theme, request);
+    timings.scriptGeneration = Date.now() - scriptStart;
     
     // 7. Generate final reflection
-    const finalReflection = this.generateFinalReflection(theme, stopsWithScripts, request);
+    const finalReflection = this.generateFinalReflection(themeResult.theme, stopsWithScripts, request);
     
     // 8. Calculate total duration
     const totalDuration = stopsWithScripts.reduce(
@@ -150,6 +224,22 @@ export class TourEngine implements ITourEngine {
     );
     
     // 9. Build tour object
+    timings.total = Date.now() - startTime;
+    
+    const explanation: TourExplanation = {
+      themeReasoning: themeResult.reasoning,
+      stopSelections,
+      exclusions,
+      narrativeDecisions,
+      stats: {
+        totalObjectsAvailable: objects.length,
+        objectsScored: scoredObjects.length,
+        objectsSelected: selected.length,
+        objectsExcluded: excluded.length,
+        timings,
+      },
+    };
+    
     const tour: GeneratedTour = {
       id: nanoid(),
       museum: {
@@ -157,10 +247,10 @@ export class TourEngine implements ITourEngine {
         name: museum.name,
       },
       theme: {
-        type: theme.type,
-        title: theme.title,
-        centralQuestion: theme.question,
-        throughLine: this.generateThroughLine(theme, stopsWithScripts),
+        type: themeResult.theme.type,
+        title: themeResult.theme.title,
+        centralQuestion: themeResult.theme.question,
+        throughLine: this.generateThroughLine(themeResult.theme, stopsWithScripts),
       },
       stops: stopsWithScripts,
       estimatedDurationMin: totalDuration,
@@ -168,17 +258,28 @@ export class TourEngine implements ITourEngine {
       metadata: {
         generatedAt: new Date().toISOString(),
         engineVersion: ENGINE_VERSION,
-        generationTimeMs: Date.now() - startTime,
+        generationTimeMs: timings.total,
       },
+      _explanation: explanation,
     };
     
     // 10. Validate
+    const validationStart = Date.now();
     const validation = await this.validate(tour);
+    timings.validation = Date.now() - validationStart;
+    
     if (!validation.valid) {
       console.error("[TourEngine] Validation failed:", validation.errors);
-      // Could regenerate here, but for now throw
       throw new Error(`Tour validation failed: ${validation.errors.map(e => e.message).join(", ")}`);
     }
+    
+    // Log explanation summary
+    console.log("[TourEngine] Generation complete:", {
+      theme: themeResult.theme.title,
+      stopsSelected: stopSelections.length,
+      objectsExcluded: exclusions.length,
+      totalTimeMs: timings.total,
+    });
     
     return tour;
   }
@@ -440,23 +541,44 @@ export class TourEngine implements ITourEngine {
     objects: { title: string; description?: string | null; keywords?: string | null }[],
     preferences: TourPreferences
   ): { type: TourTheme; title: string; question: string } {
+    return this.selectThemeWithReasoning(objects, preferences).theme;
+  }
+  
+  /**
+   * Select theme with full reasoning tracked
+   */
+  private selectThemeWithReasoning(
+    objects: { title: string; description?: string | null; keywords?: string | null }[],
+    preferences: TourPreferences
+  ): { theme: { type: TourTheme; title: string; question: string }; reasoning: ThemeReasoning } {
     // Analyze objects to find best theme match
     const allText = objects
       .map(o => `${o.title} ${o.description || ""} ${o.keywords || ""}`)
       .join(" ")
       .toLowerCase();
     
+    const allScores: ThemeReasoning["allScores"] = [];
     let bestTheme: TourTheme = "human_condition";
     let bestScore = 0;
     
     for (const [themeKey, config] of Object.entries(THEMES)) {
       if (themeKey === "custom") continue;
       
+      const matchedKeywords: string[] = [];
       const score = config.keywords.reduce((sum, keyword) => {
         const regex = new RegExp(keyword, "gi");
         const matches = allText.match(regex);
+        if (matches && matches.length > 0) {
+          matchedKeywords.push(`${keyword}(${matches.length})`);
+        }
         return sum + (matches?.length || 0);
       }, 0);
+      
+      allScores.push({
+        theme: themeKey as TourTheme,
+        score,
+        matchedKeywords,
+      });
       
       if (score > bestScore) {
         bestScore = score;
@@ -464,12 +586,246 @@ export class TourEngine implements ITourEngine {
       }
     }
     
+    // Sort scores descending
+    allScores.sort((a, b) => b.score - a.score);
+    
     const themeConfig = THEMES[bestTheme];
+    const runnerUp = allScores.find(s => s.theme !== bestTheme);
+    
+    const explanation = bestScore > 0
+      ? `Theme "${themeConfig.title}" chosen with score ${bestScore} (matched: ${allScores[0].matchedKeywords.join(", ")}). ` +
+        (runnerUp ? `Runner-up was "${THEMES[runnerUp.theme].title}" with score ${runnerUp.score}.` : "")
+      : `Default theme "${themeConfig.title}" chosen - no strong keyword matches found in collection.`;
+    
     return {
-      type: bestTheme,
-      title: themeConfig.title,
-      question: themeConfig.question,
+      theme: {
+        type: bestTheme,
+        title: themeConfig.title,
+        question: themeConfig.question,
+      },
+      reasoning: {
+        chosenTheme: bestTheme,
+        chosenScore: bestScore,
+        allScores,
+        explanation,
+      },
     };
+  }
+  
+  /**
+   * Score all objects for potential inclusion
+   */
+  private scoreAllObjects(
+    objects: { id: string; title: string; description?: string | null; section?: string | null; galleryNumber?: string | null }[],
+    theme: { type: TourTheme; title: string },
+    preferences: TourPreferences
+  ): {
+    object: typeof objects[0];
+    scores: StopSelectionReason["scores"];
+    totalScore: number;
+    reasons: string[];
+  }[] {
+    const themeKeywords = THEMES[theme.type].keywords;
+    const sectionCounts = new Map<string, number>();
+    
+    // First pass: count sections
+    objects.forEach(obj => {
+      const section = obj.section || "unknown";
+      sectionCounts.set(section, (sectionCounts.get(section) || 0) + 1);
+    });
+    
+    return objects.map(obj => {
+      const reasons: string[] = [];
+      const text = `${obj.title} ${obj.description || ""}`.toLowerCase();
+      
+      // Theme relevance
+      let themeRelevance = 0;
+      const matchedKeywords: string[] = [];
+      for (const keyword of themeKeywords) {
+        if (text.includes(keyword)) {
+          themeRelevance += 0.15;
+          matchedKeywords.push(keyword);
+        }
+      }
+      themeRelevance = Math.min(themeRelevance, 1);
+      if (matchedKeywords.length > 0) {
+        reasons.push(`Matches theme keywords: ${matchedKeywords.join(", ")}`);
+      }
+      
+      // Section diversity (favor less-represented sections)
+      const section = obj.section || "unknown";
+      const sectionCount = sectionCounts.get(section) || 1;
+      const sectionDiversity = 1 - (sectionCount / objects.length);
+      if (sectionDiversity > 0.7) {
+        reasons.push(`From less-crowded section: ${section}`);
+      }
+      
+      // Data quality (based on description length)
+      const descLength = (obj.description || "").length;
+      const dataQuality = Math.min(descLength / 500, 1);
+      if (dataQuality > 0.5) {
+        reasons.push(`Good data quality (${descLength} chars)`);
+      } else if (dataQuality < 0.2) {
+        reasons.push(`Limited data available (${descLength} chars)`);
+      }
+      
+      // Narrative fit (placeholder - would be more sophisticated)
+      const narrativeFit = 0.5 + Math.random() * 0.3;
+      
+      const scores = {
+        themeRelevance,
+        sectionDiversity,
+        narrativeFit,
+        dataQuality,
+      };
+      
+      const totalScore = (
+        themeRelevance * 0.35 +
+        sectionDiversity * 0.25 +
+        narrativeFit * 0.2 +
+        dataQuality * 0.2
+      );
+      
+      return { object: obj, scores, totalScore, reasons };
+    });
+  }
+  
+  /**
+   * Select stops with reasoning about why each was chosen/excluded
+   */
+  private selectStopsWithReasoning(
+    scoredObjects: ReturnType<typeof this.scoreAllObjects>,
+    theme: { type: TourTheme; title: string },
+    preferences: TourPreferences
+  ): {
+    selected: typeof scoredObjects;
+    excluded: ExclusionReason[];
+  } {
+    const { min, max } = STOPS_BY_DURATION[preferences.duration] || { min: 6, max: 10 };
+    const targetCount = Math.floor((min + max) / 2);
+    
+    const excluded: ExclusionReason[] = [];
+    const sectionSelected = new Map<string, number>();
+    
+    // Sort by score
+    const sorted = [...scoredObjects].sort((a, b) => b.totalScore - a.totalScore);
+    
+    const selected: typeof scoredObjects = [];
+    
+    for (const item of sorted) {
+      if (selected.length >= targetCount) {
+        excluded.push({
+          objectId: item.object.id,
+          objectTitle: item.object.title,
+          reason: "quota_reached",
+          explanation: `Already selected ${targetCount} stops; this scored ${item.totalScore.toFixed(2)}`,
+          score: item.totalScore,
+        });
+        continue;
+      }
+      
+      // Check section diversity
+      const section = item.object.section || "unknown";
+      const sectionCount = sectionSelected.get(section) || 0;
+      const maxPerSection = Math.ceil(targetCount / 3);
+      
+      if (sectionCount >= maxPerSection) {
+        excluded.push({
+          objectId: item.object.id,
+          objectTitle: item.object.title,
+          reason: "duplicate_section",
+          explanation: `Section "${section}" already has ${sectionCount} stops (max ${maxPerSection})`,
+          score: item.totalScore,
+        });
+        continue;
+      }
+      
+      // Check data quality minimum
+      if (item.scores.dataQuality < 0.1) {
+        excluded.push({
+          objectId: item.object.id,
+          objectTitle: item.object.title,
+          reason: "insufficient_data",
+          explanation: `Data quality score ${item.scores.dataQuality.toFixed(2)} below minimum 0.1`,
+          score: item.totalScore,
+        });
+        continue;
+      }
+      
+      // Select it
+      selected.push(item);
+      sectionSelected.set(section, sectionCount + 1);
+      item.reasons.push(`Selected as stop ${selected.length} of ${targetCount}`);
+    }
+    
+    return { selected, excluded };
+  }
+  
+  /**
+   * Build narrative with reasoning about decisions
+   */
+  private buildNarrativeWithReasoning(
+    selected: ReturnType<typeof this.scoreAllObjects>,
+    theme: { type: TourTheme; title: string },
+    preferences: TourPreferences
+  ): {
+    stops: Omit<TourStop, "scripts">[];
+    decisions: NarrativeDecision[];
+  } {
+    const decisions: NarrativeDecision[] = [];
+    const totalStops = selected.length;
+    
+    // Decide on ordering
+    decisions.push({
+      decision: `Ordered ${totalStops} stops by narrative arc`,
+      reasoning: `Opening → Rising (25%) → Climax (25-75%) → Falling → Closing`,
+    });
+    
+    const stops = selected.map((item, index) => {
+      const phase = this.getPhase(index, totalStops);
+      const tones = TONES_BY_PHASE[phase];
+      const tone = tones[Math.floor(Math.random() * tones.length)];
+      
+      return {
+        id: nanoid(),
+        order: index + 1,
+        object: {
+          id: item.object.id,
+          title: item.object.title,
+        },
+        location: {
+          sectionHint: item.object.section || "Main gallery",
+          galleryNumber: item.object.galleryNumber || undefined,
+        },
+        narrative: {
+          phase,
+          emotionalTone: tone,
+          connectionToTheme: this.generateThemeConnection(item.object, theme),
+          connectionToPrevious: index > 0 
+            ? this.generateTransition(selected[index - 1].object, item.object)
+            : undefined,
+        },
+        layers: {
+          surface: `This is ${item.object.title}.`,
+          human: this.generateHumanLayer(item.object, theme),
+        },
+      };
+    });
+    
+    // Record phase assignments
+    const phaseCounts = stops.reduce((acc, s) => {
+      acc[s.narrative.phase] = (acc[s.narrative.phase] || 0) + 1;
+      return acc;
+    }, {} as Record<NarrativePhase, number>);
+    
+    decisions.push({
+      decision: `Phase distribution across ${totalStops} stops`,
+      reasoning: Object.entries(phaseCounts)
+        .map(([phase, count]) => `${phase}: ${count}`)
+        .join(", "),
+    });
+    
+    return { stops, decisions };
   }
   
   private selectStops(
