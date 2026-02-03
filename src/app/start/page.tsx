@@ -464,67 +464,60 @@ export default function StartPage() {
     }
   }, [currentStep]);
 
-  // Track scroll position in Step 2 using IntersectionObserver on sentinel element
+  // Track scroll position in Step 2 - use simple scroll event
   useEffect(() => {
-    if (currentStep !== 2) return;
+    if (currentStep !== 2) {
+      return;
+    }
     
-    let observer: IntersectionObserver | null = null;
-    let resizeHandler: (() => void) | null = null;
+    // Reset scroll state when entering step 2
+    setHasScrolledToBottom(false);
     
-    // Small delay to ensure the DOM is fully rendered
-    const timeoutId = setTimeout(() => {
+    const checkScroll = () => {
       const sentinel = scrollSentinelRef.current;
       if (!sentinel) {
-        // No sentinel found - enable button as fallback
-        setHasScrolledToBottom(true);
+        // Fallback: enable after small delay if no sentinel
         return;
       }
       
-      // Check if page actually requires scrolling
-      const docHeight = document.documentElement.scrollHeight;
-      const windowHeight = window.innerHeight;
-      const isScrollable = docHeight > windowHeight + 100; // 100px buffer
+      // Get sentinel position relative to viewport
+      const rect = sentinel.getBoundingClientRect();
+      // Account for the fixed footer (approximately 120px)
+      const viewportBottom = window.innerHeight - 120;
       
-      if (!isScrollable) {
-        // Content fits on screen - no scrolling needed, enable button
+      // Sentinel is visible when its top is above the viewport bottom
+      if (rect.top < viewportBottom) {
         setHasScrolledToBottom(true);
-        return;
       }
+    };
+    
+    // Initial check after DOM renders
+    const initialCheckTimeout = setTimeout(() => {
+      checkScroll();
       
-      // Page is scrollable - set up intersection observer
-      observer = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              setHasScrolledToBottom(true);
-            }
-          });
-        },
-        { 
-          threshold: 0.3, // Trigger when 30% of sentinel is visible
-        }
-      );
-
-      observer.observe(sentinel);
-      
-      // Also listen for resize in case window changes
-      resizeHandler = () => {
-        const newDocHeight = document.documentElement.scrollHeight;
-        const newWindowHeight = window.innerHeight;
-        if (newDocHeight <= newWindowHeight + 100) {
+      // Also check if content is short enough to not need scrolling
+      const sentinel = scrollSentinelRef.current;
+      if (sentinel) {
+        const rect = sentinel.getBoundingClientRect();
+        const viewportBottom = window.innerHeight - 120;
+        if (rect.top < viewportBottom) {
           setHasScrolledToBottom(true);
         }
-      };
-      
-      window.addEventListener("resize", resizeHandler);
-    }, 300);
-
-    return () => {
-      clearTimeout(timeoutId);
-      observer?.disconnect();
-      if (resizeHandler) {
-        window.removeEventListener("resize", resizeHandler);
       }
+    }, 100);
+    
+    // Listen for scroll events on window
+    const handleScroll = () => {
+      checkScroll();
+    };
+    
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("resize", handleScroll, { passive: true });
+    
+    return () => {
+      clearTimeout(initialCheckTimeout);
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("resize", handleScroll);
     };
   }, [currentStep]);
 
