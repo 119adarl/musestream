@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { getTourEngine, type TourRequest } from "@/lib/tour-engine";
 import { prisma } from "@/lib/db";
 import { nanoid } from "nanoid";
+import {
+  createError,
+  logError,
+  generateFallback,
+  type AppError,
+} from "@/lib/errors";
 
 /**
  * POST /api/tour-engine/generate
@@ -9,21 +15,37 @@ import { nanoid } from "nanoid";
  * Generate a tour using the TourEngine.
  * All tour logic is handled server-side.
  * Frontend just sends preferences and receives the complete tour.
+ * 
+ * EXPLICIT ERROR POLICY:
+ * - No silent failures
+ * - No fake tours
+ * - Clear error messages
+ * - Fallback explanations when appropriate
  */
 export async function POST(req: NextRequest) {
   const startTime = Date.now();
+  const language = (req.headers.get("x-language") || "en") as "en" | "es" | "he" | "fr" | "de" | "zh" | "ja" | "ar";
   
   try {
     const body = await req.json();
     const visitorId = req.headers.get("x-visitor-id") || nanoid();
-    const language = (req.headers.get("x-language") || "en") as "en" | "es" | "he";
     
     // Validate request
     if (!body.museumId) {
+      const error = createError("VALIDATION_ERROR", {
+        location: "api/tour-engine/generate",
+        operation: "validate-request",
+      }, {
+        details: { field: "museumId", reason: "Museum ID is required" },
+        language,
+      });
+      logError(error);
+      
       return NextResponse.json({
         success: false,
-        error: "MISSING_MUSEUM_ID",
-        message: "Museum ID is required",
+        error: error.code,
+        message: error.userMessage,
+        suggestedAction: error.suggestedAction,
       }, { status: 400 });
     }
     
@@ -49,15 +71,38 @@ export async function POST(req: NextRequest) {
     // Get the tour engine
     const engine = getTourEngine();
     
-    // Check data sufficiency first
+    // Check data sufficiency first (explicit check before attempting generation)
     const sufficiency = await engine.checkDataSufficiency(tourRequest.museumId);
     if (!sufficiency.sufficient) {
+      const error = createError("TOUR_INSUFFICIENT_DATA", {
+        location: "api/tour-engine/generate",
+        operation: "check-data-sufficiency",
+        ids: { museumId: tourRequest.museumId },
+      }, {
+        details: {
+          objectCount: sufficiency.objectCount,
+          minimumRequired: sufficiency.minimumRequired,
+        },
+        language,
+      });
+      logError(error);
+      
+      const fallback = generateFallback(error, language);
+      
       return NextResponse.json({
         success: false,
-        error: "INSUFFICIENT_MUSEUM_DATA",
-        message: sufficiency.message,
-        objectCount: sufficiency.objectCount,
-        minimumRequired: sufficiency.minimumRequired,
+        error: error.code,
+        message: error.userMessage,
+        suggestedAction: error.suggestedAction,
+        fallback: {
+          type: fallback.type,
+          content: fallback.content,
+          reason: fallback.reason,
+        },
+        details: {
+          objectCount: sufficiency.objectCount,
+          minimumRequired: sufficiency.minimumRequired,
+        },
       }, { status: 400 });
     }
     
@@ -101,6 +146,14 @@ export async function POST(req: NextRequest) {
       })),
     };
     
+    console.log("[TourEngine] Tour generated successfully:", {
+      tourId: tour.id,
+      museumId: tour.museum.id,
+      stopCount: tour.stops.length,
+      durationMin: tour.estimatedDurationMin,
+      generationTimeMs: Date.now() - startTime,
+    });
+    
     return NextResponse.json({
       success: true,
       tour,
@@ -110,12 +163,94 @@ export async function POST(req: NextRequest) {
     });
     
   } catch (error) {
-    console.error("[TourEngine] Generation error:", error);
+    // Handle typed AppErrors
+    if (isAppError(error)) {
+      logError(error);
+      const fallback = generateFallback(error, language);
+      
+      return NextResponse.json({
+        success: false,
+        error: error.code,
+        message: error.userMessage,
+        suggestedAction: error.suggestedAction,
+        recoverable: error.recoverable,
+        fallback: {
+          type: fallback.type,
+          content: fallback.content,
+          reason: fallback.reason,
+          limitedFeatures: fallback.limitedFeatures,
+        },
+        details: error.details,
+        generationTimeMs: Date.now() - startTime,
+      }, { status: getStatusCode(error) });
+    }
+    
+    // Handle unexpected errors (don't pretend everything is fine)
+    console.error("[TourEngine] Unexpected error:", error);
+    
+    const unknownError = createError("UNKNOWN_ERROR", {
+      location: "api/tour-engine/generate",
+      operation: "generate-tour",
+    }, {
+      details: {
+        message: error instanceof Error ? error.message : "Unknown error",
+        stack: process.env.NODE_ENV === "development" && error instanceof Error 
+          ? error.stack 
+          : undefined,
+      },
+      language,
+    });
+    logError(unknownError);
+    
+    const fallback = generateFallback(unknownError, language);
     
     return NextResponse.json({
       success: false,
-      error: "GENERATION_FAILED",
-      message: error instanceof Error ? error.message : "Tour generation failed",
+      error: unknownError.code,
+      message: unknownError.userMessage,
+      suggestedAction: unknownError.suggestedAction,
+      recoverable: true,
+      fallback: {
+        type: fallback.type,
+        content: fallback.content,
+        reason: fallback.reason,
+      },
+      generationTimeMs: Date.now() - startTime,
     }, { status: 500 });
+  }
+}
+
+// Type guard for AppError
+function isAppError(error: unknown): error is AppError {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    "userMessage" in error &&
+    "severity" in error
+  );
+}
+
+// Map error severity to HTTP status code
+function getStatusCode(error: AppError): number {
+  switch (error.code) {
+    case "VALIDATION_ERROR":
+    case "TOUR_INSUFFICIENT_DATA":
+    case "MUSEUM_OBJECTS_INSUFFICIENT":
+      return 400;
+    
+    case "MUSEUM_NOT_FOUND":
+    case "CONTENT_NOT_FOUND":
+      return 404;
+    
+    case "PERMISSION_DENIED":
+      return 403;
+    
+    case "TOUR_VALIDATION_FAILED":
+    case "TOUR_GENERATION_FAILED":
+      return 422; // Unprocessable Entity
+    
+    default:
+      return error.severity === "critical" ? 500 : 400;
   }
 }

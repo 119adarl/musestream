@@ -15,6 +15,11 @@
 
 import { prisma } from "@/lib/db";
 import { nanoid } from "nanoid";
+import {
+  createError,
+  logError,
+  type AppError,
+} from "@/lib/errors";
 import type {
   ITourEngine,
   TourRequest,
@@ -142,7 +147,19 @@ export class TourEngine implements ITourEngine {
     // 1. Check data sufficiency
     const sufficiency = await this.checkDataSufficiency(request.museumId);
     if (!sufficiency.sufficient) {
-      throw new Error(`Insufficient museum data: ${sufficiency.message}`);
+      const error = createError("TOUR_INSUFFICIENT_DATA", {
+        location: "TourEngine.generate",
+        operation: "check-data-sufficiency",
+        ids: { museumId: request.museumId },
+      }, {
+        details: {
+          objectCount: sufficiency.objectCount,
+          minimumRequired: sufficiency.minimumRequired,
+          message: sufficiency.message,
+        },
+      });
+      logError(error);
+      throw error;
     }
     
     // 2. Load museum and objects
@@ -269,8 +286,25 @@ export class TourEngine implements ITourEngine {
     timings.validation = Date.now() - validationStart;
     
     if (!validation.valid) {
-      console.error("[TourEngine] Validation failed:", validation.errors);
-      throw new Error(`Tour validation failed: ${validation.errors.map(e => e.message).join(", ")}`);
+      const error = createError("TOUR_VALIDATION_FAILED", {
+        location: "TourEngine.generate",
+        operation: "validate-tour",
+        ids: { museumId: request.museumId, tourId: tour.id },
+      }, {
+        details: {
+          errors: validation.errors,
+          warnings: validation.warnings,
+          stopCount: tour.stops.length,
+        },
+      });
+      logError(error);
+      
+      console.error("[TourEngine] Validation failed:", {
+        errors: validation.errors,
+        warnings: validation.warnings,
+      });
+      
+      throw error;
     }
     
     // Log explanation summary
@@ -394,7 +428,18 @@ export class TourEngine implements ITourEngine {
     // const originalTour = await this.loadTour(request.originalTourId);
     
     // For now, throw as not implemented
-    throw new Error("Regeneration not yet implemented - generate a new tour instead");
+    const error = createError("TOUR_GENERATION_FAILED", {
+      location: "TourEngine.regenerate",
+      operation: "regenerate-tour",
+      ids: { tourId: request.originalTourId },
+    }, {
+      details: {
+        reason: "Regeneration not yet implemented. Please generate a new tour instead.",
+        recoverable: true,
+      },
+    });
+    logError(error);
+    throw error;
   }
   
   // ---------------------------------------------------------------------------
@@ -524,7 +569,13 @@ export class TourEngine implements ITourEngine {
     });
     
     if (!museum) {
-      throw new Error(`Museum not found: ${museumId}`);
+      const error = createError("MUSEUM_NOT_FOUND", {
+        location: "TourEngine.loadMuseum",
+        operation: "load-museum",
+        ids: { museumId },
+      });
+      logError(error);
+      throw error;
     }
     
     return museum;
