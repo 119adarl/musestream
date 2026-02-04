@@ -426,7 +426,7 @@ const OPENERS: Record<Language, {
       "Oh, I love this one. Come look —",
       "Check this out with me —",
       "Here's a favorite of mine.",
-      "This is pretty amazing. Let me show you.",
+      "There's something worth seeing here. Let me show you.",
     ],
     transition: [
       "Ready? Let me take you to",

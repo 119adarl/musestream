@@ -21,9 +21,9 @@ const dmSerif = DM_Serif_Display({
 });
 
 export const metadata: Metadata = {
-  title: "MuseStream - Voice-First Museum Tours",
+  title: "MuseStream",
   description:
-    "Your AI-powered museum guide. Put on headphones, pick a museum, and let the tour begin.",
+    "Audio tours for museums. Put on headphones, pick a museum, and start walking.",
   manifest: "/manifest.json",
 };
 

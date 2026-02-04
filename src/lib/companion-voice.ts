@@ -133,7 +133,7 @@ const SHARED_WONDER: Record<Language, string[]> = {
     "Isn't this something?",
     "Can you believe this?",
     "Look at that.",
-    "Pretty incredible, right?",
+    "Worth a closer look, isn't it?",
     "Wild, isn't it?",
     "I know, right?",
     "Makes you think, doesn't it?",

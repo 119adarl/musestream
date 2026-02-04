@@ -29,7 +29,7 @@ export interface MuseumInspiration {
   tagline: string;
   /** Why people love this place */
   whyPeopleLove: string[];
-  /** One incredible thing you'll see */
+  /** One thing worth seeing */
   mustSee: {
     title: string;
     teaser: string;
@@ -159,7 +159,7 @@ const GENERIC_EMOTIONAL_HOOKS: Record<Language, string[]> = {
     "The colors are unreal. Photos don't capture it.",
     "You'll want to come back.",
     "Time stops for a second. That's the feeling.",
-    "It's the kind of thing that reminds you humans can be incredible.",
+    "It's the kind of thing that shows what people are capable of.",
   ],
   es: [
     "Sentirás algo que no esperabas.",
@@ -295,7 +295,7 @@ const MUSEUM_INSPIRATIONS: Record<string, Partial<Record<Language, Partial<Museu
       ],
       mustSee: {
         title: "The Rosetta Stone",
-        teaser: "The key that unlocked ancient Egypt.",
+        teaser: "How we learned to read hieroglyphics.",
         emotionalHook: "This chunk of rock helped us read hieroglyphics. It's been here since 1802.",
       },
       afterglow: "You'll think about human history differently.",

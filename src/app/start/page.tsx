@@ -885,7 +885,7 @@ export default function StartPage() {
                 <CardContent className="flex items-center gap-3 p-4">
                   <Headphones className="w-5 h-5 text-muted-foreground" />
                   <p className="text-sm text-muted-foreground">
-                    Put on your headphones for the best experience
+                    Headphones recommended
                   </p>
                 </CardContent>
               </Card>
@@ -902,11 +902,11 @@ export default function StartPage() {
                     className="text-sm text-[var(--sage)] flex items-center justify-center gap-2 bg-[var(--sage)]/10 rounded-lg py-3 px-4 border border-[var(--sage)]/20"
                   >
                     <Check className="w-5 h-5" />
-                    You&apos;ve reviewed all options. Ready to start!
+                    Ready when you are.
                   </motion.p>
                 ) : (
                   <p className="text-sm text-muted-foreground animate-pulse">
-                    ↓ Keep scrolling to review all options ↓
+                    ↓ Review all options ↓
                   </p>
                 )}
               </div>
