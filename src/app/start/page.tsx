@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -28,8 +28,9 @@ import { LanguageSelector } from "@/components/language-selector";
 import { PreferencesDialog } from "@/components/preferences-dialog";
 import { MuseumProfileCard } from "@/components/museum-profile-card";
 import type { GuideCharacter } from "@/lib/tts/client";
-import { getAllGuideCharacters } from "@/lib/tts/client";
+import { getAllGuideCharacters, GUIDE_CHARACTERS } from "@/lib/tts/client";
 import { DEFAULT_FIRST_TIMER_CONFIG } from "@/lib/first-timer";
+import type { VisitPlan } from "@/types/tour";
 import { extractPipelineFailure, type PipelineFailure } from "@/lib/tour-pipeline";
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -47,6 +48,8 @@ interface Museum {
 interface BuildState {
   step: "idle" | "resolving" | "syncing" | "generating" | "done" | "error";
   message: string;
+  visitPlan?: VisitPlan;
+  sessionId?: string;
   failedStep?: string;
   failedReason?: string;
 }
@@ -102,90 +105,356 @@ function StepIndicator({ currentStep }: { currentStep: Step }) {
   );
 }
 
-// ── Building overlay ─────────────────────────────────────────────────────────
-function BuildingOverlay({ state }: { state: BuildState }) {
-  const { t } = useI18n();
-  const messages: Record<BuildState["step"], string> = {
-    idle: "",
-    resolving: t.start.resolvingMuseum,
-    syncing: t.start.syncingData,
-    generating: t.start.generatingTour,
-    done: t.start.tourReady,
-    error: state.message,
-  };
+// ── Guide voice helpers ──────────────────────────────────────────────────────
 
+/** Speak text instantly via the browser's built-in TTS (zero network latency). */
+function speakBrowserTTS(text: string, lang: string) {
+  try {
+    if (typeof window === "undefined" || !window.speechSynthesis) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang === "es" ? "es-ES" : lang === "he" ? "he-IL" : "en-US";
+    u.rate = 0.95;
+    u.pitch = 1.0;
+    window.speechSynthesis.speak(u);
+  } catch {
+    /* Browser TTS unavailable — visual-only fallback */
+  }
+}
+
+const LAUNCH_GREETINGS: Record<string, Record<string, string>> = {
+  warm: {
+    en: "Hold on, let me put something special together for you.",
+    es: "Espera, déjame preparar algo especial para ti.",
+    he: "רגע, תן לי להכין משהו מיוחד בשבילך.",
+  },
+  professional: {
+    en: "One moment. I'm reviewing the collection for your visit.",
+    es: "Un momento. Estoy revisando la colección para su visita.",
+    he: "רגע אחד. אני סוקר את האוסף לביקור שלך.",
+  },
+  storyteller: {
+    en: "Give me a second — I'm finding the best stories to share.",
+    es: "Dame un segundo — estoy buscando las mejores historias.",
+    he: "תן לי שנייה — אני מחפש את הסיפורים הכי טובים.",
+  },
+  enthusiastic: {
+    en: "Oh, this is gonna be great! Let me pick out the best stuff!",
+    es: "¡Esto va a ser genial! ¡Déjame elegir lo mejor!",
+    he: "אוי, זה יהיה מדהים! תן לי לבחור את הדברים הכי טובים!",
+  },
+};
+
+const LAUNCH_CONFIRMATIONS: Record<string, Record<string, (title: string) => string>> = {
+  warm: {
+    en: (t) => `I've got a tour for you. Let's start with ${t}.`,
+    es: (t) => `Tengo un recorrido para ti. Empecemos con ${t}.`,
+    he: (t) => `יש לי סיור בשבילך. נתחיל עם ${t}.`,
+  },
+  professional: {
+    en: (t) => `Your tour is ready. We'll begin at ${t}.`,
+    es: (t) => `Su recorrido está listo. Comenzaremos en ${t}.`,
+    he: (t) => `הסיור שלך מוכן. נתחיל ב${t}.`,
+  },
+  storyteller: {
+    en: (t) => `I've got a story to tell you. It starts at ${t}.`,
+    es: (t) => `Tengo una historia para contarte. Comienza en ${t}.`,
+    he: (t) => `יש לי סיפור לספר לך. הוא מתחיל ב${t}.`,
+  },
+  enthusiastic: {
+    en: (t) => `Yes! Got an amazing tour! First up — ${t}!`,
+    es: (t) => `¡Sí! ¡Tengo un recorrido increíble! Primero — ${t}!`,
+    he: (t) => `כן! יש לי סיור מדהים! ראשון — ${t}!`,
+  },
+};
+
+const THINKING_PHRASES: Record<string, string[]> = {
+  warm: [
+    "Looking through the collection for you…",
+    "Finding a nice route…",
+    "Almost ready…",
+  ],
+  professional: [
+    "Reviewing available exhibits…",
+    "Optimizing the route…",
+    "Finalizing selections…",
+  ],
+  storyteller: [
+    "Searching for the best stories…",
+    "Connecting the narrative thread…",
+    "Weaving your journey…",
+  ],
+  enthusiastic: [
+    "So many cool things to see!",
+    "Mapping out the best route…",
+    "This is going to be awesome…",
+  ],
+};
+
+// ── Tour launch overlay ──────────────────────────────────────────────────────
+
+interface TourLaunchOverlayProps {
+  buildState: BuildState;
+  guideCharacter: GuideCharacter;
+  language: string;
+  museumName: string;
+  onNavigate: () => void;
+  onDismissError: () => void;
+}
+
+function TourLaunchOverlay({
+  buildState,
+  guideCharacter,
+  language,
+  museumName,
+  onNavigate,
+  onDismissError,
+}: TourLaunchOverlayProps) {
+  type Phase = "greeting" | "building" | "reveal" | "error";
+  const [phase, setPhase] = useState<Phase>("greeting");
+  const [thinkingIdx, setThinkingIdx] = useState(0);
+  const hasSpokenGreeting = useRef(false);
+  const hasSpokenConfirmation = useRef(false);
+  const onNavigateRef = useRef(onNavigate);
+  onNavigateRef.current = onNavigate;
+
+  const charInfo = GUIDE_CHARACTERS[guideCharacter];
+  const greetingText =
+    LAUNCH_GREETINGS[guideCharacter]?.[language] || LAUNCH_GREETINGS.warm.en;
+  const thinkingPhrases =
+    THINKING_PHRASES[guideCharacter] || THINKING_PHRASES.warm;
+
+  // Cancel browser TTS on unmount
+  useEffect(() => {
+    return () => {
+      try { window.speechSynthesis?.cancel(); } catch { /* noop */ }
+    };
+  }, []);
+
+  // Phase 1 — speak greeting immediately
+  useEffect(() => {
+    if (!hasSpokenGreeting.current) {
+      hasSpokenGreeting.current = true;
+      speakBrowserTTS(greetingText, language);
+    }
+    const timer = setTimeout(() => {
+      setPhase((p) => (p === "greeting" ? "building" : p));
+    }, 1400);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Cycle thinking phrases during "building" phase
+  useEffect(() => {
+    if (phase !== "building") return;
+    const interval = setInterval(() => {
+      setThinkingIdx((i) => (i + 1) % thinkingPhrases.length);
+    }, 2500);
+    return () => clearInterval(interval);
+  }, [phase, thinkingPhrases.length]);
+
+  // Transition to "reveal" when visitPlan arrives
+  useEffect(() => {
+    if (
+      buildState.visitPlan &&
+      phase !== "reveal" &&
+      phase !== "error"
+    ) {
+      setPhase("reveal");
+
+      if (!hasSpokenConfirmation.current) {
+        hasSpokenConfirmation.current = true;
+        const firstStop = buildState.visitPlan.stops[0];
+        const confirmFn =
+          LAUNCH_CONFIRMATIONS[guideCharacter]?.[language] ||
+          LAUNCH_CONFIRMATIONS.warm.en;
+        speakBrowserTTS(
+          confirmFn(firstStop?.title || "the first stop"),
+          language,
+        );
+      }
+    }
+  }, [buildState.visitPlan, phase, guideCharacter, language]);
+
+  // Auto-navigate 3 s after reveal
+  useEffect(() => {
+    if (phase !== "reveal") return;
+    const timer = setTimeout(() => onNavigateRef.current(), 3000);
+    return () => clearTimeout(timer);
+  }, [phase]);
+
+  // Error
+  useEffect(() => {
+    if (buildState.step === "error" && phase !== "error") {
+      setPhase("error");
+      try { window.speechSynthesis?.cancel(); } catch { /* noop */ }
+    }
+  }, [buildState.step, phase]);
+
+  const firstStop = buildState.visitPlan?.stops[0];
+  const totalStops = buildState.visitPlan?.stops.length || 0;
+  const totalMin = buildState.visitPlan?.estimatedDurationMin || 0;
+
+  // ── Render ──────────────────────────────────────────────────────────────────
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-background/95 backdrop-blur-sm z-50 flex flex-col items-center justify-center p-8"
+      className="fixed inset-0 bg-background z-50 flex flex-col items-center justify-center p-6"
     >
-      {state.step !== "error" ? (
-        <>
-          <motion.div
-            animate={{ rotate: 360 }}
-            transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-            className="mb-6"
-          >
-            <Loader2 className="w-12 h-12 text-[var(--terracotta)]" />
-          </motion.div>
-          <h2 className="font-serif text-2xl text-foreground mb-2">
-            {t.start.buildingTour}
-          </h2>
-          <p className="text-muted-foreground text-center max-w-xs">
-            {messages[state.step]}
-          </p>
-          <div className="mt-8 flex flex-col gap-3 w-full max-w-xs">
-            {(["resolving", "syncing", "generating"] as const).map((s) => {
-              const isActive = state.step === s;
-              const isDone =
-                (s === "resolving" && ["syncing", "generating", "done"].includes(state.step)) ||
-                (s === "syncing" && ["generating", "done"].includes(state.step)) ||
-                (s === "generating" && state.step === "done");
-              return (
-                <div key={s} className="flex items-center gap-3">
-                  <div
-                    className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
-                      isDone
-                        ? "bg-[var(--sage)] text-white"
-                        : isActive
-                        ? "bg-[var(--terracotta)] text-white"
-                        : "bg-muted"
-                    }`}
-                  >
-                    {isDone ? (
-                      <Check className="w-4 h-4" />
-                    ) : isActive ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : null}
-                  </div>
-                  <span className={`text-sm ${isActive || isDone ? "text-foreground" : "text-muted-foreground"}`}>
-                    {s === "resolving" && "Finding museum"}
-                    {s === "syncing" && "Syncing exhibits"}
-                    {s === "generating" && "Creating tour"}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </>
-      ) : (
+      {phase === "error" ? (
+        /* ── Error state ───────────────────────────────────────────── */
         <>
           <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mb-6">
             <AlertCircle className="w-7 h-7 text-destructive" />
           </div>
-          {state.failedStep && (
+          {buildState.failedStep && (
             <p className="text-sm font-medium text-destructive mb-2 px-3 py-1 bg-destructive/10 rounded-full">
-              Failed at: {state.failedStep}
+              Failed at: {buildState.failedStep}
             </p>
           )}
           <h2 className="font-serif text-2xl text-foreground mb-2 text-center">
             Tour could not be created
           </h2>
-          <p className="text-muted-foreground text-center max-w-xs leading-relaxed">
-            {state.failedReason || state.message}
+          <p className="text-muted-foreground text-center max-w-xs leading-relaxed mb-6">
+            {buildState.failedReason || buildState.message}
           </p>
+          <Button
+            variant="outline"
+            onClick={onDismissError}
+            className="min-h-[48px] px-8 text-base rounded-xl"
+          >
+            Try again
+          </Button>
+        </>
+      ) : phase === "reveal" ? (
+        /* ── Reveal — first stop preview ───────────────────────────── */
+        <>
+          <motion.div
+            initial={{ scale: 0.8, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            className="text-center mb-8"
+          >
+            <span className="text-4xl mb-3 block">{charInfo.emoji}</span>
+            <p className="font-serif text-xl text-foreground">
+              I&apos;ve got a tour for you.
+            </p>
+          </motion.div>
+
+          {firstStop && (
+            <motion.div
+              initial={{ opacity: 0, y: 40 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.3, type: "spring", damping: 20 }}
+              className="w-full max-w-sm"
+            >
+              <div className="bg-card border border-border rounded-2xl p-5 shadow-lg">
+                <div className="flex items-start gap-4">
+                  <div className="w-10 h-10 rounded-full bg-[var(--terracotta)] text-white flex items-center justify-center text-sm font-bold shrink-0">
+                    1
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-semibold text-lg text-foreground leading-tight">
+                      {firstStop.title}
+                    </h3>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      {firstStop.sectionHint}
+                    </p>
+                    {firstStop.narrative?.emotionalHook && (
+                      <p className="text-sm text-foreground/80 mt-2 italic line-clamp-2">
+                        &ldquo;{firstStop.narrative.emotionalHook}&rdquo;
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-sm text-muted-foreground">
+                  <span>{totalStops} stops · {totalMin} min</span>
+                  <span className="truncate ml-2">{museumName}</span>
+                </div>
+              </div>
+            </motion.div>
+          )}
+
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 1 }}
+            className="mt-6 flex items-center gap-2 text-sm text-muted-foreground"
+          >
+            <Loader2 className="w-4 h-4 animate-spin" />
+            Starting your tour…
+          </motion.div>
+        </>
+      ) : (
+        /* ── Greeting + Building phases ────────────────────────────── */
+        <>
+          <motion.div
+            initial={{ scale: 0, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: "spring", damping: 15, stiffness: 200 }}
+            className="mb-6"
+          >
+            <div className="w-24 h-24 rounded-full bg-[var(--terracotta)]/10 flex items-center justify-center">
+              <span className="text-5xl">{charInfo.emoji}</span>
+            </div>
+          </motion.div>
+
+          <motion.p
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2 }}
+            className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-3"
+          >
+            {charInfo.name[language as "en" | "es" | "he"] || charInfo.name.en}
+          </motion.p>
+
+          <AnimatePresence mode="wait">
+            {phase === "greeting" ? (
+              <motion.p
+                key="greeting"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="font-serif text-xl text-foreground text-center max-w-xs leading-relaxed"
+              >
+                {greetingText}
+              </motion.p>
+            ) : (
+              <motion.p
+                key={`thinking-${thinkingIdx}`}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                className="text-base text-muted-foreground text-center"
+              >
+                {thinkingPhrases[thinkingIdx]}
+              </motion.p>
+            )}
+          </AnimatePresence>
+
+          {/* Voice equalizer — the guide is "alive", not a dead spinner */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.5 }}
+            className="mt-8 flex items-end gap-1"
+          >
+            {[0, 1, 2, 3, 4].map((i) => (
+              <motion.div
+                key={i}
+                animate={{ height: [8, 20, 8] }}
+                transition={{
+                  duration: 0.8,
+                  repeat: Infinity,
+                  delay: i * 0.15,
+                  ease: "easeInOut",
+                }}
+                className="w-1.5 bg-[var(--terracotta)]/60 rounded-full"
+                style={{ height: 8 }}
+              />
+            ))}
+          </motion.div>
         </>
       )}
     </motion.div>
@@ -223,8 +492,9 @@ export default function StartPage() {
   const audienceConfig = { type: "casual" as const };
   const firstTimerConfig = DEFAULT_FIRST_TIMER_CONFIG;
 
-  // Step 3: Building
+  // Step 3: Building + launch
   const [buildState, setBuildState] = useState<BuildState>({ step: "idle", message: "" });
+  const sessionIdRef = useRef<string | null>(null);
 
   // Banner / dialog
   const [sessionBannerDismissed, setSessionBannerDismissed] = useState(false);
@@ -339,15 +609,24 @@ export default function StartPage() {
       failedStep: failure?.stepLabel,
       failedReason: failure?.reason || fallbackMessage,
     });
-    setTimeout(() => setBuildState({ step: "idle", message: "" }), 4000);
+    // No auto-dismiss — the overlay shows a "Try again" button instead
   };
+
+  /** Called by the TourLaunchOverlay after the reveal animation finishes. */
+  const handleLaunchNavigate = useCallback(() => {
+    if (!selectedMuseum || !buildState.visitPlan) return;
+    sessionStorage.setItem("visitPlan", JSON.stringify(buildState.visitPlan));
+    if (sessionIdRef.current) sessionStorage.setItem("sessionId", sessionIdRef.current);
+    sessionStorage.setItem("guideCharacter", guideCharacter);
+    router.push(`/visit?museum=${selectedMuseum.id}&autoplay=true`);
+  }, [selectedMuseum, buildState.visitPlan, guideCharacter, router]);
 
   const handleStartTour = async () => {
     if (!selectedMuseum || !preflightReady) return;
     try {
       setBuildState({ step: "resolving", message: "" });
       console.log("[Pipeline 1/5 →] Preferences received", { museum: selectedMuseum.id, duration, vibe, language });
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, 200)); // let overlay render
 
       setBuildState({ step: "syncing", message: "" });
       const syncRes = await fetch("/api/museum/sync", {
@@ -386,12 +665,10 @@ export default function StartPage() {
         return;
       }
 
-      setBuildState({ step: "done", message: "" });
-      sessionStorage.setItem("visitPlan", JSON.stringify(generateData.visitPlan));
-      if (generateData.sessionId) sessionStorage.setItem("sessionId", generateData.sessionId);
-      sessionStorage.setItem("guideCharacter", guideCharacter);
-      await new Promise((r) => setTimeout(r, 500));
-      router.push(`/visit?museum=${selectedMuseum.id}`);
+      // Hand the plan to the overlay — it shows the first-stop reveal,
+      // speaks confirmation, then calls handleLaunchNavigate.
+      sessionIdRef.current = generateData.sessionId || null;
+      setBuildState({ step: "done", message: "", visitPlan: generateData.visitPlan });
     } catch (err) {
       failBuild(null, err instanceof Error ? err.message : "A network error occurred. Please check your connection.");
     }
@@ -409,9 +686,18 @@ export default function StartPage() {
   // ═══════════════════════════════════════════════════════════════════════════
   return (
     <main className="min-h-dvh bg-background flex flex-col">
-      {/* Building overlay */}
+      {/* Tour launch overlay — voice-first, no dead spinners */}
       <AnimatePresence>
-        {buildState.step !== "idle" && <BuildingOverlay state={buildState} />}
+        {buildState.step !== "idle" && (
+          <TourLaunchOverlay
+            buildState={buildState}
+            guideCharacter={guideCharacter}
+            language={language}
+            museumName={selectedMuseum?.name || ""}
+            onNavigate={handleLaunchNavigate}
+            onDismissError={() => setBuildState({ step: "idle", message: "" })}
+          />
+        )}
       </AnimatePresence>
 
       {/* Header */}

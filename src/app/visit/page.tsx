@@ -302,8 +302,8 @@ function VisitContent() {
     language: language as "en" | "es" | "he",
   });
 
-  // Track if user has initiated the tour
-  const [hasUserStarted, setHasUserStarted] = useState(false);
+  // Track if user has initiated the tour (pre-set if autoplay to avoid TourPreview flash)
+  const [hasUserStarted, setHasUserStarted] = useState(autoplay);
   
   // Pocket mode and help overlay
   const [pocketMode, setPocketMode] = useState(false);
