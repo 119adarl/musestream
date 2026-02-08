@@ -60,6 +60,21 @@ interface BuildState {
   failedReason?: string;
 }
 
+// ── Preflight types ──────────────────────────────────────────────────────
+type PreflightStatus = "idle" | "checking" | "ready" | "failed";
+
+interface PreflightIssue {
+  code: string;
+  message: string;
+}
+
+interface PreflightState {
+  status: PreflightStatus;
+  issues: PreflightIssue[];
+  /** Resolved museum name from server */
+  museumName?: string;
+}
+
 // Constants - will be populated with i18n in component
 const DURATIONS: { value: TourDuration; labelKey: string; descKey: string }[] = [
   { value: 30, labelKey: "quickVisit", descKey: "quickVisit" },
@@ -269,6 +284,68 @@ export default function StartPage() {
   // Visitor memory
   const { preferences } = useVisitorMemory();
 
+  // ── Preflight validation ────────────────────────────────────────────────
+  const [preflight, setPreflight] = useState<PreflightState>({
+    status: "idle",
+    issues: [],
+  });
+
+  // Client-side preference validation (instant, no network)
+  const clientIssues: PreflightIssue[] = [];
+  if (!selectedMuseum) {
+    clientIssues.push({ code: "MISSING_MUSEUM", message: "Select a museum to continue." });
+  }
+  if (!audienceConfig) {
+    clientIssues.push({ code: "MISSING_AUDIENCE", message: "Choose who's visiting." });
+  }
+
+  // Fire server preflight whenever the selected museum changes
+  useEffect(() => {
+    if (!selectedMuseum) {
+      setPreflight({ status: "idle", issues: [] });
+      return;
+    }
+
+    let cancelled = false;
+    setPreflight({ status: "checking", issues: [] });
+
+    (async () => {
+      try {
+        const res = await fetch("/api/tour/preflight", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            museumId: selectedMuseum.id,
+            preferences: { duration, vibe },
+          }),
+        });
+        if (cancelled) return;
+        const data = await res.json();
+
+        setPreflight({
+          status: data.ready ? "ready" : "failed",
+          issues: data.issues || [],
+          museumName: data.museumName,
+        });
+      } catch {
+        if (cancelled) return;
+        setPreflight({
+          status: "failed",
+          issues: [{ code: "NETWORK", message: "Could not verify museum data. Check your connection." }],
+        });
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [selectedMuseum?.id, duration, vibe]);
+
+  // Combined readiness: client checks + server preflight + scroll
+  const allIssues = [
+    ...clientIssues,
+    ...(preflight.status === "failed" ? preflight.issues : []),
+  ];
+  const preflightReady = preflight.status === "ready" && clientIssues.length === 0;
+
   // Fetch museum suggestions
   useEffect(() => {
     async function fetchSuggestions() {
@@ -382,8 +459,9 @@ export default function StartPage() {
   };
 
   // Handle start tour — fully instrumented pipeline
+  // Guard: never fire if preflight hasn't passed
   const handleStartTour = async () => {
-    if (!selectedMuseum) return;
+    if (!selectedMuseum || !preflightReady) return;
 
     try {
       // ── 1. Preferences received ──────────────────────────────────────────
@@ -544,7 +622,7 @@ export default function StartPage() {
 
   // Navigate steps
   const canProceedStep1 = !!selectedMuseum;
-  const canProceedStep2 = hasScrolledToBottom; // Must scroll to bottom first
+  const canProceedStep2 = hasScrolledToBottom && preflightReady;
 
   return (
     <main className="min-h-dvh bg-background flex flex-col">
@@ -910,20 +988,30 @@ export default function StartPage() {
                 </CardContent>
               </Card>
 
-              {/* Scroll completion indicator + sentinel for intersection observer */}
+              {/* Scroll completion + preflight status sentinel */}
               <div 
                 ref={scrollSentinelRef}
                 className="text-center py-4"
               >
-                {hasScrolledToBottom ? (
+                {hasScrolledToBottom && preflightReady ? (
                   <motion.p 
                     initial={{ opacity: 0, scale: 0.9 }}
                     animate={{ opacity: 1, scale: 1 }}
                     className="text-sm text-[var(--sage)] flex items-center justify-center gap-2 bg-[var(--sage)]/10 rounded-lg py-3 px-4 border border-[var(--sage)]/20"
                   >
                     <Check className="w-5 h-5" />
-                    Ready when you are.
+                    All checks passed. Ready when you are.
                   </motion.p>
+                ) : hasScrolledToBottom && preflight.status === "checking" ? (
+                  <p className="text-sm text-muted-foreground flex items-center justify-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Verifying museum data…
+                  </p>
+                ) : hasScrolledToBottom && allIssues.length > 0 ? (
+                  <div className="text-sm text-destructive flex items-center justify-center gap-2 bg-destructive/5 rounded-lg py-3 px-4 border border-destructive/10">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    {allIssues[0].message}
+                  </div>
                 ) : (
                   <p className="text-sm text-muted-foreground animate-pulse">
                     ↓ Review all options ↓
@@ -960,6 +1048,26 @@ export default function StartPage() {
           </Button>
         ) : (
           <div className="space-y-3">
+            {/* Preflight issue banner — shown above button when something blocks start */}
+            {hasScrolledToBottom && !preflightReady && allIssues.length > 0 && (
+              <div className="flex items-start gap-2 p-3 bg-destructive/10 border border-destructive/20 rounded-xl">
+                <AlertCircle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+                <p className="text-sm text-destructive leading-snug">
+                  {allIssues[0].message}
+                </p>
+              </div>
+            )}
+
+            {/* Preflight checking indicator */}
+            {hasScrolledToBottom && preflight.status === "checking" && (
+              <div className="flex items-center justify-center gap-2 p-3 bg-muted/50 rounded-xl">
+                <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
+                <p className="text-sm text-muted-foreground">
+                  Verifying museum data…
+                </p>
+              </div>
+            )}
+
             <Button
               onClick={handleStartTour}
               disabled={!canProceedStep2}
@@ -972,10 +1080,22 @@ export default function StartPage() {
               <span className="flex items-center gap-2">
                 {canProceedStep2 ? (
                   <Play className="w-5 h-5 group-hover:scale-110 transition-transform" />
+                ) : preflight.status === "checking" ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : allIssues.length > 0 ? (
+                  <AlertCircle className="w-5 h-5" />
                 ) : (
                   <span className="animate-bounce">↓</span>
                 )}
-                {canProceedStep2 ? t.start.startTour : "Scroll to continue"}
+                {canProceedStep2
+                  ? t.start.startTour
+                  : !hasScrolledToBottom
+                    ? "Scroll to continue"
+                    : preflight.status === "checking"
+                      ? "Checking…"
+                      : allIssues.length > 0
+                        ? "Can't start yet"
+                        : "Scroll to continue"}
                 {canProceedStep2 && (
                   <ChevronRight className="w-6 h-6 group-hover:translate-x-1 transition-transform" />
                 )}
