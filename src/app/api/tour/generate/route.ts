@@ -16,8 +16,8 @@
  *    - Old: Produced "wander around" content like "What catches your eye?"
  *    - New: Function removed entirely
  * 
- * 3. PLACEHOLDER PROVENANCE (DOCUMENTED)
- *    - Old: Used "placeholder" provenance to mask lack of real data
+ * 3. PROVENANCE INTEGRITY
+ *    - Old: Used lower-trust provenance to mask lack of real data
  *    - New: API fails fast rather than pretending content exists
  * 
  * 4. MINIMUM STOPS ENFORCEMENT
@@ -40,7 +40,7 @@ import { prisma } from "@/lib/db";
 import { generateSpokenContent, type SpokenStopContent } from "@/lib/spoken-script";
 import {
   createProvenanceInfo,
-  createPlaceholderProvenance,
+  createGeneralContextProvenance,
   serializeSources,
   PROVENANCE_CONFIDENCE,
 } from "@/lib/provenance";
@@ -536,14 +536,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         
         // Determine provenance based on exhibit source
         // DB objects from API ingestion = museum-verified (highest trust)
-        // Static data = placeholder
+        // Static data from profile highlights = general-context
         const isDbObject = hasDbObjects && dbMuseum;
         const isStaticData = exhibit.id.startsWith("static_");
         const dataProvenance: DataProvenance = isDbObject 
           ? "museum-verified" 
-          : isStaticData ? "placeholder" : "web-sourced";
+          : isStaticData ? "general-context" : "web-sourced";
         const provenanceInfo = isStaticData 
-          ? createPlaceholderProvenance()
+          ? createGeneralContextProvenance()
           : createProvenanceInfo(dataProvenance, {
               sources: isDbObject && dbMuseum?.officialWebsite
                 ? [{ url: dbMuseum.officialWebsite, title: `${dbMuseum.name} Collection` }]
@@ -817,8 +817,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             const durationMin = getStopDuration(stopOrder, vibe, duration);
             totalDuration += durationMin;
 
-            // Static data is placeholder until verified
-            const provenanceInfo = createPlaceholderProvenance();
+            // Static data uses general-context provenance
+            const provenanceInfo = createGeneralContextProvenance();
 
             // Generate embodied spoken content with rich tour guide narration
             const isLastStop = stops.length === targetStops - 1;
@@ -857,7 +857,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               lookAtSpoken: spokenContent.lookAtSpoken,
               contextSpoken: spokenContent.contextSpoken,
               transitionSpoken: spokenContent.transitionSpoken,
-              dataProvenance: "placeholder",
+              dataProvenance: "general-context",
               provenanceInfo,
               narrative: {
                 whyThisStopMatters: spokenContent.arrivalSpoken,
@@ -915,9 +915,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         confLevel >= 0.8 ? "high" : confLevel >= 0.5 ? "medium" : "low";
       
       // Map provenance type
-      const provType = stop.dataProvenance === "placeholder" 
-        ? "general-context" as const
-        : stop.dataProvenance as "museum-verified" | "web-sourced" | "general-context";
+      const provType = stop.dataProvenance as "museum-verified" | "web-sourced" | "general-context";
       
       return {
         id: stop.id,

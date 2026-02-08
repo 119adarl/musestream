@@ -63,7 +63,7 @@ export interface GroundedObjectData {
   imageUrl?: string;
   
   // Provenance tracking
-  dataSource: "museum-api" | "iiif" | "web-scraped" | "manual" | "placeholder";
+  dataSource: "museum-api" | "iiif" | "web-scraped" | "manual";
   sourceUrl?: string;
   confidence: number;
 }

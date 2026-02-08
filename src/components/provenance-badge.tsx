@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, ExternalLink, Shield, Globe, BookOpen, HelpCircle } from "lucide-react";
+import { X, ExternalLink, Shield, Globe, BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ProvenanceInfo, DataProvenance } from "@/types/tour";
 import {
@@ -25,7 +25,6 @@ const PROVENANCE_ICONS: Record<DataProvenance, typeof Shield> = {
   "museum-verified": Shield,
   "web-sourced": Globe,
   "general-context": BookOpen,
-  "placeholder": HelpCircle,
 };
 
 /**
@@ -105,7 +104,7 @@ function ProvenanceModal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-end justify-center p-4"
+      className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4"
       onClick={onClose}
     >
       <motion.div
@@ -207,8 +206,6 @@ function ProvenanceModal({
                 "This information was gathered from reputable web sources but may not be officially verified by the museum."}
               {provenance === "general-context" && 
                 "This is general information based on art history knowledge. It may not reflect the museum's official interpretation."}
-              {provenance === "placeholder" && 
-                "This is placeholder content. The actual information is being sourced."}
             </p>
           </div>
         </div>

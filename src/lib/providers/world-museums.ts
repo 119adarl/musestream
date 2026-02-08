@@ -13,7 +13,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "New York",
     country: "USA",
     address: "1000 5th Ave, New York, NY 10028",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: true,
   },
   {
@@ -22,7 +22,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "New York",
     country: "USA",
     address: "11 W 53rd St, New York, NY 10019",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -31,7 +31,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "New York",
     country: "USA",
     address: "1071 5th Ave, New York, NY 10128",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -40,7 +40,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "New York",
     country: "USA",
     address: "99 Gansevoort St, New York, NY 10014",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -49,7 +49,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "New York",
     country: "USA",
     address: "200 Central Park West, New York, NY 10024",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -67,7 +67,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Chicago",
     country: "USA",
     address: "1400 S DuSable Lake Shore Dr, Chicago, IL 60605",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -76,7 +76,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Washington D.C.",
     country: "USA",
     address: "8th and G Streets NW, Washington, D.C. 20004",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: true,
   },
   {
@@ -85,7 +85,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Washington D.C.",
     country: "USA",
     address: "6th & Constitution Ave NW, Washington, DC 20565",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -94,7 +94,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Washington D.C.",
     country: "USA",
     address: "Independence Ave SW, Washington, DC 20560",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -103,7 +103,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Los Angeles",
     country: "USA",
     address: "5905 Wilshire Blvd, Los Angeles, CA 90036",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -112,7 +112,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Los Angeles",
     country: "USA",
     address: "1200 Getty Center Dr, Los Angeles, CA 90049",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -121,7 +121,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Los Angeles",
     country: "USA",
     address: "221 S Grand Ave, Los Angeles, CA 90012",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -130,7 +130,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Houston",
     country: "USA",
     address: "1001 Bissonnet St, Houston, TX 77005",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -139,7 +139,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Detroit",
     country: "USA",
     address: "5200 Woodward Ave, Detroit, MI 48202",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -148,7 +148,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Boston",
     country: "USA",
     address: "465 Huntington Ave, Boston, MA 02115",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -157,7 +157,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Philadelphia",
     country: "USA",
     address: "2600 Benjamin Franklin Pkwy, Philadelphia, PA 19130",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -166,7 +166,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "San Francisco",
     country: "USA",
     address: "151 3rd St, San Francisco, CA 94103",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -175,7 +175,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "San Francisco",
     country: "USA",
     address: "50 Hagiwara Tea Garden Dr, San Francisco, CA 94118",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -184,7 +184,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Cleveland",
     country: "USA",
     address: "11150 East Blvd, Cleveland, OH 44106",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -193,7 +193,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Kansas City",
     country: "USA",
     address: "4525 Oak St, Kansas City, MO 64111",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -204,7 +204,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Paris",
     country: "France",
     address: "Rue de Rivoli, 75001 Paris",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -213,7 +213,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Paris",
     country: "France",
     address: "1 Rue de la Légion d'Honneur, 75007 Paris",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -222,7 +222,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Paris",
     country: "France",
     address: "Place Georges-Pompidou, 75004 Paris",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -231,7 +231,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Paris",
     country: "France",
     address: "Jardin Tuileries, 75001 Paris",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -240,7 +240,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Paris",
     country: "France",
     address: "77 Rue de Varenne, 75007 Paris",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -249,7 +249,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Paris",
     country: "France",
     address: "5 Rue de Thorigny, 75003 Paris",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -258,7 +258,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Paris",
     country: "France",
     address: "37 Quai Branly, 75007 Paris",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -269,7 +269,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "London",
     country: "UK",
     address: "Great Russell St, London WC1B 3DG",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -278,7 +278,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "London",
     country: "UK",
     address: "Trafalgar Square, London WC2N 5DN",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -287,7 +287,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "London",
     country: "UK",
     address: "Bankside, London SE1 9TG",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -296,7 +296,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "London",
     country: "UK",
     address: "Millbank, London SW1P 4RG",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -305,7 +305,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "London",
     country: "UK",
     address: "Cromwell Rd, London SW7 2RL",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -314,7 +314,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "London",
     country: "UK",
     address: "Cromwell Rd, South Kensington, London SW7 5BD",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -323,7 +323,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "London",
     country: "UK",
     address: "Exhibition Rd, South Kensington, London SW7 2DD",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -334,7 +334,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Madrid",
     country: "Spain",
     address: "Calle de Ruiz de Alarcón, 23, 28014 Madrid",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -343,7 +343,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Madrid",
     country: "Spain",
     address: "Calle de Santa Isabel, 52, 28012 Madrid",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -352,7 +352,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Madrid",
     country: "Spain",
     address: "Paseo del Prado, 8, 28014 Madrid",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -361,7 +361,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Barcelona",
     country: "Spain",
     address: "Carrer Montcada, 15-23, 08003 Barcelona",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -370,7 +370,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Barcelona",
     country: "Spain",
     address: "Plaça dels Àngels, 1, 08001 Barcelona",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -379,7 +379,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Bilbao",
     country: "Spain",
     address: "Abandoibarra Etorb., 2, 48009 Bilbao",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -390,7 +390,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Florence",
     country: "Italy",
     address: "Piazzale degli Uffizi, 6, 50122 Firenze",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -399,7 +399,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Florence",
     country: "Italy",
     address: "Via Ricasoli, 58/60, 50122 Firenze",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -408,7 +408,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Vatican City",
     country: "Italy",
     address: "Viale Vaticano, 00165 Roma",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -417,7 +417,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Rome",
     country: "Italy",
     address: "Piazzale Scipione Borghese, 5, 00197 Roma",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -426,7 +426,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Rome",
     country: "Italy",
     address: "Piazza del Campidoglio, 1, 00186 Roma",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -435,7 +435,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Venice",
     country: "Italy",
     address: "Campo della Carità, 1050, 30123 Venezia",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -444,7 +444,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Venice",
     country: "Italy",
     address: "Dorsoduro, 701-704, 30123 Venezia",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -455,7 +455,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Amsterdam",
     country: "Netherlands",
     address: "Museumstraat 1, 1071 XX Amsterdam",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -464,7 +464,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Amsterdam",
     country: "Netherlands",
     address: "Museumplein 6, 1071 DJ Amsterdam",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -473,7 +473,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Amsterdam",
     country: "Netherlands",
     address: "Museumplein 10, 1071 DJ Amsterdam",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -482,7 +482,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Amsterdam",
     country: "Netherlands",
     address: "Prinsengracht 263-267, 1016 GV Amsterdam",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -491,7 +491,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "The Hague",
     country: "Netherlands",
     address: "Plein 29, 2511 CS Den Haag",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -502,7 +502,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Berlin",
     country: "Germany",
     address: "Bodestraße 1-3, 10178 Berlin",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -511,7 +511,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Berlin",
     country: "Germany",
     address: "Bodestraße 1-3, 10178 Berlin",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -520,7 +520,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Berlin",
     country: "Germany",
     address: "Bodestraße 1-3, 10178 Berlin",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -529,7 +529,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Berlin",
     country: "Germany",
     address: "Invalidenstraße 50-51, 10557 Berlin",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -538,7 +538,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Munich",
     country: "Germany",
     address: "Barer Str. 27, 80333 München",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -547,7 +547,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Munich",
     country: "Germany",
     address: "Barer Str. 29, 80799 München",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -558,7 +558,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Vienna",
     country: "Austria",
     address: "Maria-Theresien-Platz, 1010 Wien",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -567,7 +567,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Vienna",
     country: "Austria",
     address: "Prinz Eugen-Straße 27, 1030 Wien",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -576,7 +576,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Vienna",
     country: "Austria",
     address: "Albertinaplatz 1, 1010 Wien",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -587,7 +587,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Saint Petersburg",
     country: "Russia",
     address: "Palace Square, 2, St Petersburg, 190000",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -596,7 +596,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Moscow",
     country: "Russia",
     address: "Lavrushinsky Lane, 10, Moscow, 119017",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -605,7 +605,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Moscow",
     country: "Russia",
     address: "Ulitsa Volkhonka, 12, Moscow, 119019",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -616,7 +616,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Tokyo",
     country: "Japan",
     address: "13-9 Uenokoen, Taito City, Tokyo 110-8712",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -625,7 +625,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Tokyo",
     country: "Japan",
     address: "Roppongi Hills Mori Tower, 6-10-1 Roppongi, Minato City",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -634,7 +634,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Tokyo",
     country: "Japan",
     address: "Azabudai Hills, 1-2-4 Azabudai, Minato-ku",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -643,7 +643,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Taipei",
     country: "Taiwan",
     address: "No. 221, Sec. 2, Zhi Shan Rd, Shilin District, Taipei City",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -652,7 +652,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Seoul",
     country: "South Korea",
     address: "137 Seobinggo-ro, Yongsan-gu, Seoul",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -661,7 +661,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Beijing",
     country: "China",
     address: "4 Jingshan Front St, Dongcheng, Beijing",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -670,7 +670,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Shanghai",
     country: "China",
     address: "201 Renmin Ave, Huangpu, Shanghai",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -679,7 +679,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "New Delhi",
     country: "India",
     address: "Janpath, New Delhi, Delhi 110011",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -690,7 +690,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Abu Dhabi",
     country: "UAE",
     address: "Saadiyat Island, Abu Dhabi",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -699,7 +699,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Doha",
     country: "Qatar",
     address: "Corniche, Doha",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -708,7 +708,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Jerusalem",
     country: "Israel",
     address: "11 Derech Ruppin, Jerusalem",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -719,7 +719,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Melbourne",
     country: "Australia",
     address: "180 St Kilda Rd, Melbourne VIC 3006",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -728,7 +728,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Sydney",
     country: "Australia",
     address: "Art Gallery Rd, Sydney NSW 2000",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -737,7 +737,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Hobart",
     country: "Australia",
     address: "655 Main Rd, Berriedale TAS 7011",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -748,7 +748,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "São Paulo",
     country: "Brazil",
     address: "Av. Paulista, 1578, São Paulo",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -757,7 +757,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Brumadinho",
     country: "Brazil",
     address: "Rua B, 20, Brumadinho, MG",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -766,7 +766,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Buenos Aires",
     country: "Argentina",
     address: "Av. Pres. Figueroa Alcorta 3415, Buenos Aires",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -777,7 +777,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Toronto",
     country: "Canada",
     address: "317 Dundas St W, Toronto, ON M5T 1G4",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -786,7 +786,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Toronto",
     country: "Canada",
     address: "100 Queens Park, Toronto, ON M5S 2C6",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -795,7 +795,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Montreal",
     country: "Canada",
     address: "1380 Sherbrooke St W, Montreal, QC H3G 1J5",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -806,7 +806,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Oslo",
     country: "Norway",
     address: "Edvard Munchs plass 1, 0194 Oslo",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -815,7 +815,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Stockholm",
     country: "Sweden",
     address: "Exercisplan 4, 111 49 Stockholm",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -824,7 +824,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Humlebæk",
     country: "Denmark",
     address: "Gl Strandvej 13, 3050 Humlebæk",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -835,7 +835,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Mexico City",
     country: "Mexico",
     address: "Av. Paseo de la Reforma, Chapultepec Polanco, CDMX",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -844,7 +844,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Mexico City",
     country: "Mexico",
     address: "Av. Juárez, Centro Histórico, CDMX",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -853,7 +853,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Mexico City",
     country: "Mexico",
     address: "Londres 247, Del Carmen, Coyoacán, CDMX",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -864,7 +864,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Brussels",
     country: "Belgium",
     address: "Rue de la Régence 3, 1000 Bruxelles",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -873,7 +873,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Brussels",
     country: "Belgium",
     address: "Rue de la Régence 3, 1000 Bruxelles",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 
@@ -884,7 +884,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Zurich",
     country: "Switzerland",
     address: "Heimplatz 1, 8001 Zürich",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
   {
@@ -893,7 +893,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Basel",
     country: "Switzerland",
     address: "Baselstrasse 101, 4125 Riehen",
-    provenance: "placeholder",
+    provenance: "general-context",
     hasLocalData: false,
   },
 ];

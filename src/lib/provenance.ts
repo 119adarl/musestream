@@ -17,7 +17,6 @@ export const PROVENANCE_CONFIDENCE: Record<DataProvenance, number> = {
   "museum-verified": 0.95,
   "web-sourced": 0.75,
   "general-context": 0.5,
-  "placeholder": 0.3,
 };
 
 /**
@@ -27,7 +26,6 @@ export const PROVENANCE_LABELS: Record<DataProvenance, string> = {
   "museum-verified": "Verified knowledge",
   "web-sourced": "Web Sourced",
   "general-context": "General Context",
-  "placeholder": "Placeholder",
 };
 
 /**
@@ -49,11 +47,6 @@ export const PROVENANCE_COLORS: Record<DataProvenance, { bg: string; text: strin
     text: "text-amber-700 dark:text-amber-400",
     border: "border-amber-500/30",
   },
-  "placeholder": {
-    bg: "bg-gray-500/10",
-    text: "text-gray-600 dark:text-gray-400",
-    border: "border-gray-500/30",
-  },
 };
 
 /**
@@ -63,7 +56,6 @@ export const PROVENANCE_ICONS: Record<DataProvenance, string> = {
   "museum-verified": "✓",
   "web-sourced": "🌐",
   "general-context": "📚",
-  "placeholder": "○",
 };
 
 /**
@@ -137,15 +129,6 @@ export function createGeneralContextProvenance(note?: string): ProvenanceInfo {
   });
 }
 
-/**
- * Create provenance info for placeholder content
- */
-export function createPlaceholderProvenance(): ProvenanceInfo {
-  return createProvenanceInfo("placeholder", {
-    sources: [],
-    note: "Placeholder content - actual data not yet available",
-  });
-}
 
 /**
  * Check if confidence is below the low threshold

@@ -98,7 +98,7 @@ export const aicProvider: MuseumProvider = {
           name: "Art Institute of Chicago",
           city: "Chicago",
           address: "111 S Michigan Ave, Chicago, IL 60603",
-          provenance: existingData ? "museum-verified" : "placeholder",
+          provenance: existingData ? "museum-verified" : "general-context",
           hasLocalData: !!existingData,
           syncMeta: existingData?.syncMeta,
         },

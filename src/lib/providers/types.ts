@@ -6,7 +6,7 @@
 /**
  * Data provenance labels
  */
-export type DataProvenance = "museum-verified" | "web-sourced" | "general-context" | "placeholder";
+export type DataProvenance = "museum-verified" | "web-sourced" | "general-context";
 
 /**
  * A museum data source record

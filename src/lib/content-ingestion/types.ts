@@ -12,8 +12,7 @@ export type DataSourceType =
   | "museum-api"    // Official museum API (highest trust)
   | "iiif"          // IIIF manifest
   | "web-scraped"   // Scraped from official museum website
-  | "manual"        // Manually entered/curated
-  | "placeholder";  // Placeholder data (lowest trust)
+  | "manual";       // Manually entered/curated
 
 /**
  * Sync status for museum content

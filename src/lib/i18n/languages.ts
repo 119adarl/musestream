@@ -132,7 +132,6 @@ export interface Translations {
     museumVerified: string;
     webSourced: string;
     generalContext: string;
-    placeholder: string;
     confidence: string;
     sources: string;
     noSources: string;
@@ -140,7 +139,6 @@ export interface Translations {
     verifiedInfo: string;
     webInfo: string;
     generalInfo: string;
-    placeholderInfo: string;
   };
   
   // Errors
@@ -237,7 +235,6 @@ export const translations: Record<Language, Translations> = {
       museumVerified: "Museum Verified",
       webSourced: "Web Sourced",
       generalContext: "General Context",
-      placeholder: "Placeholder",
       confidence: "Confidence",
       sources: "Sources",
       noSources: "No sources available for this content.",
@@ -245,7 +242,6 @@ export const translations: Record<Language, Translations> = {
       verifiedInfo: "This information comes directly from official museum sources and has been verified.",
       webInfo: "This information was gathered from reputable web sources but may not be officially verified by the museum.",
       generalInfo: "This is general information based on art history knowledge. It may not reflect the museum's official interpretation.",
-      placeholderInfo: "This is placeholder content. The actual information is being sourced.",
     },
     errors: {
       somethingWentWrong: "Something went wrong",
@@ -338,7 +334,6 @@ export const translations: Record<Language, Translations> = {
       museumVerified: "Verificado por el Museo",
       webSourced: "Fuente Web",
       generalContext: "Contexto General",
-      placeholder: "Marcador de Posición",
       confidence: "Confianza",
       sources: "Fuentes",
       noSources: "No hay fuentes disponibles para este contenido.",
@@ -346,7 +341,6 @@ export const translations: Record<Language, Translations> = {
       verifiedInfo: "Esta información proviene directamente de fuentes oficiales del museo y ha sido verificada.",
       webInfo: "Esta información fue recopilada de fuentes web confiables pero puede no estar oficialmente verificada por el museo.",
       generalInfo: "Esta es información general basada en conocimiento de historia del arte. Puede no reflejar la interpretación oficial del museo.",
-      placeholderInfo: "Este es contenido de marcador de posición. La información real se está obteniendo.",
     },
     errors: {
       somethingWentWrong: "Algo salió mal",
@@ -439,7 +433,6 @@ export const translations: Record<Language, Translations> = {
       museumVerified: "מאומת על ידי המוזיאון",
       webSourced: "מקור אינטרנטי",
       generalContext: "הקשר כללי",
-      placeholder: "מציין מקום",
       confidence: "רמת ביטחון",
       sources: "מקורות",
       noSources: "אין מקורות זמינים לתוכן זה.",
@@ -447,7 +440,6 @@ export const translations: Record<Language, Translations> = {
       verifiedInfo: "מידע זה מגיע ישירות ממקורות רשמיים של המוזיאון ואומת.",
       webInfo: "מידע זה נאסף ממקורות אינטרנטיים אמינים אך ייתכן שלא אומת רשמית על ידי המוזיאון.",
       generalInfo: "זהו מידע כללי המבוסס על ידע בהיסטוריה של האמנות. ייתכן שאינו משקף את הפרשנות הרשמית של המוזיאון.",
-      placeholderInfo: "זהו תוכן זמני. המידע האמיתי נמצא בתהליך השגה.",
     },
     errors: {
       somethingWentWrong: "משהו השתבש",

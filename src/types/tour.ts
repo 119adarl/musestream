@@ -6,7 +6,7 @@ export * from "./tour-stop";
 /**
  * Data provenance types for grounding exhibit facts
  */
-export type DataProvenance = "museum-verified" | "web-sourced" | "general-context" | "placeholder";
+export type DataProvenance = "museum-verified" | "web-sourced" | "general-context";
 
 // ========== CONFLICT SYSTEM ==========
 // Every tour MUST include at least one conflict to create engagement

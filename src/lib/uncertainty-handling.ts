@@ -23,13 +23,13 @@ export function shouldUseUncertaintyHandling(
 ): boolean {
   // Use uncertainty handling if:
   // 1. Confidence is below threshold
-  // 2. Provenance is general-context or placeholder
+  // 2. Provenance is general-context
   // 3. We're missing specific details (dates, names, etc.)
   
   const LOW_CONFIDENCE_THRESHOLD = 0.6;
   
   if (confidence < LOW_CONFIDENCE_THRESHOLD) return true;
-  if (provenance === "general-context" || provenance === "placeholder") return true;
+  if (provenance === "general-context") return true;
   if (!hasSpecificDetails) return true;
   
   return false;
@@ -92,11 +92,6 @@ function generateReliableContext(
         "but based on what we know about art from this era,",
         "but here's the general understanding of this type of work.",
       ],
-      "placeholder": [
-        "but here's what we generally know about this period in art history.",
-        "but based on the broader context of this artistic movement,",
-        "but here's what scholars typically say about works like this.",
-      ],
     },
     es: {
       "museum-verified": [
@@ -114,11 +109,6 @@ function generateReliableContext(
         "pero basado en lo que sabemos sobre el arte de esta época,",
         "pero esta es la comprensión general de este tipo de obra.",
       ],
-      "placeholder": [
-        "pero esto es lo que generalmente sabemos sobre este período en la historia del arte.",
-        "pero basado en el contexto más amplio de este movimiento artístico,",
-        "pero esto es lo que los académicos típicamente dicen sobre obras como esta.",
-      ],
     },
     he: {
       "museum-verified": [
@@ -135,11 +125,6 @@ function generateReliableContext(
         "אבל הנה מה שהיסטוריונים בדרך כלל מסכימים לגבי התקופה הזו.",
         "אבל על סמך מה שאנחנו יודעים על אמנות מתקופה זו,",
         "אבל הנה ההבנה הכללית של סוג זה של יצירה.",
-      ],
-      "placeholder": [
-        "אבל הנה מה שאנחנו בדרך כלל יודעים על התקופה הזו בהיסטוריה של האמנות.",
-        "אבל על סמך ההקשר הרחב יותר של התנועה האמנותית הזו,",
-        "אבל הנה מה שחוקרים בדרך כלל אומרים על יצירות כאלה.",
       ],
     },
   };

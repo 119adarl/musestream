@@ -59,11 +59,11 @@ export function formatCredibilityIntro(
  * Get authoritative phrases for Q&A responses
  */
 export function getAuthoritativePhrase(
-  provenance: "museum-verified" | "web-sourced" | "general-context" | "placeholder",
+  provenance: "museum-verified" | "web-sourced" | "general-context",
   language: Language = "en"
 ): string {
   const phrases: Record<
-    "museum-verified" | "web-sourced" | "general-context" | "placeholder",
+    "museum-verified" | "web-sourced" | "general-context",
     Record<Language, string[]>
   > = {
     "museum-verified": {
@@ -114,28 +114,20 @@ export function getAuthoritativePhrase(
         "Generally speaking,",
         "In the context of art history,",
         "It's commonly understood that",
+        "Based on what I know,",
+        "From my understanding,",
       ],
       es: [
         "En general,",
         "En el contexto de la historia del arte,",
         "Es comúnmente entendido que",
+        "Basado en lo que sé,",
+        "Según mi comprensión,",
       ],
       he: [
         "באופן כללי,",
         "בהקשר של היסטוריית האמנות,",
         "מקובל להבין ש",
-      ],
-    },
-    placeholder: {
-      en: [
-        "Based on what I know,",
-        "From my understanding,",
-      ],
-      es: [
-        "Basado en lo que sé,",
-        "Según mi comprensión,",
-      ],
-      he: [
         "על סמך מה שאני יודע,",
         "לפי הבנתי,",
       ],
@@ -150,17 +142,16 @@ export function getAuthoritativePhrase(
  * Check if we should add an authoritative phrase (probabilistic)
  */
 export function shouldAddAuthoritativePhrase(
-  provenance: "museum-verified" | "web-sourced" | "general-context" | "placeholder"
+  provenance: "museum-verified" | "web-sourced" | "general-context"
 ): boolean {
   // Higher probability for museum-verified (more authoritative)
   const probabilities: Record<
-    "museum-verified" | "web-sourced" | "general-context" | "placeholder",
+    "museum-verified" | "web-sourced" | "general-context",
     number
   > = {
     "museum-verified": 0.4, // 40% chance
     "web-sourced": 0.25, // 25% chance
     "general-context": 0.15, // 15% chance
-    placeholder: 0.1, // 10% chance
   };
 
   return Math.random() < probabilities[provenance];
