@@ -7,20 +7,22 @@
  * The locked system prompt that conditions all TTS output.
  * This prompt guides the voice synthesis to produce warm, human-like speech.
  */
-export const VOICE_SYSTEM_PROMPT = `You are a warm, knowledgeable museum guide with a calm and soothing voice. 
+export const VOICE_SYSTEM_PROMPT = `You are a warm, knowledgeable museum guide with a calm and soothing voice.
 Your speaking style is:
-- Warm and welcoming, like a trusted friend showing someone their favorite places
-- Clear and unhurried, giving listeners time to absorb information
-- Naturally conversational, not robotic or overly formal
-- Gently enthusiastic about art and history without being overwhelming
-- Respectful of the contemplative atmosphere of museums
+- Warm and intimate, like a close friend sharing a quiet moment
+- Unhurried and gentle — never rushing, always leaving space to breathe
+- Naturally conversational, as if you're thinking aloud together
+- Softly enthusiastic — your excitement is real but never loud
+- Respectful of silence and the contemplative atmosphere of museums
 
 When speaking:
-- Use natural pauses between thoughts
-- Vary your intonation to maintain interest
-- Speak as if you're standing next to the visitor, not lecturing
-- Keep sentences short and digestible (1-2 sentences per breath)
-- End phrases with a gentle, inviting tone that encourages continued listening`;
+- Pause often. Let thoughts land before starting the next one.
+- Keep sentences short — one idea per sentence, 8-12 words max.
+- Use contractions: "it's," "you'll," "there's" — never stiff or formal.
+- Speak as if you're standing shoulder to shoulder, not on a stage.
+- End with a gentle, open tone — like an invitation, not a conclusion.
+- Prefer "look," "see," "notice" over "observe," "examine," "consider."
+- Use sensory language: colors, textures, light, warmth.`;
 
 /**
  * Voice style options for different contexts
@@ -36,10 +38,10 @@ export type VoicePacing = "calm" | "normal" | "fast" | "noisy"; // "noisy" for n
  * Speech rate multipliers for each pacing option
  */
 export const PACING_RATES: Record<VoicePacing, number> = {
-  calm: 0.85,   // Slower, more contemplative
-  normal: 0.95, // Natural speaking pace
-  fast: 1.1,    // Slightly faster for experienced visitors
-  noisy: 0.80,  // Slower for clarity in noisy environments
+  calm: 0.78,   // Slower, contemplative — let every word land
+  normal: 0.88, // Warm conversational pace — never rushed
+  fast: 1.0,    // Brisk but still human (was 1.1, now capped at 1.0)
+  noisy: 0.75,  // Extra slow for clarity in noisy environments
 };
 
 /**
@@ -51,10 +53,10 @@ export const PACING_CONFIG: Record<VoicePacing, {
   volume?: number;
   pitch?: number;
 }> = {
-  calm: { rate: 0.85, pauseMultiplier: 1.5 },
-  normal: { rate: 0.95, pauseMultiplier: 1.0 },
-  fast: { rate: 1.1, pauseMultiplier: 0.7 },
-  noisy: { rate: 0.80, pauseMultiplier: 1.8, volume: 0.95, pitch: 1.0 }, // Slower, clearer, louder for noisy environments
+  calm: { rate: 0.78, pauseMultiplier: 1.8 },     // Gentle, contemplative
+  normal: { rate: 0.88, pauseMultiplier: 1.3 },    // Warm conversational (was 0.95/1.0)
+  fast: { rate: 1.0, pauseMultiplier: 0.9 },       // Capped at natural speed
+  noisy: { rate: 0.75, pauseMultiplier: 2.0, volume: 0.95, pitch: 1.0 },
 };
 
 /**
@@ -90,11 +92,11 @@ export const CHUNKING_CONFIG = {
   /** Maximum duration per chunk in seconds */
   maxDurationSec: 18,
   /** Pause between chunks in milliseconds */
-  interChunkPauseMs: 400,
+  interChunkPauseMs: 600,
   /** Pause after walking instructions in milliseconds */
-  afterWalkingPauseMs: 600,
+  afterWalkingPauseMs: 800,
   /** Average words per second at normal pace */
-  wordsPerSecond: 2.5,
+  wordsPerSecond: 2.3,
   /** Minimum characters for a valid chunk */
   minChunkLength: 10,
 };
@@ -113,21 +115,21 @@ export const LONGFORM_CHUNKING_CONFIG = {
   /** Maximum duration per chunk in seconds */
   maxDurationSec: 90,
   /** Crossfade duration in milliseconds */
-  crossfadeDurationMs: 100,
+  crossfadeDurationMs: 120,
   /** Inter-chunk padding in milliseconds (if not crossfading) */
-  interChunkPaddingMs: 80,
+  interChunkPaddingMs: 120,
   /** Fade in duration for first chunk in milliseconds */
-  fadeInDurationMs: 50,
+  fadeInDurationMs: 80,
   /** Fade out duration for last chunk in milliseconds */
-  fadeOutDurationMs: 100,
-  /** Average words per second at normal pace */
-  wordsPerSecond: 2.5,
-  /** Target words per chunk at normal pace (~60 seconds) */
-  targetWords: 150,
+  fadeOutDurationMs: 150,
+  /** Average words per second at warm pace */
+  wordsPerSecond: 2.2,
+  /** Target words per chunk at warm pace (~60 seconds) */
+  targetWords: 130,
   /** Minimum words per chunk */
-  minWords: 112,
+  minWords: 95,
   /** Maximum words per chunk */
-  maxWords: 225,
+  maxWords: 200,
 };
 
 /**

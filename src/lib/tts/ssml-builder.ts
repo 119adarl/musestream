@@ -57,18 +57,18 @@ export interface SSMLSegment {
 // CONSTANTS
 // =============================================================================
 
-/** Standard pause durations */
+/** Standard pause durations — tuned for warm, unhurried delivery */
 const PAUSE = {
-  /** Comma pause: 150ms */
-  COMMA: "150ms",
-  /** Sentence pause: 350ms */
-  SENTENCE: "350ms",
-  /** Paragraph pause: 500ms */
-  PARAGRAPH: "500ms",
-  /** Transition pause: 700ms */
-  TRANSITION: "700ms",
-  /** Contemplation pause: 1.5s */
-  CONTEMPLATION: "1500ms",
+  /** Comma pause: 250ms (was 150ms) — breathe between clauses */
+  COMMA: "250ms",
+  /** Sentence pause: 500ms (was 350ms) — let each thought land */
+  SENTENCE: "500ms",
+  /** Paragraph pause: 800ms (was 500ms) — room to absorb */
+  PARAGRAPH: "800ms",
+  /** Transition pause: 1s (was 700ms) — clear shift in topic */
+  TRANSITION: "1000ms",
+  /** Contemplation pause: 2.2s (was 1.5s) — space for feeling */
+  CONTEMPLATION: "2200ms",
   /** Intentional silence: 5s */
   SILENCE: "5000ms",
 };
@@ -290,14 +290,12 @@ export function buildStopNarrationSSML(
   const { stopIndex, totalStops, rate = 1.0, language = "en-US" } = options;
 
   // Adjust rate based on position in tour
-  // Early stops: slightly faster (engaging)
-  // Middle stops: normal
-  // Late stops: slightly slower (contemplative)
+  // Early stops: warm and inviting (no speed-up)
+  // Middle stops: natural pace
+  // Late stops: slower, more contemplative
   let adjustedRate = rate;
-  if (stopIndex < totalStops * 0.25) {
-    adjustedRate = rate * 1.05; // Slightly faster for early stops
-  } else if (stopIndex > totalStops * 0.75) {
-    adjustedRate = rate * 0.95; // Slightly slower for late stops
+  if (stopIndex > totalStops * 0.75) {
+    adjustedRate = rate * 0.93; // Slower for late stops — wind down gently
   }
 
   return wrapInSSML(narration, {

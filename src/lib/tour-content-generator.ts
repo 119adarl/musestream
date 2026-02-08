@@ -5030,25 +5030,24 @@ function generateSpokenNarration(
   // Each part should flow into the next with natural transitions.
   const proseParts: string[] = [];
   
-  // Opening - Name the piece and establish presence (warm, inviting)
-  // This sets up what we're about to explore together
+  // Opening - Name the piece warmly (short, intimate)
   if (language === "he") {
     if (artist) {
-      proseParts.push(`זה ${displayName}, יצירה של ${artist}.`);
+      proseParts.push(`זה ${displayName}... של ${artist}.`);
     } else {
-      proseParts.push(`בואו נכיר את ${displayName}.`);
+      proseParts.push(`בוא נסתכל על ${displayName}.`);
     }
   } else if (language === "es") {
     if (artist) {
-      proseParts.push(`Esta es ${displayName}, de ${artist}.`);
+      proseParts.push(`Mira... esta es ${displayName}, de ${artist}.`);
     } else {
-      proseParts.push(`Permíteme presentarte ${displayName}.`);
+      proseParts.push(`Mira esto. ${displayName}.`);
     }
   } else {
     if (artist) {
-      proseParts.push(`This is ${displayName}, by ${artist}.`);
+      proseParts.push(`This is ${displayName}... by ${artist}.`);
     } else {
-      proseParts.push(`Let me introduce you to ${displayName}.`);
+      proseParts.push(`Look at this. ${displayName}.`);
     }
   }
   
@@ -5087,14 +5086,14 @@ function generateSpokenNarration(
   let narration = proseParts.join(" ");
   const words = narration.split(/\s+/);
   
-  // If too short (under 75 words), expand the human story
-  if (words.length < 75 && storySentences.length > 2) {
-    const additionalStory = storySentences.slice(2, 4).join(" ").trim();
+  // If too short (under 60 words), expand the human story
+  if (words.length < 60 && storySentences.length > 2) {
+    const additionalStory = storySentences.slice(2, 3).join(" ").trim();
     narration = narration.replace(storyCore, storyCore + " " + additionalStory);
   }
   
-  // If too long (over 165 words), trim from middle
-  if (words.length > 165) {
+  // If too long (over 120 words), trim aggressively — shorter is warmer
+  if (words.length > 120) {
     // Remove the notice section to shorten
     if (noticeSentences[0]) {
       narration = narration.replace(noticeSentences[0].trim(), "");

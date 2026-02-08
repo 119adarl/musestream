@@ -124,12 +124,14 @@ function stripSSML(text: string): string {
   let cleaned = text.replace(/<\/?speak>/g, "");
   
   // Convert <break time="..."/> to ellipses for pauses
+  // ElevenLabs respects ellipses — more dots = longer pause
   cleaned = cleaned.replace(/<break\s+time="(\d+)(ms|s)"\s*\/?>/g, (_, time, unit) => {
     const ms = unit === "s" ? parseInt(time) * 1000 : parseInt(time);
-    // Use ellipses for pauses (ElevenLabs respects these)
-    if (ms < 300) return " ";
-    if (ms < 700) return "... ";
-    return "...... ";
+    if (ms < 200) return " ";
+    if (ms < 500) return "... ";          // Short breath
+    if (ms < 1000) return "...... ";      // Natural pause
+    if (ms < 2000) return "......... ";   // Contemplative pause
+    return "............ ";               // Long, intentional silence
   });
   
   // Remove other SSML tags but keep content

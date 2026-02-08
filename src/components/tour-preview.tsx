@@ -133,7 +133,7 @@ export function TourPreview({
       // Fallback
       const utterance = new SpeechSynthesisUtterance(textToSpeak);
       utterance.lang = language === "es" ? "es-ES" : language === "he" ? "he-IL" : "en-US";
-      utterance.rate = 0.9;
+      utterance.rate = 0.85;
       utterance.onend = () => setIsPreviewPlaying(false);
       utterance.onerror = () => setIsPreviewPlaying(false);
       window.speechSynthesis.speak(utterance);

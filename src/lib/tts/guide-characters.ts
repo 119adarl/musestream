@@ -108,19 +108,19 @@ export const GUIDE_CHARACTERS: Record<GuideCharacter, GuideCharacterInfo> = {
     voicePersonality: "warm",
     preferredGender: "female",
     voiceSettings: {
-      stability: 0.65,
+      stability: 0.70,         // Slightly higher for warmth consistency
       similarity_boost: 0.75,
-      style: 0.45,
+      style: 0.50,             // A touch more expressive
       use_speaker_boost: true,
     },
     ssmlStyle: {
-      rate: 0.95,              // Slightly slower for warmth
+      rate: 0.87,              // Unhurried, gentle pace
       pitch: "+2%",            // Slightly higher for friendliness
       volume: "medium",
       emphasisLevel: "moderate",
-      pauseMultiplier: 1.1,    // Slightly longer pauses
+      pauseMultiplier: 1.4,    // Generous pauses — let thoughts land
       addContemplativePauses: true,
-      wordsPerMinute: 140,
+      wordsPerMinute: 125,     // Slower, more intimate
     },
     bestFor: ["solo visitors", "first-time museumgoers", "relaxed visits"],
   },
@@ -149,19 +149,19 @@ export const GUIDE_CHARACTERS: Record<GuideCharacter, GuideCharacterInfo> = {
     voicePersonality: "professional",
     preferredGender: "male",
     voiceSettings: {
-      stability: 0.80,
+      stability: 0.82,
       similarity_boost: 0.75,
-      style: 0.25, // Less expressive, more consistent
+      style: 0.30,             // Slightly warmer authority
       use_speaker_boost: true,
     },
     ssmlStyle: {
-      rate: 0.90,              // Measured, unhurried pace
+      rate: 0.84,              // Measured, deeply unhurried
       pitch: "-3%",            // Slightly lower for authority
       volume: "medium",
       emphasisLevel: "reduced", // Subtle emphasis
-      pauseMultiplier: 1.2,    // Longer pauses for clarity
+      pauseMultiplier: 1.5,    // Generous pauses for reflection
       addContemplativePauses: true,
-      wordsPerMinute: 130,
+      wordsPerMinute: 118,     // Slower, more thoughtful
     },
     bestFor: ["art history students", "serious collectors", "in-depth study"],
   },
@@ -190,19 +190,19 @@ export const GUIDE_CHARACTERS: Record<GuideCharacter, GuideCharacterInfo> = {
     voicePersonality: "narrator",
     preferredGender: "female",
     voiceSettings: {
-      stability: 0.50,
+      stability: 0.55,         // Slightly more stable for clarity
       similarity_boost: 0.80,
-      style: 0.75, // Highly expressive
+      style: 0.75,             // Highly expressive
       use_speaker_boost: true,
     },
     ssmlStyle: {
-      rate: 1.0,               // Dynamic pacing varies within narration
+      rate: 0.92,              // Slightly slower — drama needs room to breathe
       pitch: "0%",             // Natural, varies with emotion
       volume: "medium",
       emphasisLevel: "strong", // Strong emphasis on key moments
-      pauseMultiplier: 1.0,    // Natural pauses
+      pauseMultiplier: 1.3,    // Dramatic pauses between beats
       addContemplativePauses: true,
-      wordsPerMinute: 150,
+      wordsPerMinute: 135,     // Slower, lets drama build
     },
     bestFor: ["narrative lovers", "emotional experiences", "memorable visits"],
   },
@@ -231,19 +231,19 @@ export const GUIDE_CHARACTERS: Record<GuideCharacter, GuideCharacterInfo> = {
     voicePersonality: "energetic",
     preferredGender: "male",
     voiceSettings: {
-      stability: 0.45,
+      stability: 0.50,         // Slightly higher for clarity
       similarity_boost: 0.85,
-      style: 0.85, // Very expressive and dynamic
+      style: 0.80,             // Still dynamic but clearer
       use_speaker_boost: true,
     },
     ssmlStyle: {
-      rate: 1.05,              // Slightly faster, energetic
+      rate: 0.95,              // Energetic but not rushed
       pitch: "+5%",            // Higher, more excited
       volume: "loud",          // More projection
       emphasisLevel: "strong", // Enthusiastic emphasis
-      pauseMultiplier: 0.9,    // Shorter pauses, keep momentum
+      pauseMultiplier: 1.1,    // Brief pauses — keep energy but breathe
       addContemplativePauses: false,
-      wordsPerMinute: 165,
+      wordsPerMinute: 148,     // Slower than before, still lively
     },
     bestFor: ["families with kids", "groups", "casual visitors"],
   },
@@ -368,24 +368,24 @@ export function createVoiceProfileForCharacter(
 export function getPreviewTextForCharacter(character: GuideCharacter, language: Language = "en"): string {
   const samples: Record<GuideCharacter, Record<Language, string>> = {
     warm: {
-      en: "Come stand with me here for a moment. See how the light catches the brushstrokes? That's what I love about this piece.",
-      es: "Ven, quédate aquí conmigo un momento. ¿Ves cómo la luz captura las pinceladas? Eso es lo que me encanta de esta obra.",
-      he: "בוא עמוד כאן איתי לרגע. רואה איך האור תופס את משיכות המכחול? זה מה שאני אוהב ביצירה הזו.",
+      en: "Stand here with me a moment... See that light on the brushstrokes? That's what I love about this one.",
+      es: "Quédate aquí conmigo un momento... ¿Ves esa luz en las pinceladas? Eso es lo que me encanta.",
+      he: "עמוד כאן איתי רגע... רואה את האור על המכחול? זה מה שאני אוהב כאן.",
     },
     professional: {
-      en: "This work exemplifies the artist's mature period, demonstrating a masterful command of light and shadow. Notice the compositional balance.",
-      es: "Esta obra ejemplifica el período maduro del artista, demostrando un dominio magistral de la luz y la sombra.",
-      he: "יצירה זו מדגימה את תקופת הבגרות של האמן, ומפגינה שליטה מופתית באור ובצל.",
+      en: "This is the artist's mature period. Look at the light here... and the shadow. There's a real balance.",
+      es: "Este es el período maduro del artista. Mira la luz aquí... y la sombra. Hay un equilibrio real.",
+      he: "זו תקופת הבגרות של האמן. תסתכל על האור כאן... ועל הצל. יש כאן איזון אמיתי.",
     },
     storyteller: {
-      en: "Picture this: It's 1889, and the artist stands before this very canvas, heart racing, knowing this moment would define everything.",
-      es: "Imagina esto: Es 1889, y el artista está frente a este mismo lienzo, con el corazón acelerado, sabiendo que este momento lo definiría todo.",
-      he: "דמיין לעצמך: שנת 1889, והאמן עומד מול הקנבס הזה ממש, ליבו פועם, יודע שהרגע הזה יגדיר הכל.",
+      en: "It's 1889. The artist stands right here... heart racing. This moment would change everything.",
+      es: "Es 1889. El artista está justo aquí... con el corazón acelerado. Este momento lo cambiaría todo.",
+      he: "שנת 1889. האמן עומד ממש כאן... ליבו פועם. הרגע הזה ישנה הכל.",
     },
     enthusiastic: {
-      en: "Oh, you're going to love this one! See those colors? The artist basically invented a whole new way of seeing the world. How cool is that?",
-      es: "¡Oh, te va a encantar esta! ¿Ves esos colores? El artista básicamente inventó una forma completamente nueva de ver el mundo. ¿Qué genial, no?",
-      he: "אוי, אתה הולך לאהוב את זה! רואה את הצבעים האלה? האמן בעצם המציא דרך חדשה לגמרי לראות את העולם. כמה מגניב זה?",
+      en: "Oh, you'll love this! See those colors? The artist invented a whole new way of seeing. How cool is that?",
+      es: "¡Te va a encantar! ¿Ves esos colores? El artista inventó una forma nueva de ver. ¿Genial, no?",
+      he: "אתה הולך לאהוב את זה! רואה את הצבעים? האמן המציא דרך חדשה לראות. כמה מגניב!",
     },
   };
   

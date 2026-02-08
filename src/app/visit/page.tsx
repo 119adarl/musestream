@@ -95,7 +95,7 @@ function speakBrowserTTS(text: string, lang: string) {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang === "es" ? "es-ES" : lang === "he" ? "he-IL" : "en-US";
-    u.rate = 0.92;
+    u.rate = 0.85;
     u.pitch = 1.0;
     window.speechSynthesis.speak(u);
   } catch {

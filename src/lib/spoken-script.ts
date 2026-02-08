@@ -383,12 +383,12 @@ export const SPOKEN_CHUNK_CONFIG = {
   minDurationSec: 10,
   /** Maximum duration per chunk */
   maxDurationSec: 18,
-  /** Average words per second at normal pace */
-  wordsPerSecond: 2.5,
-  /** Pause between chunks in ms */
-  interChunkPauseMs: 400,
+  /** Average words per second at warm pace */
+  wordsPerSecond: 2.2,
+  /** Pause between chunks in ms — generous for warmth */
+  interChunkPauseMs: 600,
   /** Pause after walking instruction in ms */
-  afterWalkingPauseMs: 600,
+  afterWalkingPauseMs: 800,
 };
 
 /**
@@ -404,35 +404,35 @@ const OPENERS: Record<Language, {
 }> = {
   en: {
     firstStop: [
-      "Welcome! I'm so glad you're here. Let me start by showing you",
-      "Alright, let's do this. Come with me — I want to show you",
-      "Great to have you! Stand here with me. Our first stop is",
-      "Welcome. I've been looking forward to this. Let's start with",
+      "Welcome... I'm glad you're here. Let me show you",
+      "Hey, come with me. I want you to see",
+      "So glad you made it. Our first stop is",
+      "Welcome. I've been waiting for this. Let's start with",
     ],
     highlights: [
-      "Stand with me here. This is",
-      "Come look at this with me —",
-      "Right here. I want you to see",
-      "Let me show you something. This is",
-      "Here's what I've been waiting to show you —",
+      "Stand here with me... This is",
+      "Come look at this —",
+      "Right here. See this?",
+      "Let me show you this. It's",
+      "Here's what I wanted to show you —",
     ],
     deep: [
-      "Let's slow down here. I want to spend some time with",
-      "Okay, this is the good stuff. Stay with me.",
-      "This one's special to me. Let me tell you why.",
-      "Take a breath with me here. This deserves our attention.",
+      "Let's slow down here...",
+      "Okay. This is the good stuff.",
+      "This one's special to me.",
+      "Take a breath here. This one deserves it.",
     ],
     chill: [
-      "Oh, I love this one. Come look —",
-      "Check this out with me —",
-      "Here's a favorite of mine.",
-      "There's something worth seeing here. Let me show you.",
+      "Oh, I love this one —",
+      "Look at this with me —",
+      "This is a favorite of mine.",
+      "There's something lovely here.",
     ],
     transition: [
-      "Ready? Let me take you to",
-      "Come with me this way. I want to show you",
-      "Our next stop is just over here —",
-      "Walk with me. There's something I want you to see.",
+      "Ready? Come this way —",
+      "Walk with me. I want to show you something.",
+      "Our next one is just over here —",
+      "Come. There's something you'll like.",
     ],
   },
   es: {
@@ -538,13 +538,13 @@ const ARRIVAL_PHRASES: Record<Language, string[]> = {
  */
 const LOOK_AT_PHRASES: Record<Language, string[]> = {
   en: [
-    "Turn with me slightly to the left...",
-    "Look straight ahead with me...",
-    "Now turn your gaze to the right — see it?",
-    "Look up there with me...",
-    "Right here — let me show you...",
-    "See that piece right in front of us?",
-    "I want to point your attention here...",
+    "Look to the left with me...",
+    "Look straight ahead...",
+    "See it there, to the right?",
+    "Look up...",
+    "Right here...",
+    "See that, right in front of us?",
+    "Look here...",
   ],
   es: [
     "Gira conmigo ligeramente a la izquierda...",
@@ -570,12 +570,12 @@ const LOOK_AT_PHRASES: Record<Language, string[]> = {
  */
 const TRANSITION_PHRASES: Record<Language, string[]> = {
   en: [
-    "Ready? Let's walk together to the next piece...",
-    "Come with me this way — there's something I want to show you...",
-    "Follow me over here... I think you're going to like this...",
-    "Let's move on — I'm excited to show you what's next...",
-    "Walk with me... our next stop is one of my favorites...",
-    "This way with me... we're heading somewhere special...",
+    "Ready? Let's walk...",
+    "Come this way — there's something you'll like.",
+    "Follow me... you'll love this next one.",
+    "Let's keep going...",
+    "Walk with me. This next one's a favorite.",
+    "This way... somewhere special.",
   ],
   es: [
     "¿Listo? Caminemos juntos a la siguiente pieza...",
