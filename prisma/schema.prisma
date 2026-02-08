@@ -29,6 +29,10 @@ model Museum {
   apiEndpoint       String?  // If museum has public API
   iiifManifest      String?  // IIIF collection manifest URL
   
+  // Geolocation (for nearby search)
+  latitude          Float?
+  longitude         Float?
+  
   // Museum layout and visitor info
   openingHours      String?  // JSON string of hours by day
   layoutNotes       String?  // General layout/navigation notes

@@ -89,7 +89,9 @@ export class ConnectivityMonitor {
       this.latencyMs = latency;
       
       if (!response.ok) {
-        this.state = "intermittent";
+        // Server responded but with an error - still online
+        this.state = "online";
+        this.lastOnlineAt = new Date();
       } else if (latency > 2000) {
         this.state = "slow";
       } else {
@@ -97,9 +99,12 @@ export class ConnectivityMonitor {
         this.lastOnlineAt = new Date();
       }
     } catch {
-      // Network error or timeout
+      // Network error or timeout - but trust navigator.onLine
+      // In dev mode, ping failures are common (CORS, sandbox, etc.)
       if (navigator.onLine) {
-        this.state = "intermittent";
+        // Trust the browser - if navigator says online, assume online
+        this.state = "online";
+        this.lastOnlineAt = new Date();
       } else {
         this.state = "offline";
       }

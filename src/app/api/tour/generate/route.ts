@@ -460,7 +460,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         title: obj.title,
         artist: obj.artist || undefined,
         description: obj.description || obj.shortDescription || `A remarkable ${obj.objectType || "work"} in the collection.`,
-        location: obj.department || undefined,
+        location: obj.department || "Gallery",
         floor: undefined, // Not directly available in MuseumObject
         section: obj.department || undefined,
         period: obj.period || undefined,
@@ -473,7 +473,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       // Fall back to synced/static data
       exhibitCandidates = convertToExhibitCandidates(
         syncedMuseum as { sections: MuseumSectionData[] } | null,
-        staticMuseum
+        staticMuseum || null
       );
     }
     

@@ -47,7 +47,7 @@ export function PreferencesDialog({ open, onOpenChange }: PreferencesDialogProps
   if (loading) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-[500px] rounded-xl">
+        <DialogContent className="max-w-[430px] w-full rounded-xl">
           <div className="flex items-center justify-center py-8">
             <Loader2 className="w-6 h-6 animate-spin text-[var(--sage)]" />
           </div>
@@ -63,7 +63,7 @@ export function PreferencesDialog({ open, onOpenChange }: PreferencesDialogProps
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px] rounded-xl max-h-[80vh] overflow-y-auto">
+      <DialogContent className="max-w-[430px] w-full rounded-xl max-h-[80vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Your Preferences</DialogTitle>
           <DialogDescription>
@@ -147,13 +147,13 @@ export function PreferencesDialog({ open, onOpenChange }: PreferencesDialogProps
           )}
         </div>
 
-        <DialogFooter className="flex-col sm:flex-row gap-2">
+        <DialogFooter className="flex-col gap-2">
           {hasPreferences && (
             <Button
               variant="destructive"
               onClick={handleClear}
               disabled={isClearing}
-              className="w-full sm:w-auto"
+              className="w-full"
             >
               {isClearing ? (
                 <>
@@ -171,7 +171,7 @@ export function PreferencesDialog({ open, onOpenChange }: PreferencesDialogProps
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="w-full sm:w-auto"
+            className="w-full"
           >
             Close
           </Button>

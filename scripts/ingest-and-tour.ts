@@ -184,7 +184,7 @@ async function ingestAIC(): Promise<{ museumId: string; objectCount: number }> {
       department: a.department_title || undefined,
       culture: a.place_of_origin || undefined,
       objectType: a.artwork_type_title || undefined,
-      isOnView: a.is_on_view,
+      isOnView: true, // API query already filters for is_on_view=true
       primaryImageUrl: a.image_id ? `${iiifUrl}/${a.image_id}/full/843,/0/default.jpg` : undefined,
       thumbnailUrl: a.image_id ? `${iiifUrl}/${a.image_id}/full/200,/0/default.jpg` : undefined,
       dataSource: "museum-api",

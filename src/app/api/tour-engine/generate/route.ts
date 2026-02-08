@@ -24,7 +24,8 @@ import {
  */
 export async function POST(req: NextRequest) {
   const startTime = Date.now();
-  const language = (req.headers.get("x-language") || "en") as "en" | "es" | "he" | "fr" | "de" | "zh" | "ja" | "ar";
+  const rawLang = req.headers.get("x-language") || "en";
+  const language = (["en", "es", "he"].includes(rawLang) ? rawLang : "en") as "en" | "es" | "he";
   
   try {
     const body = await req.json();
@@ -109,14 +110,21 @@ export async function POST(req: NextRequest) {
     // Generate the tour
     const tour = await engine.generate(tourRequest);
     
-    // Persist to database
+    // Persist to database — create VisitPlan then VisitSession
+    const visitPlanRecord = await prisma.visitPlan.create({
+      data: {
+        museumId: tourRequest.museumId,
+        museumName: tour.museum.name,
+        estimatedDurationMin: tour.estimatedDurationMin,
+        preferences: JSON.stringify(tourRequest.preferences),
+      },
+    });
+    
     const session = await prisma.visitSession.create({
       data: {
         visitorId,
-        museumId: tourRequest.museumId,
-        visitPlan: tour as object,
+        visitPlanId: visitPlanRecord.id,
         status: "active",
-        language,
       },
     });
     

@@ -86,7 +86,7 @@ export function InspirationCard({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="text-2xl md:text-3xl font-serif font-bold mb-3 leading-tight"
+          className="text-2xl font-serif font-bold mb-3 leading-tight"
         >
           {inspiration.headline}
         </motion.h2>
@@ -285,7 +285,7 @@ export function InspirationModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm p-4"
           onClick={onClose}
         >
           <motion.div

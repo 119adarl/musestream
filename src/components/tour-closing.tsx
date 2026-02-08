@@ -110,7 +110,7 @@ export function TourClosing({
       </div>
       
       {/* Content */}
-      <div className="relative flex-1 flex flex-col items-center justify-center p-6 sm:p-12 max-w-2xl mx-auto">
+      <div className="relative flex-1 flex flex-col items-center justify-center p-6 mx-auto w-full">
         {/* Progress dots */}
         <div className="absolute top-8 left-1/2 -translate-x-1/2 flex gap-2">
           {sections.map((_, i) => (
@@ -171,7 +171,7 @@ export function TourClosing({
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     transition={{ delay: 0.3 }}
-                    className="text-xl sm:text-2xl text-stone-100 font-light leading-relaxed"
+                    className="text-xl text-stone-100 font-light leading-relaxed"
                   >
                     {section.content}
                   </motion.p>

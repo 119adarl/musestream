@@ -93,7 +93,7 @@ function StepIndicator({ currentStep }: { currentStep: Step }) {
             )}
           </div>
           <span
-            className={`ml-2 text-sm hidden sm:inline ${
+            className={`ml-2 text-xs ${
               currentStep >= step.num
                 ? "text-foreground font-medium"
                 : "text-muted-foreground"

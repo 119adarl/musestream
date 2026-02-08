@@ -7,6 +7,7 @@ import { ErrorBoundary } from "@/components/error-boundary";
 import { OfflineIndicator } from "@/components/offline-indicator";
 import { AccessibilityProvider } from "@/lib/accessibility/context";
 import { SkipToMainContent } from "@/lib/accessibility/screen-reader-utils";
+import { MobileFrame } from "@/components/mobile-frame";
 
 const dmSans = DM_Sans({
   variable: "--font-dm-sans",
@@ -46,17 +47,19 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body
-        className={`${dmSans.variable} ${dmSerif.variable} font-sans antialiased`}
+        className={`${dmSans.variable} ${dmSerif.variable} font-sans antialiased mobile-only`}
       >
         <ErrorBoundary>
           <MobileProvider>
             <AccessibilityProvider>
               <I18nProvider>
-                <SkipToMainContent />
-                <OfflineIndicator />
-                <main id="main-content" tabIndex={-1}>
-                  {children}
-                </main>
+                <MobileFrame>
+                  <SkipToMainContent />
+                  <OfflineIndicator />
+                  <main id="main-content" tabIndex={-1}>
+                    {children}
+                  </main>
+                </MobileFrame>
               </I18nProvider>
             </AccessibilityProvider>
           </MobileProvider>

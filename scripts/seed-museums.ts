@@ -232,7 +232,7 @@ async function ingestAIC() {
       confidence: 0.95,
     }));
     
-    await prisma.museumObject.createMany({ data: objects, skipDuplicates: true });
+    await prisma.museumObject.createMany({ data: objects });
     totalArtworks += artworksData.data.length;
     console.log(`  Page ${page}: +${artworksData.data.length} artworks (total: ${totalArtworks})`);
     
