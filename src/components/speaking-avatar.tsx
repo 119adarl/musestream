@@ -35,7 +35,7 @@ export interface SpeakingAvatarProps {
   /** Whether processing/thinking */
   isThinking?: boolean;
   /** Size of the avatar */
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   /** Progress through current narration (0-1) */
   progress?: number;
   /** Tour progress (0-1) - affects visual warmth */
@@ -66,6 +66,12 @@ const SIZES = {
     innerRing: 68,
     core: 56,
     glowSpread: 16,
+  },
+  xl: {
+    container: 160,
+    innerRing: 136,
+    core: 112,
+    glowSpread: 24,
   },
 };
 
@@ -268,10 +274,10 @@ export function SpeakingAvatar({
 // VOICE VISUALIZATION - Speaking state
 // =============================================================================
 
-function VoiceVisualization({ size }: { size: "sm" | "md" | "lg" }) {
-  const barCount = size === "sm" ? 3 : size === "md" ? 4 : 5;
-  const barWidth = size === "sm" ? 2 : 2.5;
-  const maxHeight = size === "sm" ? 12 : size === "md" ? 16 : 20;
+function VoiceVisualization({ size }: { size: "sm" | "md" | "lg" | "xl" }) {
+  const barCount = size === "sm" ? 3 : size === "md" ? 4 : size === "lg" ? 5 : 7;
+  const barWidth = size === "sm" ? 2 : size === "xl" ? 3.5 : 2.5;
+  const maxHeight = size === "sm" ? 12 : size === "md" ? 16 : size === "lg" ? 20 : 32;
   
   return (
     <div className="flex items-center justify-center gap-[3px]">
@@ -305,8 +311,8 @@ function VoiceVisualization({ size }: { size: "sm" | "md" | "lg" }) {
 // LISTENING INDICATOR - Receptive state
 // =============================================================================
 
-function ListeningIndicator({ size }: { size: "sm" | "md" | "lg" }) {
-  const ringSize = size === "sm" ? 16 : size === "md" ? 22 : 28;
+function ListeningIndicator({ size }: { size: "sm" | "md" | "lg" | "xl" }) {
+  const ringSize = size === "sm" ? 16 : size === "md" ? 22 : size === "lg" ? 28 : 40;
   
   return (
     <div className="relative" style={{ width: ringSize, height: ringSize }}>
@@ -346,8 +352,8 @@ function ListeningIndicator({ size }: { size: "sm" | "md" | "lg" }) {
 // THINKING INDICATOR - Processing state
 // =============================================================================
 
-function ThinkingIndicator({ size }: { size: "sm" | "md" | "lg" }) {
-  const dotSize = size === "sm" ? 4 : size === "md" ? 5 : 6;
+function ThinkingIndicator({ size }: { size: "sm" | "md" | "lg" | "xl" }) {
+  const dotSize = size === "sm" ? 4 : size === "md" ? 5 : size === "lg" ? 6 : 8;
   
   return (
     <div className="flex items-center justify-center gap-1">
@@ -380,10 +386,10 @@ function IdlePresence({
   size, 
   tourProgress 
 }: { 
-  size: "sm" | "md" | "lg";
+  size: "sm" | "md" | "lg" | "xl";
   tourProgress: number;
 }) {
-  const coreSize = size === "sm" ? 14 : size === "md" ? 18 : 22;
+  const coreSize = size === "sm" ? 14 : size === "md" ? 18 : size === "lg" ? 22 : 32;
   
   // As tour progresses, the idle state shows more "presence"
   // Early: simple dot
