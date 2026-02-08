@@ -28,6 +28,9 @@ import {
   X,
   HelpCircle,
   Check,
+  Footprints,
+  MapPin,
+  Compass,
 } from "lucide-react";
 import { useTour } from "@/hooks/use-tour";
 import { useSession } from "@/hooks/use-session";
@@ -84,21 +87,49 @@ function ErrorState({
   );
 }
 
-// ── Help overlay ─────────────────────────────────────────────────────────────
+// ── Browser TTS helper ───────────────────────────────────────────────────────
 
-function HelpOverlay({
+function speakBrowserTTS(text: string, lang: string) {
+  try {
+    if (typeof window === "undefined" || !window.speechSynthesis) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang === "es" ? "es-ES" : lang === "he" ? "he-IL" : "en-US";
+    u.rate = 0.92;
+    u.pitch = 1.0;
+    window.speechSynthesis.speak(u);
+  } catch {
+    /* Browser TTS unavailable */
+  }
+}
+
+// ── Reorientation sheet ("I'm lost") ─────────────────────────────────────────
+
+function ReorientationSheet({
   sectionHint,
   walkingInstruction,
+  stopTitle,
+  nextSectionHint,
+  nextWalkingInstruction,
+  language,
   onClose,
-  onSpeak,
 }: {
   sectionHint?: string;
   walkingInstruction?: string;
+  stopTitle?: string;
+  nextSectionHint?: string;
+  nextWalkingInstruction?: string;
+  language: string;
   onClose: () => void;
-  onSpeak: (text: string) => void;
 }) {
-  const helpText =
-    walkingInstruction || `Head toward ${sectionHint || "the next gallery"}`;
+  const currentDirection =
+    walkingInstruction ||
+    `Look for ${sectionHint || "the current gallery"}.`;
+
+  const handleSpeak = () => {
+    const text = `You should be near ${sectionHint || "the current gallery"}. ${walkingInstruction || ""} Look for gallery numbers on the walls or ask any museum staff.`;
+    speakBrowserTTS(text, language);
+  };
 
   return (
     <motion.div
@@ -112,37 +143,74 @@ function HelpOverlay({
         initial={{ y: 100, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: 100, opacity: 0 }}
-        className="bg-background rounded-2xl p-6 w-full max-w-sm shadow-xl"
+        className="bg-background rounded-t-2xl rounded-b-xl p-6 w-full max-w-sm shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 className="font-serif text-xl text-foreground mb-4">
-          Finding your way?
-        </h3>
-        <div className="space-y-4">
-          <div className="bg-muted/50 rounded-xl p-4">
-            <p className="text-base text-muted-foreground mb-1">Head toward:</p>
-            <p className="text-xl font-medium text-foreground">
-              {sectionHint || "The next gallery"}
-            </p>
+        {/* Header */}
+        <div className="flex items-center justify-between mb-5">
+          <div className="flex items-center gap-2">
+            <Compass className="w-5 h-5 text-[var(--terracotta)]" />
+            <h3 className="font-serif text-xl text-foreground">
+              Let&apos;s get you back on track
+            </h3>
           </div>
+          <button
+            onClick={onClose}
+            className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-muted"
+            aria-label="Close"
+          >
+            <X className="w-5 h-5 text-muted-foreground" />
+          </button>
+        </div>
+
+        <div className="space-y-4">
+          {/* Where you should be */}
+          <div className="bg-[var(--terracotta)]/5 border border-[var(--terracotta)]/15 rounded-xl p-4">
+            <div className="flex items-start gap-3">
+              <MapPin className="w-5 h-5 text-[var(--terracotta)] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">
+                  You should be near
+                </p>
+                <p className="text-lg font-medium text-foreground leading-tight">
+                  {sectionHint || "The current gallery"}
+                </p>
+                {stopTitle && (
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Looking for: {stopTitle}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Walking direction */}
           {walkingInstruction && (
-            <p className="text-base text-muted-foreground leading-relaxed">
-              {walkingInstruction}
-            </p>
+            <div className="flex items-start gap-3 p-4 bg-muted/40 rounded-xl">
+              <Footprints className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
+              <p className="text-base text-foreground leading-relaxed">
+                {walkingInstruction}
+              </p>
+            </div>
           )}
+
+          {/* Speak directions */}
           <Button
-            onClick={() => {
-              onSpeak(helpText);
-              onClose();
-            }}
-            className="w-full h-14 text-base rounded-xl"
+            onClick={handleSpeak}
+            className="w-full h-14 text-base rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white"
           >
             <Volume2 className="w-5 h-5 mr-2" />
-            Read directions aloud
+            Speak directions aloud
           </Button>
-          <p className="text-sm text-center text-muted-foreground">
-            Tip: Look for gallery numbers on the walls
-          </p>
+
+          {/* Fallback advice */}
+          <div className="flex items-start gap-3 pt-2">
+            <HelpCircle className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Can&apos;t find it? Ask any museum staff member — they can point you
+              the right way. Look for gallery numbers above doorways.
+            </p>
+          </div>
         </div>
       </motion.div>
     </motion.div>
@@ -240,7 +308,9 @@ function VisitContent() {
   // ── UI state ──────────────────────────────────────────────────────────────
   const [hasUserStarted, setHasUserStarted] = useState(autoplay);
   const [showHelp, setShowHelp] = useState(false);
+  const [walkingTransition, setWalkingTransition] = useState<string | null>(null);
   const hasAutoStarted = useRef(false);
+  const walkingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Tour heartbeat
   const heartbeat = useHeartbeat({
@@ -253,9 +323,9 @@ function VisitContent() {
   // Accessibility
   const { settings: a11ySettings } = useAccessibility();
 
-  // Keyboard nav
+  // Keyboard nav (uses handleNextStop for walking direction flow)
   useKeyboardNavigation({
-    onNext: hasNextStop ? nextStop : undefined,
+    onNext: hasNextStop ? handleNextStop : undefined,
     onPrevious: hasPreviousStop ? previousStop : undefined,
     onPlayPause: togglePlayPause,
     onEscape: () => router.push("/"),
@@ -291,8 +361,51 @@ function VisitContent() {
 
   const handleBack = () => router.push("/");
 
+  // ── Next stop data (for walking directions) ─────────────────────────────
+  const nextStopData = visitPlan?.stops[currentStopIndex + 1] ?? null;
+
+  // ── handleNextStop — speak walking direction, then advance ──────────────
+  const handleNextStop = useCallback(() => {
+    if (!hasNextStop) return;
+
+    const direction = nextStopData?.walkingInstruction;
+
+    // If there's a walking direction, show it and speak it first
+    if (direction) {
+      setWalkingTransition(direction);
+      speakBrowserTTS(direction, language);
+
+      // Clear any previous timer
+      if (walkingTimerRef.current) clearTimeout(walkingTimerRef.current);
+
+      // Auto-advance after 4 seconds (enough time to hear + process)
+      walkingTimerRef.current = setTimeout(() => {
+        setWalkingTransition(null);
+        nextStop();
+      }, 4000);
+    } else {
+      // No walking direction — advance immediately
+      nextStop();
+    }
+  }, [hasNextStop, nextStopData, language, nextStop]);
+
+  // Allow user to skip walking transition early
+  const skipWalkingTransition = useCallback(() => {
+    if (walkingTimerRef.current) clearTimeout(walkingTimerRef.current);
+    setWalkingTransition(null);
+    nextStop();
+  }, [nextStop]);
+
   // ── Primary action (context-sensitive) ────────────────────────────────────
   const primaryAction = (() => {
+    // Walking transition in progress — user can skip
+    if (walkingTransition)
+      return {
+        label: "I\u2019m there",
+        Icon: Check,
+        action: skipWalkingTransition,
+        color: "bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white",
+      };
     if (isPlaying)
       return {
         label: "Pause",
@@ -312,7 +425,7 @@ function VisitContent() {
       return {
         label: "Next Stop",
         Icon: ChevronRight,
-        action: () => nextStop(),
+        action: handleNextStop,
         color:
           "bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white",
       };
@@ -325,15 +438,17 @@ function VisitContent() {
   })();
 
   // ── Guide state label ─────────────────────────────────────────────────────
-  const guideStateLabel = isInterrupted
-    ? "Listening"
-    : isPlaying
-      ? "Speaking"
-      : state === "paused"
-        ? "Paused"
-        : hasNextStop
-          ? "Ready"
-          : "Complete";
+  const guideStateLabel = walkingTransition
+    ? "Walking"
+    : isInterrupted
+      ? "Listening"
+      : isPlaying
+        ? "Speaking"
+        : state === "paused"
+          ? "Paused"
+          : hasNextStop
+            ? "Ready"
+            : "Complete";
 
   // ── Error state ───────────────────────────────────────────────────────────
   if (state === "error") {
@@ -409,14 +524,17 @@ function VisitContent() {
         )}
       </AnimatePresence>
 
-      {/* Help */}
+      {/* Reorientation ("I'm lost") */}
       <AnimatePresence>
         {showHelp && currentStop && (
-          <HelpOverlay
+          <ReorientationSheet
             sectionHint={currentStop.sectionHint}
             walkingInstruction={currentStop.walkingInstruction}
+            stopTitle={currentStop.title}
+            nextSectionHint={nextStopData?.sectionHint}
+            nextWalkingInstruction={nextStopData?.walkingInstruction}
+            language={language}
             onClose={() => setShowHelp(false)}
-            onSpeak={speakText}
           />
         )}
       </AnimatePresence>
@@ -465,15 +583,78 @@ function VisitContent() {
           </motion.p>
         </AnimatePresence>
 
-        {/* Stop title — secondary, calm */}
-        <h1 className="mt-5 font-serif text-2xl text-foreground text-center leading-tight max-w-xs">
-          {currentStop?.title ?? "Loading…"}
-        </h1>
-        {currentStop?.sectionHint && (
-          <p className="mt-1 text-sm text-muted-foreground text-center">
-            {currentStop.sectionHint}
-          </p>
-        )}
+        {/* ── Walking direction card (shown between stops) ── */}
+        <AnimatePresence mode="wait">
+          {walkingTransition ? (
+            <motion.div
+              key="walking"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              className="mt-5 w-full max-w-xs"
+            >
+              <div className="bg-[var(--sage)]/10 border border-[var(--sage)]/20 rounded-2xl p-5">
+                <div className="flex items-start gap-3">
+                  <Footprints className="w-6 h-6 text-[var(--sage)] shrink-0 mt-0.5" />
+                  <p className="text-base text-foreground leading-relaxed">
+                    {walkingTransition}
+                  </p>
+                </div>
+              </div>
+              {/* Next stop preview */}
+              {nextStopData && (
+                <div className="mt-3 text-center">
+                  <p className="text-xs text-muted-foreground uppercase tracking-wide">
+                    Next stop
+                  </p>
+                  <p className="text-base font-medium text-foreground mt-0.5">
+                    {nextStopData.title}
+                  </p>
+                  {nextStopData.sectionHint && (
+                    <p className="text-sm text-muted-foreground">
+                      {nextStopData.sectionHint}
+                    </p>
+                  )}
+                </div>
+              )}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="current"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              className="mt-5 text-center"
+            >
+              {/* Stop title — secondary, calm */}
+              <h1 className="font-serif text-2xl text-foreground leading-tight max-w-xs">
+                {currentStop?.title ?? "Loading\u2026"}
+              </h1>
+              {currentStop?.sectionHint && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {currentStop.sectionHint}
+                </p>
+              )}
+
+              {/* Subtle next-direction hint when guide is ready */}
+              {guideStateLabel === "Ready" &&
+                hasNextStop &&
+                nextStopData?.walkingInstruction && (
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ delay: 0.5 }}
+                    className="mt-4 flex items-center justify-center gap-2 text-sm text-muted-foreground"
+                  >
+                    <Footprints className="w-4 h-4 shrink-0" />
+                    <span className="line-clamp-1">
+                      {nextStopData.walkingInstruction}
+                    </span>
+                  </motion.div>
+                )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* ══════════════════════════════════════════════════════════════════════
