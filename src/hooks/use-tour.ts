@@ -6,6 +6,7 @@ import { PACING_RATES, CHUNKING_CONFIG, type VoicePacing, type VoiceStyle } from
 import { getVisitorId } from "@/lib/visitor";
 import { useI18n } from "@/lib/i18n/context";
 import { extractPipelineFailure, formatPipelineError } from "@/lib/tour-pipeline";
+import { pickPresenceIntro } from "@/lib/spoken-script";
 import type { Language } from "@/lib/i18n/languages";
 import { LANGUAGE_TTS_CODES } from "@/lib/i18n/languages";
 import { 
@@ -653,6 +654,17 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     try {
       // Build the full embodied script sequence
       const segments: string[] = [];
+
+      // ── Guide presence intro ──
+      // Short, human phrase before the narration to mask robotic TTS onset.
+      // e.g. "Okay, let's take this one slowly." or "This part is special."
+      const totalStops = visitPlan?.stops.length ?? 1;
+      const presenceIntro = pickPresenceIntro(
+        currentStopIndex,
+        totalStops,
+        language as "en" | "es" | "he",
+      );
+      segments.push(presenceIntro);
       
       // Use embodied structure if available, otherwise fall back to legacy
       if (currentStop.contextSpoken) {
@@ -731,7 +743,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       console.error("TTS error:", err);
       setState("ready");
     }
-  }, [currentStop, voiceStyle, pacing, processChunkQueue]);
+  }, [currentStop, visitPlan, currentStopIndex, language, voiceStyle, pacing, processChunkQueue]);
 
   /**
    * Auto-start speaking when plan is loaded (embodied arrival)

@@ -391,6 +391,148 @@ export const SPOKEN_CHUNK_CONFIG = {
   afterWalkingPauseMs: 800,
 };
 
+// =============================================================================
+// GUIDE PRESENCE INTROS
+// =============================================================================
+//
+// Short, human phrases spoken BEFORE each narration block.
+// Purpose: mask robotic TTS onset, establish human warmth, signal
+// that a real person is thinking and about to share something.
+//
+// Rules:
+// - 3-8 words max
+// - Casual, conversational — like a breath before speaking
+// - Varied to avoid repetition (selected round-robin, not random)
+// - Context-aware: first stop, middle, late, final
+
+/**
+ * Guide presence intros by context and language.
+ * Selected at playback time, not baked into stored content.
+ */
+export const GUIDE_PRESENCE_INTROS: Record<Language, {
+  first: string[];
+  middle: string[];
+  late: string[];
+  final: string[];
+}> = {
+  en: {
+    first: [
+      "Okay. Here we go.",
+      "Ready? Let's start.",
+      "Alright... first one.",
+    ],
+    middle: [
+      "Okay, let's take this one slowly.",
+      "This part is special.",
+      "Here's a good one.",
+      "Alright...",
+      "Now...",
+      "Let me show you this.",
+      "This one's worth your time.",
+      "Oh, I like this one.",
+    ],
+    late: [
+      "Almost there...",
+      "One more I love.",
+      "Here's something beautiful.",
+      "Okay. Stay with me.",
+      "This one's a quiet gem.",
+    ],
+    final: [
+      "Last one... and it's special.",
+      "One more. I saved this for you.",
+      "Here's how we end.",
+    ],
+  },
+  es: {
+    first: [
+      "Bien. Aquí vamos.",
+      "¿Listo? Empecemos.",
+      "Muy bien... la primera.",
+    ],
+    middle: [
+      "Tomemos esta con calma.",
+      "Esta parte es especial.",
+      "Esta es buena.",
+      "Bien...",
+      "Ahora...",
+      "Déjame mostrarte esto.",
+      "Esta vale la pena.",
+      "Oh, me gusta esta.",
+    ],
+    late: [
+      "Ya casi...",
+      "Una más que me encanta.",
+      "Algo hermoso aquí.",
+      "Quédate conmigo.",
+      "Esta es una joya silenciosa.",
+    ],
+    final: [
+      "La última... y es especial.",
+      "Una más. La guardé para ti.",
+      "Así terminamos.",
+    ],
+  },
+  he: {
+    first: [
+      "בסדר. יאללה.",
+      "מוכנים? נתחיל.",
+      "טוב... הראשונה.",
+    ],
+    middle: [
+      "בואו ניקח את זה לאט.",
+      "החלק הזה מיוחד.",
+      "הנה אחת טובה.",
+      "טוב...",
+      "עכשיו...",
+      "תן לי להראות לך.",
+      "זו שווה את הזמן.",
+      "אוי, אני אוהב את זו.",
+    ],
+    late: [
+      "כמעט שם...",
+      "עוד אחת שאני אוהב.",
+      "הנה משהו יפה.",
+      "תישאר איתי.",
+      "זו פנינה שקטה.",
+    ],
+    final: [
+      "אחרונה... והיא מיוחדת.",
+      "עוד אחת. שמרתי אותה בשבילך.",
+      "ככה אנחנו מסיימים.",
+    ],
+  },
+};
+
+/**
+ * Pick a guide presence intro based on stop position in the tour.
+ * Uses round-robin (counter-based) to avoid repeating the same phrase.
+ */
+let _presenceCounter = 0;
+
+export function pickPresenceIntro(
+  stopIndex: number,
+  totalStops: number,
+  language: Language = "en",
+): string {
+  const intros = GUIDE_PRESENCE_INTROS[language] || GUIDE_PRESENCE_INTROS.en;
+
+  let pool: string[];
+  if (stopIndex === 0) {
+    pool = intros.first;
+  } else if (stopIndex >= totalStops - 1) {
+    pool = intros.final;
+  } else if (stopIndex >= totalStops * 0.75) {
+    pool = intros.late;
+  } else {
+    pool = intros.middle;
+  }
+
+  const intro = pool[_presenceCounter % pool.length];
+  _presenceCounter++;
+  return intro;
+}
+
 /**
  * Conversational openers for different contexts (multilingual)
  * FIRST-PERSON GUIDE VOICE: Speaking as if physically present
