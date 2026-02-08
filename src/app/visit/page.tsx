@@ -24,7 +24,6 @@ import {
   Play,
   Volume2,
   Loader2,
-  AlertCircle,
   X,
   HelpCircle,
   Check,
@@ -44,46 +43,24 @@ import { LiveCaptions } from "@/components/live-captions";
 import { useAccessibility } from "@/lib/accessibility/context";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
 import { TourPreview } from "@/components/tour-preview";
+import { FriendlyError } from "@/components/friendly-error";
 
-// ── Error state ──────────────────────────────────────────────────────────────
+// ── Error state (delegates to FriendlyError) ────────────────────────────────
 
 function ErrorState({
-  message,
   onRetry,
   onBack,
 }: {
-  message: string;
+  message: string; // kept for API compat, but not displayed raw
   onRetry: () => void;
   onBack: () => void;
 }) {
-  const { t } = useI18n();
-  const stepMatch = message.match(/^Step (\d) failed — ([^:]+): (.+)$/);
-  const failedStepLabel = stepMatch ? stepMatch[2] : null;
-  const failedReason = stepMatch ? stepMatch[3] : message;
-
   return (
-    <div className="min-h-dvh bg-background flex flex-col items-center justify-center p-8">
-      <AlertCircle className="w-12 h-12 text-destructive mb-4" />
-      {failedStepLabel && (
-        <p className="text-sm font-medium text-destructive mb-2 px-3 py-1 bg-destructive/10 rounded-full">
-          Failed at: {failedStepLabel}
-        </p>
-      )}
-      <h2 className="font-serif text-2xl text-foreground mb-2 text-center">
-        Tour could not be created
-      </h2>
-      <p className="text-muted-foreground text-center mb-6 max-w-xs leading-relaxed">
-        {failedReason}
-      </p>
-      <div className="flex gap-3">
-        <Button onClick={onBack} variant="outline" className="h-12 px-6 text-base">
-          {t.common.back}
-        </Button>
-        <Button onClick={onRetry} className="h-12 px-6 text-base">
-          {t.errors.tryAgain}
-        </Button>
-      </div>
-    </div>
+    <FriendlyError
+      flavor="tour"
+      onRetry={onRetry}
+      onGoHome={onBack}
+    />
   );
 }
 

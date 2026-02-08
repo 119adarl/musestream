@@ -36,8 +36,8 @@ import {
   Headphones,
   Sparkles,
   RefreshCw,
-  AlertCircle,
 } from "lucide-react";
+import { FriendlyError } from "@/components/friendly-error";
 import { useI18n } from "@/lib/i18n/context";
 import { getVisitorId } from "@/lib/visitor";
 import { MuseumAvatar } from "@/components/museum-profile-card";
@@ -425,32 +425,13 @@ export default function QuickStartPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="text-center"
           >
-            <div className="mb-6 w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mx-auto">
-              <AlertCircle className="w-8 h-8 text-destructive" />
-            </div>
-            <h1 className="font-serif text-2xl text-foreground mb-2">
-              Tour could not be created
-            </h1>
-            <p className="text-muted-foreground text-base mb-8 max-w-xs mx-auto leading-relaxed">
-              {errorMessage}
-            </p>
-            <div className="flex gap-3 justify-center">
-              <Button
-                onClick={handleRetry}
-                variant="outline"
-                className="flex items-center gap-2"
-              >
-                <RefreshCw className="w-4 h-4" />
-                Try Again
-              </Button>
-              <Button
-                onClick={handleManualSelect}
-              >
-                Choose Manually
-              </Button>
-            </div>
+            <FriendlyError
+              flavor="tour"
+              onRetry={handleRetry}
+              onGoHome={handleManualSelect}
+              fullScreen={false}
+            />
           </motion.div>
         )}
       </AnimatePresence>

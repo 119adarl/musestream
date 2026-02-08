@@ -733,6 +733,35 @@ html.high-contrast .caption-container {
   margin-bottom: 0.25rem;
 }
 
+/* ==========================================================================
+   LOADING & ERROR ANIMATIONS
+   ========================================================================== */
+
+@keyframes ping-slow {
+  0% {
+    transform: scale(1);
+    opacity: 0.4;
+  }
+  75%, 100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.animate-ping-slow {
+  animation: ping-slow 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.6s ease-out both;
+  animation-delay: 0.3s;
+}
+
 /* Color blind mode SVG filters (placed in HTML body) */
 /* 
   These filters simulate how colors appear to people with different 
