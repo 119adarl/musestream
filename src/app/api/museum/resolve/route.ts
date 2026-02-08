@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveMuseums, getAllMuseums } from "@/lib/providers";
+import { pipelineFailure, logPipelineStep } from "@/lib/tour-pipeline";
 
 /**
  * POST /api/museum/resolve
@@ -35,10 +36,14 @@ export async function POST(request: NextRequest) {
       meta: { query },
     });
   } catch (err) {
-    console.error("[/api/museum/resolve] Error:", err);
+    const reason = err instanceof Error
+      ? `Museum search failed: ${err.message}`
+      : "Museum search encountered an unexpected error. Please try again.";
+    console.error("[/api/museum/resolve]", reason, err);
+    const failure = pipelineFailure("museum_resolved", reason, { query: "unknown" });
     return NextResponse.json(
-      { success: false, error: "Failed to resolve museums" },
-      { status: 500 }
+      { success: false, error: reason, pipelineFailure: failure },
+      { status: 500 },
     );
   }
 }
@@ -55,10 +60,13 @@ export async function GET() {
       museums,
     });
   } catch (err) {
-    console.error("[/api/museum/resolve] Error:", err);
+    const reason = err instanceof Error
+      ? `Could not load museum list: ${err.message}`
+      : "Could not load museum list. Please try again.";
+    console.error("[/api/museum/resolve]", reason, err);
     return NextResponse.json(
-      { success: false, error: "Failed to get museums" },
-      { status: 500 }
+      { success: false, error: reason },
+      { status: 500 },
     );
   }
 }

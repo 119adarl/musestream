@@ -79,18 +79,34 @@ import { TourPreview } from "@/components/tour-preview";
 
 function ErrorState({ message, onRetry, onBack }: { message: string; onRetry: () => void; onBack: () => void }) {
   const { t } = useI18n();
+
+  // Try to extract "Step N failed — Label:" prefix from the message to split
+  // into a badge + body.  Format: "Step N failed — Label: reason"
+  const stepMatch = message.match(/^Step (\d) failed — ([^:]+): (.+)$/);
+  const failedStepLabel = stepMatch ? stepMatch[2] : null;
+  const failedReason = stepMatch ? stepMatch[3] : message;
+
   return (
     <div className="min-h-dvh bg-background flex flex-col items-center justify-center p-8">
       <AlertCircle className="w-12 h-12 text-destructive mb-4" />
-      <h2 className="font-serif text-2xl text-foreground mb-2">
-        {t.errors.somethingWentWrong}
+
+      {failedStepLabel && (
+        <p className="text-sm font-medium text-destructive mb-2 px-3 py-1 bg-destructive/10 rounded-full">
+          Failed at: {failedStepLabel}
+        </p>
+      )}
+
+      <h2 className="font-serif text-2xl text-foreground mb-2 text-center">
+        Tour could not be created
       </h2>
-      <p className="text-muted-foreground text-center mb-6 max-w-xs">{message}</p>
+      <p className="text-muted-foreground text-center mb-6 max-w-xs leading-relaxed">
+        {failedReason}
+      </p>
       <div className="flex gap-3">
-        <Button onClick={onBack} variant="outline">
+        <Button onClick={onBack} variant="outline" className="h-12 px-6 text-base">
           {t.common.back}
         </Button>
-        <Button onClick={onRetry}>
+        <Button onClick={onRetry} className="h-12 px-6 text-base">
           {t.errors.tryAgain}
         </Button>
       </div>
@@ -354,7 +370,7 @@ function VisitContent() {
   if (state === "error") {
     return (
       <ErrorState
-        message={error || "Failed to generate tour"}
+        message={error || "Tour generation did not produce a valid result."}
         onRetry={() => generateTour(museumId)}
         onBack={handleBack}
       />

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { syncMuseum, getSyncedMuseum, isMuseumStale } from "@/lib/providers";
+import { pipelineFailure } from "@/lib/tour-pipeline";
 
 /**
  * POST /api/museum/sync
@@ -47,12 +48,13 @@ export async function POST(request: NextRequest) {
     const syncDuration = Date.now() - startTime;
 
     if (!result.success) {
+      const reason = result.error
+        ? `Museum data sync failed: ${result.error}`
+        : "Museum data could not be fetched from external sources. The museum's API may be temporarily unavailable.";
+      const failure = pipelineFailure("museum_resolved", reason, { museumId });
       return NextResponse.json(
-        {
-          success: false,
-          error: result.error || "Failed to sync museum",
-        },
-        { status: 500 }
+        { success: false, error: reason, pipelineFailure: failure },
+        { status: 500 },
       );
     }
 
@@ -67,10 +69,14 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (err) {
-    console.error("[/api/museum/sync] Error:", err);
+    const reason = err instanceof Error
+      ? `Museum sync failed: ${err.message}`
+      : "Museum data sync encountered an unexpected error. Check your connection and try again.";
+    console.error("[/api/museum/sync]", reason, err);
+    const failure = pipelineFailure("museum_resolved", reason);
     return NextResponse.json(
-      { success: false, error: "Failed to sync museum data" },
-      { status: 500 }
+      { success: false, error: reason, pipelineFailure: failure },
+      { status: 500 },
     );
   }
 }
@@ -86,8 +92,8 @@ export async function GET(request: NextRequest) {
 
     if (!museumId) {
       return NextResponse.json(
-        { success: false, error: "museumId query param required" },
-        { status: 400 }
+        { success: false, error: "museumId query parameter is required." },
+        { status: 400 },
       );
     }
 
@@ -101,10 +107,13 @@ export async function GET(request: NextRequest) {
       syncMeta: data?.syncMeta || null,
     });
   } catch (err) {
-    console.error("[/api/museum/sync] Error:", err);
+    const reason = err instanceof Error
+      ? `Could not check sync status: ${err.message}`
+      : "Could not check sync status.";
+    console.error("[/api/museum/sync]", reason, err);
     return NextResponse.json(
-      { success: false, error: "Failed to get sync status" },
-      { status: 500 }
+      { success: false, error: reason },
+      { status: 500 },
     );
   }
 }

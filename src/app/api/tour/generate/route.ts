@@ -57,6 +57,11 @@ import {
   MIN_STOPS,
   MIN_SCRIPT_WORDS,
 } from "@/lib/tour-quality-gate";
+import {
+  type PipelineStep,
+  pipelineFailure,
+  logPipelineStep,
+} from "@/lib/tour-pipeline";
 
 type TourVibe = "highlights" | "deep" | "chill";
 
@@ -114,7 +119,15 @@ interface TourPreferences {
  * - visitPlan: VisitPlan object with ordered stops, time estimates, and spoken scripts
  */
 export async function POST(request: NextRequest): Promise<NextResponse<GenerateTourResponse>> {
+  // ── Pipeline step tracker ──
+  let currentStep: PipelineStep = "preferences_received";
+
   try {
+    // ══════════════════════════════════════════════════════════════════════════
+    // STEP 1 — Preferences received
+    // ══════════════════════════════════════════════════════════════════════════
+    logPipelineStep("preferences_received", "started");
+
     const body = await request.json();
     const { museumId, preferences = {} } = body;
     const { 
@@ -147,15 +160,27 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     const tourLanguage = language || headerLang || "en";
 
     if (!museumId) {
+      const failure = pipelineFailure(
+        "preferences_received",
+        "No museum selected. Please choose a museum before starting a tour.",
+        { received: { museumId, duration, vibe, language: tourLanguage } },
+      );
+      logPipelineStep("preferences_received", "failed", failure.reason);
       return NextResponse.json(
-        { success: false, error: "museumId is required" },
-        { status: 400 }
+        { success: false, error: failure.reason, pipelineFailure: failure },
+        { status: 400 },
       );
     }
 
-    // ==========================================================================
-    // PRIORITY: Try database-stored objects first (from content ingestion)
-    // ==========================================================================
+    logPipelineStep("preferences_received", "completed",
+      `museum=${museumId} duration=${duration} vibe=${vibe} lang=${tourLanguage}`);
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // STEP 2 — Museum resolved
+    // ══════════════════════════════════════════════════════════════════════════
+    currentStep = "museum_resolved";
+    logPipelineStep("museum_resolved", "started", museumId);
+
     const dbMuseum = await getMuseumContent(museumId);
     
     // Fall back to synced/static data if not in database
@@ -163,24 +188,30 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     const staticMuseum = getMuseum(museumId);
     
     if (!dbMuseum && !syncedMuseum && !staticMuseum) {
+      const failure = pipelineFailure(
+        "museum_resolved",
+        `Museum "${museumId}" was not found in any data source. It may not be supported yet.`,
+        { museumId, sources: { db: !!dbMuseum, synced: !!syncedMuseum, static: !!staticMuseum } },
+      );
+      logPipelineStep("museum_resolved", "failed", failure.reason);
       return NextResponse.json(
-        { success: false, error: `Museum not found: ${museumId}` },
-        { status: 404 }
+        { success: false, error: failure.reason, pipelineFailure: failure },
+        { status: 404 },
       );
     }
     
     // If we have database objects, use those (they're from real APIs)
     const hasDbObjects = dbMuseum && dbMuseum.objects.length >= MIN_OBJECTS_FOR_TOUR;
     
-    if (hasDbObjects) {
-      console.log(`[TourGenerate] Using ${dbMuseum.objects.length} objects from database for ${museumId}`);
-    }
+    const resolvedSource = hasDbObjects ? "database" : syncedMuseum ? "synced" : "static";
+    logPipelineStep("museum_resolved", "completed",
+      `source=${resolvedSource} dbObjects=${dbMuseum?.objects.length ?? 0}`);
 
-    // =========================================================================
-    // DATA SUFFICIENCY CHECK
-    // =========================================================================
-    // Tour generation MUST REFUSE if there are fewer than N=30 object records
-    // =========================================================================
+    // ══════════════════════════════════════════════════════════════════════════
+    // STEP 3 — Data availability check
+    // ══════════════════════════════════════════════════════════════════════════
+    currentStep = "data_availability";
+    logPipelineStep("data_availability", "started");
     
     // Count available objects - prioritize database objects
     const dbObjectCount = dbMuseum?.objects.length || 0;
@@ -213,44 +244,38 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     );
     
     if (!sufficiencyCheck.isSufficient) {
-      console.error(`[DataSufficiency] Tour generation REFUSED for ${museumId}:`);
-      console.error(`  Objects: ${totalObjectCount} / ${MIN_OBJECTS_FOR_TOUR} required`);
-      console.error(`  Reasons: ${sufficiencyCheck.reasons.join("; ")}`);
+      const museumDisplayName = dbMuseum?.name || syncedMuseum?.name || staticMuseum?.name || museumId;
+      const failure = pipelineFailure(
+        "data_availability",
+        `${museumDisplayName} doesn't have enough exhibit data yet (${totalObjectCount} objects, need ${MIN_OBJECTS_FOR_TOUR}). ${sufficiencyCheck.suggestions[0] || "Try a different museum."}`,
+        {
+          museumId,
+          museumName: museumDisplayName,
+          objectCount: totalObjectCount,
+          requiredMinimum: MIN_OBJECTS_FOR_TOUR,
+          galleryCount: totalGalleryCount,
+          reasons: sufficiencyCheck.reasons,
+        },
+      );
+      logPipelineStep("data_availability", "failed", failure.reason);
       
       return NextResponse.json(
-        {
-          success: false,
-          error: "INSUFFICIENT_MUSEUM_DATA",
-          message: `Cannot generate tour: museum has insufficient content (${totalObjectCount} objects, need ${MIN_OBJECTS_FOR_TOUR})`,
-          details: {
-            museumId,
-            museumName: dbMuseum?.name || syncedMuseum?.name || staticMuseum?.name,
-            objectCount: totalObjectCount,
-            requiredMinimum: MIN_OBJECTS_FOR_TOUR,
-            galleryCount: totalGalleryCount,
-            reasons: sufficiencyCheck.reasons,
-            suggestions: [
-              "Run content ingestion to fetch objects from museum APIs",
-              `POST /api/museum/ingest with museumId: "${museumId}"`,
-              ...sufficiencyCheck.suggestions,
-            ],
-          },
-        },
-        { status: 422 }
+        { success: false, error: failure.reason, pipelineFailure: failure },
+        { status: 422 },
       );
     }
     
-    console.log(`[DataSufficiency] PASSED for ${museumId}: ${totalObjectCount} objects, ${totalGalleryCount} galleries`);
+    logPipelineStep("data_availability", "completed",
+      `${totalObjectCount} objects, ${totalGalleryCount} galleries`);
 
-    // =========================================================================
-    // TWO-STAGE TOUR GENERATION (optional)
-    // =========================================================================
-    // If useTwoStage is enabled and we have database objects, use the new
-    // planner + scriptwriter pipeline for better tour quality.
-    // =========================================================================
+    // ══════════════════════════════════════════════════════════════════════════
+    // STEP 4 — Tour generation
+    // ══════════════════════════════════════════════════════════════════════════
+    currentStep = "tour_generation";
+    logPipelineStep("tour_generation", "started");
     
     if (useTwoStage && hasDbObjects && dbMuseum) {
-      console.log(`[TwoStage] Using two-stage pipeline (planner + scriptwriter)`);
+      logPipelineStep("tour_generation", "started", "two-stage pipeline (planner + scriptwriter)");
       
       // Convert database objects to ExhibitData format
       const exhibits: ExhibitData[] = dbMuseum.objects.map(obj => ({
@@ -397,8 +422,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           stages: twoStageResult.stages,
         });
       } else {
-        console.warn(`[TwoStage] Failed: ${twoStageResult.error}`);
-        // Fall through to legacy generation
+        logPipelineStep("tour_generation", "started",
+          `two-stage failed (${twoStageResult.error}), falling back to narrative-first`);
       }
     }
 
@@ -460,7 +485,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         title: obj.title,
         artist: obj.artist || undefined,
         description: obj.description || obj.shortDescription || `A remarkable ${obj.objectType || "work"} in the collection.`,
-        location: obj.department || "Gallery",
+        location: obj.department || undefined,
         floor: undefined, // Not directly available in MuseumObject
         section: obj.department || undefined,
         period: obj.period || undefined,
@@ -473,7 +498,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       // Fall back to synced/static data
       exhibitCandidates = convertToExhibitCandidates(
         syncedMuseum as { sections: MuseumSectionData[] } | null,
-        staticMuseum || null
+        staticMuseum
       );
     }
     
@@ -876,12 +901,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     
     const museumName = dbMuseum?.name || syncedMuseum?.name || staticMuseum?.name || "Museum";
 
-    // =========================================================================
-    // TOUR QUALITY GATE
-    // =========================================================================
-    // Validate tour quality BEFORE persisting. If quality is insufficient,
-    // return GENERATION_FAILED with specific reasons.
-    // =========================================================================
+    // ══════════════════════════════════════════════════════════════════════════
+    // STEP 5 — Tour validation (quality gate)
+    // ══════════════════════════════════════════════════════════════════════════
+    currentStep = "tour_validation";
+    logPipelineStep("tour_validation", "started");
     
     // Convert stops to RichTourStop format for quality validation
     const richStopsForValidation: Partial<RichTourStop>[] = stops.map((stop) => {
@@ -954,20 +978,26 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         attempts: 1,
       });
       
-      console.error(`[QualityGate] Tour REJECTED:`, errorResponse);
+      const reasons = qualityResult.rejectionReasons.map(r => r.message);
+      const failure = pipelineFailure(
+        "tour_validation",
+        `Tour quality too low (score ${qualityResult.score}/100). ${reasons[0] || "The generated content did not meet quality standards."}`,
+        {
+          score: qualityResult.score,
+          stats: qualityResult.stats,
+          rejectionReasons: reasons,
+          errorCode: errorResponse.errorCode,
+        },
+      );
+      logPipelineStep("tour_validation", "failed", failure.reason);
       
       return NextResponse.json(
-        {
-          success: false,
-          error: errorResponse.errorCode,
-          message: errorResponse.message,
-          details: errorResponse.details,
-        },
-        { status: 422 }
+        { success: false, error: failure.reason, pipelineFailure: failure },
+        { status: 422 },
       );
     }
     
-    console.log(`[QualityGate] Tour PASSED with score ${qualityResult.score}/100`);
+    logPipelineStep("tour_validation", "completed", `score ${qualityResult.score}/100`);
 
     // Persist to database with full rich spoken content
     const dbVisitPlan = await prisma.visitPlan.create({
@@ -1072,10 +1102,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       visitPlan,
       sessionId: session.id,
     });
-  } catch {
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : "An unexpected error occurred";
+    const failure = pipelineFailure(currentStep, reason);
+    logPipelineStep(currentStep, "failed", reason);
+
     return NextResponse.json(
-      { success: false, error: "Failed to generate tour" },
-      { status: 500 }
+      { success: false, error: failure.reason, pipelineFailure: failure },
+      { status: 500 },
     );
   }
 }

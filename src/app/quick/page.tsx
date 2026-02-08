@@ -36,11 +36,13 @@ import {
   Headphones,
   Sparkles,
   RefreshCw,
+  AlertCircle,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/context";
 import { getVisitorId } from "@/lib/visitor";
 import { MuseumAvatar } from "@/components/museum-profile-card";
 import { getMuseumProfile } from "@/lib/museum-profiles";
+import { extractPipelineFailure, type PipelineFailure } from "@/lib/tour-pipeline";
 
 // Types
 interface Museum {
@@ -162,7 +164,12 @@ export default function QuickStartPage() {
       
       const syncData = await syncRes.json();
       if (!syncData.success) {
-        throw new Error(syncData.error || "Failed to load museum data");
+        const pf = extractPipelineFailure(syncData);
+        throw new Error(
+          pf?.reason ||
+          syncData.error ||
+          "Museum data could not be loaded. Check your connection and try again.",
+        );
       }
 
       // Generate tour with defaults
@@ -187,10 +194,14 @@ export default function QuickStartPage() {
       const generateData = await generateRes.json();
 
       if (!generateData.success || !generateData.visitPlan) {
-        if (generateData.error === "INSUFFICIENT_MUSEUM_DATA") {
-          throw new Error(`${museum.name} doesn't have enough data yet. Try another museum.`);
+        const pf = extractPipelineFailure(generateData);
+        if (pf) {
+          throw new Error(pf.reason);
         }
-        throw new Error(generateData.message || "Failed to generate tour");
+        throw new Error(
+          generateData.error ||
+          "Tour generation did not produce a valid plan.",
+        );
       }
 
       // Success!
@@ -209,7 +220,7 @@ export default function QuickStartPage() {
       
     } catch (err) {
       console.error("Quick start error:", err);
-      setErrorMessage(err instanceof Error ? err.message : "Something went wrong");
+      setErrorMessage(err instanceof Error ? err.message : "A network error occurred. Please check your connection.");
       setState("error");
     }
   };
@@ -289,7 +300,7 @@ export default function QuickStartPage() {
                 <MapPin className="w-4 h-4" />
                 {museum.city}
               </p>
-              {profile && (
+              {profile?.verified && (
                 <div className="flex items-center justify-center gap-1 mt-2 text-xs text-[var(--sage)]">
                   <Check className="w-3 h-3" />
                   Verified museum data
@@ -417,12 +428,12 @@ export default function QuickStartPage() {
             className="text-center"
           >
             <div className="mb-6 w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mx-auto">
-              <span className="text-3xl">😔</span>
+              <AlertCircle className="w-8 h-8 text-destructive" />
             </div>
             <h1 className="font-serif text-2xl text-foreground mb-2">
-              Something went wrong
+              Tour could not be created
             </h1>
-            <p className="text-muted-foreground text-sm mb-8 max-w-xs mx-auto">
+            <p className="text-muted-foreground text-base mb-8 max-w-xs mx-auto leading-relaxed">
               {errorMessage}
             </p>
             <div className="flex gap-3 justify-center">

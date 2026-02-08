@@ -18,6 +18,7 @@ import {
   Play,
   X,
   Settings,
+  AlertCircle,
 } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { useVisitorMemory } from "@/hooks/use-visitor-memory";
@@ -36,6 +37,7 @@ import type { SocialMode } from "@/lib/social-context";
 import type { GuideCharacter } from "@/lib/tts/client";
 import type { AudienceConfig } from "@/lib/audience/types";
 import { DEFAULT_FIRST_TIMER_CONFIG, type FirstTimerConfig } from "@/lib/first-timer";
+import { extractPipelineFailure, type PipelineFailure } from "@/lib/tour-pipeline";
 
 // Types
 type Step = 1 | 2 | 3;
@@ -52,6 +54,10 @@ interface Museum {
 interface BuildState {
   step: "idle" | "resolving" | "syncing" | "generating" | "done" | "error";
   message: string;
+  /** Which pipeline step failed (only set when step === "error") */
+  failedStep?: string;
+  /** Human-readable reason (only set when step === "error") */
+  failedReason?: string;
 }
 
 // Constants - will be populated with i18n in component
@@ -192,13 +198,23 @@ function BuildingOverlay({ state }: { state: BuildState }) {
       ) : (
         <>
           <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mb-6">
-            <span className="text-2xl">😔</span>
+            <AlertCircle className="w-7 h-7 text-destructive" />
           </div>
-          <h2 className="font-serif text-2xl text-foreground mb-2">
-            Something went wrong
+
+          {/* Show exact step that failed */}
+          {state.failedStep && (
+            <p className="text-sm font-medium text-destructive mb-2 px-3 py-1 bg-destructive/10 rounded-full">
+              Failed at: {state.failedStep}
+            </p>
+          )}
+
+          <h2 className="font-serif text-2xl text-foreground mb-2 text-center">
+            Tour could not be created
           </h2>
-          <p className="text-muted-foreground text-center max-w-xs">
-            {state.message}
+
+          {/* Human-readable reason — never generic */}
+          <p className="text-muted-foreground text-center max-w-xs leading-relaxed">
+            {state.failedReason || state.message}
           </p>
         </>
       )}
@@ -351,47 +367,63 @@ export default function StartPage() {
     setSessionBannerDismissed(true);
   }, [activeSession, abandonSession]);
 
-  // Handle start tour
+  /**
+   * Helper: set an error build-state from either a PipelineFailure or a raw
+   * error, then auto-reset after 4 seconds.
+   */
+  const failBuild = (failure: PipelineFailure | null, fallbackMessage: string) => {
+    setBuildState({
+      step: "error",
+      message: fallbackMessage,
+      failedStep: failure?.stepLabel,
+      failedReason: failure?.reason || fallbackMessage,
+    });
+    setTimeout(() => setBuildState({ step: "idle", message: "" }), 4000);
+  };
+
+  // Handle start tour — fully instrumented pipeline
   const handleStartTour = async () => {
     if (!selectedMuseum) return;
 
-    setBuildState({ step: "resolving", message: "" });
-
     try {
-      // Step 1: Resolve museum (already done but verify)
+      // ── 1. Preferences received ──────────────────────────────────────────
       setBuildState({ step: "resolving", message: "" });
-      await new Promise((r) => setTimeout(r, 500));
+      console.log("[Pipeline 1/5 →] Preferences received",
+        { museum: selectedMuseum.id, duration, vibe, language });
+      await new Promise((r) => setTimeout(r, 400));
 
-      // Step 2: Sync museum data (always force refresh for fresh data)
+      // ── 2. Museum resolved (sync data) ──────────────────────────────────
       setBuildState({ step: "syncing", message: "" });
+      console.log("[Pipeline 2/5 →] Syncing museum data", selectedMuseum.id);
+
       const syncRes = await fetch("/api/museum/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
-          museumId: selectedMuseum.id,
-          forceRefresh: true, // Always get fresh data for new tours
-        }),
+        body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: true }),
       });
-      const syncData = await syncRes.json();
+      let syncData = await syncRes.json();
       
       if (!syncData.success) {
-        // Try one more time without force refresh as fallback
+        // One retry without force-refresh
         const retryRes = await fetch("/api/museum/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: false }),
         });
-        const retryData = await retryRes.json();
+        syncData = await retryRes.json();
         
-        if (!retryData.success) {
-          throw new Error(
-            syncData.error || retryData.error || "Failed to load museum data. Please check your internet connection and try again."
-          );
+        if (!syncData.success) {
+          const pf = extractPipelineFailure(syncData);
+          failBuild(pf, syncData.error || "Museum data could not be loaded.");
+          return;
         }
       }
+      console.log("[Pipeline 2/5 ✓] Museum data synced");
 
-      // Step 3: Generate tour
+      // ── 3–5. Generate tour (server runs data check + generation + validation) ─
       setBuildState({ step: "generating", message: "" });
+      console.log("[Pipeline 3–5 →] Generating tour");
+
       const visitorId = getVisitorId();
       const generateRes = await fetch("/api/tour/generate", {
         method: "POST",
@@ -419,41 +451,30 @@ export default function StartPage() {
       const generateData = await generateRes.json();
 
       if (!generateData.success || !generateData.visitPlan) {
-        // Handle specific error codes with helpful messages
-        if (generateData.error === "INSUFFICIENT_MUSEUM_DATA") {
-          const details = generateData.details;
-          throw new Error(
-            `${selectedMuseum?.name || "This museum"} doesn't have enough exhibit data yet. ` +
-            `Try "${details?.suggestion || "a museum with verified data"}" instead.`
-          );
-        }
-        throw new Error(generateData.message || "Failed to generate tour");
+        const pf = extractPipelineFailure(generateData);
+        failBuild(pf, generateData.error || "Tour generation did not produce a valid plan.");
+        return;
       }
 
-      // Success - navigate to visit
+      console.log("[Pipeline 5/5 ✓] Tour generated and validated");
+
+      // ── Success — navigate to visit ──────────────────────────────────────
       setBuildState({ step: "done", message: "" });
       
-      // Store visit plan and session ID in session storage for the visit page
       sessionStorage.setItem("visitPlan", JSON.stringify(generateData.visitPlan));
       if (generateData.sessionId) {
         sessionStorage.setItem("sessionId", generateData.sessionId);
       }
-      // Store guide character preference for TTS
       sessionStorage.setItem("guideCharacter", guideCharacter);
       
-      // Brief delay to show success, then navigate
       await new Promise((r) => setTimeout(r, 500));
       router.push(`/visit?museum=${selectedMuseum.id}`);
     } catch (err) {
-      setBuildState({
-        step: "error",
-        message: err instanceof Error ? err.message : "Something went wrong",
-      });
-      
-      // Reset after 3 seconds
-      setTimeout(() => {
-        setBuildState({ step: "idle", message: "" });
-      }, 3000);
+      // Network-level or unexpected errors
+      const message = err instanceof Error
+        ? err.message
+        : "A network error occurred. Please check your connection.";
+      failBuild(null, message);
     }
   };
 

@@ -5,6 +5,7 @@ import type { VisitPlan, VisitPlanStop, GenerateTourResponse, TTSResponse, TTSCh
 import { PACING_RATES, CHUNKING_CONFIG, type VoicePacing, type VoiceStyle } from "@/lib/voice-config";
 import { getVisitorId } from "@/lib/visitor";
 import { useI18n } from "@/lib/i18n/context";
+import { extractPipelineFailure, formatPipelineError } from "@/lib/tour-pipeline";
 import type { Language } from "@/lib/i18n/languages";
 import { LANGUAGE_TTS_CODES } from "@/lib/i18n/languages";
 import { 
@@ -802,7 +803,15 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       const data: GenerateTourResponse = await response.json();
 
       if (!data.success || !data.visitPlan) {
-        throw new Error(data.error || "Failed to generate tour");
+        // Extract structured pipeline failure if the server returned one
+        const pf = extractPipelineFailure(data as Record<string, unknown>);
+        if (pf) {
+          throw new Error(formatPipelineError(pf));
+        }
+        throw new Error(
+          (data as { error?: string }).error ||
+          "Tour generation did not produce a valid plan.",
+        );
       }
 
       loadPlan(data.visitPlan);
@@ -813,7 +822,10 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       
       return data.sessionId || null;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error");
+      const message = err instanceof Error
+        ? err.message
+        : "An unexpected error occurred during tour generation.";
+      setError(message);
       setState("error");
       return null;
     }

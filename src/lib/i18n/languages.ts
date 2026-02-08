@@ -226,7 +226,7 @@ export const translations: Record<Language, Translations> = {
     },
     tour: {
       generating: "Generating tour...",
-      failed: "Failed to generate tour",
+      failed: "Tour could not be created",
       preparing: "Preparing your tour...",
     },
     session: {
