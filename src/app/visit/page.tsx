@@ -162,14 +162,14 @@ function HelpOverlay({
         
         <div className="space-y-4">
           <div className="bg-muted/50 rounded-xl p-4">
-            <p className="text-sm text-muted-foreground mb-1">Head toward:</p>
-            <p className="text-lg font-medium text-foreground">
+            <p className="text-base text-muted-foreground mb-1">Head toward:</p>
+            <p className="text-xl font-medium text-foreground">
               {sectionHint || "The next gallery"}
             </p>
-      </div>
+          </div>
           
           {walkingInstruction && (
-            <p className="text-sm text-muted-foreground leading-relaxed">
+            <p className="text-base text-muted-foreground leading-relaxed">
               {walkingInstruction}
             </p>
           )}
@@ -179,16 +179,16 @@ function HelpOverlay({
               onSpeak(helpText);
               onClose();
             }}
-            className="w-full h-12 rounded-xl"
+            className="w-full h-14 text-base rounded-xl"
           >
-            <Volume2 className="w-4 h-4 mr-2" />
+            <Volume2 className="w-5 h-5 mr-2" />
             Read directions aloud
           </Button>
           
-          <p className="text-xs text-center text-muted-foreground">
+          <p className="text-sm text-center text-muted-foreground">
             Tip: Look for gallery numbers on the walls
           </p>
-    </div>
+        </div>
       </motion.div>
     </motion.div>
   );
@@ -443,191 +443,178 @@ function VisitContent() {
         )}
       </AnimatePresence>
 
-      {/* ===== CALM HEADER ===== */}
-      <header className="px-6 pt-10 pb-6 safe-area-top">
+      {/* ===== HEADER — read-only info, ok for top zone ===== */}
+      <header className="px-6 pt-10 pb-4 safe-area-top">
         {/* Minimal top bar */}
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between mb-4">
             <button
               onClick={handleBack}
-            className="p-2 -ml-2 text-muted-foreground hover:text-foreground transition-colors"
+            className="p-3 -ml-3 min-w-[44px] min-h-[44px] flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
             aria-label="Exit tour"
             >
-            <X className="w-5 h-5" />
+            <X className="w-6 h-6" />
             </button>
           
             {visitPlan && (
-            <span className="text-sm text-muted-foreground">
+            <span className="text-base text-muted-foreground">
               {currentStop?.order ?? 1} of {visitPlan.stops.length}
             </span>
           )}
         </div>
 
-        {/* Stop title - what to look at */}
+        {/* Stop title — large, readable */}
         <h1 className="font-serif text-3xl text-foreground tracking-tight leading-tight">
           {currentStop?.title ?? "Loading..."}
         </h1>
         
-        {/* Section hint - where to walk */}
+        {/* Section hint */}
         {currentStop?.sectionHint && (
-          <p className="text-sm text-muted-foreground mt-2">
+          <p className="text-base text-muted-foreground mt-2">
             {currentStop.sectionHint}
           </p>
         )}
       </header>
 
-      {/* ===== MAIN CONTENT ===== */}
-      <div className="flex-1 px-6 flex flex-col">
-        {/* Walking instruction (if available) */}
+      {/* ===== SCROLLABLE CONTENT (top 60%) ===== */}
+      <div className="flex-1 px-6 overflow-y-auto">
+        {/* Walking instruction */}
         {currentStop?.walkingInstruction && (
       <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mb-6 p-4 bg-muted/30 rounded-xl"
+            className="mb-4 p-4 bg-muted/30 rounded-xl"
           >
-            <p className="text-sm text-muted-foreground leading-relaxed">
+            <p className="text-base text-muted-foreground leading-relaxed">
               {currentStop.walkingInstruction}
             </p>
           </motion.div>
         )}
 
-        {/* ===== AUDIO CARD ===== */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.98 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="bg-card border border-border rounded-2xl p-6 shadow-sm"
-        >
-            <div className="flex items-start gap-4">
-            {/* Speaking avatar */}
-            <SpeakingAvatar 
-              isSpeaking={isPlaying}
-              isListening={isInterrupted}
-              size="md"
-              progress={currentChunkIndex / Math.max(totalChunks, 1)}
-              tourProgress={visitPlan ? currentStopIndex / visitPlan.stops.length : 0}
-                />
-            
-            {/* Preview text */}
-              <div className="flex-1 min-w-0">
-              <p className="text-sm text-muted-foreground leading-relaxed line-clamp-3">
-                {currentStop?.shortSpokenText ?? "Your guide is ready..."}
-                </p>
-              </div>
-            </div>
-
-          {/* Playback controls - centered, calm */}
-          <div className="flex items-center justify-center mt-8 gap-6">
-            {/* Replay */}
-            {isReady && (
-              <button
-                onClick={() => {
-                  heartbeat.onReplay();
-                  speakCurrentStop();
-                }}
-                className="p-3 text-muted-foreground hover:text-foreground transition-colors"
-                aria-label="Replay"
-              >
-                <RotateCcw className="w-5 h-5" />
-              </button>
-            )}
-
-            {/* Play/Pause - primary action */}
-              <Button
-                variant="outline"
-                size="icon"
-              className="w-16 h-16 rounded-full border-2 border-[var(--terracotta)]/30 hover:bg-[var(--terracotta)]/10 transition-all"
-                onClick={togglePlayPause}
-                disabled={!currentStop}
-              aria-label={isPlaying ? "Pause" : "Play"}
-              >
-                <AnimatePresence mode="wait">
-                  {isPlaying ? (
-                    <motion.div
-                      key="pause"
-                      initial={{ scale: 0 }}
-                      animate={{ scale: 1 }}
-                      exit={{ scale: 0 }}
-                    >
-                    <Pause className="w-7 h-7 text-[var(--terracotta)]" />
-                    </motion.div>
-                  ) : (
-                    <motion.div
-                      key="play"
-                      initial={{ scale: 0 }}
-                      animate={{ scale: 1 }}
-                      exit={{ scale: 0 }}
-                    >
-                    <Play className="w-7 h-7 text-[var(--terracotta)] ml-1" />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </Button>
-
-            {/* Ask a question */}
-            <QAButton
-              onQuestion={async (question) => {
-                heartbeat.onQuestion();
-                await interruptForQuestion(question);
-              }}
-              isActive={isInterrupted}
-              isSpeaking={isPlaying}
-              variant="minimal"
-              className="p-3"
-            />
+        {/* Guide preview — compact, read-only */}
+        <div className="flex items-start gap-4 mb-4">
+          <SpeakingAvatar 
+            isSpeaking={isPlaying}
+            isListening={isInterrupted}
+            size="md"
+            progress={currentChunkIndex / Math.max(totalChunks, 1)}
+            tourProgress={visitPlan ? currentStopIndex / visitPlan.stops.length : 0}
+          />
+          <div className="flex-1 min-w-0">
+            <p className="text-base text-muted-foreground leading-relaxed line-clamp-4">
+              {currentStop?.shortSpokenText ?? "Your guide is ready..."}
+            </p>
           </div>
-        </motion.div>
-
-        {/* Spacer */}
-        <div className="flex-1" />
+        </div>
       </div>
 
-      {/* ===== BOTTOM NAVIGATION ===== */}
-      <div className="px-6 pb-8 safe-area-bottom">
-        {/* Contextual help - appears when stuck */}
-        <button
-          onClick={() => setShowHelp(true)}
-          className="w-full mb-4 py-3 text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-2"
-        >
-          <HelpCircle className="w-4 h-4" />
-          I'm lost
-        </button>
+      {/* ===== BOTTOM CONTROLS — all actions in bottom 40% ===== */}
+      <div className="px-6 pb-6 safe-area-bottom space-y-4">
+        {/* Audio controls — primary action row */}
+        <div className="flex items-center justify-center gap-4">
+          {/* Replay */}
+          <button
+            onClick={() => {
+              heartbeat.onReplay();
+              speakCurrentStop();
+            }}
+            className="min-w-[48px] min-h-[48px] p-3 rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors flex items-center justify-center"
+            aria-label="Replay"
+          >
+            <RotateCcw className="w-6 h-6" />
+          </button>
 
-        {/* Navigation */}
+          {/* Play/Pause — largest target */}
+          <Button
+            variant="outline"
+            size="icon"
+            className="w-[72px] h-[72px] rounded-full border-2 border-[var(--terracotta)]/30 hover:bg-[var(--terracotta)]/10 transition-all"
+            onClick={togglePlayPause}
+            disabled={!currentStop}
+            aria-label={isPlaying ? "Pause" : "Play"}
+          >
+            <AnimatePresence mode="wait">
+              {isPlaying ? (
+                <motion.div
+                  key="pause"
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  exit={{ scale: 0 }}
+                >
+                  <Pause className="w-8 h-8 text-[var(--terracotta)]" />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="play"
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  exit={{ scale: 0 }}
+                >
+                  <Play className="w-8 h-8 text-[var(--terracotta)] ml-1" />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </Button>
+
+          {/* Ask a question */}
+          <QAButton
+            onQuestion={async (question) => {
+              heartbeat.onQuestion();
+              await interruptForQuestion(question);
+            }}
+            isActive={isInterrupted}
+            isSpeaking={isPlaying}
+            variant="minimal"
+            className="min-w-[48px] min-h-[48px] p-3 rounded-xl"
+          />
+        </div>
+
+        {/* Navigation row */}
         <div className="flex gap-3">
-          {/* Previous - subtle */}
+          {/* Previous */}
           <Button
             variant="ghost"
-            className="h-14 px-4 rounded-xl"
+            className="h-16 px-5 rounded-xl min-w-[56px]"
             onClick={previousStop}
             disabled={!hasPreviousStop}
             aria-label="Previous stop"
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft className="w-6 h-6" />
           </Button>
 
-          {/* Next - primary */}
+          {/* Next — primary */}
           <Button
-            className="flex-1 h-14 text-lg font-medium rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white"
+            className="flex-1 h-16 text-lg font-bold rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white"
             onClick={handleNextStop}
             disabled={!visitPlan || !hasNextStop}
           >
             {hasNextStop ? (
               <>
                 Next
-                <ChevronRight className="w-5 h-5 ml-1" />
+                <ChevronRight className="w-6 h-6 ml-1" />
               </>
             ) : (
               "Tour Complete"
             )}
           </Button>
         </div>
-        
-        {/* Pocket mode hint */}
-        <button
-          onClick={() => setPocketMode(true)}
-          className="w-full mt-4 py-2 text-xs text-muted-foreground/50 hover:text-muted-foreground transition-colors"
-        >
-          Tap for pocket mode
-        </button>
+
+        {/* Help + Pocket — secondary row */}
+        <div className="flex gap-3">
+          <button
+            onClick={() => setShowHelp(true)}
+            className="flex-1 min-h-[48px] py-3 text-base text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-2 rounded-xl hover:bg-muted/50"
+          >
+            <HelpCircle className="w-5 h-5" />
+            I'm lost
+          </button>
+          <button
+            onClick={() => setPocketMode(true)}
+            className="flex-1 min-h-[48px] py-3 text-base text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-2 rounded-xl hover:bg-muted/50"
+          >
+            <Volume2 className="w-5 h-5" />
+            Pocket mode
+          </button>
+        </div>
       </div>
 
       {/* Live Captions - accessibility */}

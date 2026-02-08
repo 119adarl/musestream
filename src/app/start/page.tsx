@@ -80,20 +80,20 @@ function StepIndicator({ currentStep }: { currentStep: Step }) {
       {steps.map((step, idx) => (
         <div key={step.num} className="flex items-center">
           <div
-            className={`flex items-center justify-center w-8 h-8 rounded-full text-sm font-medium transition-colors ${
+            className={`flex items-center justify-center w-10 h-10 rounded-full text-sm font-semibold transition-colors ${
               currentStep >= step.num
                 ? "bg-[var(--terracotta)] text-white"
                 : "bg-muted text-muted-foreground"
             }`}
           >
             {currentStep > step.num ? (
-              <Check className="w-4 h-4" />
+              <Check className="w-5 h-5" />
             ) : (
               step.num
             )}
           </div>
           <span
-            className={`ml-2 text-xs ${
+            className={`ml-2 text-sm ${
               currentStep >= step.num
                 ? "text-foreground font-medium"
                 : "text-muted-foreground"
@@ -545,14 +545,14 @@ export default function StartPage() {
               MuseStream
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             <Button
               variant="ghost"
-              size="sm"
               onClick={() => setPreferencesOpen(true)}
-              className="h-8 w-8 p-0 touch-target"
+              className="min-h-[44px] min-w-[44px] p-2"
+              aria-label="Settings"
             >
-              <Settings className="w-4 h-4" />
+              <Settings className="w-5 h-5" />
             </Button>
             <LanguageSelector size="sm" variant="dropdown" />
           </div>
@@ -595,25 +595,24 @@ export default function StartPage() {
                   </div>
                   <button
                     onClick={() => setSessionBannerDismissed(true)}
-                    className="text-muted-foreground hover:text-foreground p-1"
+                    className="text-muted-foreground hover:text-foreground p-2 min-w-[44px] min-h-[44px] flex items-center justify-center"
+                    aria-label="Dismiss"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-5 h-5" />
                   </button>
                 </div>
                 <div className="flex gap-2 mt-3">
                   <Button
                     onClick={handleResumeTour}
-                    size="sm"
-                    className="flex-1 bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white"
+                    className="flex-1 h-12 bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white text-base"
                   >
-                    <Play className="w-4 h-4 mr-1" />
+                    <Play className="w-5 h-5 mr-1" />
                     {t.start.resumeTour}
                   </Button>
                   <Button
                     onClick={handleStartNewTour}
-                    size="sm"
                     variant="outline"
-                    className="flex-1"
+                    className="flex-1 h-12 text-base"
                   >
                     {t.start.startTour}
                   </Button>
@@ -720,7 +719,7 @@ export default function StartPage() {
                 variant="outline"
                 onClick={handleUseLocation}
                 disabled={loadingLocation}
-                className="w-full h-12 rounded-xl"
+                className="w-full h-14 rounded-xl text-base"
               >
                 {loadingLocation ? (
                   <Loader2 className="w-5 h-5 mr-2 animate-spin" />
@@ -963,9 +962,9 @@ export default function StartPage() {
             </Button>
             <button
               onClick={() => setCurrentStep(1)}
-              className="w-full py-2 text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1"
+              className="w-full py-3 min-h-[48px] text-base text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1"
             >
-              <ChevronRight className="w-4 h-4 rotate-180" />
+              <ChevronRight className="w-5 h-5 rotate-180" />
               {t.common.back}
             </button>
           </div>

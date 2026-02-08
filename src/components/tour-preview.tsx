@@ -144,16 +144,16 @@ export function TourPreview({
   
   return (
     <div className="flex flex-col h-full bg-background">
-      {/* Header */}
+      {/* Header — read-only info, ok for top zone */}
       <header className="px-6 pt-10 pb-6 safe-area-top">
-        <p className="text-sm text-muted-foreground mb-2">
+        <p className="text-base text-muted-foreground mb-2">
           {text.yourJourney}
         </p>
-        <h1 className="font-serif text-3xl text-foreground">
+        <h1 className="font-serif text-3xl text-foreground leading-tight">
           {visitPlan.museumName}
         </h1>
-        <div className="flex items-center gap-1 mt-3 text-sm text-muted-foreground">
-          <Clock className="w-4 h-4" />
+        <div className="flex items-center gap-2 mt-3 text-base text-muted-foreground">
+          <Clock className="w-5 h-5" />
           <span>{stops.length} {text.stops} · {totalTime} {text.minutes}</span>
         </div>
       </header>
@@ -171,7 +171,7 @@ export function TourPreview({
             >
               {/* Number */}
               <div className={`
-                w-7 h-7 rounded-full flex items-center justify-center text-sm font-medium shrink-0
+                w-9 h-9 rounded-full flex items-center justify-center text-sm font-semibold shrink-0
                 ${index === 0 
                   ? "bg-[var(--terracotta)] text-white" 
                   : "bg-muted text-muted-foreground"
@@ -182,10 +182,10 @@ export function TourPreview({
               
               {/* Content */}
               <div className="flex-1 min-w-0">
-                <h3 className="font-medium text-foreground">
+                <h3 className="font-medium text-foreground text-base">
                   {stop.title}
                 </h3>
-                <p className="text-sm text-muted-foreground mt-0.5 line-clamp-2">
+                <p className="text-sm text-muted-foreground mt-1 line-clamp-2 leading-relaxed">
                   {stop.hook}
                 </p>
               </div>
@@ -194,30 +194,30 @@ export function TourPreview({
         </div>
       </div>
       
-      {/* Footer - clean, focused */}
-      <div className="p-6 safe-area-bottom">
-        {/* Preview voice - subtle */}
+      {/* Footer — primary actions in thumb zone */}
+      <div className="p-6 safe-area-bottom space-y-3">
+        {/* Start button — primary, largest target */}
+        <Button
+          onClick={onStartTour}
+          className="w-full h-16 text-lg font-bold rounded-2xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 shadow-lg"
+        >
+          <Play className="w-6 h-6 mr-2" />
+          {text.startTour}
+        </Button>
+
+        {/* Preview voice — secondary, still a proper button */}
         <button
           onClick={handlePreviewVoice}
           disabled={isPreviewPlaying}
-          className="w-full mb-4 py-3 text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+          className="w-full min-h-[48px] py-3 text-base text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-2 disabled:opacity-50 rounded-xl"
         >
           {isPreviewPlaying ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
+            <Loader2 className="w-5 h-5 animate-spin" />
           ) : (
-            <Volume2 className="w-4 h-4" />
+            <Volume2 className="w-5 h-5" />
           )}
           {text.previewVoice}
         </button>
-        
-        {/* Start button - primary */}
-        <Button
-          onClick={onStartTour}
-          className="w-full h-14 text-lg font-medium rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90"
-        >
-          <Play className="w-5 h-5 mr-2" />
-          {text.startTour}
-        </Button>
       </div>
     </div>
   );
