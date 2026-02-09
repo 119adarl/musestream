@@ -54,13 +54,20 @@
  *   If the first sentence mentions gallery number or object title → REJECT
  * 
  * THE SCRIPTWRITER MUST:
- * - Use SHORT SENTENCES (max 15 words per sentence)
+ * - Use SHORT SENTENCES (max 12 words preferred, 15 hard cap)
  * - Include "Stand with me..." / "Notice this..." spatial language
  * - Include exactly 1 VIVID DETAIL per stop
  * - Include exactly 1 HUMAN CONNECTION per stop
  * - Sound like a real guide, not a textbook
  * - START WITH STORY, NOT OBJECT
  * - SPEAK INTUITION NATURALLY
+ * - Use DAILY LANGUAGE — no academic jargon, passive voice clusters, or
+ *   encyclopedia phrasing ("exemplifies", "is noteworthy", "scholars note")
+ * - Provide CONTEXT BEFORE NAME — set the scene, THEN reveal the object
+ * - Use COLLOQUIAL PHRASING occasionally: "Here's the thing", "Honestly?",
+ *   "Get this", "Between you and me —"
+ * - REJECT TEXTBOOK SCRIPTS — if a script reads like a museum placard or
+ *   Wikipedia article, it is rejected.  Tour narration must sound human.
  * 
  * INPUT: PlannedTour from the Planner
  * OUTPUT: Scripted stops with guideScriptSSML
@@ -231,6 +238,408 @@ function measured(text: string): string {
 }
 
 // =============================================================================
+// NATURAL STORYTELLER SCRIPT FILTER
+// =============================================================================
+//
+// Every text block destined for TTS passes through `naturalizeText()`.
+//
+// RULES:
+//   1. SHORT SENTENCES — max 12 words preferred, 15 hard cap.
+//      Long sentences are split at natural clause boundaries.
+//   2. CONTEXT BEFORE NAME — the object/artist name must never appear in
+//      the first clause of a sentence.  Set the scene first.
+//   3. DAILY LANGUAGE — academic/textbook phrasing is replaced with
+//      conversational equivalents.
+//   4. COLLOQUIAL COLOR — occasional guide phrases are injected to
+//      keep the delivery warm and personal.
+//
+// ANTI-PATTERNS (detected by `detectTextbookStyle`):
+//   "This work exemplifies…", "It is noteworthy that…", passive voice
+//   density, citation-style date ranges, Wikipedia-style parentheticals.
+//   Rejected scripts get a warning + suggested rewrite direction.
+//
+// Usage: call `naturalizeText(text)` on raw narration text BEFORE
+// passing it to `enrichSSML()` and then to a prosody wrapper.
+// =============================================================================
+
+/** Maximum preferred sentence length in words */
+const MAX_SENTENCE_WORDS = 12;
+/** Absolute hard cap before forced split */
+const HARD_SENTENCE_CAP = 15;
+
+// ---------------------------------------------------------------------------
+// Colloquial colour — warm guide phrasing injected occasionally
+// ---------------------------------------------------------------------------
+
+/** Sentence starters that sound like a real guide talking */
+const COLLOQUIAL_OPENERS: Record<string, string[]> = {
+  en: [
+    "Here's the thing.",
+    "You know what's wild?",
+    "Honestly?",
+    "So here's what happened.",
+    "Between you and me —",
+    "Get this.",
+    "Okay, so —",
+    "Fun fact.",
+    "Real talk —",
+    "I love this part.",
+  ],
+  es: [
+    "Fíjate en esto.",
+    "¿Sabes qué es increíble?",
+    "Sinceramente?",
+    "Lo que pasó fue esto.",
+    "Entre tú y yo —",
+    "Mira esto.",
+    "Me encanta esta parte.",
+  ],
+  he: [
+    "תשמע, זה מדהים.",
+    "אתה יודע מה מטורף?",
+    "בכנות?",
+    "אז ככה זה היה.",
+    "בינינו —",
+    "תקשיב לזה.",
+    "אני אוהב את החלק הזה.",
+  ],
+};
+
+/**
+ * Get a random colloquial opener for the given language.
+ * Returns an opener roughly 20% of the time (not every sentence).
+ */
+function maybeColloquialOpener(language: Language): string {
+  if (Math.random() > 0.20) return "";
+  const pool = COLLOQUIAL_OPENERS[language] || COLLOQUIAL_OPENERS.en;
+  return pool[Math.floor(Math.random() * pool.length)] + " ";
+}
+
+// ---------------------------------------------------------------------------
+// Academic / textbook phrase replacements
+// ---------------------------------------------------------------------------
+
+/** Map of stuffy → conversational rewrites */
+const TEXTBOOK_REPLACEMENTS: [RegExp, string][] = [
+  // Formal openings
+  [/\bIt is noteworthy that\b/gi,   "Here's the thing —"],
+  [/\bIt should be noted that\b/gi, "Worth knowing:"],
+  [/\bThis work exemplifies\b/gi,   "This is a great example of"],
+  [/\bThis piece represents\b/gi,   "What you're seeing is"],
+  [/\bThe aforementioned\b/gi,       "What we just talked about"],
+  [/\bIn conclusion\b/gi,            "So,"],
+  [/\bFurthermore\b/gi,              "And —"],
+  [/\bNevertheless\b/gi,             "Still,"],
+  [/\bConsequently\b/gi,             "So"],
+  [/\bSubsequently\b/gi,             "Then"],
+  [/\bNotwithstanding\b/gi,          "Even so,"],
+  [/\bHerein\b/gi,                   "Here"],
+  [/\bTherein\b/gi,                  "In it"],
+  [/\bMoreover\b/gi,                 "Plus,"],
+  [/\bThus\b/gi,                     "So"],
+  [/\bHence\b/gi,                    "That's why"],
+
+  // Passive → active indicators
+  [/\bis considered to be\b/gi,      "is"],
+  [/\bwas commissioned by\b/gi,      "was ordered by"],
+  [/\bis characterized by\b/gi,      "has"],
+  [/\bcan be observed\b/gi,          "you can see"],
+  [/\bis believed to have been\b/gi, "was probably"],
+  [/\bis said to have\b/gi,          "probably"],
+  [/\bis widely regarded as\b/gi,    "most people call it"],
+
+  // Academic hedging
+  [/\bone might argue that\b/gi,     "you could say"],
+  [/\bit is evident that\b/gi,       "clearly,"],
+  [/\bit can be seen that\b/gi,      "look —"],
+  [/\bscholars have debated\b/gi,    "people have argued about"],
+  [/\bart historians note\b/gi,      "experts point out"],
+  [/\bcritical analysis reveals\b/gi,"when you look closely,"],
+
+  // Stuffy descriptors
+  [/\bexquisite craftsmanship\b/gi,  "incredible skill"],
+  [/\bmasterful technique\b/gi,      "real skill"],
+  [/\bprofound influence\b/gi,       "huge impact"],
+  [/\bunparalleled beauty\b/gi,      "stunning beauty"],
+  [/\bthe oeuvre of\b/gi,            "the work of"],
+  [/\bthe corpus of\b/gi,            "the body of work by"],
+  [/\bseminal work\b/gi,             "groundbreaking piece"],
+
+  // Citation-style parentheticals → conversational
+  [/\((?:born|b\.)\s*\d{4}[^)]*\)/gi, ""],  // strip "(born 1452–1519)"
+  [/\((?:circa|ca?\.)\s*\d{4}[^)]*\)/gi, ""], // strip "(ca. 1503)"
+];
+
+/**
+ * Replace academic/textbook phrases with conversational equivalents.
+ */
+function deAcademicize(text: string): string {
+  let result = text;
+  for (const [pattern, replacement] of TEXTBOOK_REPLACEMENTS) {
+    result = result.replace(pattern, replacement);
+  }
+  // Clean up double spaces left by stripped parentheticals
+  return result.replace(/\s{2,}/g, " ").trim();
+}
+
+// ---------------------------------------------------------------------------
+// Sentence length enforcement
+// ---------------------------------------------------------------------------
+
+/**
+ * Split long sentences into shorter ones (max HARD_SENTENCE_CAP words).
+ * Splits at clause boundaries (commas, semicolons, em dashes, "and", "but").
+ */
+function shortenSentences(text: string): string {
+  // Split into sentences first
+  const sentenceEnders = /([.!?])\s+/g;
+  const sentences = text.split(sentenceEnders);
+
+  const output: string[] = [];
+
+  for (let i = 0; i < sentences.length; i++) {
+    const part = sentences[i];
+    // If this part is just punctuation from the split, append it
+    if (/^[.!?]$/.test(part)) {
+      if (output.length > 0) {
+        output[output.length - 1] += part;
+      }
+      continue;
+    }
+
+    const words = part.trim().split(/\s+/);
+    if (words.length <= HARD_SENTENCE_CAP || words.length === 0) {
+      output.push(part.trim());
+      continue;
+    }
+
+    // Try to split at clause boundaries
+    const clauseBreaks = /,\s+|\s+—\s+|;\s+|\s+but\s+|\s+and\s+|\s+so\s+|\s+yet\s+/gi;
+    const clauses = part.split(clauseBreaks).map(c => c.trim()).filter(Boolean);
+
+    // Helper: force-split a chunk into MAX_SENTENCE_WORDS-sized pieces
+    const forceSplit = (chunk: string) => {
+      const cWords = chunk.trim().split(/\s+/);
+      if (cWords.length <= HARD_SENTENCE_CAP) {
+        output.push(chunk.trim());
+        return;
+      }
+      let rem = cWords;
+      while (rem.length > MAX_SENTENCE_WORDS) {
+        output.push(rem.slice(0, MAX_SENTENCE_WORDS).join(" "));
+        rem = rem.slice(MAX_SENTENCE_WORDS);
+      }
+      if (rem.length > 0) output.push(rem.join(" "));
+    };
+
+    if (clauses.length > 1) {
+      // Recombine clauses into short sentences
+      let current = clauses[0];
+      for (let j = 1; j < clauses.length; j++) {
+        const combined = current + " " + clauses[j];
+        if (combined.split(/\s+/).length <= MAX_SENTENCE_WORDS) {
+          current = combined;
+        } else {
+          // End the current sentence — may need force-split
+          forceSplit(current);
+          current = clauses[j];
+        }
+      }
+      if (current.trim()) forceSplit(current);
+    } else {
+      // No clause breaks — force-split near MAX_SENTENCE_WORDS
+      let remaining = words;
+      while (remaining.length > MAX_SENTENCE_WORDS) {
+        output.push(remaining.slice(0, MAX_SENTENCE_WORDS).join(" "));
+        remaining = remaining.slice(MAX_SENTENCE_WORDS);
+      }
+      if (remaining.length > 0) output.push(remaining.join(" "));
+    }
+  }
+
+  // Re-join, ensuring each sentence ends with punctuation
+  return output
+    .map(s => {
+      const trimmed = s.trim();
+      if (!trimmed) return "";
+      if (/[.!?]$/.test(trimmed)) return trimmed;
+      return trimmed + ".";
+    })
+    .filter(Boolean)
+    .join(" ");
+}
+
+// ---------------------------------------------------------------------------
+// Context-before-name enforcement
+// ---------------------------------------------------------------------------
+
+/**
+ * Detect when a sentence LEADS with an object/artist name and reorder it
+ * so the context comes first.
+ *
+ * Examples of rewrites:
+ *   "Monet's Water Lilies depicts a serene pond."
+ *     → "A serene pond — that's what Monet captured in Water Lilies."
+ *
+ *   "The Birth of Venus shows the goddess emerging."
+ *     → "A goddess emerging from the sea. That's the Birth of Venus."
+ *
+ * This is a heuristic — it catches common patterns and leaves the rest.
+ */
+const NAME_FIRST_PATTERNS: RegExp[] = [
+  // "Title-Case Name verb…" — e.g., "Botticelli's Primavera shows…"
+  /^([A-Z][a-z]+(?:'s)?(?:\s+[A-Z][a-z]+)*)\s+(depicts?|shows?|represents?|illustrates?|portrays?|captures?|features?|displays?)\s+/i,
+  // "The Title verb…" — e.g., "The Birth of Venus shows…"
+  /^(The\s+[A-Z][a-z]+(?:\s+(?:of|and|the|in)\s+[A-Z][a-z]+)*)\s+(depicts?|shows?|represents?|illustrates?|portrays?|captures?|features?|is)\s+/i,
+];
+
+function enforceContextBeforeName(text: string): string {
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  return sentences.map(sentence => {
+    for (const pattern of NAME_FIRST_PATTERNS) {
+      const match = sentence.match(pattern);
+      if (match) {
+        const name = match[1];
+        const verb = match[2];
+        const rest = sentence.slice(match[0].length).replace(/[.!?]$/, "");
+        // Rewrite: context first, name second
+        return `${rest.charAt(0).toUpperCase() + rest.slice(1)}. That's ${name}.`;
+      }
+    }
+    return sentence;
+  }).join(" ");
+}
+
+// ---------------------------------------------------------------------------
+// Textbook style detection (quality gate)
+// ---------------------------------------------------------------------------
+
+/** Patterns that signal academic/encyclopedia writing */
+const TEXTBOOK_SIGNALS: { pattern: RegExp; label: string }[] = [
+  { pattern: /\bexemplifies\b/i, label: "exemplifies" },
+  { pattern: /\bit is noteworthy\b/i, label: "it is noteworthy" },
+  { pattern: /\bthe aforementioned\b/i, label: "aforementioned" },
+  { pattern: /\bherein\b/i, label: "herein" },
+  { pattern: /\btherein\b/i, label: "therein" },
+  { pattern: /\bnotwithstanding\b/i, label: "notwithstanding" },
+  { pattern: /\bthe oeuvre\b/i, label: "the oeuvre" },
+  { pattern: /\bthe corpus\b/i, label: "the corpus" },
+  { pattern: /\bcritical analysis\b/i, label: "critical analysis" },
+  { pattern: /\bexquisite craftsmanship\b/i, label: "exquisite craftsmanship" },
+  { pattern: /\bart historians\b/i, label: "art historians" },
+  { pattern: /\bscholars\b/i, label: "scholars" },
+  { pattern: /\bunparalleled\b/i, label: "unparalleled" },
+  { pattern: /\bcan be observed\b/i, label: "can be observed" },
+  { pattern: /\bis widely regarded\b/i, label: "is widely regarded" },
+  { pattern: /\bone might argue\b/i, label: "one might argue" },
+  { pattern: /\bseminal work\b/i, label: "seminal work" },
+  { pattern: /\bprofound influence\b/i, label: "profound influence" },
+  // Passive voice clustering (3+ in one block = textbook)
+  { pattern: /\bwas created\b/i, label: "passive: was created" },
+  { pattern: /\bwas painted\b/i, label: "passive: was painted" },
+  { pattern: /\bwas commissioned\b/i, label: "passive: was commissioned" },
+  { pattern: /\bwas completed\b/i, label: "passive: was completed" },
+  { pattern: /\bwas designed\b/i, label: "passive: was designed" },
+  { pattern: /\bwas constructed\b/i, label: "passive: was constructed" },
+  { pattern: /\bis composed of\b/i, label: "passive: is composed of" },
+  // Dimensions / measurements (textbook inventory style)
+  { pattern: /\d+\s*(?:cm|centimeters?|inches|by|×)\s*\d+/i, label: "dimensions" },
+  // Wikipedia-style citation markers
+  { pattern: /\[\d+\]/, label: "citation bracket" },
+  { pattern: /\((?:see|cf\.)\s/i, label: "cross-reference" },
+];
+
+export interface TextbookDetection {
+  isTextbook: boolean;
+  score: number;          // 0-100 — higher = more academic
+  signals: string[];      // matched labels
+  passiveCount: number;   // how many passive-voice signals matched
+}
+
+/**
+ * Detect textbook/academic writing style in a text block.
+ * A score ≥ 30 indicates textbook style (reject for tour narration).
+ */
+export function detectTextbookStyle(text: string): TextbookDetection {
+  const signals: string[] = [];
+  let passiveCount = 0;
+
+  for (const { pattern, label } of TEXTBOOK_SIGNALS) {
+    if (pattern.test(text)) {
+      signals.push(label);
+      if (label.startsWith("passive:")) passiveCount++;
+    }
+  }
+
+  // Additional check: average sentence length > 18 words = textbook density
+  const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0);
+  const avgWordCount = sentences.length > 0
+    ? sentences.reduce((sum, s) => sum + s.trim().split(/\s+/).length, 0) / sentences.length
+    : 0;
+  if (avgWordCount > 18) {
+    signals.push(`avg sentence length: ${avgWordCount.toFixed(0)} words`);
+  }
+
+  // 3+ passive voice hits = textbook cluster
+  if (passiveCount >= 3) {
+    signals.push(`passive voice cluster (${passiveCount} instances)`);
+  }
+
+  const wordCount = text.split(/\s+/).length;
+  const signalDensity = wordCount > 0 ? (signals.length / wordCount) * 100 : 0;
+
+  // Score: each signal = 10 points, capped at 100
+  // Dense signals are worse (short text with many signals)
+  const rawScore = signals.length * 10 + Math.round(signalDensity * 5);
+  const score = Math.min(100, rawScore);
+
+  return {
+    isTextbook: score >= 30,
+    score,
+    signals,
+    passiveCount,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Master naturalizer
+// ---------------------------------------------------------------------------
+
+/**
+ * Transform raw narration text into a natural tour-guide script.
+ *
+ * Pipeline:
+ *   1. Replace academic phrasing → conversational
+ *   2. Enforce context-before-name ordering
+ *   3. Shorten long sentences
+ *   4. Occasionally prepend a colloquial opener
+ *
+ * Call this BEFORE `enrichSSML()`.
+ */
+export function naturalizeText(text: string, language: Language = "en"): string {
+  if (!text || text.length === 0) return text;
+
+  let result = text;
+
+  // Step 1: de-academicize
+  result = deAcademicize(result);
+
+  // Step 2: context before name
+  result = enforceContextBeforeName(result);
+
+  // Step 3: shorten long sentences
+  result = shortenSentences(result);
+
+  // Step 4: colloquial opener (only on first sentence, sometimes)
+  const opener = maybeColloquialOpener(language);
+  if (opener) {
+    result = opener + result.charAt(0).toLowerCase() + result.slice(1);
+  }
+
+  return result.trim();
+}
+
+// =============================================================================
 // INTRA-SENTENCE SSML ENRICHMENT
 // =============================================================================
 //
@@ -342,9 +751,18 @@ function autoEmphasis(text: string): string {
 }
 
 /**
- * Full SSML enrichment pipeline for raw narration text.
+ * Module-level active language for the current script generation run.
+ * Set by `writeScripts()` at the beginning of each tour generation.
+ * Used by `enrichSSML()` to localize the naturalizer without threading
+ * language through 50+ call sites.
+ */
+let _activeLanguage: Language = "en";
+
+/**
+ * Full text-to-SSML enrichment pipeline for raw narration text.
  *
- * Applies:
+ * Applies (in order):
+ *   0. Natural storyteller filter (de-academicize, shorten, reorder)
  *   1. Sentence splitting with <break>
  *   2. Long-clause breaking
  *   3. Auto-emphasis on quoted phrases and dates
@@ -358,7 +776,9 @@ function autoEmphasis(text: string): string {
 function enrichSSML(text: string): string {
   if (!text || text.length === 0) return text;
 
-  let result = text;
+  // Step 0: naturalize — daily language, short sentences, context before name
+  let result = naturalizeText(text, _activeLanguage);
+  // Step 1-3: SSML enrichment
   result = splitSentences(result);
   result = breakLongClauses(result);
   result = autoEmphasis(result);
@@ -1920,6 +2340,9 @@ function generateFinalReflectionScript(tour: PlannedTour, modeConfig: TourModeCo
 export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
   const language = plannedTour.language;
   const modeConfig = resolveModeConfig(plannedTour.tourMode);
+
+  // Set module-level language so enrichSSML() uses the correct locale
+  _activeLanguage = language;
   
   console.log(`[TourScriptwriter] Writing scripts for ${plannedTour.stops.length} stops (mode=${plannedTour.tourMode})`);
 
@@ -2089,6 +2512,10 @@ export interface ScriptValidation {
   hasVividDetail: boolean;
   hasHumanConnection: boolean;
   shortSentences: boolean;
+  /** True when no textbook/academic patterns are detected */
+  isNatural: boolean;
+  /** Textbook detection score (0-100, lower is better) */
+  textbookScore: number;
   issues: string[];
 }
 
@@ -2115,6 +2542,19 @@ export function validateStopScript(
     issues.push(`NOT STORY-FIRST: ${storyFirstCheck.reason}`);
   }
   
+  // ==========================================================================
+  // CHECK: NOT A TEXTBOOK (Critical — reject academic/definition style)
+  // ==========================================================================
+  const textbookCheck = detectTextbookStyle(script);
+  const isNatural = !textbookCheck.isTextbook;
+  if (!isNatural) {
+    issues.push(
+      `TEXTBOOK STYLE (score ${textbookCheck.score}): ` +
+      `${textbookCheck.signals.slice(0, 3).join(", ")}` +
+      (textbookCheck.signals.length > 3 ? ` (+${textbookCheck.signals.length - 3} more)` : ""),
+    );
+  }
+
   // Check for spatial language
   const spatialPatterns = language === "es"
     ? /quédate|ven|mira|nota|acércate|aquí/i
@@ -2141,15 +2581,17 @@ export function validateStopScript(
     issues.push("Missing human connection");
   }
   
-  // Check sentence lengths
-  const longSentences = sentences.filter(s => s.trim().split(/\s+/).length > 20);
+  // ==========================================================================
+  // CHECK: SHORT SENTENCES (max 15 words per sentence)
+  // ==========================================================================
+  const longSentences = sentences.filter(s => s.trim().split(/\s+/).length > 15);
   const shortSentences = longSentences.length === 0;
   if (!shortSentences) {
-    issues.push(`${longSentences.length} sentence(s) exceed 20 words`);
+    issues.push(`${longSentences.length} sentence(s) exceed 15 words — must use short, punchy sentences`);
   }
   
-  // Story-first is CRITICAL - if it fails, the whole validation fails
-  const isValid = isStoryFirst && issues.length <= 1; // Allow 1 minor issue
+  // Story-first AND natural tone are CRITICAL — if either fails, the script fails
+  const isValid = isStoryFirst && isNatural && issues.length <= 1;
   
   return {
     isValid,
@@ -2158,6 +2600,8 @@ export function validateStopScript(
     hasVividDetail,
     hasHumanConnection,
     shortSentences,
+    isNatural,
+    textbookScore: textbookCheck.score,
     issues,
   };
 }
