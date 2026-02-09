@@ -36,6 +36,12 @@ import {
   type NarrativeQuestion,
   type NarrativeBeats,
 } from "./narrative-engine";
+import {
+  enforceConstraints,
+  getConstraintDiagnostic,
+  type EnforcementResult,
+  type ConstraintValidation,
+} from "./tour-constraints";
 
 // =============================================================================
 // TYPES
@@ -646,6 +652,20 @@ export interface PlannedTour {
   // Metadata
   estimatedDurationMin: number;
   stopCount: number;
+
+  /**
+   * Constraint enforcement result (set by planTour).
+   * Records whether the tour satisfies geographic progression,
+   * theme progression, backtracking, distance, and impact constraints.
+   */
+  constraintEnforcement?: {
+    passed: boolean;
+    overallScore: number;
+    wasReordered: boolean;
+    attempts: number;
+    failedConstraints: string[];
+    constraintScores: Record<string, number>;
+  };
 }
 
 // =============================================================================
@@ -3582,6 +3602,43 @@ export function planTour(
   // Get personal takeaway for the theme
   const personalTakeaway = getPersonalTakeaway(theme.id);
 
+  // ═══════════════════════════════════════════════════════════════════════
+  // CONSTRAINT ENFORCEMENT — smooth geography, logical theme progression,
+  // no unjustified backtracking, minimal walking, maximum impact.
+  // Tours that violate constraints are reordered; if still failing the
+  // enforcement result is logged and the best attempt is used.
+  // ═══════════════════════════════════════════════════════════════════════
+  const enforcement: EnforcementResult = enforceConstraints(plannedStops, {
+    durationMinutes,
+    theme,
+    maxAttempts: 3,
+  });
+
+  const constraintDiag = getConstraintDiagnostic(enforcement.validation);
+  console.log(`[TourPlanner] Constraints ${constraintDiag}`);
+
+  // Use the (possibly reordered) stops
+  const finalStops = enforcement.stops;
+
+  if (enforcement.wasReordered) {
+    console.log(
+      `[TourPlanner] Stops reordered for constraint compliance ` +
+      `(attempts=${enforcement.attempts}, score=${enforcement.validation.overallScore})`,
+    );
+  }
+  if (!enforcement.passed) {
+    console.warn(
+      `[TourPlanner] ⚠ Tour did not fully satisfy constraints after ${enforcement.attempts} attempts. ` +
+      `Failed: [${enforcement.validation.failedConstraints.join(", ")}]. ` +
+      `Using best attempt (score=${enforcement.validation.overallScore}).`,
+    );
+    for (const c of enforcement.validation.constraints) {
+      if (!c.passed && c.violations.length > 0) {
+        console.warn(`  [${c.id}] ${c.violations[0]}`);
+      }
+    }
+  }
+
   // ── Generate the orientation step ────────────────────────────────────
   // This is spoken BEFORE the first object.  It grounds the visitor in
   // the museum and previews the story ahead.
@@ -3589,9 +3646,9 @@ export function planTour(
     museum,
     theme,
     narrativeQuestion,
-    plannedStops,
+    finalStops,
   );
-  console.log(`[TourPlanner] Orientation generated — teasers from stops 1-${Math.min(plannedStops.length, 3)}`);
+  console.log(`[TourPlanner] Orientation generated — teasers from stops 1-${Math.min(finalStops.length, 3)}`);
   
   // Build the planned tour
   const plannedTour: PlannedTour = {
@@ -3606,11 +3663,11 @@ export function planTour(
     opening: {
       hook: theme.openingHook,
       themeIntro: `Today's theme: ${theme.name}. ${theme.centralQuestion}`,
-      promise: `Over the next ${durationMinutes} minutes, I'll show you ${selectedExhibits.length} remarkable pieces that explore this question.`,
+      promise: `Over the next ${durationMinutes} minutes, I'll show you ${finalStops.length} remarkable pieces that explore this question.`,
       arcIntro: `${emotionalArc.startingPoint} ${emotionalArc.trajectory}`,
     },
     
-    stops: plannedStops,
+    stops: finalStops,
     
     closing: {
       reflection: theme.closingReflection,
@@ -3622,7 +3679,19 @@ export function planTour(
     finalReflection: personalTakeaway,
     
     estimatedDurationMin: durationMinutes,
-    stopCount: plannedStops.length,
+    stopCount: finalStops.length,
+
+    /** Constraint enforcement metadata (for diagnostics / quality gates) */
+    constraintEnforcement: {
+      passed: enforcement.passed,
+      overallScore: enforcement.validation.overallScore,
+      wasReordered: enforcement.wasReordered,
+      attempts: enforcement.attempts,
+      failedConstraints: enforcement.validation.failedConstraints,
+      constraintScores: Object.fromEntries(
+        enforcement.validation.constraints.map(c => [c.id, c.score]),
+      ),
+    },
   };
   
   console.log(`[TourPlanner] Tour planned: ${plannedTour.stopCount} stops, ${plannedTour.estimatedDurationMin} min`);
