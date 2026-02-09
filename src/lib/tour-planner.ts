@@ -220,6 +220,67 @@ export interface EnvironmentAdjustments {
   focusRecommendation?: "single-detail" | "overview" | "contemplative";
 }
 
+// =============================================================================
+// INTERACTIVE ENGAGEMENT
+// =============================================================================
+
+/**
+ * Type of interactive prompt offered to the visitor.
+ *
+ *  go-deeper           — "Would you like to go deeper here?"
+ *  related-story       — "Would you like to hear a related story?"
+ *  compare             — "Want to see how this connects to something we saw earlier?"
+ *  personal-reflection — "Take a moment — what does this remind you of?"
+ */
+export type EngagementType =
+  | "go-deeper"
+  | "related-story"
+  | "compare"
+  | "personal-reflection";
+
+/**
+ * What happens when the visitor accepts (or declines) a prompt.
+ */
+export interface EngagementAction {
+  /** The kind of response the UI should perform */
+  type: "play-deeper-layer" | "play-related-story" | "redirect-to-stop" | "continue";
+
+  /**
+   * Optional extra script content (plain text) for the action.
+   * For "play-related-story" this is the tangential narrative;
+   * for "redirect-to-stop" it's a brief transition sentence.
+   */
+  content?: string;
+
+  /** Target stop index (1-based) — only used by "redirect-to-stop" */
+  targetStopOrder?: number;
+}
+
+/**
+ * An interactive engagement prompt attached to a stop.
+ *
+ * RULES:
+ *  - Appear every 2-3 stops (never back-to-back)
+ *  - Prompt text is short, warm, and conversational
+ *  - The tour remains great even if every prompt is declined
+ *  - A prompt must be contextually relevant to the current stop
+ */
+export interface EngagementPrompt {
+  /** Kind of engagement */
+  type: EngagementType;
+
+  /** Spoken prompt (plain text) */
+  promptText: string;
+
+  /** What happens when the visitor accepts */
+  acceptAction: EngagementAction;
+
+  /** What happens when the visitor declines (always graceful) */
+  declineAction: EngagementAction;
+}
+
+// =============================================================================
+
 /**
  * A planned stop (before scriptwriting)
  */
@@ -261,6 +322,9 @@ export interface PlannedStop {
   
   // Optional conflict/tension
   conflict?: TourConflict;
+  
+  // Interactive engagement — periodic prompts that invite visitor choice
+  engagementPrompt?: EngagementPrompt;
   
   // Timing
   durationMin: number;
@@ -2012,6 +2076,269 @@ function shouldHaveClosingLoop(
   return (stopIndex + 1 - offset) % loopInterval === 0 && stopIndex >= offset;
 }
 
+// =============================================================================
+// INTERACTIVE ENGAGEMENT — prompt selection and generation
+// =============================================================================
+
+/**
+ * Templates for each engagement type, keyed by language.
+ * Each entry provides the spoken prompt and a graceful decline phrase.
+ */
+const ENGAGEMENT_TEMPLATES: Record<
+  EngagementType,
+  Record<"en" | "he", { prompts: string[]; decline: string }>
+> = {
+  "go-deeper": {
+    en: {
+      prompts: [
+        "Would you like to go deeper here?",
+        "There's more to this story — shall I continue?",
+        "Shall I tell you what lies beneath the surface?",
+      ],
+      decline: "No worries — let's keep moving.",
+    },
+    he: {
+      prompts: [
+        "רוצה לשמוע עוד על זה?",
+        "יש עוד לסיפור הזה — להמשיך?",
+      ],
+      decline: "בסדר גמור — נמשיך הלאה.",
+    },
+  },
+  "related-story": {
+    en: {
+      prompts: [
+        "Would you like to hear a related story?",
+        "This reminds me of something — want to hear it?",
+        "There's a fascinating connection here — shall I share it?",
+      ],
+      decline: "That's alright — we have plenty ahead.",
+    },
+    he: {
+      prompts: [
+        "רוצה לשמוע סיפור קשור?",
+        "יש כאן קשר מרתק — לספר?",
+      ],
+      decline: "בסדר — יש עוד הרבה לפנינו.",
+    },
+  },
+  compare: {
+    en: {
+      prompts: [
+        "Want to see how this connects to something we saw earlier?",
+        "Remember what we saw a few stops back? There's a hidden link.",
+        "This piece and an earlier one share a secret — curious?",
+      ],
+      decline: "No problem — let's continue our path.",
+    },
+    he: {
+      prompts: [
+        "רוצה לראות איך זה מתקשר למה שראינו קודם?",
+        "יש קשר נסתר לתחנה קודמת — רוצה לשמוע?",
+      ],
+      decline: "בסדר — נמשיך במסלול.",
+    },
+  },
+  "personal-reflection": {
+    en: {
+      prompts: [
+        "Take a moment — what does this remind you of?",
+        "Before we move on, pause for a second. What do you feel here?",
+        "What's the first memory that comes to mind when you look at this?",
+      ],
+      decline: "That's okay — some things need no words.",
+    },
+    he: {
+      prompts: [
+        "רגע — על מה זה מזכיר לך?",
+        "מה אתה מרגיש כשאתה מסתכל על זה?",
+      ],
+      decline: "בסדר — לפעמים אין צורך במילים.",
+    },
+  },
+};
+
+/**
+ * Determine whether this stop should carry an engagement prompt.
+ *
+ * Rules:
+ *  - Never on the first stop (let the visitor settle in)
+ *  - Never on the last stop (closing handles engagement)
+ *  - Not back-to-back: at least 2 stops between prompts
+ *  - Higher probability on rising/climax stops
+ *  - Reduced frequency in quick mode
+ */
+function shouldHaveEngagement(
+  stopIndex: number,
+  totalStops: number,
+  phase: NarrativePhase,
+  lastPromptIndex: number,
+  tourMode: TourMode,
+): boolean {
+  // Never first or last
+  if (stopIndex === 0 || stopIndex >= totalStops - 1) return false;
+
+  // Enforce spacing
+  const minGap = tourMode === "deep" ? 2 : 3;
+  if (stopIndex - lastPromptIndex < minGap) return false;
+
+  // Base probability varies by mode
+  let chance: number;
+  switch (tourMode) {
+    case "quick":  chance = 0.25; break;
+    case "deep":   chance = 0.50; break;
+    default:       chance = 0.40; break;
+  }
+
+  // Phase bonus
+  if (phase === "rising")  chance += 0.10;
+  if (phase === "climax")  chance += 0.15;
+
+  return Math.random() < chance;
+}
+
+/**
+ * Pick the best engagement type for a given stop context.
+ *
+ * Selection priority:
+ *  1. "go-deeper"   — when a deeper layer exists and isn't already auto-included
+ *  2. "compare"     — when there's a plausible link to an earlier stop
+ *  3. "related-story" — when exhibit has rich significance or artistBio
+ *  4. "personal-reflection" — climax/reflection phases, or as fallback
+ */
+function pickEngagementType(
+  stop: { exhibit: ExhibitData; meaningLayers: MeaningLayers; phase: NarrativePhase },
+  previousStops: PlannedStop[],
+  autoIncludeDeeperLayers: boolean,
+): EngagementType {
+  // 1. Deeper layer available and not auto-included
+  if (stop.meaningLayers.deeper && !autoIncludeDeeperLayers) {
+    return "go-deeper";
+  }
+
+  // 2. Link to an earlier stop (shared artist, culture, or period)
+  if (previousStops.length >= 2) {
+    const current = stop.exhibit;
+    const linked = previousStops.some(
+      p =>
+        (current.artist && p.exhibit.artist === current.artist) ||
+        (current.culture && p.exhibit.culture === current.culture) ||
+        (current.period && p.exhibit.period === current.period),
+    );
+    if (linked) return "compare";
+  }
+
+  // 3. Rich content → related story
+  if (
+    (stop.exhibit.significance && stop.exhibit.significance.length > 120) ||
+    (stop.exhibit.artistBio && stop.exhibit.artistBio.length > 80)
+  ) {
+    return "related-story";
+  }
+
+  // 4. Reflective phases → personal reflection
+  if (stop.phase === "climax" || stop.phase === "reflection") {
+    return "personal-reflection";
+  }
+
+  // Fallback
+  return "related-story";
+}
+
+/**
+ * Generate a related-story snippet from exhibit data.
+ * Draws on artistBio, significance, or cultural context.
+ */
+function generateRelatedStory(exhibit: ExhibitData): string {
+  if (exhibit.artistBio && exhibit.artistBio.length > 40) {
+    return `Here's something most people don't know: ${exhibit.artistBio.split(/[.!?]/)[0]}.`;
+  }
+  if (exhibit.significance && exhibit.significance.length > 40) {
+    const firstSentence = exhibit.significance.split(/[.!?]/)[0];
+    return `There's an interesting side-note: ${firstSentence}.`;
+  }
+  if (exhibit.culture) {
+    return `In ${exhibit.culture} tradition, works like this often carried hidden meanings that only initiates would understand.`;
+  }
+  return `There's a small, surprising detail here that changes how you see the whole piece.`;
+}
+
+/**
+ * Find a comparable earlier stop for a "compare" prompt.
+ */
+function findComparableStop(
+  current: ExhibitData,
+  previousStops: PlannedStop[],
+): PlannedStop | undefined {
+  return previousStops.find(
+    p =>
+      (current.artist && p.exhibit.artist === current.artist) ||
+      (current.culture && p.exhibit.culture === current.culture) ||
+      (current.period && p.exhibit.period === current.period),
+  );
+}
+
+/**
+ * Build an EngagementPrompt for a stop.
+ */
+function buildEngagementPrompt(
+  type: EngagementType,
+  stop: { exhibit: ExhibitData; meaningLayers: MeaningLayers },
+  previousStops: PlannedStop[],
+  language: Language,
+): EngagementPrompt {
+  const lang = (language === "en" || language === "he") ? language : "en";
+  const templates = ENGAGEMENT_TEMPLATES[type][lang];
+  const promptText = templates.prompts[Math.floor(Math.random() * templates.prompts.length)];
+
+  let acceptAction: EngagementAction;
+  let declineAction: EngagementAction = { type: "continue", content: templates.decline };
+
+  switch (type) {
+    case "go-deeper":
+      acceptAction = { type: "play-deeper-layer" };
+      break;
+
+    case "related-story":
+      acceptAction = {
+        type: "play-related-story",
+        content: generateRelatedStory(stop.exhibit),
+      };
+      break;
+
+    case "compare": {
+      const comparable = findComparableStop(stop.exhibit, previousStops);
+      if (comparable) {
+        const sharedTrait = stop.exhibit.artist === comparable.exhibit.artist
+          ? `the hand of ${stop.exhibit.artist}`
+          : stop.exhibit.culture === comparable.exhibit.culture
+            ? `the ${stop.exhibit.culture} tradition`
+            : `the ${stop.exhibit.period} period`;
+        acceptAction = {
+          type: "redirect-to-stop",
+          targetStopOrder: comparable.order,
+          content: `Let's step back for a moment to ${comparable.exhibit.title}. Both pieces share ${sharedTrait}, but look how differently they express it.`,
+        };
+      } else {
+        // Fallback to related story if no comparable found
+        acceptAction = {
+          type: "play-related-story",
+          content: generateRelatedStory(stop.exhibit),
+        };
+      }
+      break;
+    }
+
+    case "personal-reflection":
+      acceptAction = { type: "continue" };
+      break;
+  }
+
+  return { type, promptText, acceptAction, declineAction };
+}
+
+// =============================================================================
+
 /**
  * Find the emerging thread from previous stops
  */
@@ -2403,6 +2730,7 @@ export function planTour(
   // Build planned stops
   const plannedStops: PlannedStop[] = [];
   let curatorInsightsAssigned = 0; // Track to enforce rarity (max 2 per tour)
+  let lastEngagementIndex = -Infinity; // Track spacing for engagement prompts
   
   for (let i = 0; i < selectedExhibits.length; i++) {
     const exhibit = selectedExhibits[i];
@@ -2472,6 +2800,19 @@ export function planTour(
       console.log(`[TourPlanner] Closing loop at stop ${i + 1}`);
     }
     
+    // Interactive engagement prompt (periodic, context-aware)
+    let engagementPrompt: EngagementPrompt | undefined;
+    if (shouldHaveEngagement(i, selectedExhibits.length, phase, lastEngagementIndex, resolvedMode)) {
+      const engagementType = pickEngagementType(
+        { exhibit, meaningLayers, phase },
+        plannedStops,
+        modeConfig.autoIncludeDeeperLayers,
+      );
+      engagementPrompt = buildEngagementPrompt(engagementType, { exhibit, meaningLayers }, plannedStops, language);
+      lastEngagementIndex = i;
+      console.log(`[TourPlanner] Engagement prompt at stop ${i + 1}: ${engagementType}`);
+    }
+    
     // Apply duration adjustment from environment, capped by mode
     const adjustedDuration = Math.min(
       Math.round(durationPerStop * environmentAdjustments.durationMultiplier),
@@ -2495,6 +2836,7 @@ export function planTour(
       environmentAdjustments,
       curatorInsight,
       closingLoop,
+      engagementPrompt,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 

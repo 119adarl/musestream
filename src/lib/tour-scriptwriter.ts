@@ -67,7 +67,7 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { PlannedTour, PlannedStop, GuideThinking, MeaningLayers, TourMode, TourModeConfig } from "./tour-planner";
+import type { PlannedTour, PlannedStop, GuideThinking, MeaningLayers, TourMode, TourModeConfig, EngagementPrompt } from "./tour-planner";
 import { resolveModeConfig } from "./tour-planner";
 import { BACK_REFERENCE_PHRASES } from "./tour-memory";
 
@@ -100,6 +100,14 @@ export interface ScriptedStop extends PlannedStop {
   /** Optional deeper layer script (spoken only if user is curious) */
   deeperLayerScriptSSML?: string;
   deeperLayerPlainText?: string;
+  
+  /** Interactive engagement prompt SSML (spoken at end of stop) */
+  engagementPromptSSML?: string;
+  engagementPromptPlainText?: string;
+  
+  /** Related-story script (played when visitor accepts a related-story prompt) */
+  relatedStorySSML?: string;
+  relatedStoryPlainText?: string;
 }
 
 /**
@@ -985,6 +993,66 @@ function generateLayeredContent(
 }
 
 // =============================================================================
+// ENGAGEMENT PROMPT SSML
+// =============================================================================
+
+/**
+ * Generate SSML for an engagement prompt.
+ *
+ * Delivery: warm, slightly slower, with a pause before and after to give
+ * the visitor space to decide. The prompt should feel like a gentle offer,
+ * never pushy.
+ */
+function generateEngagementPromptSSML(prompt: EngagementPrompt): { ssml: string; plainText: string } {
+  const ssmlParts = [
+    // Pause before prompt — let the main script breathe
+    pause(800),
+
+    // Prompt itself — soft, warm, inviting
+    soft(prompt.promptText),
+
+    // Pause after — give space to decide
+    pause(1200),
+  ];
+
+  return {
+    ssml: wrapSSML(ssmlParts.join(" ")),
+    plainText: prompt.promptText,
+  };
+}
+
+/**
+ * Generate SSML for a related-story action.
+ * This is only played when the visitor accepts a "related-story" prompt.
+ */
+function generateRelatedStorySSML(content: string): { ssml: string; plainText: string } {
+  const ssmlParts = [
+    pause(400),
+    lively(content),
+    breathPause(),
+  ];
+
+  return {
+    ssml: wrapSSML(ssmlParts.join(" ")),
+    plainText: content,
+  };
+}
+
+/**
+ * Generate SSML for the decline response.
+ */
+function generateDeclineSSML(declineText: string): { ssml: string; plainText: string } {
+  const ssmlParts = [
+    soft(declineText),
+    breathPause(),
+  ];
+  return {
+    ssml: wrapSSML(ssmlParts.join(" ")),
+    plainText: declineText,
+  };
+}
+
+// =============================================================================
 // SCRIPT GENERATION
 // =============================================================================
 
@@ -1482,6 +1550,30 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
         : "surface+human";
     console.log(`[TourScriptwriter] Stop ${index + 1} (${stop.exhibit.title}): ${script.durationSec}s [${layerInfo}]`);
     
+    // Generate engagement prompt SSML if the planner assigned one
+    let engagementPromptSSML: string | undefined;
+    let engagementPromptPlainText: string | undefined;
+    let relatedStorySSML: string | undefined;
+    let relatedStoryPlainText: string | undefined;
+
+    if (stop.engagementPrompt) {
+      const ep = generateEngagementPromptSSML(stop.engagementPrompt);
+      engagementPromptSSML = ep.ssml;
+      engagementPromptPlainText = ep.plainText;
+
+      // Pre-render the related-story content so the UI can play it on accept
+      if (
+        stop.engagementPrompt.acceptAction.type === "play-related-story" &&
+        stop.engagementPrompt.acceptAction.content
+      ) {
+        const rs = generateRelatedStorySSML(stop.engagementPrompt.acceptAction.content);
+        relatedStorySSML = rs.ssml;
+        relatedStoryPlainText = rs.plainText;
+      }
+
+      console.log(`[TourScriptwriter] Engagement prompt at stop ${index + 1}: "${stop.engagementPrompt.type}"`);
+    }
+
     return {
       ...stop,
       guideScriptSSML: script.ssml,
@@ -1490,6 +1582,10 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
       spokenLayers: script.spokenLayers,
       deeperLayerScriptSSML: script.deeperLayerSSML,
       deeperLayerPlainText: script.deeperLayerPlainText,
+      engagementPromptSSML,
+      engagementPromptPlainText,
+      relatedStorySSML,
+      relatedStoryPlainText,
     };
   });
   
