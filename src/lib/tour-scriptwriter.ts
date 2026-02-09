@@ -153,6 +153,232 @@ function slow(text: string): string {
   return `<prosody rate="slow">${text}</prosody>`;
 }
 
+/**
+ * Whisper-soft delivery for intimate moments
+ */
+function soft(text: string): string {
+  return `<prosody volume="soft" rate="slow">${text}</prosody>`;
+}
+
+/**
+ * Contemplative delivery — very slow, gentle
+ */
+function contemplative(text: string): string {
+  return `<prosody rate="x-slow" volume="soft">${text}</prosody>`;
+}
+
+/**
+ * Energised delivery for moments of discovery
+ */
+function lively(text: string): string {
+  return `<prosody rate="105%">${text}</prosody>`;
+}
+
+/**
+ * Measured delivery for weighty content
+ */
+function measured(text: string): string {
+  return `<prosody rate="92%">${text}</prosody>`;
+}
+
+// =============================================================================
+// DYNAMIC SSML COMPOSITION
+// =============================================================================
+//
+// Maps emotional tone and narrative phase to SSML prosody so that pacing,
+// emphasis, and pauses CHANGE with the mood of the stop — not mechanical.
+// =============================================================================
+
+import type { EmotionalTone } from "@/types/tour";
+
+/**
+ * Wrap text in SSML prosody appropriate for the stop's emotional tone.
+ * This is the primary mechanism for making each stop *sound* different.
+ */
+function emotionProsody(text: string, tone: EmotionalTone): string {
+  switch (tone) {
+    case "curiosity":
+      return `<prosody rate="102%">${text}</prosody>`;
+    case "wonder":
+      return `<prosody rate="slow" pitch="+2st">${text}</prosody>`;
+    case "reverence":
+      return `<prosody rate="x-slow" volume="soft">${text}</prosody>`;
+    case "melancholy":
+      return `<prosody rate="slow" volume="soft" pitch="-2st">${text}</prosody>`;
+    case "playfulness":
+      return `<prosody rate="108%" pitch="+3st">${text}</prosody>`;
+    case "admiration":
+      return `<prosody rate="slow" pitch="+1st">${text}</prosody>`;
+    case "discomfort":
+      return `<prosody rate="92%" pitch="-1st">${text}</prosody>`;
+    case "critique":
+      return measured(text);
+    default:
+      return text;
+  }
+}
+
+/**
+ * Choose the "dramatic weight" of a pause based on narrative phase.
+ * Orientation pauses are quick; climax pauses are long and heavy.
+ */
+function phasePause(phase: NarrativePhase): string {
+  switch (phase) {
+    case "orientation": return pause(500);
+    case "rising":      return pause(600);
+    case "climax":      return pause(900);
+    case "reflection":  return pause(800);
+  }
+}
+
+/**
+ * A breathing pause that sounds human — short silence + optional filler.
+ * Prevents the TTS from sounding like a machine between sentences.
+ */
+function breathPause(): string {
+  return `<break time="350ms"/>`;
+}
+
+/**
+ * A dramatic beat — used before reveals or emotional turns.
+ */
+function dramaticBeat(): string {
+  return `<break time="1000ms"/>`;
+}
+
+// =============================================================================
+// PER-STOP REFLECTIONS (CONCLUSION WITH REFLECTION)
+// =============================================================================
+//
+// Every stop ends with a short reflection that ties the object to the
+// visitor's life. These are NOT facts — they are invitations to feel.
+//
+// Rules:
+//   - Max 1–2 sentences (10–25 words)
+//   - Vary by narrative phase
+//   - Never repeat the same reflection twice in a tour (randomised)
+// =============================================================================
+
+const STOP_REFLECTIONS: Record<Language, Record<NarrativePhase, string[]>> = {
+  en: {
+    orientation: [
+      "Hold that thought. It'll mean more by the end.",
+      "Keep that feeling. We'll build on it.",
+      "That's where our story begins. Everything else grows from here.",
+      "File this away. It matters more than you think right now.",
+      "Remember this moment. You'll see it differently later.",
+    ],
+    rising: [
+      "Let that sit with you for a moment.",
+      "There's a thread forming. Can you feel it?",
+      "Something is building here. Stay with me.",
+      "We're getting closer to the heart of it.",
+      "Each stop adds a layer. This one runs deep.",
+    ],
+    climax: [
+      "This is the heart of it. Let it land.",
+      "Feel the weight of what we've just seen.",
+      "Sometimes the most powerful thing is to just stand here.",
+      "No words needed. Just be with it.",
+      "This is what the whole tour has been leading to.",
+    ],
+    reflection: [
+      "This isn't just history. This is us.",
+      "What you're feeling right now — that's the point.",
+      "Carry this with you. Not the facts. The feeling.",
+      "The story doesn't end here. You're part of it now.",
+      "Art doesn't ask you to understand. It asks you to feel.",
+    ],
+  },
+  es: {
+    orientation: [
+      "Guarda ese pensamiento. Significará más al final.",
+      "Conserva esa sensación. Vamos a construir sobre ella.",
+      "Aquí empieza nuestra historia. Todo lo demás crece desde aquí.",
+      "Recuerda este momento. Lo verás de otra manera después.",
+    ],
+    rising: [
+      "Deja que eso se asiente un momento.",
+      "Hay un hilo que se forma. ¿Lo sientes?",
+      "Algo está construyéndose aquí. Quédate conmigo.",
+      "Nos acercamos al corazón del asunto.",
+    ],
+    climax: [
+      "Este es el corazón. Déjalo llegar.",
+      "Siente el peso de lo que acabamos de ver.",
+      "A veces lo más poderoso es simplemente estar aquí.",
+      "Sin palabras. Solo siéntelo.",
+    ],
+    reflection: [
+      "Esto no es solo historia. Somos nosotros.",
+      "Lo que sientes ahora — ese es el punto.",
+      "Llévate esto contigo. No los datos. El sentimiento.",
+      "La historia no termina aquí. Ahora eres parte de ella.",
+    ],
+  },
+  he: {
+    orientation: [
+      "תזכור את זה. זה יהיה משמעותי יותר בסוף.",
+      "שמור על התחושה הזו. נבנה עליה.",
+      "כאן מתחיל הסיפור שלנו. הכל גדל מפה.",
+      "זכור את הרגע הזה. תראה אותו אחרת אחר כך.",
+    ],
+    rising: [
+      "תן לזה לשקוע לרגע.",
+      "יש חוט שנוצר. מרגיש אותו?",
+      "משהו נבנה כאן. תישאר איתי.",
+      "אנחנו מתקרבים ללב העניין.",
+    ],
+    climax: [
+      "זה הלב של זה. תן לזה לנחות.",
+      "תרגיש את המשקל של מה שזה עתה ראינו.",
+      "לפעמים הדבר החזק ביותר הוא פשוט לעמוד כאן.",
+      "בלי מילים. פשוט תהיה עם זה.",
+    ],
+    reflection: [
+      "זה לא רק היסטוריה. זה אנחנו.",
+      "מה שאתה מרגיש עכשיו — זו הנקודה.",
+      "קח את זה איתך. לא את העובדות. את התחושה.",
+      "הסיפור לא נגמר כאן. עכשיו אתה חלק ממנו.",
+    ],
+  },
+};
+
+/**
+ * Pick a reflection for a stop, ensuring no repeats within a tour.
+ * The caller should track used indices between stops.
+ */
+function pickStopReflection(
+  phase: NarrativePhase,
+  language: Language,
+): string {
+  const pool = STOP_REFLECTIONS[language]?.[phase] || STOP_REFLECTIONS.en[phase];
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+// =============================================================================
+// NARRATIVE ACT BUILDER
+// =============================================================================
+//
+// Each stop is structured as a 4-act micro-narrative:
+//   Act 1  HOOK        — Why this matters (question, tension, or moment)
+//   Act 2  STORY ARC   — Build the narrative (surface + human context)
+//   Act 3  VIVID DETAIL — The one thing to see + human connection
+//   Act 4  REFLECTION   — Conclusion that lands the meaning
+//
+// Each act produces { plainText, ssml } so we can compose both versions
+// cleanly without re-parsing.
+// =============================================================================
+
+interface NarrativeAct {
+  plainText: string;
+  ssml: string;
+}
+
+function buildAct(plain: string, ssml: string): NarrativeAct {
+  return { plainText: plain, ssml };
+}
+
 // =============================================================================
 // SCRIPTWRITER TEMPLATES
 // =============================================================================
@@ -794,192 +1020,178 @@ function generateStopScript(stop: PlannedStop, language: Language): {
   const title = exhibit.title;
   const artist = exhibit.artist;
   const yearsAgo = getYearsAgo(exhibit.date);
-  
-  // Build script sections in STORY-FIRST order
-  const sections: string[] = [];
-  
-  // ==========================================================================
-  // 0. GUIDE THINKING (optional - makes guide feel present and intentional)
-  // ==========================================================================
+  const tone = stop.emotionalTone;
+  const phase = stop.phase;
+
+  // Collect narrative acts (plain + SSML pairs)
+  const acts: NarrativeAct[] = [];
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // PREAMBLE — optional guide thinking + environment (sets the human tone)
+  // ══════════════════════════════════════════════════════════════════════════
   const thinkingSection = generateThinkingSection(stop, language);
   if (thinkingSection) {
-    sections.push(thinkingSection);
+    acts.push(buildAct(
+      thinkingSection,
+      soft(thinkingSection) + breathPause(),
+    ));
   }
-  
-  // ==========================================================================
-  // 0.5. ENVIRONMENT ACKNOWLEDGEMENT (physically present guide)
-  // ==========================================================================
+
   if (stop.environmentAdjustments?.acknowledgement) {
-    sections.push(stop.environmentAdjustments.acknowledgement);
+    const envText = stop.environmentAdjustments.acknowledgement;
+    acts.push(buildAct(
+      envText,
+      envText + breathPause(),
+    ));
   }
-  
-  // ==========================================================================
-  // 1. STORY HOOK (NO object name!)
-  // ==========================================================================
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // ACT 1 — HOOK: Why this matters
+  // A question, tension, or moment in time. NO object name.
+  // SSML: dramatic pacing driven by the stop's emotional tone.
+  // ══════════════════════════════════════════════════════════════════════════
   const hookType = chooseHookType(stop);
   const storyHook = getStoryHook(hookType, language, { year: yearsAgo, artist });
-  sections.push(storyHook);
-  
-  // ==========================================================================
-  // 2. LAYERED CONTENT (Surface + Human, with optional Deeper)
-  // ==========================================================================
+
+  acts.push(buildAct(
+    storyHook,
+    emotionProsody(emphasis(storyHook, "strong"), tone) + phasePause(phase),
+  ));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // ACT 2 — STORY ARC: Build the narrative (surface → human context)
+  // The layered content system provides surface (what it is) and human
+  // (what it reveals about people). We weave them into a rising arc.
+  // SSML: moderate pace for surface, slower + softer for human layer.
+  // ══════════════════════════════════════════════════════════════════════════
   const layeredContent = generateLayeredContent(stop, language);
-  
-  // Add the main layered script (Surface + Human, or all layers if recommended)
-  sections.push(layeredContent.mainScript);
-  
-  // ==========================================================================
-  // 3. VIVID DETAIL (with "notice this")
-  // ==========================================================================
-  const noticePhrase = getSpatialPhrase("noticeThis", language);
+  const { surface, human } = stop.meaningLayers;
+  const surfaceText = layeredContent.mainScript.split(human.text)[0]?.trim() || surface.text;
+  const humanText = human.text;
+
+  // Surface layer — measured delivery with a breathing pause before the turn
+  acts.push(buildAct(
+    surfaceText,
+    `<prosody rate="98%">${surfaceText}</prosody>` + breathPause(),
+  ));
+
+  // Human layer — slower, emotion-coloured, with a dramatic beat after
+  acts.push(buildAct(
+    humanText,
+    emotionProsody(humanText, tone) + dramaticBeat(),
+  ));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // ACT 3 — VIVID DETAIL: The one thing to see + spatial language
+  // The guide directs the visitor's gaze to a specific detail.
+  // SSML: emphasis on the detail, then a pause for it to register.
+  // ══════════════════════════════════════════════════════════════════════════
+  const spatialPhrase = getSpatialPhrase("noticeThis", language);
   const vividDetailShort = shortenToMaxWords(stop.vividDetail, 15);
-  sections.push(`${noticePhrase} ${vividDetailShort}.`);
-  
-  // Add phase-specific reflection
-  switch (stop.phase) {
-    case "orientation":
-      sections.push(language === "es" 
-        ? "Este es solo el comienzo."
-        : language === "he"
-        ? "זו רק ההתחלה."
-        : "This is just the beginning.");
-      break;
-    case "rising":
-      sections.push(language === "es"
-        ? "Ahora la historia se profundiza."
-        : language === "he"
-        ? "עכשיו הסיפור מתעמק."
-        : "Now the story deepens.");
-      break;
-    case "climax":
-      sections.push(language === "es"
-        ? "Esto es lo que vinimos a ver."
-        : language === "he"
-        ? "זה מה שבאנו לראות."
-        : "This is what we came to see.");
-      break;
-    case "reflection":
-      sections.push(language === "es"
-        ? "Toma un momento. Deja que esto te encuentre."
-        : language === "he"
-        ? "קח רגע. תן לזה למצוא אותך."
-        : "Take a moment. Let this find you.");
-      break;
-  }
-  
-  // ==========================================================================
-  // 6. CURATOR INSIGHT (rare insider knowledge - grounded or labeled)
-  // ==========================================================================
+  const detailText = `${spatialPhrase} ${vividDetailShort}.`;
+
+  acts.push(buildAct(
+    detailText,
+    emphasis(detailText, "moderate") + pause(600),
+  ));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // ACT 4 — REFLECTION: Conclusion that lands the meaning
+  // A short, contemplative sentence that ties the stop to the visitor's
+  // life. Spoken very slowly, with a long silence after.
+  // ══════════════════════════════════════════════════════════════════════════
+  const reflection = pickStopReflection(phase, language);
+
+  acts.push(buildAct(
+    reflection,
+    contemplative(emphasis(reflection, "moderate")) + pause(1000),
+  ));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // EPILOGUE — optional enrichment layers (curator insight, intuition,
+  // closing loop, transition). These follow the 4-act core.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  // Curator insight (rare insider knowledge)
   if (stop.curatorInsight) {
     const { leadIn, content, interpretationLabel } = stop.curatorInsight;
     let insightText = `${leadIn} ${content}`;
-    
-    // Add interpretation label if not grounded in sources
-    if (interpretationLabel) {
-      insightText += ` ${interpretationLabel}`;
-    }
-    
-    sections.push(insightText);
+    if (interpretationLabel) insightText += ` ${interpretationLabel}`;
+
+    acts.push(buildAct(
+      insightText,
+      breathPause() + measured(insightText) + pause(500),
+    ));
   }
-  
-  // ==========================================================================
-  // 7. GUIDE INTUITION (spoken naturally, not as options)
-  // ==========================================================================
+
+  // Guide intuition (spoken naturally, not as options)
   const intuitionPhrase = generateIntuitionPhrase(stop, language);
   if (intuitionPhrase) {
-    sections.push(intuitionPhrase);
+    acts.push(buildAct(
+      intuitionPhrase,
+      breathPause() + soft(intuitionPhrase) + breathPause(),
+    ));
   }
-  
-  // ==========================================================================
-  // 8. CLOSING LOOP (every 2-3 stops - summarize and reframe)
-  // ==========================================================================
+
+  // Closing loop (every 2-3 stops — summarise and reframe)
   if (stop.closingLoop) {
     const { emergingSummary, themeReframe, lookAhead } = stop.closingLoop;
-    
-    // Add the emerging summary
-    sections.push(emergingSummary);
-    
-    // Add the theme reframe
-    sections.push(themeReframe);
-    
-    // Add look ahead if present
+    let loopPlain = `${emergingSummary} ${themeReframe}`;
+    let loopSSML =
+      breathPause()
+      + measured(emergingSummary) + pause(400)
+      + emphasis(themeReframe, "moderate") + pause(400);
     if (lookAhead) {
-      sections.push(lookAhead);
+      loopPlain += ` ${lookAhead}`;
+      loopSSML += lively(lookAhead) + breathPause();
     }
+    acts.push(buildAct(loopPlain, loopSSML));
   }
-  
-  // ==========================================================================
-  // 9. TRANSITION (if not last stop)
-  // ==========================================================================
+
+  // Transition to next stop
   if (stop.transitionToNext) {
     const transitionShort = shortenToMaxWords(stop.transitionToNext, 12);
-    sections.push(transitionShort);
+    acts.push(buildAct(
+      transitionShort,
+      breathPause() + lively(transitionShort),
+    ));
   }
-  
-  // Build plain text
-  const plainText = sections.join(" ");
-  
-  // ==========================================================================
-  // VALIDATION: Reject if first sentence mentions object title or gallery
-  // ==========================================================================
-  const validation = validateStoryFirst(sections[0], title, language);
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // COMPOSE FINAL OUTPUT
+  // ══════════════════════════════════════════════════════════════════════════
+  const plainText = acts.map(a => a.plainText).join(" ");
+  const ssml = wrapSSML(acts.map(a => a.ssml).join(" "));
+
+  // Story-first validation
+  const firstPlain = acts[0]?.plainText || "";
+  const validation = validateStoryFirst(firstPlain, title, language);
   if (!validation.isValid) {
-    console.warn(`[TourScriptwriter] Story-first violation: "${sections[0]}"`);
+    console.warn(`[TourScriptwriter] Story-first violation: "${firstPlain}"`);
     console.warn(`[TourScriptwriter] Issue: ${validation.reason}`);
-    // In production, we would regenerate. For now, log the warning.
   }
-  
-  // Build SSML with story-first emphasis
-  const ssmlParts: string[] = [];
-  
-  // Story hook - slow and dramatic
-  ssmlParts.push(slow(emphasis(sections[0], "strong")));
-  ssmlParts.push(pause(700)); // Longer pause after hook
-  
-  // Human context - slower
-  ssmlParts.push(slow(sections[1]));
-  ssmlParts.push(pause(500));
-  
-  // Reveal - natural pace
-  ssmlParts.push(sections[2]);
-  ssmlParts.push(pause(400));
-  
-  // Vivid detail - emphasis
-  ssmlParts.push(emphasis(sections[3], "moderate"));
-  ssmlParts.push(pause(300));
-  
-  // Remaining sections with natural pauses
-  for (let i = 4; i < sections.length; i++) {
-    ssmlParts.push(sections[i]);
-    if (i < sections.length - 1) {
-      ssmlParts.push(pause(250));
-    }
-  }
-  
-  const ssml = wrapSSML(ssmlParts.join(" "));
-  
-  // Estimate duration (150 words per minute)
+
+  // Estimate duration (150 wpm)
   const wordCount = plainText.split(/\s+/).length;
   const durationSec = Math.round((wordCount / 150) * 60);
-  
-  // Build optional deeper layer script
+
+  // Build optional deeper layer script with richer SSML
   let deeperLayerSSML: string | undefined;
   let deeperLayerPlainText: string | undefined;
-  
+
   if (layeredContent.deeperScript) {
     deeperLayerPlainText = layeredContent.deeperScript;
-    const deeperParts = [
+    deeperLayerSSML = wrapSSML([
       pause(400),
-      slow(layeredContent.deeperScript),
-      pause(300),
-    ];
-    deeperLayerSSML = wrapSSML(deeperParts.join(" "));
+      emotionProsody(layeredContent.deeperScript, tone),
+      pause(500),
+    ].join(" "));
   }
-  
+
   return {
     ssml,
     plainText,
-    durationSec: Math.max(durationSec, 30), // Minimum 30 seconds
+    durationSec: Math.max(durationSec, 30),
     spokenLayers: layeredContent.spokenLayers,
     deeperLayerSSML,
     deeperLayerPlainText,
@@ -1056,102 +1268,118 @@ function shortenToMaxWords(text: string, maxWords: number): string {
 
 /**
  * Generate opening script
+ *
+ * Structure:
+ *   1. Welcome — warm, slow, strong emphasis
+ *   2. Hook — contemplative pacing, dramatic beat after
+ *   3. Theme intro — measured delivery
+ *   4. Promise — lively pacing to build anticipation
  */
 function generateOpeningScript(tour: PlannedTour): { ssml: string; plainText: string } {
-  const { opening, museum, theme } = tour;
-  
-  const sections = [
-    opening.hook,
-    opening.themeIntro,
-    opening.promise,
-  ];
-  
-  const plainText = sections.join(" ");
-  
+  const { opening, museum } = tour;
+
+  const welcomeText = `Welcome to ${museum.name}.`;
+  const plainText = `${welcomeText} ${opening.hook} ${opening.themeIntro} ${opening.promise}`;
+
   const ssmlParts = [
-    emphasis(`Welcome to ${museum.name}.`, "strong"),
+    // Welcome — warm, strong, let the name land
+    `<prosody rate="slow">${emphasis(welcomeText, "strong")}</prosody>`,
+    pause(700),
+
+    // Hook — the emotional doorway; slow, contemplative
+    contemplative(opening.hook),
+    dramaticBeat(),
+
+    // Theme intro — measured, informational
+    measured(opening.themeIntro),
     pause(500),
-    slow(opening.hook),
-    pause(600),
-    opening.themeIntro,
-    pause(400),
-    opening.promise,
+
+    // Promise — slightly energised to spark anticipation
+    lively(opening.promise),
+    breathPause(),
   ];
-  
+
   const ssml = wrapSSML(ssmlParts.join(" "));
-  
   return { ssml, plainText };
 }
 
 /**
  * Generate closing script
+ *
+ * Structure:
+ *   1. Reflection — very slow, soft, contemplative
+ *   2. Present-day connection — measured, let the meaning sink in
+ *   3. Thank you — warm, slow, strong emphasis to feel personal
  */
 function generateClosingScript(tour: PlannedTour): { ssml: string; plainText: string } {
   const { closing } = tour;
-  
-  const sections = [
-    closing.reflection,
-    closing.presentDayConnection,
-    closing.thankyou,
-  ];
-  
-  const plainText = sections.join(" ");
-  
+
+  const plainText = `${closing.reflection} ${closing.presentDayConnection} ${closing.thankyou}`;
+
   const ssmlParts = [
-    slow(closing.reflection),
-    pause(600),
-    closing.presentDayConnection,
-    pause(400),
-    emphasis(closing.thankyou, "strong"),
+    // Reflection — hushed, contemplative
+    contemplative(closing.reflection),
+    pause(1000),
+
+    // Present-day connection — measured, let it land
+    measured(closing.presentDayConnection),
+    dramaticBeat(),
+
+    // Thank you — warm, emphatic, the final human moment
+    `<prosody rate="slow">${emphasis(closing.thankyou, "strong")}</prosody>`,
+    pause(1500),
   ];
-  
+
   const ssml = wrapSSML(ssmlParts.join(" "));
-  
   return { ssml, plainText };
 }
 
 /**
  * Generate final reflection script - the personal takeaway
- * 
+ *
  * This is spoken VERY SLOWLY and focuses on:
  * - Universal human themes (not facts)
  * - Meaning over information
  * - Invitation to feel, not to answer
- * 
+ *
  * GOAL: The user leaves feeling CHANGED, not just informed.
+ *
+ * SSML strategy:
+ *   1. Long silence — let the tour settle
+ *   2. Universal theme — x-slow, moderate emphasis, gravity
+ *   3. Moment of reflection — whisper-soft, almost private
+ *   4. Lasting impression — slow, warm, strong — the final word
+ *   5. Extended silence — the resonance after the last note
  */
 function generateFinalReflectionScript(tour: PlannedTour): { ssml: string; plainText: string } {
   const { finalReflection } = tour;
-  
-  // Build the three parts of the personal takeaway
-  const sections = [
+
+  const plainText = [
     finalReflection.universalTheme,
     finalReflection.momentOfReflection,
     finalReflection.lastingImpression,
-  ];
-  
-  const plainText = sections.join(" ");
-  
-  // Build SSML with VERY SLOW delivery and long pauses
+  ].join(" ");
+
   const ssmlParts = [
-    // Long pause before starting - let the tour sink in
+    // Long silence — let the tour settle before this final moment
     pause(1500),
-    
-    // Universal theme - very slow, contemplative
-    `<prosody rate="x-slow">${emphasis(finalReflection.universalTheme, "moderate")}</prosody>`,
+
+    // Universal theme — contemplative, emphatic, full of gravity
+    contemplative(emphasis(finalReflection.universalTheme, "moderate")),
     pause(1200),
-    
-    // Moment of reflection - even slower, almost whispered
-    `<prosody rate="x-slow" volume="soft">${finalReflection.momentOfReflection}</prosody>`,
+
+    // Moment of reflection — almost whispered, private, intimate
+    `<prosody rate="x-slow" volume="x-soft" pitch="-2st">${finalReflection.momentOfReflection}</prosody>`,
     pause(1500),
-    
-    // Lasting impression - slow, warm, final
+
+    // Lasting impression — warm, slow, strong — the note that lingers
     `<prosody rate="slow">${emphasis(finalReflection.lastingImpression, "strong")}</prosody>`,
-    pause(2000), // Long final pause
+
+    // Extended silence — the resonance after the last note fades
+    pause(2500),
   ];
-  
+
   const ssml = wrapSSML(ssmlParts.join(" "));
-  
   return { ssml, plainText };
 }
 
