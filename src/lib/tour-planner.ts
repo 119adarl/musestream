@@ -314,6 +314,26 @@ export interface WalkingCommentary {
 }
 
 /**
+ * Climax context — only present on climax-phase stops.
+ *
+ * Ensures the masterpiece is shown IN THE CONTEXT OF THE ARC, not as
+ * an isolated highlight.  The guide must:
+ *   1. Reference what came before (tension build)
+ *   2. Explain WHY this piece is the peak of the narrative
+ *   3. Connect back to the central question
+ */
+export interface ClimaxContext {
+  /** One sentence referencing earlier stops to build tension */
+  tensionBuild: string;
+  /** Why this piece is the climax of the narrative (not just "it's famous") */
+  whyThisIsThePeak: string;
+  /** How this piece answers or deepens the central narrative question */
+  questionPayoff: string;
+  /** References to earlier stops that set this up (indices, 0-based) */
+  buildsOnStops: number[];
+}
+
+/**
  * A planned stop (before scriptwriting)
  */
 export interface PlannedStop {
@@ -367,6 +387,13 @@ export interface PlannedStop {
   // ── Narrative engine beats (required for narrative-driven tours) ────
   /** The 4 required beats: hook, conflict, connection, reflection */
   narrativeBeats?: NarrativeBeats;
+
+  /**
+   * Climax context — present ONLY on climax-phase stops.
+   * Ties the masterpiece to the narrative arc so it doesn't feel
+   * like an isolated highlight.
+   */
+  climaxContext?: ClimaxContext;
 
   /**
    * Walking commentary — spoken while the visitor walks toward this stop.
@@ -779,14 +806,24 @@ function getPersonalTakeaway(themeId: string): PersonalTakeaway {
 // =============================================================================
 
 /**
- * Determine the narrative phase for each stop based on position
+ * Determine the narrative phase for each stop based on position.
+ *
+ * THE LAST THIRD MUST BUILD TENSION:
+ *   - Orientation: first ~15% of stops  (grounding)
+ *   - Rising:      15–60%               (building complexity)
+ *   - Climax:      60–85%               (peak tension — masterpieces in context)
+ *   - Reflection:  85–100%              (landing the meaning)
+ *
+ * This ensures the climax zone is substantial and never just one stop.
+ * For a 7-stop tour: 1 orientation, 3 rising, 2 climax, 1 reflection.
  */
 function determinePhase(stopIndex: number, totalStops: number): NarrativePhase {
+  if (totalStops <= 1) return "climax";
   const position = stopIndex / (totalStops - 1);
-  
+
   if (position <= 0.15) return "orientation";
-  if (position <= 0.50) return "rising";
-  if (position <= 0.75) return "climax";
+  if (position <= 0.60) return "rising";
+  if (position <= 0.85) return "climax";
   return "reflection";
 }
 
@@ -2815,6 +2852,167 @@ export function selectBestTheme(exhibits: ExhibitData[]): TourTheme {
 }
 
 // =============================================================================
+// CLIMAX CONTEXT GENERATION
+// =============================================================================
+
+/**
+ * Generate the climax context for a stop, tying it to the narrative arc.
+ */
+function generateClimaxContext(
+  exhibit: ExhibitData,
+  previousStops: PlannedStop[],
+  theme: TourTheme,
+  narrativeQuestion: NarrativeQuestion,
+): ClimaxContext {
+  // Reference 1–2 earlier stops that built toward this moment
+  const buildsOnStops: number[] = [];
+  const refStops: PlannedStop[] = [];
+
+  // Prefer rising-phase stops (they set up the climax)
+  for (let j = previousStops.length - 1; j >= 0 && refStops.length < 2; j--) {
+    if (previousStops[j].phase === "rising" || previousStops[j].phase === "orientation") {
+      refStops.push(previousStops[j]);
+      buildsOnStops.push(j);
+    }
+  }
+
+  // Tension build — reference earlier stops
+  let tensionBuild: string;
+  if (refStops.length >= 2) {
+    tensionBuild =
+      `Everything we've explored — from "${refStops[1].exhibit.title}" ` +
+      `to "${refStops[0].exhibit.title}" — has been building to this moment.`;
+  } else if (refStops.length === 1) {
+    tensionBuild =
+      `Remember "${refStops[0].exhibit.title}"? That was the question. This is the answer.`;
+  } else {
+    tensionBuild = "Everything we've seen so far has been leading here.";
+  }
+
+  // Why this is the peak — derive from exhibit significance
+  const sig = exhibit.significance || exhibit.description || "";
+  let whyThisIsThePeak: string;
+  if (sig.length > 30) {
+    whyThisIsThePeak =
+      `This isn't just another piece on the tour. ${sig.split(".")[0]}. ` +
+      `That's what makes it the heart of everything we've been exploring.`;
+  } else {
+    whyThisIsThePeak =
+      `Of everything in this museum, this is where the theme hits hardest. ` +
+      `This is the piece that makes the whole story click.`;
+  }
+
+  // Question payoff — tie to narrative question
+  const questionPayoff =
+    `Our question — "${narrativeQuestion.shortForm}" — finds its most ` +
+    `powerful answer here. Not a final answer. But the one that changes how you ` +
+    `see everything that came before.`;
+
+  return { tensionBuild, whyThisIsThePeak, questionPayoff, buildsOnStops };
+}
+
+// =============================================================================
+// DRAMATIC REORDERING — place masterpieces in the climax zone
+// =============================================================================
+
+/**
+ * How "dramatic" an exhibit is — higher = better for climax.
+ *
+ * Uses theme fit, richness of metadata (significance, description,
+ * visual detail), and presence of conflict-adjacent keywords.
+ */
+function scoreDramaticWeight(exhibit: ExhibitData, theme: TourTheme): number {
+  let weight = scoreThemeFit(exhibit, theme); // 0–1
+
+  // Richness bonus: longer descriptions indicate richer stories
+  const descLen = (exhibit.description || "").length + (exhibit.significance || "").length;
+  weight += Math.min(descLen / 500, 0.4); // up to 0.4
+
+  // Conflict keywords boost
+  const text = `${exhibit.description || ""} ${exhibit.significance || ""}`.toLowerCase();
+  const conflictKeywords = [
+    "controversy", "debate", "struggle", "revolution", "break",
+    "sacrifice", "mystery", "masterpiece", "famous", "iconic",
+    "power", "death", "transform", "radical", "provocative",
+  ];
+  const conflictHits = conflictKeywords.filter(k => text.includes(k)).length;
+  weight += Math.min(conflictHits * 0.15, 0.5);
+
+  // Visual detail bonus
+  if (exhibit.visualDetails) weight += 0.15;
+
+  return weight;
+}
+
+/**
+ * Reorder selected exhibits so the most dramatic pieces land in the
+ * climax zone (roughly the 60–85% range by position).
+ *
+ * Strategy:
+ *   1. Score every exhibit by dramatic weight
+ *   2. Partition into zones by target position
+ *   3. Place the highest-weight exhibits into the climax slots
+ *   4. Place the lightest into orientation
+ *   5. Distribute the rest across rising/reflection naturally
+ *
+ * This prevents the best pieces from being wasted early or buried
+ * at the end.
+ */
+function dramaticReorder(
+  exhibits: ExhibitData[],
+  theme: TourTheme,
+): ExhibitData[] {
+  const n = exhibits.length;
+  if (n <= 2) return exhibits; // too few to reorder meaningfully
+
+  // Score and rank
+  const scored = exhibits.map(e => ({
+    exhibit: e,
+    drama: scoreDramaticWeight(e, theme),
+  }));
+
+  // Zone boundaries (must match determinePhase thresholds)
+  const orientEnd = Math.max(1, Math.ceil(n * 0.15));
+  const risingEnd = Math.max(orientEnd + 1, Math.ceil(n * 0.60));
+  const climaxEnd = Math.max(risingEnd + 1, Math.ceil(n * 0.85));
+  // reflection = climaxEnd .. n-1
+
+  // Sort by drama descending
+  const ranked = [...scored].sort((a, b) => b.drama - a.drama);
+
+  // Allocate slots
+  const climaxSlotCount = climaxEnd - risingEnd;
+  const orientSlotCount = orientEnd;
+  const reflectionSlotCount = n - climaxEnd;
+  const risingSlotCount = risingEnd - orientEnd;
+
+  // Pull exhibits into zones
+  const climaxExhibits = ranked.splice(0, climaxSlotCount).map(s => s.exhibit);
+  // Lightest for orientation
+  const orientExhibits = ranked.splice(-orientSlotCount, orientSlotCount).map(s => s.exhibit);
+  // Reflection: next-lightest
+  const reflectionExhibits = ranked.splice(-reflectionSlotCount, reflectionSlotCount).map(s => s.exhibit);
+  // Remaining = rising
+  const risingExhibits = ranked.map(s => s.exhibit);
+
+  // Assemble in order
+  const reordered = [
+    ...orientExhibits,
+    ...risingExhibits,
+    ...climaxExhibits,
+    ...reflectionExhibits,
+  ];
+
+  console.log(
+    `[TourPlanner] Dramatic reorder: orientation=${orientExhibits.length}, ` +
+    `rising=${risingExhibits.length}, climax=${climaxExhibits.length}, ` +
+    `reflection=${reflectionExhibits.length}`,
+  );
+
+  return reordered;
+}
+
+// =============================================================================
 // WALKING COMMENTARY GENERATOR
 // =============================================================================
 
@@ -3174,9 +3372,13 @@ export function planTour(
     .sort((a, b) => b.score - a.score);
   
   // Select top exhibits for tour
-  const selectedExhibits = scoredExhibits.slice(0, targetStops).map(s => s.exhibit);
+  const rawSelectedExhibits = scoredExhibits.slice(0, targetStops).map(s => s.exhibit);
+
+  // Dramatically reorder: place the most powerful pieces in the climax
+  // zone so the last third builds tension instead of random highlights.
+  const selectedExhibits = dramaticReorder(rawSelectedExhibits, theme);
   
-  console.log(`[TourPlanner] Selected ${selectedExhibits.length} stops`);
+  console.log(`[TourPlanner] Selected ${selectedExhibits.length} stops (reordered for climax)`);
   
   // Calculate duration per stop
   const durationPerStop = Math.floor(durationMinutes / selectedExhibits.length);
@@ -3308,6 +3510,18 @@ export function planTour(
         : null;
     }
 
+    // ── Climax context (only for climax-phase stops) ──────────────────
+    let climaxContext: ClimaxContext | undefined;
+    if (phase === "climax") {
+      climaxContext = generateClimaxContext(
+        exhibit,
+        plannedStops,
+        theme,
+        narrativeQuestion,
+      );
+      console.log(`[TourPlanner] Climax context at stop ${i + 1}: builds on stops [${climaxContext.buildsOnStops.join(", ")}]`);
+    }
+
     // ── Walking commentary (for all stops except the first) ────────────
     let walkingCommentary: WalkingCommentary | undefined;
     if (previousStop) {
@@ -3346,6 +3560,7 @@ export function planTour(
       engagementPrompt,
       ambientAudio,
       narrativeBeats,
+      climaxContext,
       walkingCommentary,
       durationMin: adjustedDuration,
       provenance: {

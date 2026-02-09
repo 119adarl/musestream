@@ -1158,6 +1158,28 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   const beats = stop.narrativeBeats;
 
   // ══════════════════════════════════════════════════════════════════════════
+  // CLIMAX PREAMBLE — build tension by referencing the arc (climax only)
+  // This ensures masterpieces are presented IN CONTEXT, not as isolated
+  // highlights.  The guide explicitly connects back to earlier stops and
+  // signals that this is the peak of the story.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (stop.climaxContext) {
+    const ctx = stop.climaxContext;
+
+    // Tension build — reference earlier stops
+    acts.push(buildAct(
+      ctx.tensionBuild,
+      breathPause() + measured(emphasis(ctx.tensionBuild, "moderate")) + dramaticBeat(),
+    ));
+
+    // Why this is the peak
+    acts.push(buildAct(
+      ctx.whyThisIsThePeak,
+      emotionProsody(ctx.whyThisIsThePeak, tone) + pause(800),
+    ));
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
   // ACT 1 — HOOK: Why this matters
   // If narrative beats exist, use the engine-generated hook (which is
   // guaranteed to be varied and phase-appropriate).  Otherwise fall back
@@ -1232,9 +1254,17 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   // ACT 3b — NARRATIVE CONNECTION: Tie this stop to the central question
   // Explicitly weaves the central narrative thread so the tour feels
   // like one story, not a list of unrelated stops.
+  // For CLIMAX stops: use the question payoff (stronger, more conclusive).
   // SSML: lively pacing to signal momentum and continuity.
   // ══════════════════════════════════════════════════════════════════════════
-  if (beats?.connection) {
+  if (stop.climaxContext?.questionPayoff) {
+    // Climax: the question finds its strongest answer here
+    const payoff = stop.climaxContext.questionPayoff;
+    acts.push(buildAct(
+      payoff,
+      breathPause() + emotionProsody(emphasis(payoff, "strong"), tone) + dramaticBeat(),
+    ));
+  } else if (beats?.connection) {
     acts.push(buildAct(
       beats.connection.text,
       breathPause() + lively(beats.connection.text) + pause(400),

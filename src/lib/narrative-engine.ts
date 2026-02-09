@@ -149,6 +149,8 @@ export interface NarrativeContinuityScore {
   questionDepth: number;
   /** Are the hooks varied (not repetitive)? */
   hookVariety: number;
+  /** Does the last third build to a proper climax? */
+  climaxStrength: number;
 
   /** Human-readable issues */
   issues: string[];
@@ -496,6 +498,7 @@ export function scoreNarrativeContinuity(
       score: 0, passes: false, excellent: false,
       beatCompleteness: 0, threadProgression: 0,
       arcCoherence: 0, questionDepth: 0, hookVariety: 0,
+      climaxStrength: 0,
       issues: ["No stops planned"], suggestions: ["Add at least 3 stops"],
     };
   }
@@ -574,7 +577,7 @@ export function scoreNarrativeContinuity(
   }
   const questionDepth = Math.max(0, qScore);
 
-  // ── 5. Hook variety (15%) ───────────────────────────────────────────
+  // ── 5. Hook variety (10%) ───────────────────────────────────────────
   const hookTypes = beats.map(b => b.hook.type);
   const uniqueHooks = new Set(hookTypes);
   const hookVariety = Math.min(100, Math.round((uniqueHooks.size / Math.min(n, 5)) * 100));
@@ -583,13 +586,71 @@ export function scoreNarrativeContinuity(
     suggestions.push("Mix question hooks with scene-setting and tension hooks");
   }
 
+  // ── 6. Climax strength (15%) ───────────────────────────────────────
+  // Does the last third build to a proper climax?
+  let climaxScore = 100;
+  const hasClimaxPhase = phases.includes("climax");
+
+  if (!hasClimaxPhase) {
+    climaxScore = 0;
+    issues.push("NO CLIMAX PHASE: tour has no emotional peak — stops feel like random highlights");
+    suggestions.push("Place the most dramatic pieces in the 60–85% range of the tour");
+  } else {
+    // Check that climax is in the last ~40% of stops
+    const firstClimaxIdx = phases.indexOf("climax");
+    const climaxPosition = firstClimaxIdx / n;
+    if (climaxPosition < 0.50) {
+      climaxScore -= 25;
+      issues.push("Climax arrives too early — the last third has no peak");
+      suggestions.push("Move the most powerful pieces later in the tour");
+    }
+
+    // Check that there's at least one rising stop before the climax
+    const hasRisingBeforeClimax = phases.slice(0, firstClimaxIdx).includes("rising");
+    if (!hasRisingBeforeClimax) {
+      climaxScore -= 20;
+      issues.push("No rising tension before climax — peak feels unearned");
+    }
+
+    // Check that climax stops use "tension" or "counter-intuitive" hooks
+    // (not gentle hooks that undermine the peak)
+    const climaxIndices = phases
+      .map((p, i) => (p === "climax" ? i : -1))
+      .filter(i => i >= 0);
+    const climaxHookTypes = climaxIndices
+      .filter(i => i < beats.length)
+      .map(i => beats[i].hook.type);
+    const hasDramaticClimaxHook = climaxHookTypes.some(
+      t => t === "tension" || t === "counter-intuitive" || t === "question",
+    );
+    if (!hasDramaticClimaxHook && climaxHookTypes.length > 0) {
+      climaxScore -= 15;
+      suggestions.push("Use tension or counter-intuitive hooks at the climax for more impact");
+    }
+
+    // Check that climax conflicts are substantial
+    const climaxConflicts = climaxIndices
+      .filter(i => i < beats.length)
+      .map(i => beats[i].conflict.type);
+    const hasStrongConflict = climaxConflicts.some(
+      t => t === "contradiction" || t === "personal-cost" || t === "debate",
+    );
+    if (!hasStrongConflict && climaxConflicts.length > 0) {
+      climaxScore -= 10;
+      suggestions.push("Climax stops should have strong conflicts (contradiction, debate, personal cost)");
+    }
+  }
+  const climaxStrength = Math.max(0, climaxScore);
+
   // ── Overall ─────────────────────────────────────────────────────────
+  // Weights: beats 20%, threads 15%, arc 15%, question 20%, hooks 10%, climax 20%
   const score = Math.round(
-    beatCompleteness * 0.25 +
-    threadProgression * 0.20 +
-    arcCoherence * 0.20 +
+    beatCompleteness * 0.20 +
+    threadProgression * 0.15 +
+    arcCoherence * 0.15 +
     questionDepth * 0.20 +
-    hookVariety * 0.15,
+    hookVariety * 0.10 +
+    climaxStrength * 0.20,
   );
 
   return {
@@ -601,6 +662,7 @@ export function scoreNarrativeContinuity(
     arcCoherence,
     questionDepth,
     hookVariety,
+    climaxStrength,
     issues,
     suggestions,
   };
