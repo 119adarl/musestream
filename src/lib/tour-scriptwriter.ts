@@ -117,6 +117,15 @@ export interface ScriptedStop extends PlannedStop {
  */
 export interface ScriptedTour extends Omit<PlannedTour, "stops"> {
   stops: ScriptedStop[];
+
+  /**
+   * Orientation script — MUST be played BEFORE the opening and the first
+   * object stop.  Grounds the visitor in the museum and previews the story.
+   * No tour may begin with object commentary — orientation comes first.
+   */
+  orientationScriptSSML: string;
+  orientationPlainText: string;
+
   openingScriptSSML: string;
   closingScriptSSML: string;
   
@@ -1409,6 +1418,55 @@ function shortenToMaxWords(text: string, maxWords: number): string {
 }
 
 /**
+ * Generate the orientation script — spoken BEFORE the first object.
+ *
+ * Structure:
+ *   1. Museum position   — warm, slow (grounds the visitor physically)
+ *   2. Story preview     — measured, builds anticipation
+ *   3. Teaser 1          — lively, pique curiosity
+ *   4. Teaser 2          — lively, pique curiosity further
+ *   5. Transition breath — silence before the opening hook
+ *
+ * Even in "quick" mode the orientation is never skipped — it's just tighter.
+ */
+function generateOrientationScript(
+  tour: PlannedTour,
+  _modeConfig: TourModeConfig,
+): { ssml: string; plainText: string } {
+  const { orientation } = tour;
+
+  const plainParts = [
+    orientation.museumPosition,
+    orientation.storyPreview,
+    orientation.teaser1,
+    orientation.teaser2,
+  ];
+  const plainText = plainParts.join(" ");
+
+  const isQuick = tour.tourMode === "quick";
+
+  const ssmlParts = [
+    // 1. Museum position — warm, grounding
+    `<prosody rate="slow">${emphasis(orientation.museumPosition, "moderate")}</prosody>`,
+    pause(isQuick ? 400 : 700),
+
+    // 2. Story preview — measured, informational but enticing
+    measured(orientation.storyPreview),
+    pause(isQuick ? 300 : 600),
+
+    // 3. Teaser 1 — lively, spark curiosity
+    lively(emphasis(orientation.teaser1, "moderate")),
+    breathPause(),
+
+    // 4. Teaser 2 — lively, build further
+    lively(emphasis(orientation.teaser2, "moderate")),
+    pause(isQuick ? 400 : 800),
+  ];
+
+  return { ssml: wrapSSML(ssmlParts.join(" ")), plainText };
+}
+
+/**
  * Generate opening script
  *
  * Structure:
@@ -1612,8 +1670,12 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
   const modeConfig = resolveModeConfig(plannedTour.tourMode);
   
   console.log(`[TourScriptwriter] Writing scripts for ${plannedTour.stops.length} stops (mode=${plannedTour.tourMode})`);
+
+  // Generate orientation script — ALWAYS first, before any object commentary
+  const orientationScript = generateOrientationScript(plannedTour, modeConfig);
+  console.log(`[TourScriptwriter] Orientation: ${orientationScript.plainText.split(/\s+/).length} words`);
   
-  // Generate opening script
+  // Generate opening script (follows the orientation)
   const opening = generateOpeningScript(plannedTour, modeConfig);
   console.log(`[TourScriptwriter] Opening: ${opening.plainText.split(/\s+/).length} words`);
   
@@ -1718,6 +1780,8 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
   return {
     ...plannedTour,
     stops: scriptedStops,
+    orientationScriptSSML: orientationScript.ssml,
+    orientationPlainText: orientationScript.plainText,
     openingScriptSSML: opening.ssml,
     closingScriptSSML: closing.ssml,
     finalReflectionScriptSSML: finalReflection.ssml,
@@ -1820,12 +1884,42 @@ export function validateStopScript(
 export function validateTourScripts(tour: ScriptedTour): {
   isValid: boolean;
   isStoryFirst: boolean;
+  /** True when the tour has a proper orientation before the first object */
+  isOrientationFirst: boolean;
   stopValidations: { stopTitle: string; validation: ScriptValidation }[];
   overallIssues: string[];
 } {
   const stopValidations: { stopTitle: string; validation: ScriptValidation }[] = [];
   const overallIssues: string[] = [];
   let storyFirstCount = 0;
+
+  // ════════════════════════════════════════════════════════════════════════
+  // CHECK: ORIENTATION-FIRST (Critical — no tour begins with object commentary)
+  // ════════════════════════════════════════════════════════════════════════
+  let isOrientationFirst = true;
+
+  // 1. Orientation script must exist and be non-trivial (≥ 20 words)
+  const orientationWords = (tour.orientationPlainText || "").trim().split(/\s+/).length;
+  if (!tour.orientationScriptSSML || orientationWords < 20) {
+    isOrientationFirst = false;
+    overallIssues.push(
+      `ORIENTATION MISSING: Tour has no orientation step (${orientationWords} words found, minimum 20).  ` +
+      `No tour may begin with object commentary.`,
+    );
+  }
+
+  // 2. The orientation must NOT name any object titles from the first stop
+  if (tour.stops.length > 0 && tour.orientationPlainText) {
+    const firstTitle = tour.stops[0].exhibit.title.toLowerCase();
+    const orientationLower = tour.orientationPlainText.toLowerCase();
+    if (firstTitle.length > 3 && orientationLower.includes(firstTitle)) {
+      isOrientationFirst = false;
+      overallIssues.push(
+        `ORIENTATION CONTAINS OBJECT: Orientation mentions "${tour.stops[0].exhibit.title}" — ` +
+        `this is object commentary, not orientation.`,
+      );
+    }
+  }
   
   for (const stop of tour.stops) {
     const validation = validateStopScript(
@@ -1858,8 +1952,12 @@ export function validateTourScripts(tour: ScriptedTour): {
     );
   }
   
-  // 80% must pass overall validation, AND all must be story-first
-  const isValid = validStops >= Math.ceil(tour.stops.length * 0.8) && isStoryFirst;
+  // 80% must pass overall validation, AND all must be story-first,
+  // AND orientation must come first.
+  const isValid =
+    validStops >= Math.ceil(tour.stops.length * 0.8) &&
+    isStoryFirst &&
+    isOrientationFirst;
   
   if (validStops < Math.ceil(tour.stops.length * 0.8)) {
     overallIssues.unshift(`Only ${validStops}/${tour.stops.length} stops passed validation`);
@@ -1868,6 +1966,7 @@ export function validateTourScripts(tour: ScriptedTour): {
   return {
     isValid,
     isStoryFirst,
+    isOrientationFirst,
     stopValidations,
     overallIssues,
   };

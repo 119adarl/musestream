@@ -450,6 +450,28 @@ export interface PersonalizedReflection {
 }
 
 /**
+ * Orientation step — spoken BEFORE the first object.
+ *
+ * The guide must orient the visitor in three ways:
+ *   1. WHERE WE ARE   — physical position in the museum
+ *   2. WHAT STORY     — the narrative we're about to tell
+ *   3. WHAT TO WATCH  — two surprising teasers from upcoming stops
+ *
+ * No tour may begin with object commentary.  The orientation ensures
+ * the visitor is grounded in space and story before seeing anything.
+ */
+export interface TourOrientation {
+  /** Physical positioning: "We're standing in the East Wing…" */
+  museumPosition: string;
+  /** Story preview: "The story we're about to follow is…" */
+  storyPreview: string;
+  /** Teaser 1 — a surprising thing from one of the first stops */
+  teaser1: string;
+  /** Teaser 2 — a different surprising thing from another early stop */
+  teaser2: string;
+}
+
+/**
  * A complete planned tour (ready for Scriptwriter)
  */
 export interface PlannedTour {
@@ -464,6 +486,12 @@ export interface PlannedTour {
   narrativeQuestion: NarrativeQuestion;
   /** The emotional arc the visitor will travel */
   emotionalArc: EmotionalArc;
+
+  /**
+   * Orientation step — REQUIRED.  Spoken before any object commentary.
+   * Grounds the visitor in the museum and previews the story ahead.
+   */
+  orientation: TourOrientation;
   
   // Tour structure
   opening: {
@@ -2600,6 +2628,95 @@ export function selectBestTheme(exhibits: ExhibitData[]): TourTheme {
 }
 
 // =============================================================================
+// ORIENTATION GENERATOR
+// =============================================================================
+
+/**
+ * Build the orientation step that is spoken BEFORE the first object.
+ *
+ * Draws on:
+ *   - museum context  → physical position
+ *   - theme + question → story preview
+ *   - first 2-3 stops → surprising teasers
+ */
+function generateOrientation(
+  museum: MuseumContext,
+  theme: TourTheme,
+  narrativeQuestion: NarrativeQuestion,
+  stops: PlannedStop[],
+): TourOrientation {
+  // ── 1. Museum position ──────────────────────────────────────────────
+  const firstGallery = stops[0]?.exhibit.galleryLocation
+    || stops[0]?.exhibit.department
+    || "";
+  const floorHint = stops[0]?.exhibit.floor
+    ? ` on floor ${stops[0].exhibit.floor}`
+    : "";
+  const layoutHint = museum.layoutNotes
+    ? ` ${museum.layoutNotes}`
+    : "";
+
+  const museumPosition = firstGallery
+    ? `We're starting in ${firstGallery}${floorHint} at ${museum.name}.${layoutHint}`
+    : `We're here at ${museum.name}.${floorHint}${layoutHint} Take a moment to look around — this is where our story begins.`;
+
+  // ── 2. Story preview ────────────────────────────────────────────────
+  const storyPreview =
+    `The story we're about to follow asks: ${narrativeQuestion.question} ` +
+    `Through ${stops.length} stops, we'll uncover different sides of that question. ` +
+    `Each piece we see is a chapter, and together they tell one story.`;
+
+  // ── 3. Two teasers from upcoming stops ──────────────────────────────
+  const teaserSources = stops.slice(0, Math.min(stops.length, 3));
+
+  const teaser1 = buildTeaser(teaserSources[0]);
+  const teaser2 = teaserSources.length >= 2
+    ? buildTeaser(teaserSources[1])
+    : "And there's something here most visitors walk right past. I'll make sure you don't.";
+
+  return { museumPosition, storyPreview, teaser1, teaser2 };
+}
+
+/**
+ * Extract a surprising teaser from a planned stop.
+ * Prefers narrative beats (conflict/hook) when available, then
+ * falls back to vivid detail + human connection.
+ */
+function buildTeaser(stop: PlannedStop): string {
+  // Best source: the conflict/twist (the most surprising element)
+  if (stop.narrativeBeats?.conflict) {
+    const conflict = stop.narrativeBeats.conflict;
+    switch (conflict.type) {
+      case "contradiction":
+      case "irony":
+        return `Watch for a moment of irony that will make you rethink everything you assumed.`;
+      case "debate":
+        return `There's a debate that scholars still haven't settled — and you'll see why.`;
+      case "surprise":
+        return `One piece has a hidden detail that changes how you read everything around it.`;
+      case "unresolved-mystery":
+        return `We'll encounter a mystery that no one has been able to solve.`;
+      case "personal-cost":
+        return `You'll hear about a sacrifice that makes this piece mean something very different.`;
+      default:
+        break;
+    }
+  }
+
+  // Fallback: hook type
+  if (stop.narrativeBeats?.hook) {
+    return `Keep your eyes open — there's a story here that starts before you even see the object.`;
+  }
+
+  // Last resort: vivid detail
+  if (stop.vividDetail) {
+    return `There's a tiny detail most people miss. I'll show you exactly where to look.`;
+  }
+
+  return `Something ahead is going to surprise you. I'll let it speak for itself.`;
+}
+
+// =============================================================================
 // MAIN PLANNER
 // =============================================================================
 
@@ -2921,6 +3038,17 @@ export function planTour(
   
   // Get personal takeaway for the theme
   const personalTakeaway = getPersonalTakeaway(theme.id);
+
+  // ── Generate the orientation step ────────────────────────────────────
+  // This is spoken BEFORE the first object.  It grounds the visitor in
+  // the museum and previews the story ahead.
+  const orientation = generateOrientation(
+    museum,
+    theme,
+    narrativeQuestion,
+    plannedStops,
+  );
+  console.log(`[TourPlanner] Orientation generated — teasers from stops 1-${Math.min(plannedStops.length, 3)}`);
   
   // Build the planned tour
   const plannedTour: PlannedTour = {
@@ -2930,6 +3058,7 @@ export function planTour(
     tourMode: resolvedMode,
     narrativeQuestion,
     emotionalArc,
+    orientation,
     
     opening: {
       hook: theme.openingHook,
