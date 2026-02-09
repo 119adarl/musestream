@@ -44,6 +44,13 @@ import { useAccessibility } from "@/lib/accessibility/context";
 import { generateAudioDescription, type DescriptionLevel } from "@/lib/accessibility/audio-descriptions";
 import { toContentLanguage } from "@/lib/i18n/languages";
 import { MidTourSettingsPanel } from "@/components/mid-tour-settings";
+import { NavigationCard } from "@/components/navigation-card";
+import {
+  buildNavigationContext,
+  generateFallbackGuidance,
+  type NavigationContext as NavContextType,
+} from "@/lib/navigation-engine";
+import { MUSEUMS, findSectionForHighlight } from "@/lib/museum-data";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
 import { TourPreview } from "@/components/tour-preview";
 import { FriendlyError } from "@/components/friendly-error";
@@ -291,6 +298,7 @@ function VisitContent() {
   const [hasUserStarted, setHasUserStarted] = useState(autoplay);
   const [showHelp, setShowHelp] = useState(false);
   const [walkingTransition, setWalkingTransition] = useState<string | null>(null);
+  const [navContext, setNavContext] = useState<NavContextType | null>(null);
   const [showCelebration, setShowCelebration] = useState(false);
   const [isFirstEverTour, setIsFirstEverTour] = useState(false);
   const hasAutoStarted = useRef(false);
@@ -425,35 +433,79 @@ function VisitContent() {
   // ── Next stop data (for walking directions) ─────────────────────────────
   const nextStopData = visitPlan?.stops[currentStopIndex + 1] ?? null;
 
-  // ── handleNextStop — speak walking direction, then advance ──────────────
+  // ── handleNextStop — build navigation context, speak directions, advance ──
   const handleNextStop = useCallback(() => {
-    if (!hasNextStop) return;
+    if (!hasNextStop || !nextStopData || !currentStop) return;
 
-    const direction = nextStopData?.walkingInstruction;
+    // Get the raw walking direction
+    const direction = nextStopData.walkingInstruction;
 
-    // If there's a walking direction, show it and speak it first
-    if (direction) {
-      setWalkingTransition(direction);
-      speakBrowserTTS(direction, language);
+    // Resolve museum data for floor plan
+    const museum = museumId ? MUSEUMS[museumId] || null : null;
 
-      // Clear any previous timer
-      if (walkingTimerRef.current) clearTimeout(walkingTimerRef.current);
+    // Find section IDs for current + next stops
+    const fromSectionId = museum
+      ? findSectionForHighlight(museumId, currentStop.title)?.id
+      : undefined;
+    const toSectionId = museum
+      ? findSectionForHighlight(museumId, nextStopData.title)?.id
+      : undefined;
 
-      // Auto-advance after 4 seconds (enough time to hear + process)
-      walkingTimerRef.current = setTimeout(() => {
-        setWalkingTransition(null);
-        nextStop();
-      }, 4000);
-    } else {
-      // No walking direction — advance immediately
+    // Collect all section IDs on the tour path for mini-map highlighting
+    const tourSectionIds = (visitPlan?.stops || [])
+      .map(s => museum ? findSectionForHighlight(museumId, s.title)?.id : undefined)
+      .filter((id): id is string => !!id);
+
+    // Build the spoken direction (use existing data or generate fallback)
+    const spokenDirection = direction
+      || generateFallbackGuidance(
+           currentStop.title,
+           nextStopData.title,
+           nextStopData.sectionHint,
+           toContentLanguage(language),
+         );
+
+    // Build full navigation context (step-by-step + floor plan)
+    const nav = buildNavigationContext({
+      museum,
+      fromTitle: currentStop.title,
+      fromSection: currentStop.sectionHint,
+      fromSectionId,
+      toTitle: nextStopData.title,
+      toSection: nextStopData.sectionHint,
+      toSectionId,
+      walkingDirection: spokenDirection,
+      passBy: nextStopData.transitionSpoken
+        ? undefined // pass-by already baked into transitionSpoken
+        : undefined,
+      tourSectionIds,
+      language: toContentLanguage(language),
+    });
+
+    // Set navigation state
+    setNavContext(nav);
+    setWalkingTransition(spokenDirection);
+
+    // Speak the step-by-step summary
+    speakBrowserTTS(nav.sequence.spokenSummary, language);
+
+    // Clear any previous timer
+    if (walkingTimerRef.current) clearTimeout(walkingTimerRef.current);
+
+    // Auto-advance after walking time (minimum 5s, use estimated time + buffer)
+    const autoAdvanceMs = Math.max(5000, nav.sequence.totalSeconds * 1000 + 2000);
+    walkingTimerRef.current = setTimeout(() => {
+      setWalkingTransition(null);
+      setNavContext(null);
       nextStop();
-    }
-  }, [hasNextStop, nextStopData, language, nextStop]);
+    }, autoAdvanceMs);
+  }, [hasNextStop, nextStopData, currentStop, museumId, visitPlan, language, nextStop]);
 
-  // Allow user to skip walking transition early
+  // Allow user to skip walking transition early ("I'm there")
   const skipWalkingTransition = useCallback(() => {
     if (walkingTimerRef.current) clearTimeout(walkingTimerRef.current);
     setWalkingTransition(null);
+    setNavContext(null);
     nextStop();
   }, [nextStop]);
 
@@ -699,9 +751,20 @@ function VisitContent() {
 
         {/* ── Walking direction card (shown between stops) ── */}
         <AnimatePresence mode="wait">
-          {walkingTransition ? (
+          {walkingTransition && navContext ? (
+            <NavigationCard
+              key="walking-nav"
+              nav={navContext}
+              passBy={nextStopData?.transitionSpoken ? undefined : undefined}
+              onArrive={skipWalkingTransition}
+              isSpeaking={isPlaying}
+              compact={false}
+              className="mt-5"
+            />
+          ) : walkingTransition ? (
+            /* Fallback: simple text card when navContext isn't built */
             <motion.div
-              key="walking"
+              key="walking-simple"
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
@@ -715,22 +778,6 @@ function VisitContent() {
                   </p>
                 </div>
               </div>
-              {/* Next stop preview */}
-              {nextStopData && (
-                <div className="mt-3 text-center">
-                  <p className="text-xs text-muted-foreground uppercase tracking-wide">
-                    Next stop
-                  </p>
-                  <p className="text-base font-medium text-foreground mt-0.5">
-                    {nextStopData.title}
-                  </p>
-                  {nextStopData.sectionHint && (
-                    <p className="text-sm text-muted-foreground">
-                      {nextStopData.sectionHint}
-                    </p>
-                  )}
-                </div>
-              )}
             </motion.div>
           ) : (
             <motion.div
