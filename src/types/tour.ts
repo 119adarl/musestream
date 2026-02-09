@@ -870,6 +870,28 @@ export interface GenerateTourResponse {
   message?: string;
   /** Additional error context */
   details?: TourGenerationErrorDetails;
+
+  /** Data freshness certificate — proves the tour is based on live data */
+  freshness?: {
+    fetchedAt: string;
+    sources: string[];
+    wasRefreshed: boolean;
+    hasStaleData: boolean;
+    label: string;
+    oldestSourceAgeMs: number;
+  };
+  /** Currently active exhibitions at the museum */
+  exhibitions?: {
+    title: string;
+    endDate?: string;
+    objectCount?: number;
+  }[];
+  /** Gallery closures detected during data refresh */
+  closures?: {
+    gallery: string;
+    reason: string;
+    reopenDate?: string;
+  }[];
 }
 
 /**

@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { syncMuseum, getSyncedMuseum, isMuseumStale } from "@/lib/providers";
 import { getMuseum } from "@/lib/museum-data";
 import { pipelineFailure } from "@/lib/tour-pipeline";
+import {
+  refreshMuseumData,
+  getActiveExhibitions,
+  getRefreshSummary,
+} from "@/lib/museum-refresh";
 
 /**
  * POST /api/museum/sync
@@ -119,11 +124,26 @@ export async function GET(request: NextRequest) {
     const data = getSyncedMuseum(museumId);
     const stale = isMuseumStale(museumId);
 
+    // Also run a lightweight refresh check for exhibitions & closures
+    const refreshCheck = await refreshMuseumData(museumId);
+    const activeExhibitions = getActiveExhibitions(refreshCheck);
+
     return NextResponse.json({
       success: true,
       hasSyncedData: !!data,
       isStale: stale,
       syncMeta: data?.syncMeta || null,
+      freshness: refreshCheck.freshnessCertificate,
+      exhibitions: activeExhibitions.map(e => ({
+        title: e.title,
+        endDate: e.endDate,
+        objectCount: e.objectCount,
+      })),
+      closures: refreshCheck.closures.map(c => ({
+        gallery: c.galleryName,
+        reason: c.reason,
+        reopenDate: c.reopenDate,
+      })),
     });
   } catch (err) {
     const reason = err instanceof Error

@@ -16,6 +16,7 @@
     "test:pacing": "tsx tests/pacing-engine.test.ts",
     "test:voice-qa": "tsx tests/voice-qa-engine.test.ts",
     "test:conclusion": "tsx tests/reflective-conclusion.test.ts",
+    "test:refresh": "tsx tests/museum-refresh.test.ts",
     "tts:quality-gate": "tsx scripts/tts-quality-gate.ts && tsx tests/tts-quality-gate.test.ts",
     "prebuild": "npm run tts:quality-gate"
   },

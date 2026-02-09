@@ -46,6 +46,14 @@ import {
   type TourReadyMuseumData,
 } from "@/lib/live-museum-data";
 import {
+  refreshMuseumData,
+  getActiveExhibitions,
+  getExhibitionsEndingSoon,
+  getRefreshSummary,
+  type RefreshResult,
+  type FreshnessCertificate,
+} from "@/lib/museum-refresh";
+import {
   createProvenanceInfo,
   createGeneralContextProvenance,
   serializeSources,
@@ -232,47 +240,66 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       `museum=${museumId} duration=${duration} vibe=${vibe} lang=${tourLanguage}`);
 
     // ══════════════════════════════════════════════════════════════════════════
-    // STEP 2 — Fetch LIVE museum data (mandatory before any tour generation)
+    // STEP 2 — LIVE MUSEUM REFRESH (mandatory gate before any tour generation)
+    // ══════════════════════════════════════════════════════════════════════════
+    // This gate:
+    //   1. Checks freshness of cached data
+    //   2. Re-syncs from museum APIs if stale
+    //   3. Fetches exhibitions, detects closures
+    //   4. Filters to only currently-available galleries & exhibits
+    //   5. Validates sufficiency
+    //   6. Stamps a freshness certificate into the tour
     // ══════════════════════════════════════════════════════════════════════════
     currentStep = "museum_resolved";
-    logPipelineStep("museum_resolved", "started", `Fetching live data for ${museumId}`);
+    logPipelineStep("museum_resolved", "started", `Refreshing live data for ${museumId}`);
 
-    // ── 2a. Build a live snapshot from ALL data sources ──
-    const liveSnapshot: LiveMuseumSnapshot = await fetchLiveMuseumData(museumId);
+    const refreshResult: RefreshResult = await refreshMuseumData(museumId);
+    console.log(`[MuseumRefresh] Summary:\n${getRefreshSummary(refreshResult)}`);
 
-    if (liveSnapshot.allGalleries.length === 0) {
+    if (!refreshResult.canProceed) {
       const failure = pipelineFailure(
         "museum_resolved",
-        `Museum "${museumId}" was not found in any data source. It may not be supported yet.`,
-        { museumId, dataSources: liveSnapshot.dataSources },
+        refreshResult.rejectReason || `Museum "${museumId}" data unavailable.`,
+        {
+          museumId,
+          closures: refreshResult.closures,
+          exhibitions: refreshResult.exhibitions,
+          warnings: refreshResult.warnings,
+          freshness: refreshResult.freshnessCertificate,
+        },
       );
       logPipelineStep("museum_resolved", "failed", failure.reason);
       return NextResponse.json(
         { success: false, error: failure.reason, pipelineFailure: failure },
-        { status: 404 },
+        { status: refreshResult.snapshot ? 422 : 404 },
       );
     }
 
-    console.log(
-      `[LiveData] Snapshot for "${liveSnapshot.museumName}": ` +
-      `${liveSnapshot.allGalleries.length} galleries, ` +
-      `${liveSnapshot.allGalleries.reduce((a, g) => a + g.exhibits.length, 0)} total exhibits, ` +
-      `sources=[${liveSnapshot.dataSources.map(s => s.type).join(", ")}], ` +
-      `fetched=${liveSnapshot.dataFreshnessTimestamp}`
-    );
+    // The refresh gate passed — extract live-data references
+    const liveSnapshot: LiveMuseumSnapshot = refreshResult.snapshot!;
+    const tourReadyData: TourReadyMuseumData = refreshResult.tourReadyData!;
+    const freshnessCertificate: FreshnessCertificate = refreshResult.freshnessCertificate;
 
-    // ── 2b. Apply availability filter — exclude closed galleries & removed works ──
-    const tourReadyData: TourReadyMuseumData = applyAvailabilityFilter(liveSnapshot);
-
-    if (tourReadyData.excludedGalleries.length > 0) {
+    // Log exhibitions & closures for observability
+    const activeExhibitions = getActiveExhibitions(refreshResult);
+    const endingSoon = getExhibitionsEndingSoon(refreshResult, 30);
+    if (activeExhibitions.length > 0) {
       console.log(
-        `[LiveData] Excluded galleries: ${tourReadyData.excludedGalleries.map(g => `${g.name} (${g.reason})`).join("; ")}`
+        `[MuseumRefresh] Active exhibitions: ${activeExhibitions.map(e => e.title).join(", ")}`,
+      );
+    }
+    if (endingSoon.length > 0) {
+      console.log(
+        `[MuseumRefresh] Ending soon: ${endingSoon.map(e => `${e.title} (${e.endDate})`).join(", ")}`,
       );
     }
 
     logPipelineStep("museum_resolved", "completed",
       `live snapshot: ${tourReadyData.availableGalleries.length} open galleries, ` +
       `${tourReadyData.availableExhibitCount} available exhibits, ` +
+      `${activeExhibitions.length} active exhibitions, ` +
+      `${refreshResult.closures.length} closures, ` +
+      `refreshed=${freshnessCertificate.wasRefreshed}, ` +
       `freshness=${liveSnapshot.dataFreshnessTimestamp}`
     );
 
@@ -532,6 +559,17 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           sessionId: session.id,
           generationMethod: "two-stage",
           stages: twoStageResult.stages,
+          freshness: freshnessCertificate,
+          exhibitions: activeExhibitions.map(e => ({
+            title: e.title,
+            endDate: e.endDate,
+            objectCount: e.objectCount,
+          })),
+          closures: refreshResult.closures.map(c => ({
+            gallery: c.galleryName,
+            reason: c.reason,
+            reopenDate: c.reopenDate,
+          })),
         });
       } else {
         logPipelineStep("tour_generation", "started",
@@ -1607,6 +1645,17 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         fitScore: personalFit ? personalFit.score : undefined,
         matchedStops: personalFit ? personalFit.matchedStops : undefined,
       } : undefined,
+      freshness: freshnessCertificate,
+      exhibitions: activeExhibitions.map(e => ({
+        title: e.title,
+        endDate: e.endDate,
+        objectCount: e.objectCount,
+      })),
+      closures: refreshResult.closures.map(c => ({
+        gallery: c.galleryName,
+        reason: c.reason,
+        reopenDate: c.reopenDate,
+      })),
     });
   } catch (err) {
     const reason = err instanceof Error ? err.message : "An unexpected error occurred";
