@@ -27,6 +27,7 @@
 import { planTour, type ExhibitData, type MuseumContext, type PlannerOptions, type PlannedTour, type TourMode } from "./tour-planner";
 import { writeScripts, validateTourScripts, type ScriptedTour, type ScriptedStop } from "./tour-scriptwriter";
 import type { Language } from "./i18n/languages";
+import type { NarrativeContinuityScore } from "./narrative-engine";
 
 // =============================================================================
 // TYPES
@@ -49,6 +50,10 @@ export interface TwoStageTourResult {
   validation?: ReturnType<typeof validateTourScripts>;
   /** Violations from the free-access guard (empty = all clear) */
   freeAccessViolations?: string[];
+  /** Narrative continuity score — undefined only if beats were not generated */
+  narrativeContinuity?: NarrativeContinuityScore;
+  /** True if the tour was rejected for lacking narrative continuity */
+  narrativeRejected?: boolean;
   error?: string;
   stages: {
     planning: { durationMs: number; stopsPlanned: number };
@@ -174,6 +179,32 @@ export async function generateTwoStageTour(
   }
   
   // ==========================================================================
+  // NARRATIVE CONTINUITY CHECK
+  // Reject tours that merely list facts without narrative continuity.
+  // ==========================================================================
+  const narrativeContinuity = scriptedTour.narrativeContinuityScore;
+  let narrativeRejected = false;
+
+  if (narrativeContinuity) {
+    if (narrativeContinuity.passes) {
+      console.log(
+        `✓ Narrative continuity: ${narrativeContinuity.score}/100` +
+        (narrativeContinuity.excellent ? " (excellent)" : ""),
+      );
+    } else {
+      narrativeRejected = true;
+      console.error(
+        `✗ NARRATIVE REJECTED: score ${narrativeContinuity.score}/100 (minimum 60)`,
+      );
+      narrativeContinuity.issues.forEach(i => console.error(`  - ${i}`));
+      if (narrativeContinuity.suggestions.length) {
+        console.log("  Suggestions:");
+        narrativeContinuity.suggestions.forEach(s => console.log(`    → ${s}`));
+      }
+    }
+  }
+
+  // ==========================================================================
   // FREE-ACCESS GUARD
   // Ensure core narrative and guidance are never paywalled.
   // ==========================================================================
@@ -189,18 +220,32 @@ export async function generateTwoStageTour(
   // RESULT
   // ==========================================================================
   console.log("\n═══════════════════════════════════════════════════════════");
-  console.log("TOUR GENERATION COMPLETE");
+  if (narrativeRejected) {
+    console.log("TOUR GENERATION REJECTED — lacks narrative continuity");
+    console.log("  The tour reads as a fact list, not a story.");
+    console.log("  Re-plan with different exhibits or theme to improve narrative arc.");
+  } else {
+    console.log("TOUR GENERATION COMPLETE");
+  }
   console.log(`  Stops: ${scriptedTour.stops.length}`);
   console.log(`  Theme: ${scriptedTour.theme.name}`);
   console.log(`  Duration: ~${scriptedTour.estimatedDurationMin} minutes`);
+  if (narrativeContinuity) {
+    console.log(`  Narrative score: ${narrativeContinuity.score}/100`);
+  }
   console.log("═══════════════════════════════════════════════════════════\n");
   
   return {
-    success: true,
-    tour: scriptedTour,
+    success: !narrativeRejected,
+    tour: narrativeRejected ? undefined : scriptedTour,
     plannedTour,
     validation,
     freeAccessViolations,
+    narrativeContinuity,
+    narrativeRejected,
+    error: narrativeRejected
+      ? `Tour rejected: narrative continuity score ${narrativeContinuity!.score}/100 is below minimum 60. ${narrativeContinuity!.issues.join("; ")}`
+      : undefined,
     stages: {
       planning: { durationMs: planningDuration, stopsPlanned: plannedTour.stopCount },
       scripting: { durationMs: scriptingDuration, totalScriptDurationSec: totalScriptDuration },

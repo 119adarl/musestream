@@ -71,6 +71,7 @@ import type { PlannedTour, PlannedStop, GuideThinking, MeaningLayers, TourMode, 
 import { resolveModeConfig } from "./tour-planner";
 import { BACK_REFERENCE_PHRASES } from "./tour-memory";
 import { buildAccessPolicy } from "@/types/tour";
+import { scoreNarrativeContinuity, type NarrativeBeats, type NarrativeContinuityScore } from "./narrative-engine";
 
 // =============================================================================
 // TYPES
@@ -135,6 +136,13 @@ export interface ScriptedTour extends Omit<PlannedTour, "stops"> {
    * Core narrative and guidance are always free.
    */
   accessPolicy: import("@/types/tour").TourAccessPolicy;
+
+  /**
+   * Narrative continuity score — how well the tour tells a coherent story.
+   * A score < 60 means the tour was flagged as a "fact list" and should be
+   * replanned or rejected.
+   */
+  narrativeContinuityScore?: import("./narrative-engine").NarrativeContinuityScore;
 }
 
 // =============================================================================
@@ -1121,18 +1129,29 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
     ));
   }
 
+  // Determine whether we have explicit narrative beats from the engine
+  const beats = stop.narrativeBeats;
+
   // ══════════════════════════════════════════════════════════════════════════
   // ACT 1 — HOOK: Why this matters
-  // A question, tension, or moment in time. NO object name.
+  // If narrative beats exist, use the engine-generated hook (which is
+  // guaranteed to be varied and phase-appropriate).  Otherwise fall back
+  // to the legacy hook generator.
   // SSML: dramatic pacing driven by the stop's emotional tone.
   // ══════════════════════════════════════════════════════════════════════════
-  const hookType = chooseHookType(stop);
-  const storyHook = getStoryHook(hookType, language, { year: yearsAgo, artist });
-
-  acts.push(buildAct(
-    storyHook,
-    emotionProsody(emphasis(storyHook, "strong"), tone) + phasePause(phase),
-  ));
+  if (beats) {
+    acts.push(buildAct(
+      beats.hook.text,
+      emotionProsody(emphasis(beats.hook.text, "strong"), tone) + phasePause(phase),
+    ));
+  } else {
+    const hookType = chooseHookType(stop);
+    const storyHook = getStoryHook(hookType, language, { year: yearsAgo, artist });
+    acts.push(buildAct(
+      storyHook,
+      emotionProsody(emphasis(storyHook, "strong"), tone) + phasePause(phase),
+    ));
+  }
 
   // ══════════════════════════════════════════════════════════════════════════
   // ACT 2 — STORY ARC: Build the narrative (surface → human context)
@@ -1158,6 +1177,19 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   ));
 
   // ══════════════════════════════════════════════════════════════════════════
+  // ACT 2b — CONFLICT / TWIST: Deepens the inquiry
+  // This is new in the narrative engine — every stop has a conflict or
+  // twist that prevents it from being a flat fact recitation.
+  // SSML: measured delivery with emphasis for impact.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (beats?.conflict) {
+    acts.push(buildAct(
+      beats.conflict.text,
+      breathPause() + measured(emphasis(beats.conflict.text, "moderate")) + dramaticBeat(),
+    ));
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
   // ACT 3 — VIVID DETAIL: The one thing to see + spatial language
   // The guide directs the visitor's gaze to a specific detail.
   // SSML: emphasis on the detail, then a pause for it to register.
@@ -1172,18 +1204,38 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   ));
 
   // ══════════════════════════════════════════════════════════════════════════
+  // ACT 3b — NARRATIVE CONNECTION: Tie this stop to the central question
+  // Explicitly weaves the central narrative thread so the tour feels
+  // like one story, not a list of unrelated stops.
+  // SSML: lively pacing to signal momentum and continuity.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (beats?.connection) {
+    acts.push(buildAct(
+      beats.connection.text,
+      breathPause() + lively(beats.connection.text) + pause(400),
+    ));
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
   // ACT 4 — REFLECTION: Conclusion that lands the meaning
-  // A short, contemplative sentence that ties the stop to the visitor's
-  // life. Spoken very slowly, with a long silence after.
-  // Skipped in "quick" mode to keep the tour snappy.
+  // When narrative beats are present, use the engine's reflection which
+  // is tailored to the phase and bridges to the next stop.
+  // Otherwise fall back to the legacy reflection picker.
+  // Skipped entirely in "quick" mode to keep the tour snappy.
   // ══════════════════════════════════════════════════════════════════════════
   if (modeConfig.includeReflectionAct) {
-    const reflection = pickStopReflection(phase, language);
-
-    acts.push(buildAct(
-      reflection,
-      contemplative(emphasis(reflection, "moderate")) + pause(1000),
-    ));
+    if (beats?.reflection) {
+      acts.push(buildAct(
+        beats.reflection.text,
+        contemplative(emphasis(beats.reflection.text, "moderate")) + pause(1000),
+      ));
+    } else {
+      const reflection = pickStopReflection(phase, language);
+      acts.push(buildAct(
+        reflection,
+        contemplative(emphasis(reflection, "moderate")) + pause(1000),
+      ));
+    }
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -1384,8 +1436,11 @@ function generateOpeningScript(tour: PlannedTour, modeConfig: TourModeConfig): {
     return { ssml: wrapSSML(ssmlParts.join(" ")), plainText };
   }
 
-  // Standard / deep opening
-  const plainText = `${welcomeText} ${opening.hook} ${opening.themeIntro} ${opening.promise}`;
+  // Standard / deep opening — now introduces theme AND emotional arc
+  const arcIntro = opening.arcIntro || "";
+  const plainText = [welcomeText, opening.hook, opening.themeIntro, arcIntro, opening.promise]
+    .filter(Boolean)
+    .join(" ");
 
   const ssmlParts = [
     // Welcome — warm, strong, let the name land
@@ -1399,6 +1454,13 @@ function generateOpeningScript(tour: PlannedTour, modeConfig: TourModeConfig): {
     // Theme intro — measured, informational
     measured(opening.themeIntro),
     pause(500),
+
+    // Emotional arc intro — sets expectations for the journey's shape
+    ...(arcIntro ? [
+      breathPause(),
+      soft(arcIntro),
+      pause(600),
+    ] : []),
 
     // Promise — slightly energised to spark anticipation
     lively(opening.promise),
@@ -1437,13 +1499,22 @@ function generateClosingScript(tour: PlannedTour, modeConfig: TourModeConfig): {
     return { ssml: wrapSSML(ssmlParts.join(" ")), plainText };
   }
 
-  // Standard / deep closing
-  const plainText = `${closing.reflection} ${closing.presentDayConnection} ${closing.thankyou}`;
+  // Standard / deep closing — weave in emotional arc resolution
+  const arcResolution = tour.emotionalArc?.resolution || "";
+  const plainText = [closing.reflection, arcResolution, closing.presentDayConnection, closing.thankyou]
+    .filter(Boolean)
+    .join(" ");
 
   const ssmlParts = [
     // Reflection — hushed, contemplative
     contemplative(closing.reflection),
     pause(1000),
+
+    // Emotional arc resolution — deliver the payoff of the journey
+    ...(arcResolution ? [
+      soft(emphasis(arcResolution, "moderate")),
+      dramaticBeat(),
+    ] : []),
 
     // Present-day connection — measured, let it land
     measured(closing.presentDayConnection),
@@ -1612,6 +1683,38 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
   // Attach access policy — core content is always free
   const accessPolicy = buildAccessPolicy(/* premiumAvailable determined at runtime */);
 
+  // ── Narrative continuity scoring ─────────────────────────────────────
+  // Score how well the stops form a coherent story driven by the
+  // central question.  If beats are present, validate them.
+  let narrativeContinuityScore: NarrativeContinuityScore | undefined;
+  const allBeats = plannedTour.stops
+    .map(s => s.narrativeBeats)
+    .filter((b): b is NarrativeBeats => !!b);
+
+  if (allBeats.length > 0 && plannedTour.narrativeQuestion && plannedTour.emotionalArc) {
+    const phases = plannedTour.stops.map(s => s.phase);
+    narrativeContinuityScore = scoreNarrativeContinuity(
+      allBeats,
+      plannedTour.narrativeQuestion,
+      plannedTour.emotionalArc,
+      phases,
+    );
+
+    if (narrativeContinuityScore.passes) {
+      console.log(
+        `[TourScriptwriter] Narrative continuity: ${narrativeContinuityScore.score}/100 ✓` +
+        (narrativeContinuityScore.excellent ? " (excellent)" : ""),
+      );
+    } else {
+      console.warn(
+        `[TourScriptwriter] ⚠ Narrative continuity FAILED: ${narrativeContinuityScore.score}/100`,
+      );
+      narrativeContinuityScore.issues.forEach(issue =>
+        console.warn(`  - ${issue}`),
+      );
+    }
+  }
+
   return {
     ...plannedTour,
     stops: scriptedStops,
@@ -1620,6 +1723,7 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
     finalReflectionScriptSSML: finalReflection.ssml,
     finalReflectionPlainText: finalReflection.plainText,
     accessPolicy,
+    narrativeContinuityScore,
   };
 }
 

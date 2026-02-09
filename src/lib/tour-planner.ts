@@ -28,6 +28,14 @@ import {
   BACK_REFERENCE_PHRASES,
 } from "./tour-memory";
 import { selectAmbientLayers, buildSelectionContext } from "./ambient-audio";
+import {
+  generateEmotionalArc,
+  generateNarrativeQuestion,
+  generateNarrativeBeats,
+  type EmotionalArc,
+  type NarrativeQuestion,
+  type NarrativeBeats,
+} from "./narrative-engine";
 
 // =============================================================================
 // TYPES
@@ -329,6 +337,10 @@ export interface PlannedStop {
   
   // Ambient audio layers — optional soundscapes and clips for immersion
   ambientAudio?: import("./ambient-audio").AmbientAudioPlan;
+
+  // ── Narrative engine beats (required for narrative-driven tours) ────
+  /** The 4 required beats: hook, conflict, connection, reflection */
+  narrativeBeats?: NarrativeBeats;
   
   // Timing
   durationMin: number;
@@ -446,12 +458,20 @@ export interface PlannedTour {
   language: Language;
   /** The mode that shaped this tour's depth and pacing */
   tourMode: TourMode;
+
+  // ── Narrative engine fields ──────────────────────────────────────────
+  /** The central question that threads through every stop */
+  narrativeQuestion: NarrativeQuestion;
+  /** The emotional arc the visitor will travel */
+  emotionalArc: EmotionalArc;
   
   // Tour structure
   opening: {
     hook: string;
     themeIntro: string;
     promise: string;
+    /** Emotional arc introduction (spoken after hook) */
+    arcIntro: string;
   };
   
   stops: PlannedStop[];
@@ -2717,6 +2737,11 @@ export function planTour(
     : selectBestTheme(exhibits);
   
   console.log(`[TourPlanner] Selected theme: ${theme.name}`);
+
+  // Generate emotional arc and narrative question for the theme
+  const emotionalArc = generateEmotionalArc(theme);
+  const narrativeQuestion = generateNarrativeQuestion(theme, exhibits, targetStops);
+  console.log(`[TourPlanner] Narrative question: "${narrativeQuestion.shortForm}"`);
   
   // Score and sort exhibits by theme fit
   const scoredExhibits = exhibits
@@ -2830,6 +2855,27 @@ export function planTour(
       console.log(`[TourPlanner] Ambient audio at stop ${i + 1}: ${ambientAudio.layers.map(l => l.label).join(", ")}`);
     }
     
+    // ── Narrative beats (hook, conflict, connection, reflection) ─────────
+    const prevBeats = plannedStops.length > 0
+      ? plannedStops[plannedStops.length - 1].narrativeBeats ?? null
+      : null;
+    const narrativeBeats = generateNarrativeBeats(
+      exhibit,
+      phase,
+      narrativeQuestion,
+      i,
+      selectedExhibits.length,
+      prevBeats,
+    );
+    // Fill in the stop thread for this stop
+    if (narrativeQuestion.stopThreads[i]) {
+      narrativeQuestion.stopThreads[i].facet = narrativeBeats.connection.facet;
+      narrativeQuestion.stopThreads[i].partialAnswer = narrativeBeats.connection.text;
+      narrativeQuestion.stopThreads[i].buildsOn = i > 0
+        ? `Builds on "${narrativeQuestion.stopThreads[i - 1]?.facet || "the previous stop"}"`
+        : null;
+    }
+
     // Apply duration adjustment from environment, capped by mode
     const adjustedDuration = Math.min(
       Math.round(durationPerStop * environmentAdjustments.durationMultiplier),
@@ -2855,6 +2901,7 @@ export function planTour(
       closingLoop,
       engagementPrompt,
       ambientAudio,
+      narrativeBeats,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -2881,11 +2928,14 @@ export function planTour(
     museum,
     language,
     tourMode: resolvedMode,
+    narrativeQuestion,
+    emotionalArc,
     
     opening: {
       hook: theme.openingHook,
       themeIntro: `Today's theme: ${theme.name}. ${theme.centralQuestion}`,
       promise: `Over the next ${durationMinutes} minutes, I'll show you ${selectedExhibits.length} remarkable pieces that explore this question.`,
+      arcIntro: `${emotionalArc.startingPoint} ${emotionalArc.trajectory}`,
     },
     
     stops: plannedStops,
