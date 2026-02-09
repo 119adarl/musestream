@@ -1,35 +1,63 @@
 /**
- * Supported languages
+ * Core content language — used by all tour content generation, narratives,
+ * templates, and spoken scripts. These languages have FULL content templates.
  */
 export type Language = "en" | "es" | "he";
 
-export const SUPPORTED_LANGUAGES: Language[] = ["en", "es", "he"];
+/**
+ * UI language — all languages available in the interface. Includes additional
+ * languages that fall back to English for tour narration content but have
+ * full UI translations (menus, buttons, captions, accessibility).
+ */
+export type UILanguage = Language | "fr";
 
-export const LANGUAGE_NAMES: Record<Language, string> = {
+/**
+ * All languages the UI supports (including those with English content fallback).
+ */
+export const SUPPORTED_LANGUAGES: UILanguage[] = ["en", "es", "fr", "he"];
+
+/**
+ * Languages with full narration content (templates, spoken scripts, etc.).
+ */
+export const CONTENT_LANGUAGES: Language[] = ["en", "es", "he"];
+
+/**
+ * Convert a UILanguage to a content Language.
+ * Languages without full content templates fall back to English.
+ */
+export function toContentLanguage(lang: UILanguage): Language {
+  if (lang === "fr") return "en"; // French UI, English narration content
+  return lang;
+}
+
+export const LANGUAGE_NAMES: Record<UILanguage, string> = {
   en: "English",
   es: "Español",
+  fr: "Français",
   he: "עברית",
 };
 
-export const LANGUAGE_FLAGS: Record<Language, string> = {
+export const LANGUAGE_FLAGS: Record<UILanguage, string> = {
   en: "🇺🇸",
   es: "🇪🇸",
+  fr: "🇫🇷",
   he: "🇮🇱",
 };
 
 /**
  * Language codes for TTS providers (BCP 47)
  */
-export const LANGUAGE_TTS_CODES: Record<Language, string> = {
+export const LANGUAGE_TTS_CODES: Record<UILanguage, string> = {
   en: "en-US",
   es: "es-ES",
+  fr: "fr-FR",
   he: "he-IL",
 };
 
 /**
  * RTL languages
  */
-export const RTL_LANGUAGES: Language[] = ["he"];
+export const RTL_LANGUAGES: UILanguage[] = ["he"];
 
 /**
  * Translation keys and their values for each language
@@ -148,9 +176,28 @@ export interface Translations {
     tryAgain: string;
     failedToLoad: string;
   };
+  
+  // Accessibility
+  accessibility: {
+    settings: string;
+    captions: string;
+    captionsOn: string;
+    captionsOff: string;
+    transcript: string;
+    downloadTranscript: string;
+    audioDescription: string;
+    audioDescriptionOn: string;
+    audioDescriptionOff: string;
+    switchLanguageMidTour: string;
+    languageChanged: string;
+    fontSize: string;
+    highContrast: string;
+    simplifiedLanguage: string;
+    screenReader: string;
+  };
 }
 
-export const translations: Record<Language, Translations> = {
+export const translations: Record<UILanguage, Translations> = {
   en: {
     common: {
       loading: "Loading...",
@@ -249,6 +296,23 @@ export const translations: Record<Language, Translations> = {
       somethingWentWrong: "Something went wrong",
       tryAgain: "Try Again",
       failedToLoad: "Failed to load",
+    },
+    accessibility: {
+      settings: "Accessibility Settings",
+      captions: "Captions",
+      captionsOn: "Captions enabled",
+      captionsOff: "Captions disabled",
+      transcript: "Full Transcript",
+      downloadTranscript: "Download Transcript",
+      audioDescription: "Audio Descriptions",
+      audioDescriptionOn: "Audio descriptions enabled — you will hear detailed descriptions of artworks",
+      audioDescriptionOff: "Audio descriptions disabled",
+      switchLanguageMidTour: "Switch language",
+      languageChanged: "Language changed to {language}. New narration will use the selected language.",
+      fontSize: "Font Size",
+      highContrast: "High Contrast",
+      simplifiedLanguage: "Simplified Language",
+      screenReader: "Screen Reader Optimized",
     },
   },
   es: {
@@ -350,6 +414,23 @@ export const translations: Record<Language, Translations> = {
       tryAgain: "Intentar de Nuevo",
       failedToLoad: "Error al cargar",
     },
+    accessibility: {
+      settings: "Configuración de accesibilidad",
+      captions: "Subtítulos",
+      captionsOn: "Subtítulos activados",
+      captionsOff: "Subtítulos desactivados",
+      transcript: "Transcripción completa",
+      downloadTranscript: "Descargar transcripción",
+      audioDescription: "Audiodescripciones",
+      audioDescriptionOn: "Audiodescripciones activadas — escucharás descripciones detalladas de las obras",
+      audioDescriptionOff: "Audiodescripciones desactivadas",
+      switchLanguageMidTour: "Cambiar idioma",
+      languageChanged: "Idioma cambiado a {language}. La nueva narración usará el idioma seleccionado.",
+      fontSize: "Tamaño de fuente",
+      highContrast: "Alto contraste",
+      simplifiedLanguage: "Lenguaje simplificado",
+      screenReader: "Optimizado para lector de pantalla",
+    },
   },
   he: {
     common: {
@@ -449,6 +530,140 @@ export const translations: Record<Language, Translations> = {
       somethingWentWrong: "משהו השתבש",
       tryAgain: "נסה שוב",
       failedToLoad: "הטעינה נכשלה",
+    },
+    accessibility: {
+      settings: "הגדרות נגישות",
+      captions: "כתוביות",
+      captionsOn: "כתוביות מופעלות",
+      captionsOff: "כתוביות כבויות",
+      transcript: "תמליל מלא",
+      downloadTranscript: "הורד תמליל",
+      audioDescription: "תיאורי אודיו",
+      audioDescriptionOn: "תיאורי אודיו מופעלים — תשמע תיאורים מפורטים של יצירות אמנות",
+      audioDescriptionOff: "תיאורי אודיו כבויים",
+      switchLanguageMidTour: "החלף שפה",
+      languageChanged: "השפה שונתה ל{language}. הקריינות החדשה תשתמש בשפה שנבחרה.",
+      fontSize: "גודל גופן",
+      highContrast: "ניגודיות גבוהה",
+      simplifiedLanguage: "שפה פשוטה",
+      screenReader: "מותאם לקורא מסך",
+    },
+  },
+  fr: {
+    common: {
+      loading: "Chargement...",
+      error: "Erreur",
+      retry: "Réessayer",
+      close: "Fermer",
+      back: "Retour",
+      next: "Suivant",
+      previous: "Précédent",
+      cancel: "Annuler",
+      confirm: "Confirmer",
+      save: "Enregistrer",
+      done: "Terminé",
+    },
+    start: {
+      title: "Commencez Votre Visite",
+      subtitle: "Trouvez un musée et nous créerons un audioguide personnalisé",
+      nearMe: "Utiliser ma position",
+      searchPlaceholder: "Rechercher des musées...",
+      durationLabel: "Durée",
+      vibeLabel: "Style de Visite",
+      startTour: "Commencer la Visite",
+      resumeTour: "Reprendre la Visite",
+      buildingTour: "Création de votre visite...",
+      resolvingMuseum: "Recherche du musée...",
+      syncingData: "Chargement des expositions...",
+      generatingTour: "Création de votre visite...",
+      tourReady: "Visite prête !",
+      quickVisit: "Visite rapide",
+      standardTour: "Visite standard",
+      deepDive: "Visite approfondie",
+      mustSee: "Chefs-d'œuvre incontournables",
+      inDepth: "Histoires détaillées",
+      relaxed: "Exploration détendue",
+      selectLanguage: "Langue",
+    },
+    visit: {
+      stop: "Étape",
+      of: "sur",
+      walkingDirection: "Direction",
+      replay: "Rejouer",
+      scan: "Scanner",
+      scanResults: "Résultats du Scan",
+      detectedText: "Texte Détecté",
+      foundMatches: "{count} correspondance{plural} trouvée{plural}",
+      noMatches: "Aucune correspondance trouvée. Essayez de scanner une image plus nette ou une autre étiquette.",
+      scanError: "Erreur de Scan",
+      exit: "Quitter",
+      minutes: "min",
+      settings: "Paramètres",
+      switchLanguage: "Changer de Langue",
+      language: "Langue",
+      playTour: "Lancer la visite",
+      pauseTour: "Mettre en pause",
+    },
+    voice: {
+      selectVoice: "Choisir la Voix",
+      voiceStyle: "Style de Voix",
+      calm: "Calme",
+      warm: "Chaleureuse",
+      narrator: "Conteur",
+      professional: "Professionnelle",
+      energetic: "Énergique",
+      male: "Masculine",
+      female: "Féminine",
+      neutral: "Neutre",
+      pacing: "Rythme",
+      slow: "Lent",
+      normal: "Normal",
+      fast: "Rapide",
+      premiumVoice: "Voix Premium",
+      browserVoice: "Voix du Navigateur",
+    },
+    tour: {
+      generating: "Génération de la visite...",
+      failed: "La visite n'a pas pu être créée",
+      preparing: "Préparation de votre visite...",
+    },
+    session: {
+      loading: "Chargement de Votre Session",
+      restoring: "Restauration de votre progression...",
+    },
+    provenance: {
+      museumVerified: "Vérifié par le Musée",
+      webSourced: "Source Web",
+      generalContext: "Contexte Général",
+      confidence: "Confiance",
+      sources: "Sources",
+      noSources: "Aucune source disponible pour ce contenu.",
+      whatThisMeans: "Ce que cela signifie",
+      verifiedInfo: "Cette information provient directement de sources officielles du musée et a été vérifiée.",
+      webInfo: "Cette information a été recueillie à partir de sources web fiables mais n'a peut-être pas été vérifiée officiellement par le musée.",
+      generalInfo: "Il s'agit d'informations générales basées sur des connaissances en histoire de l'art. Elles peuvent ne pas refléter l'interprétation officielle du musée.",
+    },
+    errors: {
+      somethingWentWrong: "Quelque chose s'est mal passé",
+      tryAgain: "Réessayer",
+      failedToLoad: "Échec du chargement",
+    },
+    accessibility: {
+      settings: "Paramètres d'accessibilité",
+      captions: "Sous-titres",
+      captionsOn: "Sous-titres activés",
+      captionsOff: "Sous-titres désactivés",
+      transcript: "Transcription complète",
+      downloadTranscript: "Télécharger la transcription",
+      audioDescription: "Audiodescriptions",
+      audioDescriptionOn: "Audiodescriptions activées — vous entendrez des descriptions détaillées des œuvres",
+      audioDescriptionOff: "Audiodescriptions désactivées",
+      switchLanguageMidTour: "Changer de langue",
+      languageChanged: "Langue changée en {language}. La nouvelle narration utilisera la langue sélectionnée.",
+      fontSize: "Taille de police",
+      highContrast: "Contraste élevé",
+      simplifiedLanguage: "Langage simplifié",
+      screenReader: "Optimisé pour lecteur d'écran",
     },
   },
 };

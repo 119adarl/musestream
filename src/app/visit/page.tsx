@@ -41,6 +41,9 @@ import type { VisitPlan } from "@/types/tour";
 import { useKeyboardNavigation } from "@/hooks/use-keyboard-navigation";
 import { LiveCaptions } from "@/components/live-captions";
 import { useAccessibility } from "@/lib/accessibility/context";
+import { generateAudioDescription, type DescriptionLevel } from "@/lib/accessibility/audio-descriptions";
+import { toContentLanguage } from "@/lib/i18n/languages";
+import { MidTourSettingsPanel } from "@/components/mid-tour-settings";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
 import { TourPreview } from "@/components/tour-preview";
 import { FriendlyError } from "@/components/friendly-error";
@@ -303,7 +306,70 @@ function VisitContent() {
   });
 
   // Accessibility
-  const { settings: a11ySettings } = useAccessibility();
+  const { settings: a11ySettings, announce } = useAccessibility();
+
+  // ── Track current spoken text for captions + transcript ─────────────
+  // Derives the current spoken text from the stop's content segments.
+  // Updates whenever the current stop or playing state changes.
+  const [currentSpokenText, setCurrentSpokenText] = useState<string>("");
+  const [transcriptEntries, setTranscriptEntries] = useState<
+    { id: string; text: string; timestamp: number; isCurrent: boolean; type: "narration" | "description" | "qa" | "system" }[]
+  >([]);
+
+  // When current stop changes, build the text that would be spoken
+  useEffect(() => {
+    if (!currentStop) return;
+    const segments: string[] = [];
+    if (currentStop.arrivalSpoken) segments.push(currentStop.arrivalSpoken);
+    if (currentStop.lookAtSpoken) segments.push(currentStop.lookAtSpoken);
+    if (currentStop.contextSpoken) segments.push(currentStop.contextSpoken);
+    if (segments.length === 0 && currentStop.shortSpokenText) {
+      segments.push(currentStop.shortSpokenText);
+    }
+    const fullText = segments.join(" ");
+    setCurrentSpokenText(fullText);
+
+    // Add to transcript
+    if (fullText.trim()) {
+      setTranscriptEntries(prev => {
+        const updated = prev.map(e => ({ ...e, isCurrent: false }));
+        return [...updated, {
+          id: `stop-${currentStop.id}-${Date.now()}`,
+          text: fullText,
+          timestamp: Date.now(),
+          isCurrent: true,
+          type: "narration" as const,
+        }].slice(-100); // Keep last 100 entries
+      });
+    }
+
+    // Audio description for visually impaired users
+    if (a11ySettings.audioDescriptions) {
+      const audioDesc = generateAudioDescription(
+        currentStop,
+        "standard" as DescriptionLevel,
+        toContentLanguage(language),
+      );
+      if (audioDesc) {
+        // Add audio description to transcript
+        setTranscriptEntries(prev => [...prev, {
+          id: `desc-${currentStop.id}-${Date.now()}`,
+          text: audioDesc,
+          timestamp: Date.now(),
+          isCurrent: false,
+          type: "description" as const,
+        }]);
+        // Speak the audio description after a brief delay
+        setTimeout(() => {
+          speakBrowserTTS(audioDesc, language);
+        }, 500);
+      }
+    }
+
+    // Announce stop change to screen readers
+    announce(`${t.visit.stop} ${currentStop.order}: ${currentStop.title}`, "assertive");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStop?.id, a11ySettings.audioDescriptions]);
 
   // Auto-start when autoplay=true (ref prevents re-firing)
   useEffect(() => {
@@ -576,20 +642,31 @@ function VisitContent() {
         )}
       </AnimatePresence>
 
-      {/* ── Minimal header ── */}
+      {/* ── Minimal header with accessibility controls ── */}
       <header className="px-6 pt-10 safe-area-top flex items-center justify-between">
         <button
           onClick={handleBack}
           className="p-3 -ml-3 min-w-[44px] min-h-[44px] flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-          aria-label="Exit tour"
+          aria-label={t.visit.exit}
         >
           <X className="w-6 h-6" />
         </button>
-        {visitPlan && (
-          <span className="text-base text-muted-foreground tabular-nums">
-            {currentStop?.order ?? 1} of {visitPlan.stops.length}
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {visitPlan && (
+            <span className="text-base text-muted-foreground tabular-nums">
+              {currentStop?.order ?? 1} {t.visit.of} {visitPlan.stops.length}
+            </span>
+          )}
+          {/* Mid-tour settings (language + accessibility) */}
+          <MidTourSettingsPanel
+            onLanguageChange={(newLang) => {
+              announce(
+                t.accessibility.languageChanged.replace("{language}", newLang),
+                "assertive",
+              );
+            }}
+          />
+        </div>
       </header>
 
       {/* ══════════════════════════════════════════════════════════════════════
@@ -753,9 +830,11 @@ function VisitContent() {
       {/* Live Captions — accessibility */}
       {a11ySettings.showCaptions && (
         <LiveCaptions
-          currentText={undefined}
+          currentText={currentSpokenText}
           isPlaying={isPlaying}
+          history={transcriptEntries}
           defaultVisible={true}
+          showTranscriptToggle={a11ySettings.showTranscript}
           fontSize={a11ySettings.captionFontSize}
           highContrast={a11ySettings.highContrast}
           position="bottom"

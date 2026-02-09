@@ -104,9 +104,12 @@ import {
   inferEngagementStyle,
   inferInterestsFromContext,
   shouldIncludePassBy,
+  generatePersonalizedOpening,
+  measurePersonalizationFit,
   type VisitorInterest,
   type EngagementStyle,
   type VisitorPathProfile,
+  type PersonalizedOpening,
 } from "@/lib/path-personalization";
 
 interface TourPreferences {
@@ -648,7 +651,33 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     let stopOrder = 1;
     let totalDuration = 0;
 
-    
+    // ── Generate personalized opening ─────────────────────────────────
+    // The guide must tell the visitor WHY this specific tour was chosen:
+    //   "Because you like [interest], we'll begin here at [first stop]."
+    // If time constraints exist, acknowledge them explicitly.
+    // This is injected BEFORE the narrative hook in the first stop.
+    // ──────────────────────────────────────────────────────────────────
+    let personalizedOpening: PersonalizedOpening | null = null;
+    if (narrativeTour && narrativeTour.stops.length > 0) {
+      const firstStop = narrativeTour.stops[0];
+      personalizedOpening = generatePersonalizedOpening({
+        interests: resolvedInterests,
+        engagementStyle: resolvedEngagement,
+        durationMinutes: duration,
+        firstStopTitle: firstStop.exhibit.title,
+        firstStopReason: firstStop.narrativeRole,
+        totalStops: narrativeTour.stops.length,
+        language: (tourLanguage || "en") as Language,
+      });
+      console.log(
+        `[PersonalizedOpening] Generated:`,
+        `interests=[${resolvedInterests.join(", ")}]`,
+        `timeAcknowledged=${personalizedOpening.timeAcknowledged}`,
+        `engagement=${personalizedOpening.engagementStyle}`,
+        `spoken="${personalizedOpening.spoken.slice(0, 100)}…"`,
+      );
+    }
+
     // If we have a narrative tour, use it
     // ── Build entrance context for the first stop ───────────────────────
     // Used by generateEmbodiedContent to produce a spatially-grounded
@@ -872,9 +901,21 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         const arrivalText = (() => {
           let arrival = spokenContent.arrivalSpoken || "";
           
-          // For first stop, include the tour opening
+          // For first stop:
+          //   1. Personalized opening: "Because you like [interest], we'll begin here…"
+          //   2. Narrative hook + promise: the thematic opening
+          //   3. Normal arrival narration
+          // The personalized opening MUST come first — it tells the visitor
+          // this tour was built for THEM, not a generic path.
           if (stopOrder === 1) {
-            arrival = `${narrativeTour!.opening.hook} ${narrativeTour!.opening.promise} ${arrival}`;
+            const openingParts: string[] = [];
+            if (personalizedOpening && personalizedOpening.spoken) {
+              openingParts.push(personalizedOpening.spoken);
+            }
+            openingParts.push(narrativeTour!.opening.hook);
+            openingParts.push(narrativeTour!.opening.promise);
+            openingParts.push(arrival);
+            arrival = openingParts.filter(Boolean).join(" ");
           }
           
           // For last stop: the journey-aware closing is now handled as
@@ -1344,6 +1385,26 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         })
       : undefined;
 
+    // ── Measure personalization fit ──
+    // If the visitor declared interests, check that the tour actually reflects them.
+    // This feeds into the quality gate to reject tours that ignore preferences.
+    const personalFit = resolvedInterests.length > 0
+      ? measurePersonalizationFit(
+          exhibitCandidates.filter(ec =>
+            stops.some(s => s.title.toLowerCase() === ec.title.toLowerCase())
+          ),
+          visitorPathProfile,
+        )
+      : null;
+
+    if (personalFit) {
+      console.log(
+        `[PersonalizationFit] Score: ${(personalFit.score * 100).toFixed(0)}%`,
+        `(${personalFit.matchedStops}/${personalFit.totalStops} stops match interests)`,
+        `topAffinities=[${personalFit.topAffinities.join(", ")}]`,
+      );
+    }
+
     // Build tour for validation
     const tourForValidation: TourForValidation = {
       stops: richStopsForValidation as RichTourStop[],
@@ -1364,6 +1425,15 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       }),
       // Spine-relevance scores for narrative coherence check
       spineRelevanceScores,
+      // Personalization fit — reject tours that don't adapt to visitor interests
+      personalizationFit: personalFit && resolvedInterests.length > 0
+        ? {
+            score: personalFit.score,
+            matchedStops: personalFit.matchedStops,
+            totalStops: personalFit.totalStops,
+            declaredInterests: resolvedInterests,
+          }
+        : undefined,
     };
     
     // Run quality gate validation
@@ -1377,15 +1447,16 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       isStaticMuseum,
     });
     
-    // FAMOUS_FIRST, STARTS_MID_MUSEUM, SPATIAL_JUMP, and OFF_SPINE
-    // rejections are NEVER bypassed — even for static museums.
+    // FAMOUS_FIRST, STARTS_MID_MUSEUM, SPATIAL_JUMP, OFF_SPINE, and
+    // ROUTE_NOT_PERSONALIZED rejections are NEVER bypassed — even for static museums.
     // These are hard architectural rules:
     // - Tours must earn their famous pieces through narrative buildup
     // - Tours must begin at the museum entrance, not mid-gallery
     // - Tours must follow a continuous walkable path
     // - Every stop must serve the narrative spine
+    // - Tours must adapt to the visitor's declared interests
     const hasHardRejection = qualityResult.rejectionReasons.some(
-      r => r.code === "FAMOUS_FIRST" || r.code === "STARTS_MID_MUSEUM" || r.code === "SPATIAL_JUMP" || r.code === "OFF_SPINE"
+      r => r.code === "FAMOUS_FIRST" || r.code === "STARTS_MID_MUSEUM" || r.code === "SPATIAL_JUMP" || r.code === "OFF_SPINE" || r.code === "ROUTE_NOT_PERSONALIZED"
     );
 
     // Static/curated museums bypass MOST quality gate failures — their data
@@ -1529,6 +1600,13 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       success: true,
       visitPlan,
       sessionId: session.id,
+      personalization: personalizedOpening ? {
+        interests: personalizedOpening.interests,
+        engagementStyle: personalizedOpening.engagementStyle,
+        timeAcknowledged: personalizedOpening.timeAcknowledged,
+        fitScore: personalFit ? personalFit.score : undefined,
+        matchedStops: personalFit ? personalFit.matchedStops : undefined,
+      } : undefined,
     });
   } catch (err) {
     const reason = err instanceof Error ? err.message : "An unexpected error occurred";

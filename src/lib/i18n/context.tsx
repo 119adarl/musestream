@@ -1,14 +1,14 @@
 "use client";
 
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
-import type { Language } from "./languages";
+import type { UILanguage } from "./languages";
 import { translations, SUPPORTED_LANGUAGES } from "./languages";
 
 const LANGUAGE_STORAGE_KEY = "museum_language";
 
 interface I18nContextValue {
-  language: Language;
-  setLanguage: (lang: Language) => void;
+  language: UILanguage;
+  setLanguage: (lang: UILanguage) => void;
   t: typeof translations.en;
 }
 
@@ -17,17 +17,19 @@ const I18nContext = createContext<I18nContextValue | undefined>(undefined);
 /**
  * Get initial language from localStorage or browser preference
  */
-function getInitialLanguage(): Language {
+function getInitialLanguage(): UILanguage {
   if (typeof window === "undefined") return "en";
   
   const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-  if (stored && SUPPORTED_LANGUAGES.includes(stored as Language)) {
-    return stored as Language;
+  if (stored && SUPPORTED_LANGUAGES.includes(stored as UILanguage)) {
+    return stored as UILanguage;
   }
   
   // Try to detect from browser
   const browserLang = navigator.language.split("-")[0];
   if (browserLang === "es") return "es";
+  if (browserLang === "fr") return "fr";
+  if (browserLang === "he") return "he";
   
   return "en";
 }
@@ -36,17 +38,17 @@ function getInitialLanguage(): Language {
  * I18n Provider component
  */
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<Language>(getInitialLanguage);
+  const [language, setLanguageState] = useState<UILanguage>(getInitialLanguage);
 
   useEffect(() => {
     // Sync with localStorage
     const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    if (stored && SUPPORTED_LANGUAGES.includes(stored as Language)) {
-      setLanguageState(stored as Language);
+    if (stored && SUPPORTED_LANGUAGES.includes(stored as UILanguage)) {
+      setLanguageState(stored as UILanguage);
     }
   }, []);
 
-  const setLanguage = (lang: Language) => {
+  const setLanguage = (lang: UILanguage) => {
     setLanguageState(lang);
     if (typeof window !== "undefined") {
       localStorage.setItem(LANGUAGE_STORAGE_KEY, lang);

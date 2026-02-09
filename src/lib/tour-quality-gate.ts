@@ -60,7 +60,8 @@ export interface QualityRejectionReason {
     | "STARTS_MID_MUSEUM"
     | "SPATIAL_JUMP"
     | "OFF_SPINE"
-    | "ISOLATED_STOP";
+    | "ISOLATED_STOP"
+    | "ROUTE_NOT_PERSONALIZED";
   message: string;
   details?: {
     stopIndex?: number;
@@ -114,6 +115,14 @@ export interface TourForValidation {
   /** Spine-relevance scores for each stop (parallel array, 0-1).
    *  If provided, the quality gate checks that every stop serves the narrative spine. */
   spineRelevanceScores?: number[];
+  /** Personalization fit metrics (if visitor had declared interests).
+   *  When provided with score < 0.25, the tour is rejected as ROUTE_NOT_PERSONALIZED. */
+  personalizationFit?: {
+    score: number;         // 0-1: how many stops match the visitor's interests
+    matchedStops: number;
+    totalStops: number;
+    declaredInterests: string[];
+  };
 }
 
 /**
@@ -623,6 +632,34 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   }
   
   // ==========================================================================
+  // PERSONALIZATION FIT CHECK
+  // ==========================================================================
+  // If the visitor declared interests and the tour doesn't reflect them,
+  // reject the tour. At least 25% of stops must relate to the visitor's
+  // interests. A tour that ignores what the visitor cares about is a failure.
+  // ==========================================================================
+
+  if (tour.personalizationFit && tour.personalizationFit.declaredInterests.length > 0) {
+    const fit = tour.personalizationFit;
+    if (fit.score < 0.25) {
+      reasons.push({
+        code: "ROUTE_NOT_PERSONALIZED",
+        message: `Tour does not adapt to visitor preferences. Only ${fit.matchedStops}/${fit.totalStops} stops relate to declared interests [${fit.declaredInterests.join(", ")}]. The route must change based on what the visitor cares about.`,
+        details: {
+          expected: `at least 25% of stops matching interests`,
+          actual: `${(fit.score * 100).toFixed(0)}% match (${fit.matchedStops}/${fit.totalStops})`,
+        },
+      });
+      score -= 25;
+    } else if (fit.score < 0.4) {
+      warnings.push(
+        `Weak personalization: only ${(fit.score * 100).toFixed(0)}% of stops match visitor interests [${fit.declaredInterests.join(", ")}]. Consider increasing affinity-based stop selection.`
+      );
+      score -= 10;
+    }
+  }
+
+  // ==========================================================================
   // COMPILE STATS
   // ==========================================================================
   
@@ -650,6 +687,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     "NO_CONFLICTS",
     "NO_HUMAN_STORIES",
     "MISSING_ENDING",
+    "ROUTE_NOT_PERSONALIZED",
   ];
   
   const hasCriticalFailure = reasons.some(r => criticalCodes.includes(r.code));

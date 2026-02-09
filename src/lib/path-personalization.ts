@@ -770,3 +770,262 @@ export function inferInterestsFromContext(
 
   return interests;
 }
+
+// =============================================================================
+// PERSONALIZED OPENING LINE
+// =============================================================================
+// The guide must tell the visitor WHY this specific tour was chosen for them.
+// "Because you like [interest], we'll begin here."
+// If time constraints are given, acknowledge them explicitly.
+// This is NOT optional — every tour with personalization must begin this way.
+// =============================================================================
+
+/**
+ * Human-readable names for each interest, by language.
+ */
+const INTEREST_DISPLAY_NAMES: Record<VisitorInterest, Record<Language, string>> = {
+  "mythology":        { en: "mythology and ancient stories", es: "mitología e historias antiguas", he: "מיתולוגיה וסיפורים עתיקים" },
+  "ancient-world":    { en: "the ancient world", es: "el mundo antiguo", he: "העולם העתיק" },
+  "renaissance":      { en: "the Renaissance", es: "el Renacimiento", he: "הרנסנס" },
+  "impressionism":    { en: "Impressionism", es: "el Impresionismo", he: "האימפרסיוניזם" },
+  "modern-art":       { en: "modern art", es: "el arte moderno", he: "אמנות מודרנית" },
+  "contemporary":     { en: "contemporary art", es: "el arte contemporáneo", he: "אמנות עכשווית" },
+  "photography":      { en: "photography", es: "la fotografía", he: "צילום" },
+  "sculpture":        { en: "sculpture", es: "la escultura", he: "פיסול" },
+  "painting":         { en: "painting", es: "la pintura", he: "ציור" },
+  "decorative-arts":  { en: "decorative arts", es: "las artes decorativas", he: "אמנות דקורטיבית" },
+  "asian-art":        { en: "Asian art", es: "el arte asiático", he: "אמנות אסייתית" },
+  "american-art":     { en: "American art", es: "el arte americano", he: "אמנות אמריקאית" },
+  "european-art":     { en: "European art", es: "el arte europeo", he: "אמנות אירופית" },
+  "architecture":     { en: "architecture", es: "la arquitectura", he: "אדריכלות" },
+  "social-history":   { en: "social history", es: "la historia social", he: "היסטוריה חברתית" },
+  "religion":         { en: "religious art", es: "el arte religioso", he: "אמנות דתית" },
+  "portraits":        { en: "portraits", es: "los retratos", he: "דיוקנאות" },
+  "landscapes":       { en: "landscapes", es: "los paisajes", he: "נופים" },
+  "war-and-conflict": { en: "war and conflict", es: "la guerra y el conflicto", he: "מלחמה וסכסוך" },
+  "science-and-art":  { en: "the intersection of science and art", es: "la intersección de ciencia y arte", he: "המפגש בין מדע ואמנות" },
+};
+
+/**
+ * Personalized opening result.
+ */
+export interface PersonalizedOpening {
+  /** The spoken line: "Because you like [interest], we'll begin here at [first stop]." */
+  spoken: string;
+  /** The interests used to shape the tour */
+  interests: VisitorInterest[];
+  /** Whether time constraints were acknowledged */
+  timeAcknowledged: boolean;
+  /** The engagement style applied */
+  engagementStyle: EngagementStyle;
+}
+
+/**
+ * Generate a personalized opening line for the tour.
+ *
+ * The guide must explicitly tell the visitor:
+ *   1. WHAT interest(s) shaped this tour
+ *   2. WHERE we're starting and WHY
+ *   3. TIME acknowledgment (if constrained)
+ *
+ * This line is injected at the very start of the first stop's narration.
+ */
+export function generatePersonalizedOpening(options: {
+  interests: VisitorInterest[];
+  engagementStyle: EngagementStyle;
+  durationMinutes: number;
+  firstStopTitle: string;
+  firstStopReason?: string;
+  totalStops: number;
+  language: Language;
+}): PersonalizedOpening {
+  const { interests, engagementStyle, durationMinutes, firstStopTitle, firstStopReason, totalStops, language } = options;
+
+  const parts: string[] = [];
+
+  // ── 1. Interest-based opening ──
+  if (interests.length > 0) {
+    const interestNames = interests.slice(0, 2).map(i => INTEREST_DISPLAY_NAMES[i]?.[language] || i);
+    const interestPhrase = interestNames.length === 2
+      ? (language === "he" ? `${interestNames[0]} ו${interestNames[1]}` : language === "es" ? `${interestNames[0]} y ${interestNames[1]}` : `${interestNames[0]} and ${interestNames[1]}`)
+      : interestNames[0];
+
+    const templates: Record<Language, string[]> = {
+      en: [
+        `Because you're interested in ${interestPhrase}, I've planned something specific for you. We'll start here at ${firstStopTitle} — it's the perfect entry point for what we're about to explore.`,
+        `I know you care about ${interestPhrase}, so I've shaped this tour around that. We're beginning at ${firstStopTitle} because it sets up everything that follows.`,
+        `You mentioned ${interestPhrase}, so I built this route for you. Starting here at ${firstStopTitle} isn't random — it's where the story you'll care about begins.`,
+        `Your interest in ${interestPhrase} changes everything about how we walk through this museum. That's why we're starting right here, at ${firstStopTitle}.`,
+      ],
+      es: [
+        `Como te interesa ${interestPhrase}, he planeado algo específico para ti. Empezaremos aquí en ${firstStopTitle} — es el punto de entrada perfecto para lo que vamos a explorar.`,
+        `Sé que te importa ${interestPhrase}, así que he diseñado este recorrido en torno a eso. Comenzamos en ${firstStopTitle} porque prepara todo lo que sigue.`,
+        `Mencionaste ${interestPhrase}, así que construí esta ruta para ti. Empezar aquí en ${firstStopTitle} no es al azar — es donde comienza la historia que te importará.`,
+      ],
+      he: [
+        `בגלל שאתה מתעניין ב${interestPhrase}, תכננתי משהו ספציפי בשבילך. נתחיל כאן ב${firstStopTitle} — זו נקודת הכניסה המושלמת למה שאנחנו עומדים לחקור.`,
+        `אני יודע שאכפת לך מ${interestPhrase}, אז עיצבתי את הסיור הזה סביב זה. אנחנו מתחילים ב${firstStopTitle} כי זה מכין את הקרקע לכל מה שבא אחר כך.`,
+        `הזכרת ${interestPhrase}, אז בניתי את המסלול הזה בשבילך. להתחיל כאן ב${firstStopTitle} זה לא מקרי — כאן מתחיל הסיפור שיהיה חשוב לך.`,
+      ],
+    };
+
+    parts.push(pickRandom(templates[language]));
+  }
+
+  // ── 2. Time-budget acknowledgment ──
+  let timeAcknowledged = false;
+  if (durationMinutes <= 30) {
+    const timeTemplates: Record<Language, string[]> = {
+      en: [
+        `I know you have about ${durationMinutes} minutes, so I've tightened the route — ${totalStops} stops, no detours, and every one of them counts.`,
+        `With ${durationMinutes} minutes, we need to be focused. I've picked ${totalStops} stops that give you the essence without wasting a step.`,
+        `Short on time? No problem. I've built a ${durationMinutes}-minute route with ${totalStops} carefully chosen stops. You'll see the best of what matters to you.`,
+      ],
+      es: [
+        `Sé que tienes unos ${durationMinutes} minutos, así que he ajustado la ruta — ${totalStops} paradas, sin desvíos, y cada una cuenta.`,
+        `Con ${durationMinutes} minutos, necesitamos ser enfocados. He elegido ${totalStops} paradas que te dan la esencia sin desperdiciar un paso.`,
+      ],
+      he: [
+        `אני יודע שיש לך בערך ${durationMinutes} דקות, אז צמצמתי את המסלול — ${totalStops} תחנות, בלי עיקופים, וכל אחת חשובה.`,
+        `עם ${durationMinutes} דקות, צריך להיות ממוקדים. בחרתי ${totalStops} תחנות שנותנות לך את המהות בלי לבזבז צעד.`,
+      ],
+    };
+    parts.push(pickRandom(timeTemplates[language]));
+    timeAcknowledged = true;
+  } else if (durationMinutes <= 45) {
+    const timeTemplates: Record<Language, string[]> = {
+      en: [
+        `We have about ${durationMinutes} minutes together — enough for a focused tour with ${totalStops} meaningful stops. I'll keep us moving, but we won't rush the important moments.`,
+      ],
+      es: [
+        `Tenemos unos ${durationMinutes} minutos juntos — suficiente para un recorrido enfocado con ${totalStops} paradas significativas.`,
+      ],
+      he: [
+        `יש לנו בערך ${durationMinutes} דקות ביחד — מספיק לסיור ממוקד עם ${totalStops} תחנות משמעותיות.`,
+      ],
+    };
+    parts.push(pickRandom(timeTemplates[language]));
+    timeAcknowledged = true;
+  } else if (durationMinutes >= 90) {
+    const timeTemplates: Record<Language, string[]> = {
+      en: [
+        `We have the luxury of ${durationMinutes} minutes. That means we can take our time, explore some hidden corners, and really let the important pieces breathe.`,
+        `With ${durationMinutes} minutes, there's no rush. I'll take you through ${totalStops} stops, with room for scenic detours and quiet moments where they matter.`,
+      ],
+      es: [
+        `Tenemos el lujo de ${durationMinutes} minutos. Eso significa que podemos tomarnos nuestro tiempo, explorar rincones ocultos, y realmente dejar respirar las piezas importantes.`,
+      ],
+      he: [
+        `יש לנו את הפריבילגיה של ${durationMinutes} דקות. זה אומר שנוכל לקחת את הזמן שלנו, לחקור פינות נסתרות, ובאמת לתת ליצירות החשובות לנשום.`,
+      ],
+    };
+    parts.push(pickRandom(timeTemplates[language]));
+    timeAcknowledged = true;
+  }
+
+  // ── 3. Engagement-style acknowledgment ──
+  if (engagementStyle === "quick") {
+    const quickTemplates: Record<Language, string[]> = {
+      en: [
+        "I'll keep it lean — just the highlights, explained well.",
+      ],
+      es: [
+        "Lo mantendré conciso — solo lo mejor, bien explicado.",
+      ],
+      he: [
+        "אשמור על זה תמציתי — רק ההיילייטים, מוסברים היטב.",
+      ],
+    };
+    parts.push(pickRandom(quickTemplates[language]));
+  } else if (engagementStyle === "deep") {
+    const deepTemplates: Record<Language, string[]> = {
+      en: [
+        "I know you want depth, not breadth. So we'll linger where it matters — fewer stops, but each one will give you something real.",
+      ],
+      es: [
+        "Sé que quieres profundidad, no amplitud. Así que nos detendremos donde importa.",
+      ],
+      he: [
+        "אני יודע שאתה רוצה עומק, לא רוחב. אז נשהה איפה שזה חשוב — פחות תחנות, אבל כל אחת תיתן לך משהו אמיתי.",
+      ],
+    };
+    parts.push(pickRandom(deepTemplates[language]));
+  } else if (engagementStyle === "family") {
+    const familyTemplates: Record<Language, string[]> = {
+      en: [
+        "I've planned this with your family in mind — we'll stick to galleries that are comfortable for everyone, with plenty of stories that even kids will love.",
+      ],
+      es: [
+        "He planeado esto pensando en tu familia — nos quedaremos en galerías cómodas para todos, con muchas historias que hasta los niños amarán.",
+      ],
+      he: [
+        "תכננתי את זה עם המשפחה שלך בראש — נישאר בגלריות נוחות לכולם, עם הרבה סיפורים שגם ילדים יאהבו.",
+      ],
+    };
+    parts.push(pickRandom(familyTemplates[language]));
+  }
+
+  // ── 4. First-stop reason (if provided) ──
+  if (firstStopReason && !parts.some(p => p.includes(firstStopTitle))) {
+    parts.push(firstStopReason);
+  }
+
+  const spoken = parts.join(" ");
+
+  return {
+    spoken,
+    interests,
+    timeAcknowledged,
+    engagementStyle,
+  };
+}
+
+function pickRandom<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+// =============================================================================
+// PERSONALIZATION VALIDATION
+// =============================================================================
+
+/**
+ * Check if a tour's stops actually reflect the visitor's declared interests.
+ *
+ * Returns a score 0-1 indicating how well the tour matches.
+ * Used by the quality gate to reject tours that ignore personalization.
+ */
+export function measurePersonalizationFit(
+  stops: ExhibitCandidate[],
+  profile: VisitorPathProfile,
+): { score: number; matchedStops: number; totalStops: number; topAffinities: string[] } {
+  if (profile.keywordAffinities.size === 0) {
+    // No personalization requested — everything fits
+    return { score: 1, matchedStops: stops.length, totalStops: stops.length, topAffinities: [] };
+  }
+
+  let matchedStops = 0;
+  const matchedKeywords = new Set<string>();
+
+  for (const stop of stops) {
+    const text = `${stop.title} ${stop.description} ${(stop.tags || []).join(" ")} ${stop.section || ""} ${stop.period || ""} ${stop.medium || ""}`.toLowerCase();
+    let stopMatched = false;
+
+    for (const [keyword, affinity] of profile.keywordAffinities) {
+      if (affinity > 0.3 && text.includes(keyword.toLowerCase())) {
+        stopMatched = true;
+        matchedKeywords.add(keyword);
+      }
+    }
+    for (const [gallery, affinity] of profile.galleryAffinities) {
+      if (affinity > 0.3 && text.includes(gallery.toLowerCase())) {
+        stopMatched = true;
+      }
+    }
+    if (stopMatched) matchedStops++;
+  }
+
+  const score = stops.length > 0 ? matchedStops / stops.length : 0;
+  const topAffinities = Array.from(matchedKeywords).slice(0, 5);
+
+  return { score, matchedStops, totalStops: stops.length, topAffinities };
+}
