@@ -432,12 +432,42 @@ export class TourHeartbeat {
   }
   
   /**
+   * Process a visitor's response to a reflective check-in.
+   *
+   * Applies the corresponding adaptation (pace + depth) and returns
+   * the guide's spoken acknowledgment so the UI can play it.
+   */
+  processCheckInResponse(
+    response: CheckInResponseType,
+    adaptations: Record<CheckInResponseType, CheckInAdaptation>,
+  ): { guideAck: string } {
+    const adaptation = adaptations[response];
+    if (!adaptation) {
+      return { guideAck: "" };
+    }
+
+    // Apply the adaptation as an external adjustment
+    this.applyExternalAdjustments({
+      paceMultiplier: adaptation.paceMultiplier,
+      depthLevel: adaptation.depthLevel,
+    });
+
+    return { guideAck: adaptation.guideAck };
+  }
+
+  /**
    * Get current state for debugging
    */
   getState(): TourState {
     return { ...this.state };
   }
 }
+
+// =============================================================================
+// TYPES RE-EXPORTED FOR CHECK-IN INTEGRATION
+// =============================================================================
+
+export type { CheckInResponseType, CheckInAdaptation, ReflectiveCheckIn } from "./tour-planner";
 
 // =============================================================================
 // HELPERS

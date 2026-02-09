@@ -351,6 +351,9 @@ export interface PlannedStop {
   
   // Closing loop - mid-tour summary (every 2-3 stops)
   closingLoop?: ClosingLoop;
+
+  // Reflective check-in — interactive dialogue every 2-3 stops
+  reflectiveCheckIn?: ReflectiveCheckIn;
   
   // Optional conflict/tension
   conflict?: TourConflict;
@@ -416,6 +419,60 @@ export interface CuratorInsight {
   
   /** If not grounded, label as interpretation */
   interpretationLabel?: string;
+}
+
+/**
+ * Visitor response to a reflective check-in.
+ *
+ * The UI presents these as soft buttons or accepts voice input.
+ * Each response drives a concrete adaptive action.
+ */
+export type CheckInResponseType =
+  | "fits-well"       // Story matches expectations — keep going
+  | "surprise-me"     // Visitor wants more unexpected angles
+  | "more-context"    // Visitor wants deeper background
+  | "less-detail"     // Visitor wants lighter / faster
+  | "go-deeper"       // Visitor wants the full deep-dive
+  | "no-response";    // Visitor didn't respond — treat as neutral
+
+/**
+ * Adaptive action triggered by a check-in response.
+ */
+export interface CheckInAdaptation {
+  /** Pace multiplier override (applied via heartbeat) */
+  paceMultiplier: number;
+  /** Depth override */
+  depthLevel: "surface" | "normal" | "deep";
+  /** Spoken acknowledgment from the guide */
+  guideAck: string;
+}
+
+/**
+ * Reflective check-in — an interactive dialogue moment every 2–3 stops.
+ *
+ * Unlike the closing loop (a monologue summary) or the heartbeat
+ * (an implicit signal), a check-in is a DIRECT QUESTION to the visitor:
+ *
+ *   "Does this story fit with what you expected?"
+ *   "Do you want more context, less detail?"
+ *
+ * The visitor can respond by voice or button.  The guide adapts.
+ *
+ * RULES:
+ *   - Appear every 2-3 stops (never on the first stop)
+ *   - Never back-to-back with a closing loop (they fill similar space)
+ *   - Always warm and non-judgmental
+ *   - A non-response is totally fine — guide carries on
+ */
+export interface ReflectiveCheckIn {
+  /** The check-in question (spoken by the guide) */
+  question: string;
+  /** A follow-up prompt offering concrete choices */
+  followUp: string;
+  /** Map of possible responses to adaptive actions */
+  responses: Record<CheckInResponseType, CheckInAdaptation>;
+  /** Stop index where this check-in occurs (for logging) */
+  atStopIndex: number;
 }
 
 /**
@@ -2530,6 +2587,107 @@ function generateClosingLoop(
   };
 }
 
+// =============================================================================
+// REFLECTIVE CHECK-IN GENERATION
+// =============================================================================
+
+/**
+ * Whether a stop should have a reflective check-in.
+ *
+ * Rules:
+ *   - Every 2-3 stops, starting after stop 1
+ *   - Never on the first stop (orientation handles that)
+ *   - Never on a stop that already has a closingLoop (avoid stacking)
+ *   - Never on the very last stop (final reflection handles that)
+ */
+function shouldHaveCheckIn(
+  stopIndex: number,
+  totalStops: number,
+  hasClosingLoop: boolean,
+): boolean {
+  if (stopIndex === 0) return false;
+  if (stopIndex >= totalStops - 1) return false;
+  if (hasClosingLoop) return false;
+
+  // Check-in interval: every 2 stops, offset by 1 from the closing loop
+  // so they interleave.  Closing loop uses offset 2 + interval 3.
+  // Check-in uses offset 1 + interval 2-3.
+  const candidateInterval = 2;
+  const candidateOffset = 1;
+  return (stopIndex - candidateOffset) % candidateInterval === 0 && stopIndex >= candidateOffset;
+}
+
+/**
+ * Check-in question templates — warm, conversational, non-judgmental.
+ */
+const CHECKIN_QUESTIONS: string[] = [
+  "Let me check in with you. Does this story fit with what you expected, or is it taking you somewhere new?",
+  "Quick pause. Is this tour giving you what you hoped for, or would you like me to shift gears?",
+  "I want to make sure this feels right. Are you enjoying the depth, or would you prefer I keep things lighter?",
+  "Before we move on — how are you feeling about the story so far? Is it landing?",
+  "Honest question: is this the kind of detail you came for, or would you rather I surprise you more?",
+];
+
+const CHECKIN_FOLLOWUPS: string[] = [
+  "You can tell me: more context, less detail, or just keep going like this.",
+  "Say the word — go deeper, keep it light, or surprise me.",
+  "More background, less narration, or stay the course. It's your tour.",
+  "I can give you more story, less facts, or just keep this pace. What feels right?",
+];
+
+/**
+ * Build the adaptations map for each response type.
+ */
+function buildCheckInAdaptations(): Record<CheckInResponseType, CheckInAdaptation> {
+  return {
+    "fits-well": {
+      paceMultiplier: 1.0,
+      depthLevel: "normal",
+      guideAck: "Great. Let's keep going just like this.",
+    },
+    "surprise-me": {
+      paceMultiplier: 1.05,
+      depthLevel: "normal",
+      guideAck: "You want surprises? I've got a few up my sleeve. Let's shake things up.",
+    },
+    "more-context": {
+      paceMultiplier: 0.9,
+      depthLevel: "deep",
+      guideAck: "I'll bring more background into the story. You'll get the full picture.",
+    },
+    "less-detail": {
+      paceMultiplier: 1.15,
+      depthLevel: "surface",
+      guideAck: "Understood. I'll keep it tighter from here — just the good stuff.",
+    },
+    "go-deeper": {
+      paceMultiplier: 0.85,
+      depthLevel: "deep",
+      guideAck: "Let's go all in. I'll give you everything I've got on these next pieces.",
+    },
+    "no-response": {
+      paceMultiplier: 1.0,
+      depthLevel: "normal",
+      guideAck: "", // silence is fine — guide just carries on
+    },
+  };
+}
+
+/**
+ * Generate a reflective check-in for a specific stop.
+ */
+function generateReflectiveCheckIn(
+  stopIndex: number,
+): ReflectiveCheckIn {
+  const question = CHECKIN_QUESTIONS[stopIndex % CHECKIN_QUESTIONS.length];
+  const followUp = CHECKIN_FOLLOWUPS[stopIndex % CHECKIN_FOLLOWUPS.length];
+  const responses = buildCheckInAdaptations();
+
+  return { question, followUp, responses, atStopIndex: stopIndex };
+}
+
+// =============================================================================
+
 /**
  * Determine curiosity style from engagement signals
  */
@@ -3095,6 +3253,13 @@ export function planTour(
       closingLoop = generateClosingLoop(plannedStops, theme, language);
       console.log(`[TourPlanner] Closing loop at stop ${i + 1}`);
     }
+
+    // Reflective check-in (every 2-3 stops, interleaved with closing loops)
+    let reflectiveCheckIn: ReflectiveCheckIn | undefined;
+    if (shouldHaveCheckIn(i, selectedExhibits.length, !!closingLoop)) {
+      reflectiveCheckIn = generateReflectiveCheckIn(i);
+      console.log(`[TourPlanner] Reflective check-in at stop ${i + 1}`);
+    }
     
     // Interactive engagement prompt (periodic, context-aware)
     let engagementPrompt: EngagementPrompt | undefined;
@@ -3177,6 +3342,7 @@ export function planTour(
       environmentAdjustments,
       curatorInsight,
       closingLoop,
+      reflectiveCheckIn,
       engagementPrompt,
       ambientAudio,
       narrativeBeats,

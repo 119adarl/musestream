@@ -118,6 +118,14 @@ export interface ScriptedStop extends PlannedStop {
    */
   walkingCommentarySSML?: string;
   walkingCommentaryPlainText?: string;
+
+  /**
+   * Reflective check-in — an interactive dialogue moment after this stop.
+   * The guide asks a question, the visitor responds (voice/button), and
+   * the guide adapts.  Played after the stop script finishes.
+   */
+  checkInScriptSSML?: string;
+  checkInPlainText?: string;
 }
 
 /**
@@ -1426,6 +1434,43 @@ function shortenToMaxWords(text: string, maxWords: number): string {
 }
 
 /**
+ * Generate the reflective check-in script — spoken AFTER a stop.
+ *
+ * Structure:
+ *   1. Question — warm, slow, inviting
+ *   2. Pause   — give the visitor time to process
+ *   3. Follow-up — concrete options, lively delivery
+ *   4. Wait    — long pause for voice/button response
+ *
+ * The SSML is the *question* portion only.  The response handling
+ * (and the guide's adaptive acknowledgment) happens at runtime via
+ * the heartbeat / feedback engine.
+ */
+function generateCheckInScript(
+  checkIn: import("./tour-planner").ReflectiveCheckIn,
+  isQuick: boolean,
+): { ssml: string; plainText: string } {
+  const plainText = `${checkIn.question} ${checkIn.followUp}`;
+
+  const ssmlParts = [
+    // Transition breath — signal the shift from narration to dialogue
+    breathPause(),
+
+    // Question — warm, slow, direct eye-contact energy
+    soft(checkIn.question),
+    pause(isQuick ? 800 : 1200),
+
+    // Follow-up — slightly more energised, offering concrete choices
+    `<prosody rate="98%">${checkIn.followUp}</prosody>`,
+
+    // Long pause — waiting for the visitor to respond
+    pause(isQuick ? 1500 : 2500),
+  ];
+
+  return { ssml: wrapSSML(ssmlParts.join(" ")), plainText };
+}
+
+/**
  * Generate the walking commentary script — spoken BETWEEN stops.
  *
  * Structure:
@@ -1770,6 +1815,20 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
       console.log(`[TourScriptwriter] Walking commentary → stop ${index + 1}: ${wc.plainText.split(/\s+/).length} words`);
     }
 
+    // Generate reflective check-in SSML (every 2-3 stops)
+    let checkInScriptSSML: string | undefined;
+    let checkInPlainText: string | undefined;
+
+    if (stop.reflectiveCheckIn) {
+      const ci = generateCheckInScript(
+        stop.reflectiveCheckIn,
+        plannedTour.tourMode === "quick",
+      );
+      checkInScriptSSML = ci.ssml;
+      checkInPlainText = ci.plainText;
+      console.log(`[TourScriptwriter] Check-in at stop ${index + 1}: "${ci.plainText.slice(0, 60)}…"`);
+    }
+
     return {
       ...stop,
       guideScriptSSML: script.ssml,
@@ -1784,6 +1843,8 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
       relatedStoryPlainText,
       walkingCommentarySSML,
       walkingCommentaryPlainText,
+      checkInScriptSSML,
+      checkInPlainText,
     };
   });
   

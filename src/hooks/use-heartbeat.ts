@@ -11,6 +11,7 @@
 
 import { useRef, useCallback, useEffect, useMemo } from "react";
 import { TourHeartbeat, type HeartbeatSignal } from "@/lib/tour-heartbeat";
+import type { CheckInResponseType, CheckInAdaptation } from "@/lib/tour-planner";
 
 export interface UseHeartbeatOptions {
   /** Total stops in the tour */
@@ -38,6 +39,14 @@ export interface UseHeartbeatReturn {
   getAdjustments: () => { paceMultiplier: number; depthLevel: "surface" | "normal" | "deep" };
   /** Apply external adjustments (e.g. from the post-stop feedback engine) */
   applyExternalAdjustments: (ext: { paceMultiplier?: number; depthLevel?: "surface" | "normal" | "deep" }) => void;
+  /**
+   * Process a visitor's response to a reflective check-in.
+   * Applies adaptive adjustments and returns the guide's spoken acknowledgment.
+   */
+  processCheckInResponse: (
+    response: CheckInResponseType,
+    adaptations: Record<CheckInResponseType, CheckInAdaptation>,
+  ) => { guideAck: string };
 }
 
 export function useHeartbeat({
@@ -112,6 +121,14 @@ export function useHeartbeat({
   }) => {
     heartbeatRef.current?.applyExternalAdjustments(ext);
   }, []);
+
+  const processCheckInResponse = useCallback((
+    response: CheckInResponseType,
+    adaptations: Record<CheckInResponseType, CheckInAdaptation>,
+  ): { guideAck: string } => {
+    return heartbeatRef.current?.processCheckInResponse(response, adaptations)
+      ?? { guideAck: "" };
+  }, []);
   
   // Return a stable object reference so consumers that include
   // `heartbeat` in their useEffect dependency arrays don't re-fire
@@ -123,7 +140,8 @@ export function useHeartbeat({
     onSkip: handleSkip,
     getAdjustments,
     applyExternalAdjustments,
-  }), [handleStopChange, handleQuestion, handleReplay, handleSkip, getAdjustments, applyExternalAdjustments]);
+    processCheckInResponse,
+  }), [handleStopChange, handleQuestion, handleReplay, handleSkip, getAdjustments, applyExternalAdjustments, processCheckInResponse]);
 }
 
 export default useHeartbeat;
