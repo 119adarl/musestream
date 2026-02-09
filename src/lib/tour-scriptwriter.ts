@@ -110,6 +110,14 @@ export interface ScriptedStop extends PlannedStop {
   /** Related-story script (played when visitor accepts a related-story prompt) */
   relatedStorySSML?: string;
   relatedStoryPlainText?: string;
+
+  /**
+   * Walking commentary — spoken WHILE the visitor walks toward this stop.
+   * Played between the previous stop's script and this stop's script.
+   * Undefined for the first stop (orientation covers that walk).
+   */
+  walkingCommentarySSML?: string;
+  walkingCommentaryPlainText?: string;
 }
 
 /**
@@ -1418,6 +1426,40 @@ function shortenToMaxWords(text: string, maxWords: number): string {
 }
 
 /**
+ * Generate the walking commentary script — spoken BETWEEN stops.
+ *
+ * Structure:
+ *   1. Passing-by  — conversational, sets the physical scene
+ *   2. Bridge      — measured, connects previous stop to upcoming one
+ *   3. Look-for    — lively, invites active observation while walking
+ *
+ * In "quick" mode the commentary is shorter but still present so the
+ * visitor never feels like they're just shuffling between rooms.
+ */
+function generateWalkingCommentaryScript(
+  commentary: import("./tour-planner").WalkingCommentary,
+  isQuick: boolean,
+): { ssml: string; plainText: string } {
+  const plainText = `${commentary.passingBy} ${commentary.narrativeBridge} ${commentary.lookFor}`;
+
+  const ssmlParts = [
+    // 1. Passing-by — conversational, friendly
+    `<prosody rate="${isQuick ? "105%" : "98%"}">${commentary.passingBy}</prosody>`,
+    breathPause(),
+
+    // 2. Narrative bridge — measured, thoughtful
+    measured(commentary.narrativeBridge),
+    pause(isQuick ? 300 : 500),
+
+    // 3. Look-for — lively, inviting curiosity
+    lively(emphasis(commentary.lookFor, "moderate")),
+    pause(isQuick ? 300 : 600),
+  ];
+
+  return { ssml: wrapSSML(ssmlParts.join(" ")), plainText };
+}
+
+/**
  * Generate the orientation script — spoken BEFORE the first object.
  *
  * Structure:
@@ -1714,6 +1756,20 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
       console.log(`[TourScriptwriter] Engagement prompt at stop ${index + 1}: "${stop.engagementPrompt.type}"`);
     }
 
+    // Generate walking commentary SSML (for stops after the first)
+    let walkingCommentarySSML: string | undefined;
+    let walkingCommentaryPlainText: string | undefined;
+
+    if (stop.walkingCommentary) {
+      const wc = generateWalkingCommentaryScript(
+        stop.walkingCommentary,
+        plannedTour.tourMode === "quick",
+      );
+      walkingCommentarySSML = wc.ssml;
+      walkingCommentaryPlainText = wc.plainText;
+      console.log(`[TourScriptwriter] Walking commentary → stop ${index + 1}: ${wc.plainText.split(/\s+/).length} words`);
+    }
+
     return {
       ...stop,
       guideScriptSSML: script.ssml,
@@ -1726,6 +1782,8 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
       engagementPromptPlainText,
       relatedStorySSML,
       relatedStoryPlainText,
+      walkingCommentarySSML,
+      walkingCommentaryPlainText,
     };
   });
   

@@ -291,6 +291,29 @@ export interface EngagementPrompt {
 // =============================================================================
 
 /**
+ * Walking commentary — spoken WHILE the visitor walks between stops.
+ *
+ * Creates physical continuity so the museum doesn't feel like a list of
+ * disconnected rooms.  Each walking segment covers:
+ *
+ *   1. PASSING BY  — what the visitor walks past (galleries, objects, spaces)
+ *   2. BRIDGE      — how what we just saw connects to what's coming next
+ *   3. LOOK-FOR    — a specific thing to notice along the way
+ *
+ * Walking commentary is attached to the DESTINATION stop (describes the
+ * walk *toward* it).  The first stop has no walking commentary (the
+ * orientation handles that role).
+ */
+export interface WalkingCommentary {
+  /** What the visitor passes through on the walk (galleries, corridors, etc.) */
+  passingBy: string;
+  /** How the previous stop builds toward the next highlight */
+  narrativeBridge: string;
+  /** A specific, interesting detail to look for while walking */
+  lookFor: string;
+}
+
+/**
  * A planned stop (before scriptwriting)
  */
 export interface PlannedStop {
@@ -341,6 +364,12 @@ export interface PlannedStop {
   // ── Narrative engine beats (required for narrative-driven tours) ────
   /** The 4 required beats: hook, conflict, connection, reflection */
   narrativeBeats?: NarrativeBeats;
+
+  /**
+   * Walking commentary — spoken while the visitor walks toward this stop.
+   * Undefined for the first stop (the orientation covers that walk).
+   */
+  walkingCommentary?: WalkingCommentary;
   
   // Timing
   durationMin: number;
@@ -2628,6 +2657,127 @@ export function selectBestTheme(exhibits: ExhibitData[]): TourTheme {
 }
 
 // =============================================================================
+// WALKING COMMENTARY GENERATOR
+// =============================================================================
+
+/**
+ * Generate walking commentary for the walk TOWARD a stop.
+ *
+ * Uses the previous stop, the current stop's exhibit data, and spatial
+ * context to produce three components:
+ *   1. passingBy      — what the visitor walks through
+ *   2. narrativeBridge — how the previous stop feeds the next
+ *   3. lookFor         — a specific thing to notice along the way
+ */
+function generateWalkingCommentary(
+  previousStop: PlannedStop,
+  currentExhibit: ExhibitData,
+  currentPhase: NarrativePhase,
+  theme: TourTheme,
+): WalkingCommentary {
+  // ── 1. Passing by ──────────────────────────────────────────────────
+  const prevGallery = previousStop.exhibit.galleryLocation
+    || previousStop.exhibit.department || "";
+  const nextGallery = currentExhibit.galleryLocation
+    || currentExhibit.department || "";
+  const sameGallery = !!(prevGallery && nextGallery && prevGallery === nextGallery);
+
+  let passingBy: string;
+  if (sameGallery) {
+    passingBy = `We're staying right here in ${prevGallery}. Take a few steps and shift your attention.`;
+  } else if (prevGallery && nextGallery) {
+    passingBy = `As we leave ${prevGallery} and walk toward ${nextGallery}, look around you. The space itself is part of the story.`;
+  } else if (nextGallery) {
+    passingBy = `We're heading into ${nextGallery} now. Notice how the atmosphere changes as we walk.`;
+  } else {
+    passingBy = "As we walk, let your eyes wander. Museums hide stories in the spaces between the highlights.";
+  }
+
+  // ── 2. Narrative bridge ────────────────────────────────────────────
+  const prevTitle = previousStop.exhibit.title;
+
+  const BRIDGE_TEMPLATES: Record<NarrativePhase, string[]> = {
+    orientation: [
+      `What we just saw with "${prevTitle}" was just the surface. We're about to go deeper.`,
+      `That was our starting point. Now the story begins to unfold.`,
+    ],
+    rising: [
+      `"${prevTitle}" raised a question. What we're walking toward might sharpen it.`,
+      `The thread we started is getting more complex. Keep it in mind as we walk.`,
+      `There's a connection between what we just left and where we're going. See if you feel it.`,
+    ],
+    climax: [
+      `Everything so far has been building to what's ahead. This is where the story turns.`,
+      `You've been gathering threads. Now they're about to converge.`,
+    ],
+    reflection: [
+      `We're nearing the end. Let what we've seen settle as we walk.`,
+      `After everything, this last piece offers a different kind of quiet.`,
+    ],
+  };
+
+  const pool = BRIDGE_TEMPLATES[currentPhase] || BRIDGE_TEMPLATES.rising;
+  const narrativeBridge = pool[Math.floor(Math.random() * pool.length)];
+
+  // ── 3. Look-for detail ─────────────────────────────────────────────
+  const lookForOptions = buildLookForOptions(previousStop, currentExhibit, sameGallery);
+  const lookFor = lookForOptions[Math.floor(Math.random() * lookForOptions.length)];
+
+  return { passingBy, narrativeBridge, lookFor };
+}
+
+/**
+ * Build a pool of "things to look for on the way" between two stops.
+ */
+function buildLookForOptions(
+  prevStop: PlannedStop,
+  nextExhibit: ExhibitData,
+  sameGallery: boolean,
+): string[] {
+  const options: string[] = [];
+
+  // Floor / architectural cues
+  if (nextExhibit.floor && prevStop.exhibit.floor && nextExhibit.floor !== prevStop.exhibit.floor) {
+    options.push(
+      `As you take the stairs or elevator, notice the architecture. Even the building tells a story.`,
+    );
+  }
+
+  // Culture / period shift
+  const prevCulture = prevStop.exhibit.culture || "";
+  const nextCulture = nextExhibit.culture || "";
+  if (prevCulture && nextCulture && prevCulture !== nextCulture) {
+    options.push(
+      `We're crossing from ${prevCulture} to ${nextCulture}. Watch how the shapes and materials change around you.`,
+    );
+  }
+
+  const prevPeriod = prevStop.exhibit.period || "";
+  const nextPeriod = nextExhibit.period || "";
+  if (prevPeriod && nextPeriod && prevPeriod !== nextPeriod) {
+    options.push(
+      `We're jumping from ${prevPeriod} to ${nextPeriod}. See if you can spot the moment the style shifts.`,
+    );
+  }
+
+  // Same gallery — look at the neighbors
+  if (sameGallery) {
+    options.push(
+      "While we're still here, glance at the pieces around us. There's a reason they were placed together.",
+    );
+  }
+
+  // Generic enriching details
+  options.push(
+    "Look at the walls and labels as we pass. Sometimes the smallest text tells the biggest story.",
+    "Pay attention to the other visitors. Notice what catches their eye — it might surprise you.",
+    "Watch the light change as we move. Curators use it like painters use shadow.",
+  );
+
+  return options;
+}
+
+// =============================================================================
 // ORIENTATION GENERATOR
 // =============================================================================
 
@@ -2993,6 +3143,17 @@ export function planTour(
         : null;
     }
 
+    // ── Walking commentary (for all stops except the first) ────────────
+    let walkingCommentary: WalkingCommentary | undefined;
+    if (previousStop) {
+      walkingCommentary = generateWalkingCommentary(
+        previousStop,
+        exhibit,
+        phase,
+        theme,
+      );
+    }
+
     // Apply duration adjustment from environment, capped by mode
     const adjustedDuration = Math.min(
       Math.round(durationPerStop * environmentAdjustments.durationMultiplier),
@@ -3019,6 +3180,7 @@ export function planTour(
       engagementPrompt,
       ambientAudio,
       narrativeBeats,
+      walkingCommentary,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
