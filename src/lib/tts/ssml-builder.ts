@@ -391,13 +391,32 @@ export function buildIntroOutroSSML(
 // =============================================================================
 
 /**
- * Validate that SSML is well-formed
+ * Validate that SSML is well-formed and meets quality standards.
+ *
+ * Structural checks:
+ *   - <speak> wrapper present
+ *   - Tags are balanced
+ *
+ * Prosody quality checks:
+ *   - At least one <break> tag present (natural pauses)
+ *   - At least one <prosody> tag present (varied tone)
+ *   - No text run exceeds MAX_RUN_WORDS without a break/prosody change
  */
 export function validateSSML(ssml: string): {
   valid: boolean;
   errors: string[];
+  warnings: string[];
+  /** Quality metrics for reporting */
+  metrics: {
+    breakCount: number;
+    emphasisCount: number;
+    prosodyCount: number;
+    longestUnbrokenRun: number;
+    totalWords: number;
+  };
 } {
   const errors: string[] = [];
+  const warnings: string[] = [];
 
   // Check for <speak> wrapper
   if (!ssml.includes("<speak")) {
@@ -411,12 +430,11 @@ export function validateSSML(ssml: string): {
   const openTags = ssml.match(/<(\w+)[\s>]/g) || [];
   const closeTags = ssml.match(/<\/(\w+)>/g) || [];
   
-  // Simple balance check (not perfect but catches obvious issues)
   const tagCounts = new Map<string, number>();
   
   for (const tag of openTags) {
     const name = tag.replace(/<|[\s>]/g, "");
-    if (!["break", "mark"].includes(name)) { // Self-closing tags
+    if (!["break", "mark"].includes(name)) {
       tagCounts.set(name, (tagCounts.get(name) || 0) + 1);
     }
   }
@@ -434,9 +452,49 @@ export function validateSSML(ssml: string): {
     }
   }
 
+  // ── Prosody quality metrics ──────────────────────────────────────────────
+  const breakCount = (ssml.match(/<break[\s/]/g) || []).length;
+  const emphasisCount = (ssml.match(/<emphasis[\s/]/g) || []).length;
+  const prosodyCount = (ssml.match(/<prosody[\s/]/g) || []).length;
+
+  // Strip all tags to get plain text, then measure unbroken word runs
+  const plainText = ssml
+    .replace(/<[^>]+>/g, "|")   // replace all tags with a delimiter
+    .replace(/\|+/g, "|");      // collapse consecutive delimiters
+  const runs = plainText.split("|").filter(Boolean);
+  let longestUnbrokenRun = 0;
+  let totalWords = 0;
+  for (const run of runs) {
+    const wc = run.trim().split(/\s+/).filter(Boolean).length;
+    totalWords += wc;
+    if (wc > longestUnbrokenRun) longestUnbrokenRun = wc;
+  }
+
+  // Quality warnings (not errors — don't block, but flag)
+  const MAX_RUN_WORDS = 25;
+  if (breakCount === 0 && totalWords > 5) {
+    warnings.push("No <break> tags found — speech may lack natural pauses");
+  }
+  if (prosodyCount === 0 && totalWords > 10) {
+    warnings.push("No <prosody> tags found — speech may sound monotone");
+  }
+  if (longestUnbrokenRun > MAX_RUN_WORDS) {
+    warnings.push(
+      `Longest unbroken text run is ${longestUnbrokenRun} words (max ${MAX_RUN_WORDS}) — may sound rushed`,
+    );
+  }
+
   return {
     valid: errors.length === 0,
     errors,
+    warnings,
+    metrics: {
+      breakCount,
+      emphasisCount,
+      prosodyCount,
+      longestUnbrokenRun,
+      totalWords,
+    },
   };
 }
 
