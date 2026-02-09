@@ -1,18 +1,22 @@
 /**
  * Voice Preview API
- * 
- * Generates a short audio sample for voice preview in the onboarding flow.
- * Uses ElevenLabs guide character voices.
+ *
+ * Generates a short audio sample for voice preview during onboarding.
+ * Uses the persona-specific preview text from `getPreviewTextForCharacter`
+ * so each character sounds distinctive in its preview.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { ttsService } from "@/lib/tts";
 import type { GuideCharacterType } from "@/lib/tts";
 import type { Language } from "@/lib/i18n/languages";
+import { getPreviewTextForCharacter } from "@/lib/tts/guide-characters";
+import type { GuideCharacter } from "@/lib/tts/guide-characters";
 
 interface PreviewRequest {
   character: GuideCharacterType;
   language?: Language;
+  /** Optional custom text — falls back to persona-specific preview */
   text?: string;
 }
 
@@ -20,15 +24,10 @@ interface PreviewResponse {
   success: boolean;
   audio?: string;
   format?: string;
+  durationSec?: number;
+  character?: string;
   error?: string;
 }
-
-// Default preview texts for each language
-const DEFAULT_PREVIEW_TEXTS: Record<Language, string> = {
-  en: "Welcome to the museum. I'll be your guide today, and I'm excited to share these wonderful artworks with you.",
-  es: "Bienvenidos al museo. Seré tu guía hoy, y estoy emocionado de compartir estas maravillosas obras de arte contigo.",
-  he: "ברוכים הבאים למוזיאון. אני אהיה המדריך שלכם היום, ואני נרגש לחלוק איתכם את יצירות האמנות המופלאות האלה.",
-};
 
 export async function POST(request: NextRequest): Promise<NextResponse<PreviewResponse>> {
   try {
@@ -44,8 +43,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<PreviewRe
       }, { status: 400 });
     }
 
-    // Get preview text
-    const previewText = text || DEFAULT_PREVIEW_TEXTS[language] || DEFAULT_PREVIEW_TEXTS.en;
+    // Use persona-specific preview text (much more distinctive than a generic greeting)
+    const previewText = text || getPreviewTextForCharacter(character as GuideCharacter, language);
 
     // Check if premium TTS is available
     if (!ttsService.isPremiumAvailable()) {
@@ -55,7 +54,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<PreviewRe
       }, { status: 503 });
     }
 
-    // Synthesize preview audio
+    // Synthesize preview audio with the character's expressive voice settings
     const result = await ttsService.synthesize({
       text: previewText,
       language,
@@ -74,6 +73,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<PreviewRe
       success: true,
       audio: result.audio,
       format: result.format,
+      durationSec: result.durationSec,
+      character,
     });
 
   } catch (error) {

@@ -27,9 +27,12 @@ import { useI18n } from "@/lib/i18n/context";
 import { LanguageSelector } from "@/components/language-selector";
 import { PreferencesDialog } from "@/components/preferences-dialog";
 import { MuseumProfileCard } from "@/components/museum-profile-card";
+import { PreVisitPlanner } from "@/components/pre-visit-planner";
 import type { GuideCharacter } from "@/lib/tts/client";
 import { getAllGuideCharacters, GUIDE_CHARACTERS } from "@/lib/tts/client";
+import { VoicePreview } from "@/components/voice-preview";
 import { DEFAULT_FIRST_TIMER_CONFIG } from "@/lib/first-timer";
+import type { Language } from "@/lib/i18n/languages";
 import type { VisitPlan } from "@/types/tour";
 import { extractPipelineFailure, type PipelineFailure } from "@/lib/tour-pipeline";
 
@@ -863,6 +866,16 @@ export default function StartPage() {
                 </p>
               </div>
 
+              {/* ── Pre-visit planning panel ──────────────────────── */}
+              {selectedMuseum && (
+                <PreVisitPlanner
+                  museumId={selectedMuseum.id}
+                  selectedDuration={duration}
+                  onTimeSelect={(m) => setDuration(m as TourDuration)}
+                  compact
+                />
+              )}
+
               {/* ── Q1: How much time? ─────────────────────────────── */}
               <div className="space-y-3">
                 <label className="text-base font-medium text-foreground flex items-center gap-2">
@@ -926,11 +939,11 @@ export default function StartPage() {
                 </div>
               </div>
 
-              {/* ── Q3: How should the guide feel? ────────────────── */}
+              {/* ── Q3: Choose your guide voice ────────────────── */}
               <div className="space-y-3">
                 <label className="text-base font-medium text-foreground flex items-center gap-2">
                   <Mic2 className="w-5 h-5 text-[var(--sage)]" />
-                  How do you want the guide to feel?
+                  Choose your guide voice
                 </label>
                 <div className="grid grid-cols-2 gap-3">
                   {guideCharacters.map((char) => {
@@ -939,13 +952,20 @@ export default function StartPage() {
                       <button
                         key={char.id}
                         onClick={() => setGuideCharacter(char.id)}
-                        className={`p-4 rounded-xl border-2 transition-all text-center ${
+                        className={`p-4 rounded-xl border-2 transition-all text-left relative ${
                           isSelected
                             ? "border-[var(--terracotta)] bg-[var(--terracotta)]/5"
                             : "border-border hover:border-muted-foreground"
                         }`}
                       >
-                        <span className="text-2xl">{char.emoji}</span>
+                        <div className="flex items-center justify-between">
+                          <span className="text-2xl">{char.emoji}</span>
+                          {/* Voice preview — plays a short audio sample */}
+                          <VoicePreview
+                            character={char.id}
+                            language={language as Language}
+                          />
+                        </div>
                         <p className={`text-sm font-medium mt-2 ${
                           isSelected ? "text-[var(--terracotta)]" : "text-foreground"
                         }`}>

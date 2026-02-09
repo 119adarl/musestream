@@ -1,25 +1,110 @@
 /**
  * =============================================================================
- * GUIDE CHARACTER VOICE SYSTEM
+ * GUIDE CHARACTER VOICE SYSTEM — Expressive Voice Personas
  * =============================================================================
- * 
- * Defines distinct guide personalities with matched TTS voice profiles
- * for natural, expressive narration.
- * 
- * Each personality maps to:
- * - A distinct ElevenLabs voiceId
- * - SSML style parameters (rate, pitch, emphasis patterns)
- * - Voice settings (stability, similarity, style)
- * 
- * Personalities:
- * - Warm Companion: Friendly, conversational, like a trusted friend
- * - Professional Docent: Authoritative, educational, measured delivery
- * - Storyteller: Dramatic, expressive, brings art to life
- * - Energetic Friend: Upbeat, engaging, great for kids/groups
+ *
+ * Each persona is tuned for **maximum expressiveness** with ElevenLabs neural
+ * voices.  Voice settings favour low stability / high style so the TTS engine
+ * has room to modulate naturally across narrative phases (orientation → rising
+ * → climax → reflection).
+ *
+ * Core Personas:
+ *   1. Storyteller   — dramatic, emotionally vivid, brings art to life
+ *   2. Expert Docent  — authoritative yet warm, measured delivery
+ *   3. Casual Companion — conversational, like a trusted friend
+ *   4. Energetic Friend — upbeat, engaging, great for kids/groups
+ *
+ * Per-phase modulation (`getPhaseVoiceModulation`):
+ *   The voice settings shift automatically depending on narrative phase so that
+ *   a single tour never sounds monotone.  E.g. the Storyteller lowers stability
+ *   and raises style at the "climax" phase for maximum drama.
  */
 
 import type { VoicePersonality, VoiceGender, VoiceProfile } from "./types";
 import type { Language } from "../i18n/languages";
+
+// =============================================================================
+// NARRATIVE PHASE MODULATION
+// =============================================================================
+
+/** Narrative phases used by the tour planner */
+export type NarrativePhase = "orientation" | "rising" | "climax" | "reflection";
+
+/**
+ * Per-phase delta applied on top of a character's base voice settings.
+ * Positive values increase, negative decrease.  Clamped to [0,1] at runtime.
+ */
+export interface PhaseVoiceDelta {
+  stabilityDelta: number;
+  styleDelta: number;
+  rateDelta: number;       // multiplied onto base rate
+  pitchDelta: string;      // e.g. "+2%"
+  pauseMultiplierDelta: number;
+}
+
+/**
+ * Get per-phase voice modulation for a guide character.
+ *
+ * This is the key expressiveness lever — it ensures the voice **changes** as
+ * the narrative progresses rather than staying flat.
+ */
+export function getPhaseVoiceModulation(
+  character: GuideCharacter,
+  phase: NarrativePhase,
+): PhaseVoiceDelta {
+  const MODULATIONS: Record<GuideCharacter, Record<NarrativePhase, PhaseVoiceDelta>> = {
+    storyteller: {
+      orientation: { stabilityDelta: +0.05, styleDelta: -0.05, rateDelta: -0.03, pitchDelta: "+0%", pauseMultiplierDelta: +0.1 },
+      rising:      { stabilityDelta: -0.08, styleDelta: +0.10, rateDelta: +0.02, pitchDelta: "+3%", pauseMultiplierDelta: -0.1 },
+      climax:      { stabilityDelta: -0.15, styleDelta: +0.15, rateDelta: +0.04, pitchDelta: "+5%", pauseMultiplierDelta: -0.2 },
+      reflection:  { stabilityDelta: +0.10, styleDelta: -0.05, rateDelta: -0.05, pitchDelta: "-2%", pauseMultiplierDelta: +0.3 },
+    },
+    professional: {
+      orientation: { stabilityDelta: +0.03, styleDelta: +0.00, rateDelta: +0.00, pitchDelta: "+0%", pauseMultiplierDelta: 0 },
+      rising:      { stabilityDelta: -0.03, styleDelta: +0.05, rateDelta: +0.01, pitchDelta: "+1%", pauseMultiplierDelta: -0.05 },
+      climax:      { stabilityDelta: -0.06, styleDelta: +0.10, rateDelta: +0.02, pitchDelta: "+2%", pauseMultiplierDelta: -0.1 },
+      reflection:  { stabilityDelta: +0.05, styleDelta: -0.03, rateDelta: -0.03, pitchDelta: "-1%", pauseMultiplierDelta: +0.15 },
+    },
+    warm: {
+      orientation: { stabilityDelta: +0.02, styleDelta: +0.03, rateDelta: -0.02, pitchDelta: "+1%", pauseMultiplierDelta: +0.05 },
+      rising:      { stabilityDelta: -0.05, styleDelta: +0.08, rateDelta: +0.01, pitchDelta: "+2%", pauseMultiplierDelta: -0.05 },
+      climax:      { stabilityDelta: -0.10, styleDelta: +0.12, rateDelta: +0.03, pitchDelta: "+3%", pauseMultiplierDelta: -0.1 },
+      reflection:  { stabilityDelta: +0.08, styleDelta: -0.04, rateDelta: -0.04, pitchDelta: "-1%", pauseMultiplierDelta: +0.2 },
+    },
+    enthusiastic: {
+      orientation: { stabilityDelta: 0, styleDelta: +0.02, rateDelta: +0.00, pitchDelta: "+1%", pauseMultiplierDelta: 0 },
+      rising:      { stabilityDelta: -0.05, styleDelta: +0.08, rateDelta: +0.03, pitchDelta: "+4%", pauseMultiplierDelta: -0.1 },
+      climax:      { stabilityDelta: -0.10, styleDelta: +0.12, rateDelta: +0.05, pitchDelta: "+6%", pauseMultiplierDelta: -0.15 },
+      reflection:  { stabilityDelta: +0.05, styleDelta: -0.05, rateDelta: -0.04, pitchDelta: "-2%", pauseMultiplierDelta: +0.1 },
+    },
+  };
+  return MODULATIONS[character][phase];
+}
+
+/**
+ * Apply a PhaseVoiceDelta to base voice settings, returning concrete values.
+ */
+export function applyPhaseModulation(
+  base: GuideCharacterInfo["voiceSettings"],
+  baseSSML: SSMLStyleConfig,
+  delta: PhaseVoiceDelta,
+): { voiceSettings: GuideCharacterInfo["voiceSettings"]; ssmlStyle: SSMLStyleConfig } {
+  const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+  return {
+    voiceSettings: {
+      stability: clamp(base.stability + delta.stabilityDelta),
+      similarity_boost: base.similarity_boost,
+      style: clamp(base.style + delta.styleDelta),
+      use_speaker_boost: base.use_speaker_boost,
+    },
+    ssmlStyle: {
+      ...baseSSML,
+      rate: +(baseSSML.rate + delta.rateDelta).toFixed(3),
+      pitch: delta.pitchDelta, // override — caller can merge if needed
+      pauseMultiplier: +(baseSSML.pauseMultiplier + delta.pauseMultiplierDelta).toFixed(2),
+    },
+  };
+}
 
 /**
  * Guide character types available to users
@@ -81,18 +166,26 @@ export interface GuideCharacterInfo {
 }
 
 /**
- * Guide character definitions with optimal TTS and SSML settings
+ * Guide character definitions with EXPRESSIVE TTS settings.
+ *
+ * Compared to the previous "safe" configuration:
+ *   • stability is LOWER → allows natural pitch/cadence variation
+ *   • style is HIGHER → the ElevenLabs engine uses more expressive prosody
+ *   • pause multipliers are tuned per persona so each one *feels* different
+ *
+ * Combined with per-phase modulation (`getPhaseVoiceModulation`), this
+ * ensures no tour ever sounds monotone.
  */
 export const GUIDE_CHARACTERS: Record<GuideCharacter, GuideCharacterInfo> = {
   // =========================================================================
-  // WARM COMPANION (Default)
+  // CASUAL COMPANION (Default) — conversational, warm, a trusted friend
   // =========================================================================
   warm: {
     id: "warm",
     name: {
-      en: "Warm Companion",
-      es: "Compañero Cálido",
-      he: "מלווה חם",
+      en: "Casual Companion",
+      es: "Compañero Casual",
+      he: "מלווה ידידותי",
     },
     tagline: {
       en: "Like a trusted friend",
@@ -100,17 +193,17 @@ export const GUIDE_CHARACTERS: Record<GuideCharacter, GuideCharacterInfo> = {
       he: "כמו חבר אמין",
     },
     description: {
-      en: "Soothing, conversational tone like a trusted friend sharing their favorite places with you. Perfect for a relaxed, personal experience.",
-      es: "Tono tranquilizador y conversacional como un amigo de confianza compartiendo sus lugares favoritos contigo.",
-      he: "טון מרגיע ושיחתי כמו חבר אמין שמשתף איתך את המקומות האהובים עליו.",
+      en: "Relaxed, conversational tone — like a close friend sharing their favourite places with you. Natural laughs, small asides, personal warmth.",
+      es: "Tono relajado y conversacional — como un amigo cercano compartiendo sus lugares favoritos contigo.",
+      he: "טון רגוע ושיחתי — כמו חבר קרוב שמשתף איתך את המקומות האהובים עליו.",
     },
     emoji: "☀️",
     voicePersonality: "warm",
     preferredGender: "female",
     voiceSettings: {
-      stability: 0.70,         // Slightly higher for warmth consistency
+      stability: 0.52,         // ↓ from 0.70 — allow natural variation
       similarity_boost: 0.75,
-      style: 0.50,             // A touch more expressive
+      style: 0.65,             // ↑ from 0.50 — more lively intonation
       use_speaker_boost: true,
     },
     ssmlStyle: {
@@ -126,39 +219,39 @@ export const GUIDE_CHARACTERS: Record<GuideCharacter, GuideCharacterInfo> = {
   },
 
   // =========================================================================
-  // PROFESSIONAL DOCENT
+  // EXPERT DOCENT — authoritative yet warm, measured delivery
   // =========================================================================
   professional: {
     id: "professional",
     name: {
-      en: "Professional Docent",
-      es: "Guía Profesional",
-      he: "מדריך מקצועי",
+      en: "Expert Docent",
+      es: "Docente Experto",
+      he: "מדריך מומחה",
     },
     tagline: {
-      en: "Expert & authoritative",
-      es: "Experto y autorizado",
-      he: "מומחה וסמכותי",
+      en: "Authoritative & insightful",
+      es: "Experto y perspicaz",
+      he: "סמכותי ומעמיק",
     },
     description: {
-      en: "Calm, authoritative narration with clear, measured delivery. Perfect for detailed art historical context and serious study.",
-      es: "Narración calmada y autoritativa con una entrega clara y medida. Perfecta para contexto histórico del arte detallado.",
-      he: "הקראה רגועה וסמכותית עם משלוח ברור ומדוד. מושלם להקשר היסטורי מפורט של אמנות.",
+      en: "Clear, measured delivery that conveys deep knowledge without being dry. Subtle emphasis reveals hidden connections; contemplative pauses invite you to look closer.",
+      es: "Narración clara y medida que transmite conocimiento profundo sin ser aburrida.",
+      he: "הקראה ברורה ומדודה שמעבירה ידע עמוק מבלי להיות יבשה.",
     },
     emoji: "🎓",
     voicePersonality: "professional",
     preferredGender: "male",
     voiceSettings: {
-      stability: 0.82,
+      stability: 0.62,         // ↓ from 0.82 — less robotic, still composed
       similarity_boost: 0.75,
-      style: 0.30,             // Slightly warmer authority
+      style: 0.48,             // ↑ from 0.30 — warmer authority
       use_speaker_boost: true,
     },
     ssmlStyle: {
       rate: 0.84,              // Measured, deeply unhurried
       pitch: "-3%",            // Slightly lower for authority
       volume: "medium",
-      emphasisLevel: "reduced", // Subtle emphasis
+      emphasisLevel: "moderate", // ↑ from "reduced" — subtle but present
       pauseMultiplier: 1.5,    // Generous pauses for reflection
       addContemplativePauses: true,
       wordsPerMinute: 118,     // Slower, more thoughtful
@@ -167,7 +260,7 @@ export const GUIDE_CHARACTERS: Record<GuideCharacter, GuideCharacterInfo> = {
   },
 
   // =========================================================================
-  // STORYTELLER
+  // THE STORYTELLER — dramatic, emotionally vivid
   // =========================================================================
   storyteller: {
     id: "storyteller",
@@ -182,33 +275,33 @@ export const GUIDE_CHARACTERS: Record<GuideCharacter, GuideCharacterInfo> = {
       he: "דרמטי ואקספרסיבי",
     },
     description: {
-      en: "Expressive, vivid delivery that brings art to life with dramatic flair and emotional depth. Every piece becomes a story.",
-      es: "Entrega expresiva y vívida que da vida al arte con estilo dramático y profundidad emocional.",
-      he: "משלוח אקספרסיבי וחי שמביא את האמנות לחיים עם סגנון דרמטי ועומק רגשי.",
+      en: "Every artwork becomes a story. Dramatic tension, emotional peaks, whispered revelations — this voice paints pictures with words.",
+      es: "Cada obra se convierte en una historia. Tensión dramática, picos emocionales, revelaciones susurradas.",
+      he: "כל יצירה הופכת לסיפור. מתח דרמטי, שיאים רגשיים, גילויים לחושים.",
     },
     emoji: "📖",
     voicePersonality: "narrator",
     preferredGender: "female",
     voiceSettings: {
-      stability: 0.55,         // Slightly more stable for clarity
+      stability: 0.38,         // ↓ from 0.55 — maximum expressive range
       similarity_boost: 0.80,
-      style: 0.75,             // Highly expressive
+      style: 0.88,             // ↑ from 0.75 — peak expressiveness
       use_speaker_boost: true,
     },
     ssmlStyle: {
-      rate: 0.92,              // Slightly slower — drama needs room to breathe
+      rate: 0.90,              // Drama needs room to breathe
       pitch: "0%",             // Natural, varies with emotion
       volume: "medium",
       emphasisLevel: "strong", // Strong emphasis on key moments
-      pauseMultiplier: 1.3,    // Dramatic pauses between beats
+      pauseMultiplier: 1.35,   // Dramatic pauses between beats
       addContemplativePauses: true,
-      wordsPerMinute: 135,     // Slower, lets drama build
+      wordsPerMinute: 132,     // Let drama build
     },
     bestFor: ["narrative lovers", "emotional experiences", "memorable visits"],
   },
 
   // =========================================================================
-  // ENERGETIC FRIEND
+  // ENERGETIC FRIEND — upbeat, great for families
   // =========================================================================
   enthusiastic: {
     id: "enthusiastic",
@@ -223,17 +316,17 @@ export const GUIDE_CHARACTERS: Record<GuideCharacter, GuideCharacterInfo> = {
       he: "כיפי ומעניין",
     },
     description: {
-      en: "Upbeat, engaging energy that makes every piece feel like a discovery. Great for kids, families, and groups!",
-      es: "Energía animada y cautivadora que hace que cada pieza se sienta como un descubrimiento. ¡Genial para niños y grupos!",
-      he: "אנרגיה נמרצת ומושכת שגורמת לכל יצירה להרגיש כמו גילוי. מעולה לילדים וקבוצות!",
+      en: "Upbeat energy that makes every piece feel like a discovery. Infectious enthusiasm, playful questions, genuine excitement.",
+      es: "Energía animada que hace que cada pieza se sienta como un descubrimiento.",
+      he: "אנרגיה שגורמת לכל יצירה להרגיש כמו גילוי. התלהבות מדבקת ושאלות משחקיות.",
     },
     emoji: "⚡",
     voicePersonality: "energetic",
     preferredGender: "male",
     voiceSettings: {
-      stability: 0.50,         // Slightly higher for clarity
+      stability: 0.38,         // ↓ from 0.50 — dynamic, unpredictable
       similarity_boost: 0.85,
-      style: 0.80,             // Still dynamic but clearer
+      style: 0.90,             // ↑ from 0.80 — maximum energy
       use_speaker_boost: true,
     },
     ssmlStyle: {
@@ -243,7 +336,7 @@ export const GUIDE_CHARACTERS: Record<GuideCharacter, GuideCharacterInfo> = {
       emphasisLevel: "strong", // Enthusiastic emphasis
       pauseMultiplier: 1.1,    // Brief pauses — keep energy but breathe
       addContemplativePauses: false,
-      wordsPerMinute: 148,     // Slower than before, still lively
+      wordsPerMinute: 148,     // Lively
     },
     bestFor: ["families with kids", "groups", "casual visitors"],
   },
@@ -363,31 +456,50 @@ export function createVoiceProfileForCharacter(
 }
 
 /**
- * Get preview sample text for a character (varies by personality)
+ * Get preview sample text for a character (varies by personality).
+ * These samples are designed to SHOW the persona's voice:
+ *   - Storyteller: dramatic scene, emotional peaks
+ *   - Expert Docent: insight + pause + reveal
+ *   - Casual Companion: chatty, personal asides
+ *   - Energetic Friend: exclamatory, questions
  */
 export function getPreviewTextForCharacter(character: GuideCharacter, language: Language = "en"): string {
   const samples: Record<GuideCharacter, Record<Language, string>> = {
     warm: {
-      en: "Stand here with me a moment... See that light on the brushstrokes? That's what I love about this one.",
-      es: "Quédate aquí conmigo un momento... ¿Ves esa luz en las pinceladas? Eso es lo que me encanta.",
-      he: "עמוד כאן איתי רגע... רואה את האור על המכחול? זה מה שאני אוהב כאן.",
+      en: "Stand here with me a moment... See that light on the brushstrokes? That's what I love about this one. It's like the painting is still warm.",
+      es: "Quédate aquí conmigo un momento... ¿Ves esa luz en las pinceladas? Eso es lo que me encanta. Es como si el cuadro aún estuviera cálido.",
+      he: "עמוד כאן איתי רגע... רואה את האור על המכחול? זה מה שאני אוהב כאן. כאילו הציור עדיין חם.",
     },
     professional: {
-      en: "This is the artist's mature period. Look at the light here... and the shadow. There's a real balance.",
-      es: "Este es el período maduro del artista. Mira la luz aquí... y la sombra. Hay un equilibrio real.",
-      he: "זו תקופת הבגרות של האמן. תסתכל על האור כאן... ועל הצל. יש כאן איזון אמיתי.",
+      en: "Notice the composition here. The artist breaks every rule of the academy... deliberately. That diagonal? It pulls your eye exactly where he wants it. Masterful.",
+      es: "Fíjate en la composición. El artista rompe todas las reglas de la academia... deliberadamente. Esa diagonal te lleva exactamente donde él quiere. Magistral.",
+      he: "שים לב לקומפוזיציה כאן. האמן שובר כל כלל של האקדמיה... בכוונה. האלכסון הזה? הוא מושך את העין בדיוק לאן שהוא רוצה. מופתי.",
     },
     storyteller: {
-      en: "It's 1889. The artist stands right here... heart racing. This moment would change everything.",
-      es: "Es 1889. El artista está justo aquí... con el corazón acelerado. Este momento lo cambiaría todo.",
-      he: "שנת 1889. האמן עומד ממש כאן... ליבו פועם. הרגע הזה ישנה הכל.",
+      en: "It's 1889. The artist stands right here... heart racing, hands trembling. One brushstroke. Then another. He doesn't know it yet, but this moment... will change everything.",
+      es: "Es 1889. El artista está justo aquí... corazón acelerado, manos temblando. Una pincelada. Luego otra. No lo sabe aún, pero este momento... lo cambiará todo.",
+      he: "שנת 1889. האמן עומד ממש כאן... ליבו דוהר, ידיו רועדות. משיכת מכחול אחת. ואז עוד אחת. הוא עדיין לא יודע, אבל הרגע הזה... ישנה הכל.",
     },
     enthusiastic: {
-      en: "Oh, you'll love this! See those colors? The artist invented a whole new way of seeing. How cool is that?",
-      es: "¡Te va a encantar! ¿Ves esos colores? El artista inventó una forma nueva de ver. ¿Genial, no?",
-      he: "אתה הולך לאהוב את זה! רואה את הצבעים? האמן המציא דרך חדשה לראות. כמה מגניב!",
+      en: "Oh, you have to see this! Look at those colours — the artist literally invented a whole new way of seeing the world. How amazing is that? I get chills every time!",
+      es: "¡Tienes que ver esto! Mira esos colores — el artista literalmente inventó una nueva forma de ver el mundo. ¿No es increíble? ¡Me emociona cada vez!",
+      he: "אתה חייב לראות את זה! תסתכל על הצבעים — האמן ממש המציא דרך חדשה לראות את העולם. כמה מדהים זה? אני מתרגש כל פעם!",
     },
   };
-  
+
   return samples[character][language] || samples[character].en;
+}
+
+/**
+ * Get voice settings for a specific character + narrative phase combination.
+ * This is the primary entry point for the scriptwriter/TTS pipeline to get
+ * phase-appropriate expressive settings.
+ */
+export function getExpressiveSettings(
+  character: GuideCharacter,
+  phase: NarrativePhase,
+): { voiceSettings: GuideCharacterInfo["voiceSettings"]; ssmlStyle: SSMLStyleConfig } {
+  const info = GUIDE_CHARACTERS[character];
+  const delta = getPhaseVoiceModulation(character, phase);
+  return applyPhaseModulation(info.voiceSettings, info.ssmlStyle, delta);
 }

@@ -17,12 +17,17 @@ export {
   getRecommendedCharacter,
   createVoiceProfileForCharacter,
   getPreviewTextForCharacter,
+  getPhaseVoiceModulation,
+  applyPhaseModulation,
+  getExpressiveSettings,
 } from "./guide-characters";
 
 export type { 
   GuideCharacter, 
   GuideCharacterInfo, 
-  SSMLStyleConfig 
+  SSMLStyleConfig,
+  NarrativePhase as VoiceNarrativePhase,
+  PhaseVoiceDelta,
 } from "./guide-characters";
 
 // Types (client-safe)
