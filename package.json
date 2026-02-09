@@ -13,6 +13,7 @@
     "test:tts": "tsx tests/tts-quality-gate.test.ts",
     "test:ssml": "tsx tests/ssml-prosody.test.ts",
     "test:natural": "tsx tests/natural-script.test.ts",
+    "test:pacing": "tsx tests/pacing-engine.test.ts",
     "tts:quality-gate": "tsx scripts/tts-quality-gate.ts && tsx tests/tts-quality-gate.test.ts",
     "prebuild": "npm run tts:quality-gate"
   },
