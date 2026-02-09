@@ -144,6 +144,8 @@ interface UseTourReturn {
   setVoiceStyle: (style: VoiceStyle) => void;
   stopSpeaking: () => void;
   setStopIndex: (index: number) => void;
+  /** Jump to a specific stop with auto-speak (used by location-aware progression) */
+  jumpToStop: (index: number) => void;
 }
 
 export function useTour(options: UseTourOptions = {}): UseTourReturn {
@@ -902,7 +904,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   }, [loadPlan]);
 
   /**
-   * Set stop index directly
+   * Set stop index directly (no auto-speak)
    */
   const setStopIndex = useCallback((index: number) => {
     if (!visitPlan) return;
@@ -911,6 +913,33 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     setCurrentStopIndex(index);
     onStopIndexChange?.(index);
   }, [visitPlan, onStopIndexChange]);
+
+  /**
+   * Jump to a specific stop with auto-speak.
+   *
+   * Used by location-aware progression when the visitor physically moves
+   * to a different stop. Stops current narration, advances, and begins
+   * the new stop's narration after a brief pause.
+   *
+   * RULE: Never interrupts mid-sentence — the caller (useLocationAwareTour)
+   * is responsible for scheduling the jump when the tour is in a safe state.
+   */
+  const jumpToStop = useCallback((index: number) => {
+    if (!visitPlan) return;
+    if (index < 0 || index >= visitPlan.stops.length) return;
+    if (index === currentStopIndex) return;
+
+    console.log(`[Tour] Location-aware jump → stop ${index + 1}`);
+
+    stopSpeaking();
+    setCurrentStopIndex(index);
+    onStopIndexChange?.(index);
+
+    // Auto-speak after a brief settle pause
+    setTimeout(() => {
+      speakCurrentStop();
+    }, 600);
+  }, [visitPlan, currentStopIndex, stopSpeaking, onStopIndexChange, speakCurrentStop]);
 
   /**
    * Go to next stop (with embodied transition)
@@ -1023,5 +1052,6 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     setVoiceStyle,
     stopSpeaking,
     setStopIndex,
+    jumpToStop,
   };
 }
