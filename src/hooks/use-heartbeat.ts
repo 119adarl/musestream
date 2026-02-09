@@ -9,7 +9,7 @@
  * No explicit controls - just a guide who's paying attention.
  */
 
-import { useRef, useCallback, useEffect } from "react";
+import { useRef, useCallback, useEffect, useMemo } from "react";
 import { TourHeartbeat, type HeartbeatSignal } from "@/lib/tour-heartbeat";
 
 export interface UseHeartbeatOptions {
@@ -36,6 +36,8 @@ export interface UseHeartbeatReturn {
   onSkip: () => void;
   /** Get current adjustments for content generation */
   getAdjustments: () => { paceMultiplier: number; depthLevel: "surface" | "normal" | "deep" };
+  /** Apply external adjustments (e.g. from the post-stop feedback engine) */
+  applyExternalAdjustments: (ext: { paceMultiplier?: number; depthLevel?: "surface" | "normal" | "deep" }) => void;
 }
 
 export function useHeartbeat({
@@ -47,8 +49,17 @@ export function useHeartbeat({
 }: UseHeartbeatOptions): UseHeartbeatReturn {
   // Store heartbeat instance in ref (persists across renders)
   const heartbeatRef = useRef<TourHeartbeat | null>(null);
+
+  // Store callbacks in refs so the effect doesn't re-fire when the
+  // caller passes a new arrow-function identity on every render.
+  const onHeartbeatRef = useRef(onHeartbeat);
+  onHeartbeatRef.current = onHeartbeat;
+  const onAdjustmentRef = useRef(onAdjustment);
+  onAdjustmentRef.current = onAdjustment;
   
-  // Initialize heartbeat on mount or when config changes
+  // Initialize heartbeat on mount or when *config values* change.
+  // Callbacks are read via refs — they MUST NOT be in the dep array
+  // because inline arrow functions change identity every render.
   useEffect(() => {
     if (!enabled || totalStops <= 0) {
       heartbeatRef.current = null;
@@ -60,17 +71,17 @@ export function useHeartbeat({
       expectedStopDurationMin * 60 * 1000, // Convert to ms
       (signal: HeartbeatSignal) => {
         // Speak the heartbeat phrase
-        onHeartbeat(signal.phrase);
+        onHeartbeatRef.current(signal.phrase);
         
         // Notify about adjustments if callback provided
-        if (onAdjustment && Object.keys(signal.adjustments).length > 0) {
-          onAdjustment(signal.adjustments);
+        if (onAdjustmentRef.current && Object.keys(signal.adjustments).length > 0) {
+          onAdjustmentRef.current(signal.adjustments);
         }
         
         console.log("[Heartbeat]", signal.type, "-", signal.phrase);
       }
     );
-  }, [totalStops, expectedStopDurationMin, enabled, onHeartbeat, onAdjustment]);
+  }, [totalStops, expectedStopDurationMin, enabled]);
   
   const handleStopChange = useCallback((newStopIndex: number, wasSkipped = false) => {
     heartbeatRef.current?.onStopChange(newStopIndex, wasSkipped);
@@ -94,14 +105,25 @@ export function useHeartbeat({
       depthLevel: "normal" as const,
     };
   }, []);
+
+  const applyExternalAdjustments = useCallback((ext: {
+    paceMultiplier?: number;
+    depthLevel?: "surface" | "normal" | "deep";
+  }) => {
+    heartbeatRef.current?.applyExternalAdjustments(ext);
+  }, []);
   
-  return {
+  // Return a stable object reference so consumers that include
+  // `heartbeat` in their useEffect dependency arrays don't re-fire
+  // on every render.
+  return useMemo(() => ({
     onStopChange: handleStopChange,
     onQuestion: handleQuestion,
     onReplay: handleReplay,
     onSkip: handleSkip,
     getAdjustments,
-  };
+    applyExternalAdjustments,
+  }), [handleStopChange, handleQuestion, handleReplay, handleSkip, getAdjustments, applyExternalAdjustments]);
 }
 
 export default useHeartbeat;

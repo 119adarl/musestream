@@ -295,6 +295,10 @@ function getProgressHeartbeat(
 export class TourHeartbeat {
   private state: TourState;
   private onHeartbeat: (signal: HeartbeatSignal) => void;
+  private externalAdjustments: {
+    paceMultiplier?: number;
+    depthLevel?: "surface" | "normal" | "deep";
+  } = {};
   
   constructor(
     totalStops: number,
@@ -318,9 +322,16 @@ export class TourHeartbeat {
   }
   
   /**
-   * Call when moving to a new stop
+   * Call when moving to a new stop.
+   * Guards against duplicate calls for the same stop index (which can
+   * happen when React effects re-fire due to dependency changes).
    */
   onStopChange(newStopIndex: number, wasSkipped: boolean = false): void {
+    // Guard: ignore if stop hasn't actually changed
+    if (newStopIndex === this.state.currentStopIndex && this.state.stopDurations.length > 0) {
+      return;
+    }
+
     // Record duration of previous stop
     if (this.state.currentStopIndex > 0 || this.state.stopStartTime > 0) {
       const duration = Date.now() - this.state.stopStartTime;
@@ -369,7 +380,20 @@ export class TourHeartbeat {
   }
   
   /**
-   * Get current adjustments (for next stop's content)
+   * Apply external adjustment overrides (e.g. from the feedback engine).
+   * These are blended with the heartbeat's own behavioural signals.
+   */
+  applyExternalAdjustments(ext: {
+    paceMultiplier?: number;
+    depthLevel?: "surface" | "normal" | "deep";
+  }): void {
+    this.externalAdjustments = { ...ext };
+  }
+
+  /**
+   * Get current adjustments (for next stop's content).
+   * Merges the heartbeat's behavioural inference with any external
+   * adjustments (e.g. from the feedback engine).
    */
   getAdjustments(): { paceMultiplier: number; depthLevel: "surface" | "normal" | "deep" } {
     // Calculate based on recent behavior
@@ -392,7 +416,18 @@ export class TourHeartbeat {
     } else if (this.state.skippedStops > this.state.currentStopIndex * 0.25) {
       depthLevel = "surface";
     }
-    
+
+    // Blend with external feedback adjustments (feedback wins on conflict
+    // because it's explicit user intent, heartbeat is inferred)
+    if (this.externalAdjustments.paceMultiplier != null) {
+      // Average the two signals so neither dominates completely
+      paceMultiplier = (paceMultiplier + this.externalAdjustments.paceMultiplier) / 2;
+    }
+    if (this.externalAdjustments.depthLevel != null) {
+      // Explicit feedback overrides inferred depth
+      depthLevel = this.externalAdjustments.depthLevel;
+    }
+
     return { paceMultiplier, depthLevel };
   }
   

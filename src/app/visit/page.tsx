@@ -56,6 +56,8 @@ import { TourPreview } from "@/components/tour-preview";
 import { FriendlyError } from "@/components/friendly-error";
 import { TourSuccessCelebration } from "@/components/tour-success-celebration";
 import { recordTourSuccess } from "@/lib/first-tour-success";
+import { useFeedback } from "@/hooks/use-feedback";
+import { StopFeedback } from "@/components/stop-feedback";
 
 // ── Error state (delegates to FriendlyError) ────────────────────────────────
 
@@ -313,6 +315,20 @@ function VisitContent() {
     enabled: hasUserStarted && !!visitPlan,
   });
 
+  // Post-stop feedback ("Loved it / Meh / Skip")
+  const feedback = useFeedback({
+    totalStops: visitPlan?.stops.length ?? 0,
+    enabled: hasUserStarted && !!visitPlan,
+    onGuidePhrase: (phrase) => setTimeout(() => speakText(phrase), 600),
+    onAdjustmentsChange: (adj) => {
+      // Forward feedback-derived pacing and depth to the heartbeat
+      heartbeat.applyExternalAdjustments({
+        paceMultiplier: adj.paceMultiplier,
+        depthLevel: adj.depthLevel,
+      });
+    },
+  });
+
   // Accessibility
   const { settings: a11ySettings, announce } = useAccessibility();
 
@@ -395,7 +411,7 @@ function VisitContent() {
     }
   }, [autoplay, visitPlan, state, isLoading, speakCurrentStop]);
 
-  // Track stop views
+  // Track stop views + dismiss feedback on stop change
   useEffect(() => {
     if (currentStop && hasUserStarted) {
       trackBehavior({
@@ -404,8 +420,34 @@ function VisitContent() {
         timestamp: Date.now(),
       });
       heartbeat.onStopChange(currentStopIndex);
+      feedback.onStopChanged(currentStopIndex);
     }
-  }, [currentStop?.id, currentStopIndex, hasUserStarted, trackBehavior, heartbeat]);
+  }, [currentStop?.id, currentStopIndex, hasUserStarted, trackBehavior, heartbeat, feedback]);
+
+  // Detect when guide finishes speaking a stop → show feedback prompt
+  const prevStateRef = useRef(state);
+  useEffect(() => {
+    const wasSpeaking = prevStateRef.current === "speaking";
+    prevStateRef.current = state;
+
+    if (wasSpeaking && state === "ready" && currentStop && hasUserStarted) {
+      // Slight delay so the UI settles before the strip appears
+      const timer = setTimeout(() => {
+        feedback.onStopFinished(
+          currentStopIndex,
+          currentStop.id,
+          currentStop.title,
+          // Pass content tags for preference tracking
+          [
+            currentStop.sectionHint,
+            // Add any other tag-like fields from the stop
+          ].filter((t): t is string => !!t),
+        );
+      }, 800);
+      return () => clearTimeout(timer);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, currentStop?.id, currentStopIndex, hasUserStarted]);
 
   const handleBack = () => router.push("/");
 
@@ -822,6 +864,18 @@ function VisitContent() {
            BOTTOM CONTROLS — one primary action, two secondary
          ══════════════════════════════════════════════════════════════════════ */}
       <div className="px-6 pb-8 safe-area-bottom space-y-3">
+        {/* Post-stop feedback strip (appears when guide finishes a stop) */}
+        <StopFeedback
+          visible={
+            !!feedback.pendingFeedback &&
+            !isPlaying &&
+            !walkingTransition &&
+            !isInterrupted
+          }
+          onRate={(rating) => feedback.submitRating(rating)}
+          onDismiss={() => feedback.dismiss()}
+        />
+
         {/* Action row */}
         <div className="flex items-center gap-3">
           {/* Previous (small) */}
