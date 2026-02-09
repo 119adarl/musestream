@@ -27,6 +27,7 @@ import {
   THINKING_ALOUD_PHRASES,
   BACK_REFERENCE_PHRASES,
 } from "./tour-memory";
+import { selectAmbientLayers, buildSelectionContext } from "./ambient-audio";
 
 // =============================================================================
 // TYPES
@@ -325,6 +326,9 @@ export interface PlannedStop {
   
   // Interactive engagement — periodic prompts that invite visitor choice
   engagementPrompt?: EngagementPrompt;
+  
+  // Ambient audio layers — optional soundscapes and clips for immersion
+  ambientAudio?: import("./ambient-audio").AmbientAudioPlan;
   
   // Timing
   durationMin: number;
@@ -2813,6 +2817,19 @@ export function planTour(
       console.log(`[TourPlanner] Engagement prompt at stop ${i + 1}: ${engagementType}`);
     }
     
+    // Ambient audio layers — select soundscapes/clips based on exhibit context
+    const ambientCtx = buildSelectionContext(
+      exhibit,
+      getPhaseEmotionalTone(phase),
+      phase,
+      i,
+      selectedExhibits.length,
+    );
+    const ambientAudio = selectAmbientLayers(ambientCtx);
+    if (ambientAudio.enabled) {
+      console.log(`[TourPlanner] Ambient audio at stop ${i + 1}: ${ambientAudio.layers.map(l => l.label).join(", ")}`);
+    }
+    
     // Apply duration adjustment from environment, capped by mode
     const adjustedDuration = Math.min(
       Math.round(durationPerStop * environmentAdjustments.durationMultiplier),
@@ -2837,6 +2854,7 @@ export function planTour(
       curatorInsight,
       closingLoop,
       engagementPrompt,
+      ambientAudio,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
