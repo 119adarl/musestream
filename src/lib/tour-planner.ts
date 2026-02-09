@@ -376,6 +376,8 @@ export interface PlannedTour {
   theme: TourTheme;
   museum: MuseumContext;
   language: Language;
+  /** The mode that shaped this tour's depth and pacing */
+  tourMode: TourMode;
   
   // Tour structure
   opening: {
@@ -1155,7 +1157,8 @@ function generateMeaningLayers(
   phase: NarrativePhase,
   vividDetail: string,
   humanConnection: string,
-  language: Language
+  language: Language,
+  modeDefault?: TourModeConfig["defaultLayerRecommendation"],
 ): MeaningLayers {
   // ==========================================================================
   // LAYER 1: SURFACE - What it is (short)
@@ -1239,6 +1242,8 @@ function generateMeaningLayers(
   
   // ==========================================================================
   // DETERMINE RECOMMENDATION
+  // Respect the optional modeDefault override so the planner can inject the
+  // tour-mode preference without threading the config through every call.
   // ==========================================================================
   let recommendation: MeaningLayers["recommendation"] = "surface-human";
   
@@ -1253,6 +1258,15 @@ function generateMeaningLayers(
   // If there's no deeper content, just surface + human
   else if (!deeperText) {
     recommendation = "surface-human";
+  }
+  
+  // Mode-level override: the planner passes this at call-time.
+  // "all-layers" mode default upgrades recommendations when deeper content
+  // exists; "surface-only" mode default downgrades from all-layers.
+  if (modeDefault === "all-layers" && deeperText) {
+    recommendation = "all-layers";
+  } else if (modeDefault === "surface-only") {
+    recommendation = "surface-human"; // never skip human layer
   }
   
   return {
@@ -1670,10 +1684,12 @@ function shouldHaveCuratorInsight(
   totalStops: number,
   phase: NarrativePhase,
   exhibit: ExhibitData,
-  insightsAlreadyAssigned: number
+  insightsAlreadyAssigned: number,
+  maxInsights: number = 2,
+  chanceDelta: number = 0,
 ): boolean {
-  // Maximum 2 insights per tour
-  if (insightsAlreadyAssigned >= 2) return false;
+  // Maximum insights per tour (mode-configurable)
+  if (insightsAlreadyAssigned >= maxInsights) return false;
   
   // Must be past orientation phase (not too early)
   if (phase === "orientation") return false;
@@ -1685,8 +1701,8 @@ function shouldHaveCuratorInsight(
   const hasRichContent = (exhibit.significance && exhibit.significance.length > 100) ||
                          (exhibit.description && exhibit.description.length > 200);
   
-  // Base chance
-  let chance = 0.15; // 15% base
+  // Base chance + mode delta
+  let chance = 0.15 + chanceDelta;
   
   if (isClimax) chance += 0.25;
   if (hasRichContent) chance += 0.15;
@@ -1696,7 +1712,7 @@ function shouldHaveCuratorInsight(
   const position = stopIndex / totalStops;
   if (position > 0.4 && position < 0.8) chance += 0.1;
   
-  return Math.random() < chance;
+  return Math.random() < Math.max(0, chance);
 }
 
 /**
@@ -2236,11 +2252,103 @@ export function selectBestTheme(exhibits: ExhibitData[]): TourTheme {
 // MAIN PLANNER
 // =============================================================================
 
+// =============================================================================
+// TOUR MODES — duration & depth presets
+// =============================================================================
+
+/**
+ * Tour mode determines the overall duration, stop count, level of detail,
+ * and pacing of the tour.
+ *
+ *  quick     — 20-30 min, 4-5 stops, surface content, brisk pacing
+ *  standard  — 60-90 min, 6-8 stops, surface + human layers, normal pacing
+ *  deep      — 90-120 min, 8-12 stops, all layers by default, slow pacing
+ */
+export type TourMode = "quick" | "standard" | "deep";
+
+/**
+ * Internal config derived from a TourMode.
+ * The planner and scriptwriter read these values to adapt behaviour.
+ */
+export interface TourModeConfig {
+  /** Display label */
+  label: string;
+  /** Target number of stops */
+  targetStops: number;
+  /** Target total duration in minutes */
+  durationMinutes: number;
+  /** Maximum minutes per stop (scripting budget) */
+  maxMinutesPerStop: number;
+  /** Default meaning-layer recommendation override */
+  defaultLayerRecommendation: "surface-only" | "surface-human" | "all-layers";
+  /** Maximum curator insights allowed in the tour */
+  maxCuratorInsights: number;
+  /** Base probability boost/penalty for curator insights */
+  curatorInsightChanceDelta: number;
+  /** Whether the scriptwriter should include the reflection act */
+  includeReflectionAct: boolean;
+  /** Whether deeper layers are auto-included (not just offered) */
+  autoIncludeDeeperLayers: boolean;
+  /** Whether closing loops are enabled (mid-tour summaries) */
+  enableClosingLoops: boolean;
+}
+
+export const TOUR_MODE_CONFIGS: Record<TourMode, TourModeConfig> = {
+  quick: {
+    label: "Quick Highlights",
+    targetStops: 5,
+    durationMinutes: 25,
+    maxMinutesPerStop: 5,
+    defaultLayerRecommendation: "surface-human",
+    maxCuratorInsights: 1,
+    curatorInsightChanceDelta: -0.10,
+    includeReflectionAct: false,
+    autoIncludeDeeperLayers: false,
+    enableClosingLoops: false,
+  },
+  standard: {
+    label: "Standard Tour",
+    targetStops: 7,
+    durationMinutes: 75,
+    maxMinutesPerStop: 10,
+    defaultLayerRecommendation: "surface-human",
+    maxCuratorInsights: 2,
+    curatorInsightChanceDelta: 0,
+    includeReflectionAct: true,
+    autoIncludeDeeperLayers: false,
+    enableClosingLoops: true,
+  },
+  deep: {
+    label: "Deep Dive",
+    targetStops: 10,
+    durationMinutes: 105,
+    maxMinutesPerStop: 12,
+    defaultLayerRecommendation: "all-layers",
+    maxCuratorInsights: 4,
+    curatorInsightChanceDelta: 0.15,
+    includeReflectionAct: true,
+    autoIncludeDeeperLayers: true,
+    enableClosingLoops: true,
+  },
+};
+
+/**
+ * Resolve a TourMode (or undefined) into a concrete config.
+ * Falls back to "standard" when no mode is specified.
+ */
+export function resolveModeConfig(mode?: TourMode): TourModeConfig {
+  return TOUR_MODE_CONFIGS[mode ?? "standard"];
+}
+
+// =============================================================================
+
 export interface PlannerOptions {
   targetStops?: number;
   durationMinutes?: number;
   language?: Language;
   forceTheme?: string;
+  /** Tour mode — overrides targetStops and durationMinutes when set */
+  tourMode?: TourMode;
 }
 
 /**
@@ -2258,13 +2366,19 @@ export function planTour(
   options: PlannerOptions = {}
 ): PlannedTour {
   const {
-    targetStops = 8,
-    durationMinutes = 60,
     language = "en",
     forceTheme,
+    tourMode,
   } = options;
+
+  // Resolve mode → concrete config; explicit targetStops/durationMinutes
+  // override the mode defaults so callers keep full control.
+  const modeConfig = resolveModeConfig(tourMode);
+  const resolvedMode: TourMode = tourMode ?? "standard";
+  const targetStops  = options.targetStops  ?? modeConfig.targetStops;
+  const durationMinutes = options.durationMinutes ?? modeConfig.durationMinutes;
   
-  console.log(`[TourPlanner] Planning tour with ${exhibits.length} exhibits`);
+  console.log(`[TourPlanner] Planning tour with ${exhibits.length} exhibits (mode=${resolvedMode})`);
   
   // Select theme
   const theme = forceTheme && TOUR_THEMES[forceTheme]
@@ -2321,13 +2435,14 @@ export function planTour(
     const vividDetail = extractVividDetail(exhibit);
     const humanConnection = extractHumanConnection(exhibit);
     
-    // Generate meaning layers (adapts to visitor curiosity)
+    // Generate meaning layers (adapts to visitor curiosity + tour mode)
     const meaningLayers = generateMeaningLayers(
       exhibit,
       phase,
       vividDetail,
       humanConnection,
-      language
+      language,
+      modeConfig.defaultLayerRecommendation,
     );
     
     // Estimate environment signals (can be updated by sensors at runtime)
@@ -2340,9 +2455,9 @@ export function planTour(
       language
     );
     
-    // Generate curator insight (RARE - only 1-2 per tour)
+    // Generate curator insight (frequency controlled by mode)
     let curatorInsight: CuratorInsight | undefined;
-    if (shouldHaveCuratorInsight(i, selectedExhibits.length, phase, exhibit, curatorInsightsAssigned)) {
+    if (shouldHaveCuratorInsight(i, selectedExhibits.length, phase, exhibit, curatorInsightsAssigned, modeConfig.maxCuratorInsights, modeConfig.curatorInsightChanceDelta)) {
       curatorInsight = generateCuratorInsight(exhibit, language);
       if (curatorInsight) {
         curatorInsightsAssigned++;
@@ -2350,15 +2465,18 @@ export function planTour(
       }
     }
     
-    // Generate closing loop (every 2-3 stops to summarize what's emerging)
+    // Generate closing loop (every 2-3 stops; disabled in quick mode)
     let closingLoop: ClosingLoop | undefined;
-    if (shouldHaveClosingLoop(i, selectedExhibits.length, phase)) {
+    if (modeConfig.enableClosingLoops && shouldHaveClosingLoop(i, selectedExhibits.length, phase)) {
       closingLoop = generateClosingLoop(plannedStops, theme, language);
       console.log(`[TourPlanner] Closing loop at stop ${i + 1}`);
     }
     
-    // Apply duration adjustment from environment
-    const adjustedDuration = Math.round(durationPerStop * environmentAdjustments.durationMultiplier);
+    // Apply duration adjustment from environment, capped by mode
+    const adjustedDuration = Math.min(
+      Math.round(durationPerStop * environmentAdjustments.durationMultiplier),
+      modeConfig.maxMinutesPerStop,
+    );
     
     const plannedStop: PlannedStop = {
       order: i + 1,
@@ -2402,6 +2520,7 @@ export function planTour(
     theme,
     museum,
     language,
+    tourMode: resolvedMode,
     
     opening: {
       hook: theme.openingHook,

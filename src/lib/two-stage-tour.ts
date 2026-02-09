@@ -24,7 +24,7 @@
  * - Scriptwriter can focus on quality writing
  */
 
-import { planTour, type ExhibitData, type MuseumContext, type PlannerOptions, type PlannedTour } from "./tour-planner";
+import { planTour, type ExhibitData, type MuseumContext, type PlannerOptions, type PlannedTour, type TourMode } from "./tour-planner";
 import { writeScripts, validateTourScripts, type ScriptedTour, type ScriptedStop } from "./tour-scriptwriter";
 import type { Language } from "./i18n/languages";
 
@@ -38,6 +38,8 @@ export interface TwoStageTourOptions {
   language?: Language;
   forceTheme?: string;
   validateScripts?: boolean;
+  /** Tour mode — overrides targetStops and durationMinutes when set */
+  tourMode?: TourMode;
 }
 
 export interface TwoStageTourResult {
@@ -70,11 +72,12 @@ export async function generateTwoStageTour(
   options: TwoStageTourOptions = {}
 ): Promise<TwoStageTourResult> {
   const {
-    targetStops = 8,
-    durationMinutes = 60,
+    targetStops,
+    durationMinutes,
     language = "en",
     forceTheme,
     validateScripts = true,
+    tourMode,
   } = options;
   
   console.log("╔═══════════════════════════════════════════════════════════╗");
@@ -82,8 +85,9 @@ export async function generateTwoStageTour(
   console.log("╚═══════════════════════════════════════════════════════════╝");
   console.log(`Museum: ${museum.name}`);
   console.log(`Exhibits available: ${exhibits.length}`);
-  console.log(`Target stops: ${targetStops}`);
-  console.log(`Duration: ${durationMinutes} minutes`);
+  console.log(`Mode: ${tourMode ?? "standard"}`);
+  if (targetStops) console.log(`Target stops (override): ${targetStops}`);
+  if (durationMinutes) console.log(`Duration (override): ${durationMinutes} minutes`);
   console.log(`Language: ${language}`);
   
   // ==========================================================================
@@ -100,6 +104,7 @@ export async function generateTwoStageTour(
       durationMinutes,
       language,
       forceTheme,
+      tourMode,
     });
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);

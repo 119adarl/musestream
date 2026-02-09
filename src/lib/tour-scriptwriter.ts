@@ -67,7 +67,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { PlannedTour, PlannedStop, GuideThinking, MeaningLayers } from "./tour-planner";
+import type { PlannedTour, PlannedStop, GuideThinking, MeaningLayers, TourMode, TourModeConfig } from "./tour-planner";
+import { resolveModeConfig } from "./tour-planner";
 import { BACK_REFERENCE_PHRASES } from "./tour-memory";
 
 // =============================================================================
@@ -1008,7 +1009,7 @@ function generateLayeredContent(
  * - First sentence must NOT contain object title or gallery number
  * - If validation fails, regenerate with different hook
  */
-function generateStopScript(stop: PlannedStop, language: Language): {
+function generateStopScript(stop: PlannedStop, language: Language, modeConfig: TourModeConfig): {
   ssml: string;
   plainText: string;
   durationSec: number;
@@ -1099,13 +1100,16 @@ function generateStopScript(stop: PlannedStop, language: Language): {
   // ACT 4 — REFLECTION: Conclusion that lands the meaning
   // A short, contemplative sentence that ties the stop to the visitor's
   // life. Spoken very slowly, with a long silence after.
+  // Skipped in "quick" mode to keep the tour snappy.
   // ══════════════════════════════════════════════════════════════════════════
-  const reflection = pickStopReflection(phase, language);
+  if (modeConfig.includeReflectionAct) {
+    const reflection = pickStopReflection(phase, language);
 
-  acts.push(buildAct(
-    reflection,
-    contemplative(emphasis(reflection, "moderate")) + pause(1000),
-  ));
+    acts.push(buildAct(
+      reflection,
+      contemplative(emphasis(reflection, "moderate")) + pause(1000),
+    ));
+  }
 
   // ══════════════════════════════════════════════════════════════════════════
   // EPILOGUE — optional enrichment layers (curator insight, intuition,
@@ -1160,10 +1164,8 @@ function generateStopScript(stop: PlannedStop, language: Language): {
   // ══════════════════════════════════════════════════════════════════════════
   // COMPOSE FINAL OUTPUT
   // ══════════════════════════════════════════════════════════════════════════
-  const plainText = acts.map(a => a.plainText).join(" ");
-  const ssml = wrapSSML(acts.map(a => a.ssml).join(" "));
 
-  // Story-first validation
+  // Story-first validation (before optional deep layer, which always comes last)
   const firstPlain = acts[0]?.plainText || "";
   const validation = validateStoryFirst(firstPlain, title, language);
   if (!validation.isValid) {
@@ -1171,27 +1173,40 @@ function generateStopScript(stop: PlannedStop, language: Language): {
     console.warn(`[TourScriptwriter] Issue: ${validation.reason}`);
   }
 
-  // Estimate duration (150 wpm)
-  const wordCount = plainText.split(/\s+/).length;
-  const durationSec = Math.round((wordCount / 150) * 60);
-
-  // Build optional deeper layer script with richer SSML
+  // Build optional deeper layer script with richer SSML.
+  // In "deep" mode the deeper layer is folded into the main script
+  // so visitors don't have to opt-in; in other modes it stays optional.
   let deeperLayerSSML: string | undefined;
   let deeperLayerPlainText: string | undefined;
 
   if (layeredContent.deeperScript) {
-    deeperLayerPlainText = layeredContent.deeperScript;
-    deeperLayerSSML = wrapSSML([
-      pause(400),
-      emotionProsody(layeredContent.deeperScript, tone),
-      pause(500),
-    ].join(" "));
+    if (modeConfig.autoIncludeDeeperLayers) {
+      // Deep mode: inline the deeper layer directly into the main acts
+      acts.push(buildAct(
+        layeredContent.deeperScript,
+        breathPause() + emotionProsody(layeredContent.deeperScript, tone) + pause(600),
+      ));
+    } else {
+      // Standard / quick: keep it as a separate optional script
+      deeperLayerPlainText = layeredContent.deeperScript;
+      deeperLayerSSML = wrapSSML([
+        pause(400),
+        emotionProsody(layeredContent.deeperScript, tone),
+        pause(500),
+      ].join(" "));
+    }
   }
 
+  // Re-compose after potential deep-mode insertion
+  const finalPlainText = acts.map(a => a.plainText).join(" ");
+  const finalSSML = wrapSSML(acts.map(a => a.ssml).join(" "));
+  const finalWordCount = finalPlainText.split(/\s+/).length;
+  const finalDurationSec = Math.round((finalWordCount / 150) * 60);
+
   return {
-    ssml,
-    plainText,
-    durationSec: Math.max(durationSec, 30),
+    ssml: finalSSML,
+    plainText: finalPlainText,
+    durationSec: Math.max(finalDurationSec, 30),
     spokenLayers: layeredContent.spokenLayers,
     deeperLayerSSML,
     deeperLayerPlainText,
@@ -1275,10 +1290,26 @@ function shortenToMaxWords(text: string, maxWords: number): string {
  *   3. Theme intro — measured delivery
  *   4. Promise — lively pacing to build anticipation
  */
-function generateOpeningScript(tour: PlannedTour): { ssml: string; plainText: string } {
+function generateOpeningScript(tour: PlannedTour, modeConfig: TourModeConfig): { ssml: string; plainText: string } {
   const { opening, museum } = tour;
 
   const welcomeText = `Welcome to ${museum.name}.`;
+
+  // Quick mode: tighter opening — skip the contemplative hook delivery
+  if (tour.tourMode === "quick") {
+    const plainText = `${welcomeText} ${opening.hook} ${opening.promise}`;
+    const ssmlParts = [
+      `<prosody rate="medium">${emphasis(welcomeText, "moderate")}</prosody>`,
+      pause(400),
+      lively(opening.hook),
+      pause(300),
+      lively(opening.promise),
+      breathPause(),
+    ];
+    return { ssml: wrapSSML(ssmlParts.join(" ")), plainText };
+  }
+
+  // Standard / deep opening
   const plainText = `${welcomeText} ${opening.hook} ${opening.themeIntro} ${opening.promise}`;
 
   const ssmlParts = [
@@ -1299,6 +1330,11 @@ function generateOpeningScript(tour: PlannedTour): { ssml: string; plainText: st
     breathPause(),
   ];
 
+  // Deep mode: add an extra pause after the hook to let it settle
+  if (tour.tourMode === "deep") {
+    ssmlParts.splice(3, 0, pause(600));
+  }
+
   const ssml = wrapSSML(ssmlParts.join(" "));
   return { ssml, plainText };
 }
@@ -1311,9 +1347,22 @@ function generateOpeningScript(tour: PlannedTour): { ssml: string; plainText: st
  *   2. Present-day connection — measured, let the meaning sink in
  *   3. Thank you — warm, slow, strong emphasis to feel personal
  */
-function generateClosingScript(tour: PlannedTour): { ssml: string; plainText: string } {
+function generateClosingScript(tour: PlannedTour, modeConfig: TourModeConfig): { ssml: string; plainText: string } {
   const { closing } = tour;
 
+  // Quick mode: brief, warm goodbye — skip the reflection and connection
+  if (tour.tourMode === "quick") {
+    const plainText = `${closing.reflection} ${closing.thankyou}`;
+    const ssmlParts = [
+      soft(closing.reflection),
+      pause(500),
+      `<prosody rate="medium">${emphasis(closing.thankyou, "moderate")}</prosody>`,
+      pause(600),
+    ];
+    return { ssml: wrapSSML(ssmlParts.join(" ")), plainText };
+  }
+
+  // Standard / deep closing
   const plainText = `${closing.reflection} ${closing.presentDayConnection} ${closing.thankyou}`;
 
   const ssmlParts = [
@@ -1329,6 +1378,12 @@ function generateClosingScript(tour: PlannedTour): { ssml: string; plainText: st
     `<prosody rate="slow">${emphasis(closing.thankyou, "strong")}</prosody>`,
     pause(1500),
   ];
+
+  // Deep mode: longer pauses to let meaning resonate
+  if (tour.tourMode === "deep") {
+    ssmlParts.splice(1, 1, pause(1500)); // longer reflection pause
+    ssmlParts.push(pause(1000));          // extra silence at the end
+  }
 
   const ssml = wrapSSML(ssmlParts.join(" "));
   return { ssml, plainText };
@@ -1351,8 +1406,19 @@ function generateClosingScript(tour: PlannedTour): { ssml: string; plainText: st
  *   4. Lasting impression — slow, warm, strong — the final word
  *   5. Extended silence — the resonance after the last note
  */
-function generateFinalReflectionScript(tour: PlannedTour): { ssml: string; plainText: string } {
+function generateFinalReflectionScript(tour: PlannedTour, modeConfig: TourModeConfig): { ssml: string; plainText: string } {
   const { finalReflection } = tour;
+
+  // Quick mode: a single warm takeaway — no extended silences
+  if (tour.tourMode === "quick") {
+    const plainText = finalReflection.lastingImpression;
+    const ssmlParts = [
+      pause(600),
+      soft(emphasis(finalReflection.lastingImpression, "moderate")),
+      pause(800),
+    ];
+    return { ssml: wrapSSML(ssmlParts.join(" ")), plainText };
+  }
 
   const plainText = [
     finalReflection.universalTheme,
@@ -1362,21 +1428,21 @@ function generateFinalReflectionScript(tour: PlannedTour): { ssml: string; plain
 
   const ssmlParts = [
     // Long silence — let the tour settle before this final moment
-    pause(1500),
+    pause(tour.tourMode === "deep" ? 2000 : 1500),
 
     // Universal theme — contemplative, emphatic, full of gravity
     contemplative(emphasis(finalReflection.universalTheme, "moderate")),
-    pause(1200),
+    pause(tour.tourMode === "deep" ? 1500 : 1200),
 
     // Moment of reflection — almost whispered, private, intimate
     `<prosody rate="x-slow" volume="x-soft" pitch="-2st">${finalReflection.momentOfReflection}</prosody>`,
-    pause(1500),
+    pause(tour.tourMode === "deep" ? 2000 : 1500),
 
     // Lasting impression — warm, slow, strong — the note that lingers
     `<prosody rate="slow">${emphasis(finalReflection.lastingImpression, "strong")}</prosody>`,
 
     // Extended silence — the resonance after the last note fades
-    pause(2500),
+    pause(tour.tourMode === "deep" ? 3500 : 2500),
   ];
 
   const ssml = wrapSSML(ssmlParts.join(" "));
@@ -1397,16 +1463,17 @@ function generateFinalReflectionScript(tour: PlannedTour): { ssml: string; plain
  */
 export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
   const language = plannedTour.language;
+  const modeConfig = resolveModeConfig(plannedTour.tourMode);
   
-  console.log(`[TourScriptwriter] Writing scripts for ${plannedTour.stops.length} stops`);
+  console.log(`[TourScriptwriter] Writing scripts for ${plannedTour.stops.length} stops (mode=${plannedTour.tourMode})`);
   
   // Generate opening script
-  const opening = generateOpeningScript(plannedTour);
+  const opening = generateOpeningScript(plannedTour, modeConfig);
   console.log(`[TourScriptwriter] Opening: ${opening.plainText.split(/\s+/).length} words`);
   
   // Generate stop scripts
   const scriptedStops: ScriptedStop[] = plannedTour.stops.map((stop, index) => {
-    const script = generateStopScript(stop, language);
+    const script = generateStopScript(stop, language, modeConfig);
     
     const layerInfo = script.spokenLayers.deeper 
       ? "all-layers" 
@@ -1427,11 +1494,11 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
   });
   
   // Generate closing script
-  const closing = generateClosingScript(plannedTour);
+  const closing = generateClosingScript(plannedTour, modeConfig);
   console.log(`[TourScriptwriter] Closing: ${closing.plainText.split(/\s+/).length} words`);
   
   // Generate final reflection script (personal takeaway)
-  const finalReflection = generateFinalReflectionScript(plannedTour);
+  const finalReflection = generateFinalReflectionScript(plannedTour, modeConfig);
   console.log(`[TourScriptwriter] Final Reflection: ${finalReflection.plainText.split(/\s+/).length} words`);
   
   // Calculate total duration
