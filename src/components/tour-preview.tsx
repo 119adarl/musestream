@@ -130,13 +130,12 @@ export function TourPreview({
         }
       }
       
-      // Fallback
-      const utterance = new SpeechSynthesisUtterance(textToSpeak);
-      utterance.lang = language === "es" ? "es-ES" : language === "he" ? "he-IL" : "en-US";
-      utterance.rate = 0.85;
-      utterance.onend = () => setIsPreviewPlaying(false);
-      utterance.onerror = () => setIsPreviewPlaying(false);
-      window.speechSynthesis.speak(utterance);
+      // Browser TTS fallback is FORBIDDEN.
+      // If the neural TTS API failed, we stay silent and fall back to text-only.
+      if (process.env.NODE_ENV === "development") {
+        console.warn("[TTS] Neural preview unavailable — browser TTS is forbidden. Text-only fallback.");
+      }
+      setIsPreviewPlaying(false);
     } catch {
       setIsPreviewPlaying(false);
     }

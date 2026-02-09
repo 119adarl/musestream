@@ -79,18 +79,15 @@ function ErrorState({
 }
 
 // ── Browser TTS helper ───────────────────────────────────────────────────────
+// BROWSER TTS IS FORBIDDEN — all voice output must use the neural TTS pipeline.
+// This stub keeps call-sites compiling.  It is intentionally silent.
 
-function speakBrowserTTS(text: string, lang: string) {
-  try {
-    if (typeof window === "undefined" || !window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang === "es" ? "es-ES" : lang === "he" ? "he-IL" : "en-US";
-    u.rate = 0.85;
-    u.pitch = 1.0;
-    window.speechSynthesis.speak(u);
-  } catch {
-    /* Browser TTS unavailable */
+function speakBrowserTTS(_text: string, _lang: string) {
+  if (process.env.NODE_ENV === "development") {
+    console.warn(
+      "[TTS] Browser speechSynthesis is FORBIDDEN. " +
+      "Use the neural TTS pipeline instead. Falling back to silent / text-only.",
+    );
   }
 }
 

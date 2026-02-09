@@ -2,27 +2,27 @@
 
 /**
  * =============================================================================
- * AUDIO QUEUE HOOK
+ * AUDIO QUEUE HOOK — BROWSER TTS FULLY REMOVED
  * =============================================================================
- * 
- * WARNING: This hook uses browser speechSynthesis as fallback.
- * Browser TTS is FORBIDDEN in production per Neural TTS Only policy.
- * 
- * This hook is kept for backwards compatibility but should be replaced
- * with the neural TTS implementation in use-tour.ts where possible.
- * 
+ *
+ * Browser speechSynthesis (Web Speech API) is FORBIDDEN.
+ * All voice output MUST go through the neural TTS pipeline
+ * (ElevenLabs or other approved provider via /api/voice/*).
+ *
+ * This hook is retained for backwards API compatibility but:
+ *   - speakChunk() resolves immediately (silent/text-only)
+ *   - pause/resume/stop operate on neural audio only
+ *   - getBestVoice() always returns null
+ *
  * @deprecated Prefer using useTour().speakText() which enforces Neural TTS.
  */
 
 import { useState, useCallback, useRef, useEffect } from "react";
 import type { TTSChunk, TTSResponse } from "@/types/tour";
-import { CHUNKING_CONFIG, PACING_CONFIG, type VoicePacing } from "@/lib/voice-config";
+import { CHUNKING_CONFIG, type VoicePacing } from "@/lib/voice-config";
 
-/** Whether to show warnings for browser TTS usage */
-const WARN_BROWSER_TTS = process.env.NODE_ENV === "development";
-
-/** Whether to block browser TTS in production */
-const BLOCK_BROWSER_TTS = process.env.NODE_ENV === "production";
+// WARN_BROWSER_TTS / BLOCK_BROWSER_TTS removed — browser TTS is now
+// unconditionally forbidden in all environments.
 
 /**
  * Audio queue state
@@ -81,7 +81,7 @@ export function useAudioQueue(): UseAudioQueueReturn {
   // Refs for managing playback state
   const chunksRef = useRef<TTSChunk[]>([]);
   const prefetchedRef = useRef<Map<number, PrefetchedChunk>>(new Map());
-  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  // utteranceRef removed — SpeechSynthesisUtterance is FORBIDDEN.
   const shouldContinueRef = useRef(true);
   const isPlayingRef = useRef(false);
   const progressIntervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -93,31 +93,8 @@ export function useAudioQueue(): UseAudioQueueReturn {
       if (progressIntervalRef.current) {
         clearInterval(progressIntervalRef.current);
       }
-      if (typeof window !== "undefined" && window.speechSynthesis) {
-        window.speechSynthesis.cancel();
-      }
+      // Browser speechSynthesis cleanup removed — FORBIDDEN.
     };
-  }, []);
-
-  /**
-   * Get the best available voice
-   */
-  const getBestVoice = useCallback((): SpeechSynthesisVoice | null => {
-    if (typeof window === "undefined" || !window.speechSynthesis) return null;
-
-    const voices = window.speechSynthesis.getVoices();
-    const preferredNames = [
-      "Samantha", "Karen", "Daniel",
-      "Google US English", "Google UK English Female",
-      "Microsoft Zira", "Microsoft David",
-    ];
-
-    for (const name of preferredNames) {
-      const voice = voices.find((v) => v.name.includes(name));
-      if (voice) return voice;
-    }
-
-    return voices.find((v) => v.lang.startsWith("en")) || null;
   }, []);
 
   /**
@@ -146,77 +123,20 @@ export function useAudioQueue(): UseAudioQueueReturn {
   }, []);
 
   /**
-   * Speak a single chunk
-   * 
-   * WARNING: Uses browser speechSynthesis which is FORBIDDEN in production.
-   * This should only be used in development when no neural TTS is available.
+   * Speak a single chunk — BROWSER TTS FORBIDDEN
+   *
+   * All audio must come from the neural TTS pipeline.  This stub resolves
+   * immediately so the queue advances without producing robotic audio.
    */
-  const speakChunk = useCallback((chunk: TTSChunk): Promise<void> => {
-    return new Promise((resolve, reject) => {
-      if (typeof window === "undefined" || !window.speechSynthesis) {
-        reject(new Error("Speech synthesis not available"));
-        return;
-      }
-      
-      // Block browser TTS in production
-      if (BLOCK_BROWSER_TTS) {
-        console.error("[AudioQueue] ✗ FORBIDDEN: Browser TTS blocked in production");
-        resolve(); // Don't play audio, just continue
-        return;
-      }
-      
-      // Warn in development
-      if (WARN_BROWSER_TTS) {
-        console.warn("[AudioQueue] ⚠️ Using browser TTS (FORBIDDEN in production)");
-      }
-
-      const utterance = new SpeechSynthesisUtterance(chunk.text);
-      utteranceRef.current = utterance;
-
-      // Apply pacing (including noisy environment settings)
-      const pacingConfig = PACING_CONFIG[pacing] || PACING_CONFIG.normal;
-      utterance.rate = pacingConfig.rate;
-      utterance.pitch = pacingConfig.pitch || 1.0;
-      utterance.volume = pacingConfig.volume || 1.0;
-
-      // Set voice
-      const voice = getBestVoice();
-      if (voice) {
-        utterance.voice = voice;
-      }
-
-      // Track progress
-      const estimatedDuration = chunk.durationSec * 1000;
-      const startTime = Date.now();
-      
-      progressIntervalRef.current = setInterval(() => {
-        const elapsed = Date.now() - startTime;
-        const progress = Math.min(elapsed / estimatedDuration, 1);
-        setChunkProgress(progress);
-      }, 100);
-
-      utterance.onend = () => {
-        if (progressIntervalRef.current) {
-          clearInterval(progressIntervalRef.current);
-        }
-        setChunkProgress(1);
-        resolve();
-      };
-
-      utterance.onerror = (event) => {
-        if (progressIntervalRef.current) {
-          clearInterval(progressIntervalRef.current);
-        }
-        if (event.error !== "canceled") {
-          reject(new Error(`Speech error: ${event.error}`));
-        } else {
-          resolve();
-        }
-      };
-
-      window.speechSynthesis.speak(utterance);
-    });
-  }, [pacing, getBestVoice]);
+  const speakChunk = useCallback((_chunk: TTSChunk): Promise<void> => {
+    if (process.env.NODE_ENV === "development") {
+      console.warn(
+        "[AudioQueue] Browser speechSynthesis is FORBIDDEN. " +
+        "Chunk resolves silently — use neural TTS via /api/voice/tts instead.",
+      );
+    }
+    return Promise.resolve();
+  }, []);
 
   /**
    * Process the chunk queue
@@ -265,11 +185,8 @@ export function useAudioQueue(): UseAudioQueueReturn {
   const loadAndPlay = useCallback(async (text: string, stopId?: string) => {
     setState("loading");
     
-    // Stop any current playback
+    // Stop any current playback (browser speechSynthesis removed — forbidden)
     shouldContinueRef.current = false;
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
 
     try {
       // Fetch chunks from TTS API
@@ -308,9 +225,8 @@ export function useAudioQueue(): UseAudioQueueReturn {
    * Pause playback
    */
   const pause = useCallback(() => {
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.pause();
-    }
+    // Browser speechSynthesis.pause() removed — forbidden.
+    // Neural audio pausing is handled at a higher level.
     if (progressIntervalRef.current) {
       clearInterval(progressIntervalRef.current);
     }
@@ -321,9 +237,7 @@ export function useAudioQueue(): UseAudioQueueReturn {
    * Resume playback
    */
   const resume = useCallback(() => {
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.resume();
-    }
+    // Browser speechSynthesis.resume() removed — forbidden.
     setState("playing");
   }, []);
 
@@ -337,10 +251,7 @@ export function useAudioQueue(): UseAudioQueueReturn {
     if (progressIntervalRef.current) {
       clearInterval(progressIntervalRef.current);
     }
-    
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
+    // Browser speechSynthesis.cancel() removed — forbidden.
 
     chunksRef.current = [];
     prefetchedRef.current.clear();
@@ -354,10 +265,8 @@ export function useAudioQueue(): UseAudioQueueReturn {
    * Skip to next chunk
    */
   const skipToNext = useCallback(() => {
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
-    // The onend handler will trigger the next chunk
+    // Browser speechSynthesis.cancel() removed — forbidden.
+    // Neural audio skip is handled at a higher level.
   }, []);
 
   /**

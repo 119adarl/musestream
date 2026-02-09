@@ -27,7 +27,9 @@ import {
 import {
   GUIDE_CHARACTERS,
   ENGLISH_GUIDE_VOICES,
+  getPhaseVoiceModulation,
   type GuideCharacter,
+  type NarrativePhase,
 } from "./guide-characters";
 
 import { validateSSML } from "./ssml-builder";
@@ -64,7 +66,7 @@ export interface QualityCheck {
   name: string;
   
   /** Check category */
-  category: "provider" | "ssml" | "voice-uniqueness" | "configuration";
+  category: "provider" | "ssml" | "voice-uniqueness" | "configuration" | "expressiveness";
   
   /** Whether check passed */
   passed: boolean;
@@ -316,6 +318,152 @@ function checkNoBrowserTTSPatterns(): QualityCheck {
   };
 }
 
+/**
+ * Check 6: Perceptual quality — reject flat/robotic voices
+ *
+ * This validates that each guide character's voice settings meet minimum
+ * expressiveness thresholds.  A voice that sounds robotic has:
+ *   - Stability too high (> 0.75) → monotone cadence
+ *   - Style too low (< 0.30) → flat intonation
+ *   - Pause multiplier too low (< 1.0) → rushed, no natural pauses
+ *   - Rate too high (> 1.05) → no intonation variation room
+ *
+ * Any character failing these thresholds is REJECTED as perceptually robotic.
+ */
+function checkPerceptualExpressiveness(): QualityCheck {
+  const failures: {
+    character: GuideCharacter;
+    reason: string;
+  }[] = [];
+
+  for (const [id, info] of Object.entries(GUIDE_CHARACTERS) as [GuideCharacter, typeof GUIDE_CHARACTERS[GuideCharacter]][]) {
+    const vs = info.voiceSettings;
+    const ss = info.ssmlStyle;
+
+    // Stability must be low enough to allow natural variation
+    if (vs.stability > 0.75) {
+      failures.push({
+        character: id,
+        reason: `stability ${vs.stability} > 0.75 (too monotone)`,
+      });
+    }
+
+    // Style must be high enough for expressive prosody
+    if (vs.style < 0.30) {
+      failures.push({
+        character: id,
+        reason: `style ${vs.style} < 0.30 (too flat)`,
+      });
+    }
+
+    // Pause multiplier must provide natural breathing room
+    if (ss.pauseMultiplier < 1.0) {
+      failures.push({
+        character: id,
+        reason: `pauseMultiplier ${ss.pauseMultiplier} < 1.0 (rushed, no natural pauses)`,
+      });
+    }
+
+    // Speaking rate must leave room for intonation variation
+    if (ss.rate > 1.05) {
+      failures.push({
+        character: id,
+        reason: `rate ${ss.rate} > 1.05 (too fast for natural cadence)`,
+      });
+    }
+
+    // Speaker boost should be enabled for clarity and presence
+    if (!vs.use_speaker_boost) {
+      failures.push({
+        character: id,
+        reason: `use_speaker_boost is false (voice lacks presence)`,
+      });
+    }
+  }
+
+  if (failures.length > 0) {
+    return {
+      name: "perceptual-expressiveness",
+      category: "expressiveness",
+      passed: false,
+      severity: "error",
+      message: `REJECTED: ${failures.length} voice setting(s) fail perceptual quality thresholds (would sound robotic/flat).`,
+      details: {
+        failures,
+        thresholds: {
+          maxStability: 0.75,
+          minStyle: 0.30,
+          minPauseMultiplier: 1.0,
+          maxRate: 1.05,
+          requireSpeakerBoost: true,
+        },
+      },
+    };
+  }
+
+  return {
+      name: "perceptual-expressiveness",
+      category: "expressiveness",
+      passed: true,
+    severity: "info",
+    message: `✓ All ${Object.keys(GUIDE_CHARACTERS).length} voices pass perceptual expressiveness thresholds.`,
+    details: {
+      characters: Object.entries(GUIDE_CHARACTERS).map(([id, info]) => ({
+        id,
+        stability: info.voiceSettings.stability,
+        style: info.voiceSettings.style,
+        rate: info.ssmlStyle.rate,
+        pauseMultiplier: info.ssmlStyle.pauseMultiplier,
+      })),
+    },
+  };
+}
+
+/**
+ * Check 7: Phase modulation diversity — reject characters whose voice
+ * doesn't change across narrative phases.
+ *
+ * A truly expressive voice MUST modulate differently for orientation vs
+ * climax.  If all phases produce identical deltas, the voice is monotone
+ * across the tour.
+ */
+function checkPhaseModulationDiversity(): QualityCheck {
+  const flatCharacters: GuideCharacter[] = [];
+  const phases: NarrativePhase[] = [
+    "orientation", "rising", "climax", "reflection",
+  ];
+
+  for (const id of Object.keys(GUIDE_CHARACTERS) as GuideCharacter[]) {
+    const deltas = phases.map((p) => getPhaseVoiceModulation(id, p));
+    // Check that at least one delta dimension varies across phases
+    const stabilityRange = Math.max(...deltas.map(d => d.stabilityDelta)) - Math.min(...deltas.map(d => d.stabilityDelta));
+    const styleRange = Math.max(...deltas.map(d => d.styleDelta)) - Math.min(...deltas.map(d => d.styleDelta));
+
+    if (stabilityRange < 0.05 && styleRange < 0.05) {
+      flatCharacters.push(id);
+    }
+  }
+
+  if (flatCharacters.length > 0) {
+    return {
+      name: "phase-modulation-diversity",
+      category: "expressiveness",
+      passed: false,
+      severity: "error",
+      message: `REJECTED: Characters ${flatCharacters.join(", ")} have no meaningful voice modulation across narrative phases (would sound monotone throughout tour).`,
+      details: { flatCharacters },
+    };
+  }
+
+  return {
+      name: "phase-modulation-diversity",
+      category: "expressiveness",
+      passed: true,
+    severity: "info",
+    message: `✓ All characters have diverse phase modulation.`,
+  };
+}
+
 // =============================================================================
 // MAIN QUALITY GATE
 // =============================================================================
@@ -349,6 +497,8 @@ export function runTTSQualityGate(options: {
   checks.push(checkVoiceUniqueness());
   checks.push(checkProviderConfigured());
   checks.push(checkNoBrowserTTSPatterns());
+  checks.push(checkPerceptualExpressiveness());
+  checks.push(checkPhaseModulationDiversity());
   
   // Collect failures and warnings
   const failures = checks

@@ -110,19 +110,25 @@ function StepIndicator({ currentStep }: { currentStep: Step }) {
 
 // ── Guide voice helpers ──────────────────────────────────────────────────────
 
-/** Speak text instantly via the browser's built-in TTS (zero network latency). */
-function speakBrowserTTS(text: string, lang: string) {
-  try {
-    if (typeof window === "undefined" || !window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang === "es" ? "es-ES" : lang === "he" ? "he-IL" : "en-US";
-    u.rate = 0.85;
-    u.pitch = 1.0;
-    window.speechSynthesis.speak(u);
-  } catch {
-    /* Browser TTS unavailable — visual-only fallback */
+/**
+ * BROWSER TTS IS FORBIDDEN.
+ *
+ * All voice output MUST go through the approved neural TTS pipeline
+ * (ElevenLabs or other approved provider).  This stub exists only so
+ * call-sites compile — it intentionally does nothing.
+ *
+ * If a neural voice is unavailable, the UI falls back to text-only
+ * display.  Silent is better than robotic.
+ */
+function speakBrowserTTS(_text: string, _lang: string) {
+  if (process.env.NODE_ENV === "development") {
+    console.warn(
+      "[TTS] Browser speechSynthesis is FORBIDDEN. " +
+      "Use the neural TTS pipeline via /api/voice/* endpoints instead. " +
+      "Falling back to silent / text-only mode.",
+    );
   }
+  // Intentionally empty — never call window.speechSynthesis
 }
 
 const LAUNCH_GREETINGS: Record<string, Record<string, string>> = {
@@ -227,10 +233,11 @@ function TourLaunchOverlay({
   const thinkingPhrases =
     THINKING_PHRASES[guideCharacter] || THINKING_PHRASES.warm;
 
-  // Cancel browser TTS on unmount
+  // Browser TTS cleanup removed — FORBIDDEN.
+  // Neural audio cleanup happens via the TTS pipeline.
   useEffect(() => {
     return () => {
-      try { window.speechSynthesis?.cancel(); } catch { /* noop */ }
+      // no-op: browser speechSynthesis never started
     };
   }, []);
 
@@ -290,7 +297,7 @@ function TourLaunchOverlay({
   useEffect(() => {
     if (buildState.step === "error" && phase !== "error") {
       setPhase("error");
-      try { window.speechSynthesis?.cancel(); } catch { /* noop */ }
+      // Browser speechSynthesis cancel removed — FORBIDDEN (never started).
     }
   }, [buildState.step, phase]);
 

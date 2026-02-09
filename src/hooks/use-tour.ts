@@ -15,7 +15,6 @@ import {
   shouldOfferEmotionalPrompt, 
   type EmotionalState 
 } from "@/lib/emotional-awareness";
-import { getBestBrowserVoice } from "@/lib/tts/browser-provider";
 import type { GuideCharacterType } from "@/lib/tts/types";
 
 /**
@@ -57,11 +56,8 @@ import type { GuideCharacterType } from "@/lib/tts/types";
  * because a premium feature is unavailable.
  */
 
-/** Whether to block browser TTS entirely (production) */
-const BLOCK_BROWSER_TTS = process.env.NODE_ENV === "production";
-
-/** Whether to show warnings for browser TTS (dev) */
-const WARN_BROWSER_TTS = process.env.NODE_ENV === "development";
+// Browser TTS is unconditionally forbidden in ALL environments.
+// BLOCK_BROWSER_TTS / WARN_BROWSER_TTS constants removed — no longer needed.
 
 /**
  * TTS Provider Information (for dev banner)
@@ -170,7 +166,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   // TTS provider info for dev banner
   const [ttsProviderInfo, setTtsProviderInfo] = useState<TTSProviderInfo | null>(null);
 
-  const speechSynthRef = useRef<SpeechSynthesisUtterance | null>(null);
+  // Browser speechSynthesis ref removed — FORBIDDEN.  All audio goes through
+  // the neural TTS pipeline and plays via the audioPlayerRef <audio> element.
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const autoStartTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const chunkQueueRef = useRef<TTSChunk[]>([]);
@@ -187,16 +184,15 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
 
   const currentStop = visitPlan?.stops[currentStopIndex] ?? null;
 
-  // Clean up on unmount
+  // Clean up on unmount — stop neural audio, clear timers
   useEffect(() => {
     return () => {
       if (autoStartTimeoutRef.current) {
         clearTimeout(autoStartTimeoutRef.current);
       }
       shouldContinueRef.current = false;
-      if (typeof window !== "undefined" && window.speechSynthesis) {
-        window.speechSynthesis.cancel();
-      }
+      // Neural audio cleanup is handled by stopAudioPlayback via audioPlayerRef.
+      // Browser speechSynthesis is FORBIDDEN and never started.
     };
   }, []);
 
@@ -223,13 +219,13 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     }
   }, []);
 
-  /**
-   * Get the best available voice for natural speech (language-aware)
-   * Now uses the centralized browser provider for consistent voice selection
-   */
-  const getBestVoice = useCallback((lang: Language = "en"): SpeechSynthesisVoice | null => {
-    return getBestBrowserVoice(lang);
-  }, []);
+  // =========================================================================
+  // BROWSER VOICE SELECTION — FORBIDDEN
+  // =========================================================================
+  // getBestVoice / getBestBrowserVoice removed.  All voice output MUST go
+  // through the neural TTS pipeline (ElevenLabs / approved provider).
+  // If neural audio is unavailable, the tour falls back to text-only mode.
+  // =========================================================================
 
   /**
    * Play audio from base64 data (for ElevenLabs/premium TTS)
@@ -355,50 +351,23 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   }, [handleContemplativePause]);
   
   /**
-   * Speak a single utterance (internal helper)
+   * Speak a single utterance — BROWSER TTS FORBIDDEN
+   *
+   * This function previously used window.speechSynthesis.  That is now
+   * prohibited.  In the dev-only fallback path that calls this, we log a
+   * warning and resolve immediately so the tour stays interactive in
+   * text-only mode rather than silently using a robotic system voice.
    */
-  const speakSingleUtterance = useCallback((text: string): Promise<void> => {
-    return new Promise((resolve, reject) => {
-      if (typeof window === "undefined" || !window.speechSynthesis) {
-        reject(new Error("Speech synthesis not available"));
-        return;
-      }
-
-      const utterance = new SpeechSynthesisUtterance(text);
-      speechSynthRef.current = utterance;
-
-      // Apply pacing rate
-      utterance.rate = PACING_RATES[pacing];
-      utterance.pitch = 1.0;
-      utterance.volume = 1.0;
-
-      // Set voice (language-aware)
-      const voice = getBestVoice(language);
-      if (voice) {
-        utterance.voice = voice;
-      }
-
-      utterance.onend = () => {
-        resolve();
-      };
-
-      utterance.onerror = (event) => {
-        if (event.error === "canceled") {
-          resolve();
-        } else if (event.error === "not-allowed") {
-          // Browser blocked speech — no user gesture on this page yet.
-          // Resolve silently so the tour stays in "ready" state and
-          // the user can tap to start manually.
-          console.warn("[TTS] Speech blocked by browser (no user gesture). Tap to start.");
-          resolve();
-        } else {
-          reject(new Error(`Speech error: ${event.error}`));
-        }
-      };
-
-      window.speechSynthesis.speak(utterance);
-    });
-  }, [pacing, getBestVoice]);
+  const speakSingleUtterance = useCallback((_text: string): Promise<void> => {
+    if (process.env.NODE_ENV === "development") {
+      console.warn(
+        "[TTS] Browser speechSynthesis is FORBIDDEN. " +
+        "Chunk-based playback requires the neural TTS pipeline. " +
+        "Resolving silently — tour continues in text-only mode.",
+      );
+    }
+    return Promise.resolve();
+  }, []);
 
   /**
    * Process the chunk queue sequentially with pauses
@@ -466,12 +435,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     setTotalChunks(0);
     setIsInterrupted(false);
 
-    // Stop browser TTS
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
-
-    // Stop premium audio playback
+    // Stop neural audio playback (browser TTS is forbidden and never started)
     stopAudioPlayback();
 
     setState("ready");
@@ -534,47 +498,26 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       }
 
       // =========================================================================
-      // BROWSER TTS FALLBACK - FORBIDDEN IN PRODUCTION
+      // BROWSER TTS IS UNCONDITIONALLY FORBIDDEN — ALL ENVIRONMENTS
       // =========================================================================
-      
-      // Update TTS provider info to show forbidden browser TTS
+      // If neural audio was not returned, fall back to text-only mode.
+      // Never fall back to browser speechSynthesis.
+
       setTtsProviderInfo({
         provider: "browser",
-        providerName: "Browser Web Speech API",
+        providerName: "NONE — Text-only mode",
         isNeural: false,
         isForbidden: true,
         isPremium: false,
         lastUsed: new Date(),
       });
-      
-      if (BLOCK_BROWSER_TTS) {
-        // In production, reject browser TTS entirely.
-        // FREE-ACCESS GUARANTEE: The tour continues in text-only mode.
-        // Core narrative, navigation, and engagement prompts remain fully
-        // accessible. Premium neural TTS is an enhancement, not a gate.
-        console.error("[Tour] ✗ FORBIDDEN: Browser TTS blocked in production");
-        console.error("[Tour] Set ELEVENLABS_API_KEY for premium audio — tour continues as text-only");
-        setState("ready");
-        return;
-      }
-      
-      if (WARN_BROWSER_TTS) {
-        console.warn("═══════════════════════════════════════════════════════════");
-        console.warn("⚠️  FORBIDDEN TTS PROVIDER: Browser Web Speech API");
-        console.warn("═══════════════════════════════════════════════════════════");
-        console.warn("Browser TTS is FORBIDDEN for production use.");
-        console.warn("Set ELEVENLABS_API_KEY environment variable.");
-        console.warn("Using browser TTS in dev mode only.");
-        console.warn("═══════════════════════════════════════════════════════════");
-      }
-      
-      // Dev-only: Use browser TTS with chunks
-      console.log("[Tour] ⚠️ Using browser TTS fallback (DEV ONLY)");
-      chunkQueueRef.current = data.chunks;
-      setTotalChunks(data.chunks.length);
-      setCurrentChunkIndex(0);
 
-      await processChunkQueue(0);
+      console.error(
+        "[Tour] Neural TTS returned no audio. " +
+        "Browser TTS is FORBIDDEN. Tour continues in text-only mode. " +
+        "Set ELEVENLABS_API_KEY for neural voice.",
+      );
+      setState("ready");
     } catch (err) {
       console.error("TTS error:", err);
       setState("ready");
@@ -585,12 +528,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
    * Interrupt current narration to answer a question
    */
   const interruptForQuestion = useCallback(async (question: string) => {
-    // Pause current speech (browser TTS)
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
-    
-    // Pause premium audio
+    // Stop neural audio (browser TTS is forbidden and never started)
     stopAudioPlayback();
 
     // Save current state for resuming
@@ -797,27 +735,21 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
 
   /**
    * Auto-start speaking when plan is loaded (embodied arrival)
-   * NOTE: Browser security requires user gesture before speech synthesis.
-   * Auto-start only works if user has already interacted with the page.
+   * Uses the neural TTS pipeline (via speakCurrentStop → /api/voice/tts).
+   * Browser speechSynthesis gesture check removed — neural audio plays via
+   * <audio> element which has the same autoplay restrictions but does not
+   * rely on the forbidden Web Speech API.
    */
   useEffect(() => {
     if (visitPlan && autoStart && !hasAutoStartedRef.current && state === "ready") {
       hasAutoStartedRef.current = true;
-      
-      // Check if we have user gesture permission (speech synthesis test)
-      // Some browsers block speech without user interaction
-      const testUtterance = new SpeechSynthesisUtterance("");
-      testUtterance.volume = 0;
-      
-      // Try to speak - if it fails due to no user gesture, we'll need manual start
+
       try {
-        // Auto-start voice within 5 seconds (requirement from AGENTS.md)
-        // This will only work if user has already clicked/tapped on the page
+        // Auto-start voice within 500 ms (requirement from AGENTS.md)
         autoStartTimeoutRef.current = setTimeout(() => {
           if (visitPlan.stops.length > 0) {
             speakCurrentStop().catch((err) => {
-              console.log("[Tour] Auto-start blocked by browser, waiting for user gesture:", err.message);
-              // Reset state so user can manually start
+              console.log("[Tour] Auto-start blocked, waiting for user gesture:", err.message);
               setState("ready");
               hasAutoStartedRef.current = false;
             });
@@ -994,16 +926,24 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   }, [visitPlan, currentStopIndex, stopSpeaking, onStopIndexChange]);
 
   /**
-   * Toggle play/pause
+   * Toggle play/pause — neural audio only (browser TTS forbidden)
    */
   const togglePlayPause = useCallback(() => {
-    if (typeof window === "undefined" || !window.speechSynthesis) return;
+    if (typeof window === "undefined") return;
 
     if (state === "speaking") {
-      window.speechSynthesis.pause();
+      // Pause neural audio element
+      if (audioPlayerRef.current) {
+        audioPlayerRef.current.pause();
+      }
       setState("paused");
     } else if (state === "paused") {
-      window.speechSynthesis.resume();
+      // Resume neural audio element
+      if (audioPlayerRef.current) {
+        audioPlayerRef.current.play().catch(() => {
+          // If resume fails, stay paused
+        });
+      }
       setState("speaking");
     } else if (state === "ready" && currentStop) {
       speakCurrentStop();

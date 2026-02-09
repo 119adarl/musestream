@@ -8,11 +8,11 @@
  * has room to modulate naturally across narrative phases (orientation → rising
  * → climax → reflection).
  *
- * Core Personas:
- *   1. Storyteller   — dramatic, emotionally vivid, brings art to life
- *   2. Expert Docent  — authoritative yet warm, measured delivery
- *   3. Casual Companion — conversational, like a trusted friend
- *   4. Energetic Friend — upbeat, engaging, great for kids/groups
+ * Core Personas (REQUIRED — these names are user-facing in onboarding):
+ *   1. Professional Docent  — authoritative yet warm, measured delivery
+ *   2. Warm Storyteller     — dramatic, emotionally vivid, brings art to life
+ *   3. Calm Reflective      — contemplative, unhurried, meditative warmth
+ *   4. Energetic Guide      — upbeat, engaging, great for kids/groups
  *
  * Per-phase modulation (`getPhaseVoiceModulation`):
  *   The voice settings shift automatically depending on narrative phase so that
@@ -178,55 +178,55 @@ export interface GuideCharacterInfo {
  */
 export const GUIDE_CHARACTERS: Record<GuideCharacter, GuideCharacterInfo> = {
   // =========================================================================
-  // CASUAL COMPANION (Default) — conversational, warm, a trusted friend
+  // CALM REFLECTIVE (Default) — contemplative, unhurried, meditative warmth
   // =========================================================================
   warm: {
     id: "warm",
     name: {
-      en: "Casual Companion",
-      es: "Compañero Casual",
-      he: "מלווה ידידותי",
+      en: "Calm Reflective",
+      es: "Reflexivo Tranquilo",
+      he: "רגוע והרהורי",
     },
     tagline: {
-      en: "Like a trusted friend",
-      es: "Como un amigo de confianza",
-      he: "כמו חבר אמין",
+      en: "Contemplative & unhurried",
+      es: "Contemplativo y pausado",
+      he: "מתבונן ולא ממהר",
     },
     description: {
-      en: "Relaxed, conversational tone — like a close friend sharing their favourite places with you. Natural laughs, small asides, personal warmth.",
-      es: "Tono relajado y conversacional — como un amigo cercano compartiendo sus lugares favoritos contigo.",
-      he: "טון רגוע ושיחתי — כמו חבר קרוב שמשתף איתך את המקומות האהובים עליו.",
+      en: "A gentle, contemplative voice that lets art breathe. Unhurried pacing, warm silences, and meditative reflections that invite you to look deeper.",
+      es: "Una voz suave y contemplativa que deja respirar al arte. Ritmo pausado, silencios cálidos y reflexiones meditativas.",
+      he: "קול עדין והרהורי שנותן לאמנות לנשום. קצב רגוע, שתיקות חמות והרהורים מדיטטיביים.",
     },
-    emoji: "☀️",
-    voicePersonality: "warm",
+    emoji: "🌙",
+    voicePersonality: "calm",
     preferredGender: "female",
     voiceSettings: {
-      stability: 0.52,         // ↓ from 0.70 — allow natural variation
+      stability: 0.52,         // Low — allow natural variation
       similarity_boost: 0.75,
-      style: 0.65,             // ↑ from 0.50 — more lively intonation
+      style: 0.65,             // Expressive but gentle
       use_speaker_boost: true,
     },
     ssmlStyle: {
-      rate: 0.87,              // Unhurried, gentle pace
-      pitch: "+2%",            // Slightly higher for friendliness
+      rate: 0.82,              // Unhurried, meditative pace
+      pitch: "+1%",            // Soft, neutral
       volume: "medium",
       emphasisLevel: "moderate",
-      pauseMultiplier: 1.4,    // Generous pauses — let thoughts land
+      pauseMultiplier: 1.6,    // Extra generous pauses — contemplative
       addContemplativePauses: true,
-      wordsPerMinute: 125,     // Slower, more intimate
+      wordsPerMinute: 115,     // Slowest — lets silence work
     },
-    bestFor: ["solo visitors", "first-time museumgoers", "relaxed visits"],
+    bestFor: ["solo visitors", "reflective experiences", "meditation-like visits"],
   },
 
   // =========================================================================
-  // EXPERT DOCENT — authoritative yet warm, measured delivery
+  // PROFESSIONAL DOCENT — authoritative yet warm, measured delivery
   // =========================================================================
   professional: {
     id: "professional",
     name: {
-      en: "Expert Docent",
-      es: "Docente Experto",
-      he: "מדריך מומחה",
+      en: "Professional Docent",
+      es: "Docente Profesional",
+      he: "מדריך מקצועי",
     },
     tagline: {
       en: "Authoritative & insightful",
@@ -260,14 +260,14 @@ export const GUIDE_CHARACTERS: Record<GuideCharacter, GuideCharacterInfo> = {
   },
 
   // =========================================================================
-  // THE STORYTELLER — dramatic, emotionally vivid
+  // WARM STORYTELLER — dramatic, emotionally vivid, warm
   // =========================================================================
   storyteller: {
     id: "storyteller",
     name: {
-      en: "The Storyteller",
-      es: "El Narrador",
-      he: "מספר הסיפורים",
+      en: "Warm Storyteller",
+      es: "Narrador Cálido",
+      he: "מספר סיפורים חם",
     },
     tagline: {
       en: "Dramatic & expressive",
@@ -301,14 +301,14 @@ export const GUIDE_CHARACTERS: Record<GuideCharacter, GuideCharacterInfo> = {
   },
 
   // =========================================================================
-  // ENERGETIC FRIEND — upbeat, great for families
+  // ENERGETIC GUIDE — upbeat, great for families
   // =========================================================================
   enthusiastic: {
     id: "enthusiastic",
     name: {
-      en: "Energetic Friend",
-      es: "Amigo Energético",
-      he: "חבר נמרץ",
+      en: "Energetic Guide",
+      es: "Guía Energético",
+      he: "מדריך נמרץ",
     },
     tagline: {
       en: "Fun & engaging",
@@ -458,17 +458,17 @@ export function createVoiceProfileForCharacter(
 /**
  * Get preview sample text for a character (varies by personality).
  * These samples are designed to SHOW the persona's voice:
- *   - Storyteller: dramatic scene, emotional peaks
- *   - Expert Docent: insight + pause + reveal
- *   - Casual Companion: chatty, personal asides
- *   - Energetic Friend: exclamatory, questions
+ *   - Professional Docent: insight + pause + reveal
+ *   - Warm Storyteller: dramatic scene, emotional peaks
+ *   - Calm Reflective: meditative, silence-aware, unhurried
+ *   - Energetic Guide: exclamatory, questions, discovery
  */
 export function getPreviewTextForCharacter(character: GuideCharacter, language: Language = "en"): string {
   const samples: Record<GuideCharacter, Record<Language, string>> = {
     warm: {
-      en: "Stand here with me a moment... See that light on the brushstrokes? That's what I love about this one. It's like the painting is still warm.",
-      es: "Quédate aquí conmigo un momento... ¿Ves esa luz en las pinceladas? Eso es lo que me encanta. Es como si el cuadro aún estuviera cálido.",
-      he: "עמוד כאן איתי רגע... רואה את האור על המכחול? זה מה שאני אוהב כאן. כאילו הציור עדיין חם.",
+      en: "Take a breath... and just look. Let the silence settle. Notice how the light rests on the surface, how the colours seem to hum. There's no rush. Some things only reveal themselves when you slow down.",
+      es: "Respira... y solo mira. Deja que el silencio se asiente. Nota cómo la luz descansa sobre la superficie. No hay prisa. Algunas cosas solo se revelan cuando desaceleras.",
+      he: "קח נשימה... ופשוט הסתכל. תן לשקט לשקוע. שים לב איך האור נח על המשטח. אין לאן למהר. יש דברים שנחשפים רק כשמאטים.",
     },
     professional: {
       en: "Notice the composition here. The artist breaks every rule of the academy... deliberately. That diagonal? It pulls your eye exactly where he wants it. Masterful.",
