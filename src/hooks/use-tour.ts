@@ -30,6 +30,31 @@ import type { GuideCharacterType } from "@/lib/tts/types";
  *   - Show clear error in dev mode
  *   - Offer text-only mode
  *   - NEVER silently use browser TTS
+ *
+ * =============================================================================
+ * FREE-ACCESS GUARANTEE
+ * =============================================================================
+ *
+ * The tour MUST start and remain navigable regardless of:
+ *   - Premium TTS availability (ElevenLabs key missing → text-only mode)
+ *   - High-res image CDN status (fallback to low-res or no image)
+ *   - Network quality (offline cache provides core content)
+ *
+ * Core content that is ALWAYS free:
+ *   - Guide narration (plain text + SSML)
+ *   - Navigation instructions
+ *   - Engagement prompts and related stories
+ *   - Story hooks and deeper layers
+ *
+ * Premium enhancements (gracefully hidden when unavailable):
+ *   - Neural TTS voices (ElevenLabs)
+ *   - High-res zoomable images
+ *   - Audio downloads
+ *   - Offline bundles
+ *   - AR overlays
+ *
+ * Rule: NEVER block tour start, stop navigation, or hide narrative content
+ * because a premium feature is unavailable.
  */
 
 /** Whether to block browser TTS entirely (production) */
@@ -521,11 +546,13 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       });
       
       if (BLOCK_BROWSER_TTS) {
-        // In production, reject browser TTS entirely
+        // In production, reject browser TTS entirely.
+        // FREE-ACCESS GUARANTEE: The tour continues in text-only mode.
+        // Core narrative, navigation, and engagement prompts remain fully
+        // accessible. Premium neural TTS is an enhancement, not a gate.
         console.error("[Tour] ✗ FORBIDDEN: Browser TTS blocked in production");
-        console.error("[Tour] Set ELEVENLABS_API_KEY environment variable");
+        console.error("[Tour] Set ELEVENLABS_API_KEY for premium audio — tour continues as text-only");
         setState("ready");
-        // Don't throw - just show text without audio
         return;
       }
       
@@ -758,7 +785,10 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       // Process chunks sequentially (start from beginning)
       await processChunkQueue(0);
     } catch (err) {
-      console.error("TTS error:", err);
+      // FREE-ACCESS GUARANTEE: TTS failure never blocks the tour.
+      // The visitor still has full access to text transcripts, navigation,
+      // and all interactive prompts. Audio is an enhancement, not a gate.
+      console.error("[Tour] TTS error (tour remains accessible via text):", err);
       setState("ready");
     }
   }, [currentStop, visitPlan, currentStopIndex, language, voiceStyle, pacing, processChunkQueue]);
@@ -842,6 +872,16 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
           (data as { error?: string }).error ||
           "Tour generation did not produce a valid plan.",
         );
+      }
+
+      // FREE-ACCESS GUARANTEE: Log access policy. The tour starts
+      // regardless of premium availability — premium features are
+      // enhancements that are gracefully hidden when unavailable.
+      const policy = data.visitPlan.accessPolicy;
+      if (policy) {
+        console.log(`[Tour] Access policy: ${policy.accessSummary}`);
+        console.log(`[Tour]   Free features: ${policy.freeFeatures.join(", ")}`);
+        console.log(`[Tour]   Premium available: ${policy.premiumAvailable}`);
       }
 
       loadPlan(data.visitPlan);

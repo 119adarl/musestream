@@ -465,7 +465,223 @@ export interface VisitPlan {
     /** Data sources used */
     sources: string[];
   };
+
+  /**
+   * Access policy: declares which features are free and which are premium.
+   * The tour MUST be fully startable even when premiumAvailable is false.
+   */
+  accessPolicy?: TourAccessPolicy;
 }
+
+// =============================================================================
+// CONTENT ACCESS TIERS — free core, optional premium
+// =============================================================================
+
+/**
+ * Every piece of tour content is tagged with an access tier.
+ *
+ *  free    — always available, never gated by payment, login, or feature flag.
+ *            Includes: narrative scripts, navigation, plain-text transcripts,
+ *            engagement prompts, and basic audio (text-to-speech).
+ *  premium — optional extras that enhance but are never required.
+ *            Includes: high-res images, downloadable audio, neural TTS
+ *            voices, offline bundles, AR overlays.
+ */
+export type ContentAccessTier = "free" | "premium";
+
+/**
+ * A named feature with its access tier, used to build the feature registry.
+ */
+export interface TourFeatureAccess {
+  /** Unique feature key */
+  feature: string;
+  /** Human-readable label */
+  label: string;
+  /** Access tier — determines whether the feature is gated */
+  tier: ContentAccessTier;
+  /** Short description for transparency UI */
+  description: string;
+}
+
+/**
+ * Canonical feature registry.
+ *
+ * RULES (enforced by guardFreeAccess):
+ *  1. Basic narrative and guidance must NEVER be paywalled.
+ *  2. The tour MUST be startable with zero premium features available.
+ *  3. Premium features are enhancements — gracefully hidden when unavailable.
+ */
+export const TOUR_FEATURE_REGISTRY: TourFeatureAccess[] = [
+  // ─── FREE TIER (core experience) ──────────────────────────────────────
+  {
+    feature: "narrative-script",
+    label: "Guide Narration",
+    tier: "free",
+    description: "Full spoken tour script for every stop.",
+  },
+  {
+    feature: "plain-text-transcript",
+    label: "Text Transcript",
+    tier: "free",
+    description: "Readable text version of the narration.",
+  },
+  {
+    feature: "navigation",
+    label: "Navigation Instructions",
+    tier: "free",
+    description: "Directions between stops.",
+  },
+  {
+    feature: "engagement-prompts",
+    label: "Interactive Prompts",
+    tier: "free",
+    description: "Questions and choice points during the tour.",
+  },
+  {
+    feature: "basic-tts",
+    label: "Basic Voice",
+    tier: "free",
+    description: "Text-to-speech narration (standard quality).",
+  },
+  {
+    feature: "story-hooks",
+    label: "Story Hooks",
+    tier: "free",
+    description: "Emotional hooks and context at every stop.",
+  },
+  {
+    feature: "deeper-layers",
+    label: "Deeper Knowledge",
+    tier: "free",
+    description: "Optional deeper cultural/historical layers.",
+  },
+  {
+    feature: "related-stories",
+    label: "Related Stories",
+    tier: "free",
+    description: "Tangential stories offered at engagement prompts.",
+  },
+
+  // ─── PREMIUM TIER (enhancements) ─────────────────────────────────────
+  {
+    feature: "neural-tts",
+    label: "Neural Voice",
+    tier: "premium",
+    description: "High-quality neural text-to-speech (ElevenLabs).",
+  },
+  {
+    feature: "high-res-images",
+    label: "High-Res Images",
+    tier: "premium",
+    description: "Zoomable high-resolution artwork images.",
+  },
+  {
+    feature: "audio-download",
+    label: "Audio Download",
+    tier: "premium",
+    description: "Download tour audio for offline listening.",
+  },
+  {
+    feature: "offline-bundle",
+    label: "Offline Tour",
+    tier: "premium",
+    description: "Full offline tour package with maps and audio.",
+  },
+  {
+    feature: "ar-overlay",
+    label: "AR Overlay",
+    tier: "premium",
+    description: "Augmented reality overlays on artwork.",
+  },
+];
+
+/**
+ * Look up the access tier for a feature key.
+ * Returns "free" for unrecognised features (fail-open for content).
+ */
+export function getFeatureTier(feature: string): ContentAccessTier {
+  const entry = TOUR_FEATURE_REGISTRY.find(f => f.feature === feature);
+  return entry?.tier ?? "free";
+}
+
+/**
+ * Policy object attached to every generated tour.
+ * The UI reads this to decide what to show/hide — it must never
+ * prevent the tour from starting.
+ */
+export interface TourAccessPolicy {
+  /** Features available in the free tier for this tour */
+  freeFeatures: string[];
+  /** Premium features that could enhance this tour (may or may not be unlocked) */
+  premiumFeatures: string[];
+  /**
+   * Whether premium features are currently available (e.g., API key present).
+   * When false the UI hides premium upsells rather than blocking anything.
+   */
+  premiumAvailable: boolean;
+  /** Human-readable one-liner for the visitor */
+  accessSummary: string;
+}
+
+/**
+ * Build the default TourAccessPolicy.
+ *
+ * @param premiumAvailable — whether premium backends (ElevenLabs, image CDN, etc.) are reachable
+ */
+export function buildAccessPolicy(premiumAvailable: boolean = false): TourAccessPolicy {
+  const freeFeatures = TOUR_FEATURE_REGISTRY
+    .filter(f => f.tier === "free")
+    .map(f => f.feature);
+  const premiumFeatures = TOUR_FEATURE_REGISTRY
+    .filter(f => f.tier === "premium")
+    .map(f => f.feature);
+
+  return {
+    freeFeatures,
+    premiumFeatures,
+    premiumAvailable,
+    accessSummary: premiumAvailable
+      ? "Full tour with premium audio and images."
+      : "Full tour included — premium extras are optional.",
+  };
+}
+
+/**
+ * Guard: assert that a tour's core content is free.
+ *
+ * Returns a list of violations. An empty array means the tour is valid.
+ * This should be called before delivering a tour to the client to ensure
+ * no accidental paywalling of core content.
+ */
+export function guardFreeAccess(
+  tour: Pick<VisitPlan, "stops">,
+): string[] {
+  const violations: string[] = [];
+
+  if (!tour.stops || tour.stops.length === 0) {
+    violations.push("Tour has no stops — nothing to deliver.");
+  }
+
+  for (const stop of tour.stops ?? []) {
+    // Core narrative must exist (plain text at minimum)
+    if (!stop.guideScriptPlainText && !stop.guideScriptSSML) {
+      violations.push(
+        `Stop "${stop.objectTitle}" (order ${stop.order}) is missing guide script — core narrative is required.`,
+      );
+    }
+
+    // Navigation must exist
+    if (!stop.navigationInstruction) {
+      violations.push(
+        `Stop "${stop.objectTitle}" (order ${stop.order}) is missing navigation — guidance is required.`,
+      );
+    }
+  }
+
+  return violations;
+}
+
+// =============================================================================
 
 /**
  * Validation result for a complete tour

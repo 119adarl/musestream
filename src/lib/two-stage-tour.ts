@@ -47,6 +47,8 @@ export interface TwoStageTourResult {
   tour?: ScriptedTour;
   plannedTour?: PlannedTour;
   validation?: ReturnType<typeof validateTourScripts>;
+  /** Violations from the free-access guard (empty = all clear) */
+  freeAccessViolations?: string[];
   error?: string;
   stages: {
     planning: { durationMs: number; stopsPlanned: number };
@@ -172,6 +174,18 @@ export async function generateTwoStageTour(
   }
   
   // ==========================================================================
+  // FREE-ACCESS GUARD
+  // Ensure core narrative and guidance are never paywalled.
+  // ==========================================================================
+  const freeAccessViolations = guardFreeAccess(scriptedTour as unknown as Pick<VisitPlan, "stops">);
+  if (freeAccessViolations.length > 0) {
+    console.warn("⚠ Free-access guard violations:");
+    freeAccessViolations.forEach(v => console.warn(`  - ${v}`));
+  } else {
+    console.log("✓ Free-access guard passed — core content is accessible");
+  }
+
+  // ==========================================================================
   // RESULT
   // ==========================================================================
   console.log("\n═══════════════════════════════════════════════════════════");
@@ -186,6 +200,7 @@ export async function generateTwoStageTour(
     tour: scriptedTour,
     plannedTour,
     validation,
+    freeAccessViolations,
     stages: {
       planning: { durationMs: planningDuration, stopsPlanned: plannedTour.stopCount },
       scripting: { durationMs: scriptingDuration, totalScriptDurationSec: totalScriptDuration },
@@ -198,6 +213,7 @@ export async function generateTwoStageTour(
 // =============================================================================
 
 import type { VisitPlan, VisitPlanStop, DataProvenance } from "@/types/tour";
+import { guardFreeAccess, buildAccessPolicy } from "@/types/tour";
 
 /**
  * Convert a ScriptedTour to the legacy VisitPlan format
@@ -256,6 +272,7 @@ export function convertToVisitPlan(tour: ScriptedTour): {
     estimatedDurationMin: tour.estimatedDurationMin,
     stops: [],
     conflicts: tour.stops.filter(s => s.conflict).map(s => s.conflict!),
+    accessPolicy: tour.accessPolicy,
   };
   
   return { visitPlan, stops };

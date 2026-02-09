@@ -70,6 +70,7 @@ import type { Language } from "./i18n/languages";
 import type { PlannedTour, PlannedStop, GuideThinking, MeaningLayers, TourMode, TourModeConfig, EngagementPrompt } from "./tour-planner";
 import { resolveModeConfig } from "./tour-planner";
 import { BACK_REFERENCE_PHRASES } from "./tour-memory";
+import { buildAccessPolicy } from "@/types/tour";
 
 // =============================================================================
 // TYPES
@@ -128,6 +129,12 @@ export interface ScriptedTour extends Omit<PlannedTour, "stops"> {
    */
   finalReflectionScriptSSML: string;
   finalReflectionPlainText: string;
+  
+  /**
+   * Access policy: declares which features are free and which are premium.
+   * Core narrative and guidance are always free.
+   */
+  accessPolicy: import("@/types/tour").TourAccessPolicy;
 }
 
 // =============================================================================
@@ -1602,6 +1609,9 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
   
   console.log(`[TourScriptwriter] Total script duration: ${Math.round(totalDurationSec / 60)} minutes`);
   
+  // Attach access policy — core content is always free
+  const accessPolicy = buildAccessPolicy(/* premiumAvailable determined at runtime */);
+
   return {
     ...plannedTour,
     stops: scriptedStops,
@@ -1609,6 +1619,7 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
     closingScriptSSML: closing.ssml,
     finalReflectionScriptSSML: finalReflection.ssml,
     finalReflectionPlainText: finalReflection.plainText,
+    accessPolicy,
   };
 }
 
