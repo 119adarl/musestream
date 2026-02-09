@@ -18,6 +18,7 @@
     "test:conclusion": "tsx tests/reflective-conclusion.test.ts",
     "test:refresh": "tsx tests/museum-refresh.test.ts",
     "test:constraints": "tsx tests/tour-constraints.test.ts",
+    "test:harness": "tsx tests/tour-quality-harness.test.ts",
     "tts:quality-gate": "tsx scripts/tts-quality-gate.ts && tsx tests/tts-quality-gate.test.ts",
     "prebuild": "npm run tts:quality-gate"
   },
