@@ -79,6 +79,11 @@ import { resolveModeConfig } from "./tour-planner";
 import { BACK_REFERENCE_PHRASES } from "./tour-memory";
 import { buildAccessPolicy } from "@/types/tour";
 import { scoreNarrativeContinuity, type NarrativeBeats, type NarrativeContinuityScore } from "./narrative-engine";
+import {
+  generateReflectiveConclusion,
+  generateShortReflectiveConclusion,
+  type ReflectiveConclusionContext,
+} from "./reflective-conclusion";
 
 // =============================================================================
 // TYPES
@@ -162,7 +167,19 @@ export interface ScriptedTour extends Omit<PlannedTour, "stops"> {
    */
   finalReflectionScriptSSML: string;
   finalReflectionPlainText: string;
-  
+
+  /**
+   * Reflective conclusion — the tour's final movement that:
+   *   1. Revisits the full narrative arc (start → climax → resolution)
+   *   2. Connects the theme to today's human experience
+   *   3. Suggests future exhibits / related galleries / return visits
+   *   4. Invites personal reflection (a feeling, not a quiz)
+   */
+  reflectiveConclusionSSML: string;
+  reflectiveConclusionPlainText: string;
+  /** Structured segments for UI rendering (optional) */
+  reflectiveConclusionSegments?: import("./reflective-conclusion").ReflectiveConclusion;
+
   /**
    * Access policy: declares which features are free and which are premium.
    * Core narrative and guidance are always free.
@@ -2443,7 +2460,66 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
   // Generate final reflection script (personal takeaway)
   const finalReflection = generateFinalReflectionScript(plannedTour, modeConfig);
   console.log(`[TourScriptwriter] Final Reflection: ${finalReflection.plainText.split(/\s+/).length} words`);
-  
+
+  // ── Reflective conclusion ────────────────────────────────────────────
+  // The tour's final movement: revisit the arc, connect to today,
+  // suggest exhibits, invite personal reflection.
+  const conclusionCtx: ReflectiveConclusionContext = {
+    centralQuestion: plannedTour.narrativeQuestion?.question || plannedTour.theme.centralQuestion,
+    themeName: plannedTour.theme.name,
+    themeId: plannedTour.theme.id,
+    arcStart: plannedTour.emotionalArc?.startingPoint || "",
+    arcTrajectory: plannedTour.emotionalArc?.trajectory || "",
+    arcPeak: plannedTour.emotionalArc?.peak || "",
+    arcResolution: plannedTour.emotionalArc?.resolution || "",
+    firstStopTitle: plannedTour.stops[0]?.exhibit?.title || plannedTour.stops[0]?.title || "",
+    climaxStopTitle: (
+      plannedTour.stops.find(s => s.phase === "climax")?.exhibit?.title
+      || plannedTour.stops.find(s => s.phase === "climax")?.title
+      || plannedTour.stops[Math.floor(plannedTour.stops.length * 0.7)]?.exhibit?.title
+      || ""
+    ),
+    lastStopTitle: (
+      plannedTour.stops[plannedTour.stops.length - 1]?.exhibit?.title
+      || plannedTour.stops[plannedTour.stops.length - 1]?.title
+      || ""
+    ),
+    totalStops: plannedTour.stops.length,
+    museumName: plannedTour.museum?.name || "this museum",
+    language: plannedTour.language,
+  };
+
+  const reflectiveConclusion = plannedTour.tourMode === "quick"
+    ? generateShortReflectiveConclusion(conclusionCtx)
+    : generateReflectiveConclusion(conclusionCtx);
+
+  // SSML rendering for the reflective conclusion
+  const reflectiveConclusionSSMLParts = [
+    // Opening silence — a breath between the tour and the reflection
+    pause(plannedTour.tourMode === "deep" ? 2500 : 1500),
+
+    // 1. Arc recap — contemplative, unhurried
+    contemplative(enrichSSML(reflectiveConclusion.arcRecap)),
+    pause(plannedTour.tourMode === "deep" ? 1500 : 1000),
+
+    // 2. Human connection — measured, let it land
+    measured(enrichSSML(reflectiveConclusion.humanConnection)),
+    dramaticBeat(),
+
+    // 3. Exhibit teaser — slightly warmer, forward-looking
+    ...(reflectiveConclusion.exhibitTeaser ? [
+      `<prosody rate="medium" pitch="+1st">${enrichSSML(reflectiveConclusion.exhibitTeaser)}</prosody>`,
+      pause(800),
+    ] : []),
+
+    // 4. Personal reflection — the quietest, most intimate moment
+    `<prosody rate="x-slow" volume="soft" pitch="-2st">${enrichSSML(reflectiveConclusion.personalReflection)}</prosody>`,
+    pause(plannedTour.tourMode === "deep" ? 3000 : 2000),
+  ];
+  const reflectiveConclusionSSML = wrapSSML(reflectiveConclusionSSMLParts.join(" "));
+
+  console.log(`[TourScriptwriter] Reflective Conclusion: ${reflectiveConclusion.plainText.split(/\s+/).length} words`);
+
   // Calculate total duration
   const totalDurationSec = scriptedStops.reduce((sum, s) => sum + s.guideScriptDurationSec, 0);
   
@@ -2493,6 +2569,9 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
     closingScriptSSML: closing.ssml,
     finalReflectionScriptSSML: finalReflection.ssml,
     finalReflectionPlainText: finalReflection.plainText,
+    reflectiveConclusionSSML,
+    reflectiveConclusionPlainText: reflectiveConclusion.plainText,
+    reflectiveConclusionSegments: reflectiveConclusion,
     accessPolicy,
     narrativeContinuityScore,
   };
