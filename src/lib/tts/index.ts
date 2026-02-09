@@ -199,3 +199,16 @@ export type {
   QualityGateResult,
   QualityCheck,
 } from "./quality-gate";
+
+// Audio quality gate — perceptual variation & human-likeness analysis
+export {
+  analyzeSSMLQuality,
+  runAudioQualityGate,
+} from "./audio-quality-gate";
+
+export type {
+  AudioQualityCheck,
+  AudioQualityResult,
+  AudioQualityGateResult,
+  RemediationAction,
+} from "./audio-quality-gate";
