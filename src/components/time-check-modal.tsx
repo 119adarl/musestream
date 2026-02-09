@@ -83,7 +83,7 @@ export function TimeCheckModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/30 backdrop-blur-sm p-4"
           onClick={onDismiss}
         >
           <motion.div
@@ -95,7 +95,7 @@ export function TimeCheckModal({
             className="
               w-full max-w-md
               bg-gradient-to-b from-stone-900 to-stone-950
-              rounded-t-3xl
+              rounded-t-3xl sm:rounded-3xl
               border border-white/10
               shadow-2xl
               overflow-hidden

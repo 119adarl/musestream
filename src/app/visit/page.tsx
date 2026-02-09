@@ -44,6 +44,8 @@ import { useAccessibility } from "@/lib/accessibility/context";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
 import { TourPreview } from "@/components/tour-preview";
 import { FriendlyError } from "@/components/friendly-error";
+import { TourSuccessCelebration } from "@/components/tour-success-celebration";
+import { recordTourSuccess } from "@/lib/first-tour-success";
 
 // ── Error state (delegates to FriendlyError) ────────────────────────────────
 
@@ -286,8 +288,11 @@ function VisitContent() {
   const [hasUserStarted, setHasUserStarted] = useState(autoplay);
   const [showHelp, setShowHelp] = useState(false);
   const [walkingTransition, setWalkingTransition] = useState<string | null>(null);
+  const [showCelebration, setShowCelebration] = useState(false);
+  const [isFirstEverTour, setIsFirstEverTour] = useState(false);
   const hasAutoStarted = useRef(false);
   const walkingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tourStartedAtRef = useRef<number>(Date.now());
 
   // Tour heartbeat
   const heartbeat = useHeartbeat({
@@ -320,6 +325,7 @@ function VisitContent() {
     ) {
       hasAutoStarted.current = true;
       setHasUserStarted(true);
+      tourStartedAtRef.current = Date.now();
       setTimeout(() => speakCurrentStop(), 100);
     }
   }, [autoplay, visitPlan, state, isLoading, speakCurrentStop]);
@@ -337,6 +343,27 @@ function VisitContent() {
   }, [currentStop?.id, currentStopIndex, hasUserStarted, trackBehavior, heartbeat]);
 
   const handleBack = () => router.push("/");
+
+  // ── Finish tour — record success + show celebration ────────────────────
+  const handleFinishTour = useCallback(() => {
+    if (!visitPlan) {
+      handleBack();
+      return;
+    }
+
+    const durationMin = Math.round((Date.now() - tourStartedAtRef.current) / 60_000);
+    const wasFirst = recordTourSuccess({
+      museumId: visitPlan.museumId,
+      museumName: visitPlan.museumName,
+      stopsVisited: currentStopIndex + 1,
+      totalStops: visitPlan.stops.length,
+      durationMin: durationMin || visitPlan.estimatedDurationMin,
+      completedAt: new Date().toISOString(),
+    });
+
+    setIsFirstEverTour(wasFirst);
+    setShowCelebration(true);
+  }, [visitPlan, currentStopIndex, handleBack]);
 
   // ── Next stop data (for walking directions) ─────────────────────────────
   const nextStopData = visitPlan?.stops[currentStopIndex + 1] ?? null;
@@ -409,7 +436,7 @@ function VisitContent() {
     return {
       label: "Finish Tour",
       Icon: Check,
-      action: handleBack,
+      action: handleFinishTour,
       color: "bg-muted text-foreground hover:bg-muted/80",
     };
   })();
@@ -458,6 +485,7 @@ function VisitContent() {
               visitPlan={visitPlan}
               onStartTour={() => {
                 setHasUserStarted(true);
+                tourStartedAtRef.current = Date.now();
                 setTimeout(() => speakCurrentStop(), 300);
               }}
               onRegenerate={async () => {
@@ -498,6 +526,26 @@ function VisitContent() {
                 : "Preparing your tour..."}
             </p>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Tour Success Celebration */}
+      <AnimatePresence>
+        {showCelebration && visitPlan && (
+          <TourSuccessCelebration
+            isFirstEver={isFirstEverTour}
+            museumName={visitPlan.museumName}
+            stopsVisited={currentStopIndex + 1}
+            totalStops={visitPlan.stops.length}
+            durationMin={
+              Math.round((Date.now() - tourStartedAtRef.current) / 60_000) ||
+              visitPlan.estimatedDurationMin
+            }
+            language={language as "en" | "es" | "he"}
+            onDone={handleBack}
+            onNewTour={() => router.push("/")}
+            speakText={(text) => speakBrowserTTS(text, language)}
+          />
         )}
       </AnimatePresence>
 

@@ -78,14 +78,14 @@ export function AchievementsReveal({
             className={`
               bg-gradient-to-br from-stone-900 to-stone-950
               rounded-2xl shadow-2xl border border-white/10
-              ${compact ? "p-4" : "p-6 w-full"}
+              ${compact ? "p-4" : "p-6 sm:p-8 max-w-md w-full"}
             `}
           >
             {/* Header */}
             <div className={`text-center ${compact ? "mb-3" : "mb-6"}`}>
               <h2 className={`
                 text-stone-100 font-light
-                ${compact ? "text-base" : "text-xl"}
+                ${compact ? "text-base" : "text-xl sm:text-2xl"}
               `}>
                 {compact ? TEXT.headerCompact[language] : TEXT.header[language]}
               </h2>
