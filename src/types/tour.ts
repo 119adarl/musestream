@@ -451,6 +451,20 @@ export interface VisitPlan {
    * A tour without conflict is NOT acceptable
    */
   conflicts: TourConflict[];
+
+  /**
+   * Data freshness information.
+   * Describes when the museum data was fetched and from which sources.
+   * E.g., "Tour generated using live museum API, curated museum profile from February 8, 2026."
+   */
+  dataFreshness?: {
+    /** ISO timestamp when museum data was fetched for this tour */
+    fetchedAt: string;
+    /** Human-readable label for display to visitors */
+    label: string;
+    /** Data sources used */
+    sources: string[];
+  };
 }
 
 /**

@@ -54,6 +54,7 @@ export interface Translations {
   start: {
     title: string;
     subtitle: string;
+    nearMe: string;
     searchPlaceholder: string;
     durationLabel: string;
     vibeLabel: string;
@@ -167,6 +168,7 @@ export const translations: Record<Language, Translations> = {
     start: {
       title: "Start Your Tour",
       subtitle: "Find a museum and we'll create a personalized audio guide",
+      nearMe: "Use my location",
       searchPlaceholder: "Search museums...",
       durationLabel: "Duration",
       vibeLabel: "Tour Style",
@@ -266,6 +268,7 @@ export const translations: Record<Language, Translations> = {
     start: {
       title: "Inicia Tu Recorrido",
       subtitle: "Encuentra un museo y crearemos una guía de audio personalizada",
+      nearMe: "Usar mi ubicación",
       searchPlaceholder: "Buscar museos...",
       durationLabel: "Duración",
       vibeLabel: "Estilo de Recorrido",
@@ -365,6 +368,7 @@ export const translations: Record<Language, Translations> = {
     start: {
       title: "התחל את הסיור שלך",
       subtitle: "מצא מוזיאון ונייצר לך מדריך אודיו מותאם אישית",
+      nearMe: "השתמש במיקום שלי",
       searchPlaceholder: "חפש מוזיאונים...",
       durationLabel: "משך",
       vibeLabel: "סגנון הסיור",

@@ -12,6 +12,7 @@
 
 import type { RichTourStop, StopProvenance } from "@/types/tour-stop";
 import type { TourConflict, StopEmotionalTone } from "@/types/tour";
+import { isFamousArtwork, getEntranceSection, areSectionsAdjacent } from "@/lib/museum-data";
 
 // =============================================================================
 // CONSTANTS
@@ -54,7 +55,12 @@ export interface QualityRejectionReason {
     | "MISSING_PROVENANCE"
     | "FLAT_EMOTIONAL_RANGE"
     | "NO_HOOK"
-    | "NO_CONTEXT";
+    | "NO_CONTEXT"
+    | "FAMOUS_FIRST"
+    | "STARTS_MID_MUSEUM"
+    | "SPATIAL_JUMP"
+    | "OFF_SPINE"
+    | "ISOLATED_STOP";
   message: string;
   details?: {
     stopIndex?: number;
@@ -101,6 +107,13 @@ export interface TourForValidation {
   narrativeTheme?: string;
   endingReflection?: string;
   openingHook?: string;
+  /** Museum identifier — used for famous-artwork detection */
+  museumId?: string;
+  /** Section IDs for each stop (parallel array) — used for spatial-continuity check */
+  stopSectionIds?: (string | undefined)[];
+  /** Spine-relevance scores for each stop (parallel array, 0-1).
+   *  If provided, the quality gate checks that every stop serves the narrative spine. */
+  spineRelevanceScores?: number[];
 }
 
 /**
@@ -251,6 +264,190 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     score -= 30;
   }
   
+  // ==========================================================================
+  // FAMOUS-FIRST CHECK — highlight-only tours are forbidden
+  // ==========================================================================
+  // The tour may NOT begin with a world-famous artwork. Famous pieces must
+  // be EARNED through narrative buildup. If any of the first 2 stops is a
+  // famous piece, reject the tour outright.
+  // ==========================================================================
+
+  const MIN_BUILDUP_STOPS = 2; // famous works must not appear before stop 3
+  for (let i = 0; i < Math.min(MIN_BUILDUP_STOPS, stops.length); i++) {
+    const stop = stops[i];
+    const title = stop.objectTitle || "";
+    if (isFamousArtwork(title, tour.museumId)) {
+      reasons.push({
+        code: "FAMOUS_FIRST",
+        message: `Stop #${i + 1} "${title}" is a world-famous artwork. Tours must begin at the entrance or first gallery, not at a famous piece. Famous works must be earned through narrative buildup.`,
+        details: {
+          stopIndex: i,
+          stopTitle: title,
+          expected: "entrance / orientation stop",
+          actual: `famous artwork "${title}"`,
+        },
+      });
+      score -= 40; // Heavy penalty — this is a hard rule
+    }
+  }
+
+  // ==========================================================================
+  // STARTS-MID-MUSEUM CHECK — tour must begin at the entrance
+  // ==========================================================================
+  // If a museum has a known entrance section, the first stop title must match
+  // an entrance highlight. This prevents tours from starting mid-gallery.
+  // ==========================================================================
+
+  if (tour.museumId && stops.length > 0) {
+    const entranceSection = getEntranceSection(tour.museumId);
+    if (entranceSection) {
+      const firstStopTitle = (stops[0].objectTitle || "").toLowerCase();
+      const entranceTitles = entranceSection.highlights.map(h => h.title.toLowerCase());
+      const firstStopMatchesEntrance =
+        entranceTitles.some(et => firstStopTitle.includes(et) || et.includes(firstStopTitle)) ||
+        firstStopTitle.includes(entranceSection.name.toLowerCase());
+
+      if (!firstStopMatchesEntrance) {
+        reasons.push({
+          code: "STARTS_MID_MUSEUM",
+          message: `Tour starts at "${stops[0].objectTitle}" instead of the museum entrance ("${entranceSection.name}"). Every tour must begin at the entrance to orient the visitor.`,
+          details: {
+            stopIndex: 0,
+            stopTitle: stops[0].objectTitle,
+            expected: `entrance stop ("${entranceSection.highlights[0]?.title || entranceSection.name}")`,
+            actual: stops[0].objectTitle,
+          },
+        });
+        score -= 35; // Heavy penalty — hard rule
+      }
+    }
+  }
+  
+  // ==========================================================================
+  // SPATIAL CONTINUITY CHECK — tour must be a walkable path
+  // ==========================================================================
+  // If section IDs are provided, verify that consecutive stops are in
+  // adjacent (or same) sections. A jump across the museum = rejected.
+  // ==========================================================================
+
+  if (tour.museumId && tour.stopSectionIds && tour.stopSectionIds.length > 1) {
+    let jumpCount = 0;
+    for (let i = 1; i < tour.stopSectionIds.length; i++) {
+      const prevSec = tour.stopSectionIds[i - 1];
+      const currSec = tour.stopSectionIds[i];
+      if (prevSec && currSec && prevSec !== currSec) {
+        if (!areSectionsAdjacent(tour.museumId, prevSec, currSec)) {
+          jumpCount++;
+          if (jumpCount <= 2) { // Only report first 2 to avoid noise
+            warnings.push(
+              `Stop #${i + 1} "${stops[i]?.objectTitle}" (${currSec}) is not adjacent to stop #${i} (${prevSec}). The tour may require backtracking.`
+            );
+          }
+        }
+      }
+    }
+    if (jumpCount > 0) {
+      reasons.push({
+        code: "SPATIAL_JUMP",
+        message: `Tour has ${jumpCount} spatial jump(s) — stops are not in a walkable sequence. Tours must follow a continuous physical path through the museum.`,
+        details: {
+          expected: "0 spatial jumps",
+          actual: `${jumpCount} jump(s)`,
+        },
+      });
+      score -= Math.min(jumpCount * 10, 30); // Up to -30 for many jumps
+    }
+  }
+
+  // ==========================================================================
+  // NARRATIVE SPINE CHECK — every stop must serve the spine
+  // ==========================================================================
+  // If spine-relevance scores are provided, flag any stop that scored below
+  // the minimum relevance threshold. A tour with too many off-spine stops
+  // is narratively incoherent — reject it.
+  // ==========================================================================
+
+  if (tour.spineRelevanceScores && tour.spineRelevanceScores.length > 0) {
+    const SPINE_THRESHOLD = 0.10; // Very low — anything below this truly has no connection
+    let offSpineCount = 0;
+    for (let i = 0; i < tour.spineRelevanceScores.length; i++) {
+      const spineScore = tour.spineRelevanceScores[i];
+      if (spineScore < SPINE_THRESHOLD) {
+        offSpineCount++;
+        if (offSpineCount <= 2) { // Only report first 2
+          const title = stops[i]?.objectTitle || `Stop #${i + 1}`;
+          reasons.push({
+            code: "OFF_SPINE",
+            message: `Stop "${title}" does not serve the narrative spine (relevance ${(spineScore * 100).toFixed(0)}%). Every stop must advance the tour's story.`,
+            details: {
+              stopIndex: i,
+              stopTitle: title,
+              expected: `>= ${SPINE_THRESHOLD * 100}% relevance`,
+              actual: `${(spineScore * 100).toFixed(0)}%`,
+            },
+          });
+        }
+      }
+    }
+    if (offSpineCount > 0) {
+      score -= Math.min(offSpineCount * 12, 36); // Up to -36 for many off-spine stops
+      warnings.push(
+        `${offSpineCount} of ${tour.spineRelevanceScores.length} stops don't serve the narrative spine.`
+      );
+    }
+  }
+
+  // ==========================================================================
+  // ISOLATED STOP CHECK — every stop must reference the previous one
+  // ==========================================================================
+  // The tour should feel like a continuous conversation. After the first stop,
+  // every stop's spoken content (arrivalSpoken or guideScript) should mention
+  // the previous stop's title. If it doesn't, the stop feels isolated.
+  // ==========================================================================
+
+  if (stops.length >= 2) {
+    let isolatedCount = 0;
+    for (let i = 1; i < stops.length; i++) {
+      const prevTitle = (stops[i - 1].objectTitle || "").toLowerCase();
+      if (!prevTitle) continue; // Can't check without a title
+
+      // Check arrival + script for any mention of the previous stop
+      const arrivalText = (stops[i].arrivalSpoken || "").toLowerCase();
+      const scriptText = (
+        stops[i].guideScriptPlainText ||
+        stops[i].guideScriptSSML?.replace(/<[^>]+>/g, "") || ""
+      ).toLowerCase();
+      const navText = (stops[i].navigationInstruction || "").toLowerCase();
+      const combined = `${arrivalText} ${scriptText} ${navText}`;
+
+      // Use fuzzy matching — the title or a recognizable substring
+      const titleWords = prevTitle.split(/\s+/).filter(w => w.length > 3);
+      const hasMention = combined.includes(prevTitle) ||
+        titleWords.some(w => combined.includes(w));
+
+      if (!hasMention) {
+        isolatedCount++;
+        if (isolatedCount <= 2) {
+          warnings.push(
+            `Stop #${i + 1} "${stops[i].objectTitle}" does not reference the previous stop "${stops[i - 1].objectTitle}". The tour should be a continuous conversation.`
+          );
+        }
+      }
+    }
+    if (isolatedCount > Math.floor(stops.length / 3)) {
+      // More than a third of stops are isolated — that's a problem
+      reasons.push({
+        code: "ISOLATED_STOP",
+        message: `${isolatedCount} of ${stops.length - 1} stops don't reference their previous stop. Every stop must build on or contrast with the last.`,
+        details: {
+          expected: "0 isolated stops",
+          actual: `${isolatedCount} isolated`,
+        },
+      });
+      score -= Math.min(isolatedCount * 8, 24);
+    }
+  }
+
   // ==========================================================================
   // SCRIPT LENGTH CHECKS (per stop)
   // ==========================================================================

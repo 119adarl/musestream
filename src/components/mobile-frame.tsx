@@ -398,9 +398,11 @@ export function MobileFrame({ children }: MobileFrameProps) {
         {showChrome && device.hasNotch && <div className="mobile-frame-notch" />}
 
         <div className="mobile-frame-screen">
-          <FrameErrorBoundary onError={handleChildError}>
-            {children}
-          </FrameErrorBoundary>
+          <div className="mobile-frame-scroll">
+            <FrameErrorBoundary onError={handleChildError}>
+              {children}
+            </FrameErrorBoundary>
+          </div>
         </div>
 
         {showChrome && <div className="mobile-frame-home-indicator" />}

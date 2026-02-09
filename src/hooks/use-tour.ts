@@ -173,6 +173,18 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     };
   }, []);
 
+  // Sync initialPlan into state when it arrives after first render
+  // (e.g. loaded from sessionStorage/session in an async useEffect)
+  useEffect(() => {
+    if (initialPlan && !visitPlan) {
+      console.log("[Tour] Late-arriving initialPlan detected, loading plan");
+      setVisitPlan(initialPlan);
+      setCurrentStopIndex(initialStopIndex);
+      setState("ready");
+      hasAutoStartedRef.current = false;
+    }
+  }, [initialPlan, initialStopIndex, visitPlan]);
+
   // Load guide character from session storage
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -344,10 +356,16 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       };
 
       utterance.onerror = (event) => {
-        if (event.error !== "canceled") {
-          reject(new Error(`Speech error: ${event.error}`));
-        } else {
+        if (event.error === "canceled") {
           resolve();
+        } else if (event.error === "not-allowed") {
+          // Browser blocked speech — no user gesture on this page yet.
+          // Resolve silently so the tour stays in "ready" state and
+          // the user can tap to start manually.
+          console.warn("[TTS] Speech blocked by browser (no user gesture). Tap to start.");
+          resolve();
+        } else {
+          reject(new Error(`Speech error: ${event.error}`));
         }
       };
 

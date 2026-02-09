@@ -67,24 +67,24 @@ interface PreflightState {
 function StepIndicator({ currentStep }: { currentStep: Step }) {
   const steps = [
     { num: 1, label: "Museum" },
-    { num: 2, label: "Personalize" },
-    { num: 3, label: "Start" },
+    { num: 2, label: "Style" },
+    { num: 3, label: "Go" },
   ];
   return (
-    <div className="flex items-center justify-center gap-2 mb-8">
+    <div className="flex items-center justify-center gap-1 mb-8 px-2">
       {steps.map((step, idx) => (
-        <div key={step.num} className="flex items-center">
+        <div key={step.num} className="flex items-center shrink-0">
           <div
-            className={`flex items-center justify-center w-10 h-10 rounded-full text-sm font-semibold transition-colors ${
+            className={`flex items-center justify-center w-8 h-8 rounded-full text-xs font-semibold transition-colors ${
               currentStep >= step.num
                 ? "bg-[var(--terracotta)] text-white"
                 : "bg-muted text-muted-foreground"
             }`}
           >
-            {currentStep > step.num ? <Check className="w-5 h-5" /> : step.num}
+            {currentStep > step.num ? <Check className="w-4 h-4" /> : step.num}
           </div>
           <span
-            className={`ml-2 text-sm ${
+            className={`ml-1.5 text-xs ${
               currentStep >= step.num
                 ? "text-foreground font-medium"
                 : "text-muted-foreground"
@@ -94,7 +94,7 @@ function StepIndicator({ currentStep }: { currentStep: Step }) {
           </span>
           {idx < steps.length - 1 && (
             <div
-              className={`w-8 h-0.5 mx-3 transition-colors ${
+              className={`w-6 h-0.5 mx-2 transition-colors ${
                 currentStep > step.num ? "bg-[var(--terracotta)]" : "bg-muted"
               }`}
             />
@@ -704,16 +704,16 @@ export default function StartPage() {
       <motion.header
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="px-6 pt-10 pb-4 safe-area-top"
+        className="px-5 pt-10 pb-2 safe-area-top"
       >
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center justify-center gap-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-[var(--terracotta)]" />
             <span className="text-sm font-medium text-muted-foreground tracking-wide uppercase">
               MuseStream
             </span>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5">
             <Button
               variant="ghost"
               onClick={() => setPreferencesOpen(true)}
@@ -722,15 +722,9 @@ export default function StartPage() {
             >
               <Settings className="w-5 h-5" />
             </Button>
-            <LanguageSelector size="sm" variant="dropdown" />
+            <LanguageSelector size="sm" variant="dropdown" compact />
           </div>
         </div>
-        <h1 className="font-serif text-3xl font-normal text-foreground tracking-tight text-center">
-          {t.start.title}
-        </h1>
-        <p className="text-sm text-muted-foreground text-center mt-2">
-          {t.start.subtitle}
-        </p>
       </motion.header>
 
       {/* Resume tour banner */}
@@ -783,7 +777,7 @@ export default function StartPage() {
       </motion.div>
 
       {/* ═══ Step content ═══ */}
-      <div className="flex-1 px-6 pb-32">
+      <div className="flex-1 px-6 pb-52">
         <AnimatePresence mode="wait">
           {/* ──────────────── STEP 1: Select Museum ──────────────── */}
           {currentStep === 1 && (
@@ -792,8 +786,8 @@ export default function StartPage() {
               initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }} className="space-y-6"
             >
-              <div className="text-center mb-6">
-                <h2 className="text-xl font-medium text-foreground mb-1">{t.start.title}</h2>
+              <div className="text-center mb-4">
+                <h2 className="font-serif text-2xl font-normal text-foreground mb-1">{t.start.title}</h2>
                 <p className="text-sm text-muted-foreground">{t.start.subtitle}</p>
               </div>
 
@@ -839,7 +833,7 @@ export default function StartPage() {
 
               <Button variant="outline" onClick={handleUseLocation} disabled={loadingLocation} className="w-full h-14 rounded-xl text-base">
                 {loadingLocation ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <Navigation className="w-5 h-5 mr-2" />}
-                {t.start.subtitle}
+                {t.start.nearMe}
               </Button>
 
               {selectedMuseum && (

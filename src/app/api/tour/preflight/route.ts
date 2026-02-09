@@ -121,36 +121,42 @@ export async function POST(
       ? dbObjectCount
       : syncedObjectCount + staticObjectCount;
 
-    const dbGalleryCount = dbMuseum?.galleries.length || 0;
-    const syncedGalleryCount = syncedMuseum?.sections.length || 0;
-    const staticGalleryCount = staticMuseum?.sections.length || 0;
-    const totalGalleryCount = hasDbObjects
-      ? dbGalleryCount
-      : syncedGalleryCount + staticGalleryCount;
+    // Static museums are hand-curated with verified highlights — they don't
+    // need to meet the same thresholds as auto-synced DB museums.
+    const isStaticMuseum = !!staticMuseum && staticObjectCount >= 5;
 
-    const hasOfficialWebsite = !!(
-      dbMuseum?.officialWebsite || syncedMuseum?.website
-    );
-    const hasApiOrIiif = !!(
-      dbMuseum?.apiEndpoint ||
-      dbMuseum?.iiifManifest ||
-      syncedMuseum?.syncMeta?.sources?.some(
-        (s: { type: string }) => s.type === "api" || s.type === "iiif",
-      )
-    );
+    if (!isStaticMuseum) {
+      const dbGalleryCount = dbMuseum?.galleries.length || 0;
+      const syncedGalleryCount = syncedMuseum?.sections.length || 0;
+      const staticGalleryCount = staticMuseum?.sections.length || 0;
+      const totalGalleryCount = hasDbObjects
+        ? dbGalleryCount
+        : syncedGalleryCount + staticGalleryCount;
 
-    const sufficiency = checkDataSufficiencyInMemory(
-      totalObjectCount,
-      totalGalleryCount,
-      hasOfficialWebsite,
-      hasApiOrIiif,
-    );
+      const hasOfficialWebsite = !!(
+        dbMuseum?.officialWebsite || syncedMuseum?.website
+      );
+      const hasApiOrIiif = !!(
+        dbMuseum?.apiEndpoint ||
+        dbMuseum?.iiifManifest ||
+        syncedMuseum?.syncMeta?.sources?.some(
+          (s: { type: string }) => s.type === "api" || s.type === "iiif",
+        )
+      );
 
-    if (!sufficiency.isSufficient) {
-      issues.push({
-        code: "INSUFFICIENT_DATA",
-        message: `${museumName} has ${totalObjectCount} exhibits on file — we need at least ${MIN_OBJECTS_FOR_TOUR} to build a quality tour. Try another museum.`,
-      });
+      const sufficiency = checkDataSufficiencyInMemory(
+        totalObjectCount,
+        totalGalleryCount,
+        hasOfficialWebsite,
+        hasApiOrIiif,
+      );
+
+      if (!sufficiency.isSufficient) {
+        issues.push({
+          code: "INSUFFICIENT_DATA",
+          message: `${museumName} has ${totalObjectCount} exhibits on file — we need at least ${MIN_OBJECTS_FOR_TOUR} to build a quality tour. Try another museum.`,
+        });
+      }
     }
 
     return NextResponse.json({

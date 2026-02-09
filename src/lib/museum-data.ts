@@ -3,19 +3,61 @@
  * In production, this would come from the MuseumProvider system
  */
 
+export interface MuseumSection {
+  id: string;
+  name: string;
+  floor: string;
+  /** If true, this is the museum entrance / first gallery — tours MUST start here */
+  isEntrance?: boolean;
+  /**
+   * Walking order: integer that defines the physical sequence a visitor
+   * follows through the museum.  Lower numbers are closer to the entrance.
+   * Two sections on the same floor that are adjacent should have consecutive
+   * numbers.  Sections on a higher floor have higher numbers.
+   */
+  walkingOrder: number;
+  /**
+   * IDs of sections that are physically adjacent (reachable without crossing
+   * another gallery).  Used to verify that the tour path has no impossible
+   * jumps.
+   */
+  adjacentTo: string[];
+  /**
+   * Spoken walking direction FROM the nearest prior section to this one.
+   * e.g. "Head through the archway on your left into the Egyptian wing."
+   * Each key is a source section ID, the value is the direction.
+   * A special key "*" is the fallback when no specific direction exists.
+   */
+  walkingDirections: Record<string, string>;
+  /**
+   * Pass-by narration: things the guide briefly mentions WHILE WALKING
+   * toward this section. These are NOT stops — the visitor doesn't pause.
+   * They make the museum feel alive and full.
+   *
+   * Each key is a source section ID (where you're coming from).
+   * The value is a spoken line the guide says mid-walk.
+   * A special key "*" is the fallback.
+   *
+   * Example: "We're passing a room full of Roman busts here — notice how
+   * each face is unique, these were real people. But we'll save our time
+   * for what's ahead."
+   */
+  passByNarration?: Record<string, string>;
+  highlights: {
+    title: string;
+    description: string;
+    /** If true, this is a world-famous "must-see" piece that must be EARNED through narrative buildup */
+    isFamous?: boolean;
+  }[];
+}
+
 export interface MuseumInfo {
   id: string;
   name: string;
   city: string;
-  sections: {
-    id: string;
-    name: string;
-    floor: string;
-    highlights: {
-      title: string;
-      description: string;
-    }[];
-  }[];
+  /** A short sentence describing what kind of museum this is — its character / identity */
+  character?: string;
+  sections: MuseumSection[];
 }
 
 export const MUSEUMS: Record<string, MuseumInfo> = {
@@ -23,11 +65,16 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
     id: "met",
     name: "The Metropolitan Museum of Art",
     city: "New York",
+    character: "is one of the largest art museums in the world — over 5,000 years of art from every corner of civilization, all under one roof.",
     sections: [
       {
         id: "entrance",
         name: "Great Hall",
         floor: "1st Floor",
+        isEntrance: true,
+        walkingOrder: 0,
+        adjacentTo: ["egyptian", "american"],
+        walkingDirections: { "*": "You're already here — this is where we begin." },
         highlights: [
           {
             title: "The Great Hall",
@@ -39,6 +86,15 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         id: "egyptian",
         name: "Egyptian Art",
         floor: "1st Floor",
+        walkingOrder: 1,
+        adjacentTo: ["entrance", "american"],
+        walkingDirections: {
+          entrance: "From the Great Hall, turn right and walk straight ahead. You'll pass through a corridor with stone carvings on either side — that's how you know you're entering the Egyptian wing.",
+          "*": "Head toward the 1st Floor Egyptian galleries, through the corridor lined with stone carvings.",
+        },
+        passByNarration: {
+          entrance: "As we walk, glance at the stone reliefs lining this corridor — those are real tomb carvings, three thousand years old. People walked past these on the way to honor their dead. We're not stopping, but let them set the mood.",
+        },
         highlights: [
           {
             title: "Temple of Dendur",
@@ -54,10 +110,22 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         id: "american",
         name: "American Wing",
         floor: "1st Floor",
+        walkingOrder: 2,
+        adjacentTo: ["egyptian", "entrance", "european-paintings"],
+        walkingDirections: {
+          egyptian: "Continue past the Temple of Dendur and through the connecting hall. The light changes as you enter the American Wing — tall windows and open courtyards replace the dim Egyptian galleries.",
+          entrance: "From the Great Hall, head left past the information desks. The American Wing is through the glass-roofed courtyard ahead.",
+          "*": "Make your way to the American Wing on the 1st Floor, through the glass-roofed Charles Engelhard Court.",
+        },
+        passByNarration: {
+          egyptian: "On your left as we pass through — see that glass wall? That's the Temple of Dendur in its own sunlit room. An entire Egyptian temple, reassembled here stone by stone. We're not stopping, but drink that in for a second.",
+          entrance: "We're passing the gift shop and some period rooms on our right — peek through the doorways if you like. Those are actual furnished rooms from colonial American houses, transplanted here intact.",
+        },
         highlights: [
           {
             title: "Washington Crossing the Delaware",
             description: "Emanuel Leutze's iconic painting depicting George Washington's famous crossing during the Revolutionary War.",
+            isFamous: true,
           },
           {
             title: "Tiffany Glass Collection",
@@ -69,6 +137,15 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         id: "european-paintings",
         name: "European Paintings",
         floor: "2nd Floor",
+        walkingOrder: 3,
+        adjacentTo: ["american", "impressionist"],
+        walkingDirections: {
+          american: "Take the grand staircase up to the 2nd Floor. At the top, turn right — the European Paintings galleries open up with Dutch and Flemish masters on either side.",
+          "*": "Head up to the 2nd Floor via the main staircase. The European Paintings galleries are to the right at the top.",
+        },
+        passByNarration: {
+          american: "As we climb the staircase, look up — the ceiling murals are easy to miss but gorgeous. And those suits of armor in the hallway? Real, fifteenth century, and heavier than you'd think. Keep moving, we've got paintings to see.",
+        },
         highlights: [
           {
             title: "Vermeer's Young Woman with a Water Pitcher",
@@ -84,6 +161,15 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         id: "impressionist",
         name: "Impressionism",
         floor: "2nd Floor",
+        walkingOrder: 4,
+        adjacentTo: ["european-paintings", "modern"],
+        walkingDirections: {
+          "european-paintings": "Walk straight through the European galleries. You'll notice the canvases getting looser, the colors brighter — that's the transition from Old Masters to Impressionism. The light in these rooms is warmer, almost like afternoon sun.",
+          "*": "Continue through the 2nd Floor European galleries toward the Impressionism wing.",
+        },
+        passByNarration: {
+          "european-paintings": "We're passing through rooms of Dutch still lifes and Flemish portraits — notice how every detail is razor-sharp, every reflection perfect. That precision is about to dissolve. The Impressionists were rebelling against exactly this kind of perfection.",
+        },
         highlights: [
           {
             title: "Monet's Water Lilies",
@@ -99,6 +185,15 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         id: "modern",
         name: "Modern and Contemporary Art",
         floor: "2nd Floor",
+        walkingOrder: 5,
+        adjacentTo: ["impressionist", "asian"],
+        walkingDirections: {
+          impressionist: "The Impressionist galleries flow naturally into Modern Art. Walk past the Monets and Renoirs — you'll feel the shift as the 19th century gives way to the 20th. The walls get whiter, the spaces more open.",
+          "*": "Continue through to the Modern and Contemporary Art wing on the 2nd Floor.",
+        },
+        passByNarration: {
+          impressionist: "Glance to your right as we pass — that room of small Degas bronzes? Those ballerinas were never meant to be exhibited. He made them privately, almost obsessively. They were found in his studio after he died. Keep walking, but remember them.",
+        },
         highlights: [
           {
             title: "Picasso's Portrait of Gertrude Stein",
@@ -110,6 +205,15 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         id: "asian",
         name: "Asian Art",
         floor: "2nd Floor",
+        walkingOrder: 6,
+        adjacentTo: ["modern"],
+        walkingDirections: {
+          modern: "From the Modern galleries, follow the corridor that wraps around to the south side. The space quiets as you approach the Asian Art wing — a deliberate shift in pace.",
+          "*": "Make your way to the Asian Art galleries on the 2nd Floor south wing.",
+        },
+        passByNarration: {
+          modern: "As we turn the corner, there's a long corridor of Japanese screens on your left — gold leaf and ink. They're room dividers, designed to be lived with, not hung in a museum. Notice how they catch the light differently as you walk past.",
+        },
         highlights: [
           {
             title: "Astor Court",
@@ -123,11 +227,16 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
     id: "aic",
     name: "Art Institute of Chicago",
     city: "Chicago",
+    character: "holds one of the most important collections of Impressionism outside Paris, alongside American masterpieces that defined a nation's visual identity.",
     sections: [
       {
         id: "entrance",
         name: "Michigan Avenue Entrance",
         floor: "Main Level",
+        isEntrance: true,
+        walkingOrder: 0,
+        adjacentTo: ["asian"],
+        walkingDirections: { "*": "You're at the Michigan Avenue entrance between the two bronze lions." },
         highlights: [
           {
             title: "The Lion Statues",
@@ -136,13 +245,43 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         ],
       },
       {
+        id: "asian",
+        name: "Asian Art",
+        floor: "Level 1",
+        walkingOrder: 1,
+        adjacentTo: ["entrance", "impressionism"],
+        walkingDirections: {
+          entrance: "Walk through the lobby and bear left toward the Alsdorf Galleries. The space quiets immediately — screens, ceramics, and delicate scrollwork replace the bustle of Michigan Avenue.",
+          "*": "Head to the Asian Art galleries on Level 1.",
+        },
+        passByNarration: {
+          entrance: "We're passing the coat check and a corridor of miniature Indian bronzes — look at the detail on those. Each one is smaller than your hand but tells an entire mythology. We'll keep moving, but they set the tone for what's ahead.",
+        },
+        highlights: [
+          {
+            title: "Japanese Prints Collection",
+            description: "One of the finest collections of ukiyo-e woodblock prints outside Japan.",
+          },
+        ],
+      },
+      {
         id: "impressionism",
         name: "Impressionism Gallery",
         floor: "Level 2",
+        walkingOrder: 2,
+        adjacentTo: ["asian", "american-art", "photography"],
+        walkingDirections: {
+          asian: "Take the staircase up to Level 2. The Impressionism galleries are straight ahead — you'll know them by the warm light and the crowds around the Seurats and Monets.",
+          "*": "Head up to Level 2 and find the Impressionism galleries in the main building.",
+        },
+        passByNarration: {
+          asian: "On the way up, check out the Thorne Miniature Rooms in the lower level alcove — tiny, perfectly furnished dollhouse-sized rooms recreating European interiors. Visitors often miss them entirely. We're not stopping, but peek if you can.",
+        },
         highlights: [
           {
             title: "A Sunday on La Grande Jatte",
             description: "Georges Seurat's masterpiece of Pointillism, depicting Parisians enjoying a sunny afternoon.",
+            isFamous: true,
           },
           {
             title: "Paris Street; Rainy Day",
@@ -154,36 +293,25 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         id: "american-art",
         name: "American Art",
         floor: "Level 2",
+        walkingOrder: 3,
+        adjacentTo: ["impressionism", "photography"],
+        walkingDirections: {
+          impressionism: "Continue through the galleries — as the French painters give way to American scenes, the mood shifts. You'll find the iconic American paintings in the rooms just ahead.",
+          "*": "The American Art galleries are on Level 2, past the Impressionism wing.",
+        },
+        passByNarration: {
+          impressionism: "As we walk through, you'll pass Caillebotte's 'Paris Street; Rainy Day' — that huge canvas of people with umbrellas. It's one of the most photographed works in the building. Give it a nod as we go by; the composition is extraordinary even at a glance.",
+        },
         highlights: [
           {
             title: "American Gothic",
             description: "Grant Wood's iconic painting of a farmer and his daughter, one of the most recognized images in American art.",
+            isFamous: true,
           },
           {
             title: "Nighthawks",
             description: "Edward Hopper's atmospheric painting of a late-night diner, capturing urban isolation.",
-          },
-        ],
-      },
-      {
-        id: "modern",
-        name: "Modern Wing",
-        floor: "Level 3",
-        highlights: [
-          {
-            title: "The Old Guitarist",
-            description: "Picasso's haunting Blue Period masterpiece depicting a blind musician.",
-          },
-        ],
-      },
-      {
-        id: "asian",
-        name: "Asian Art",
-        floor: "Level 1",
-        highlights: [
-          {
-            title: "Japanese Prints Collection",
-            description: "One of the finest collections of ukiyo-e woodblock prints outside Japan.",
+            isFamous: true,
           },
         ],
       },
@@ -191,10 +319,39 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         id: "photography",
         name: "Photography",
         floor: "Level 2",
+        walkingOrder: 4,
+        adjacentTo: ["american-art", "modern"],
+        walkingDirections: {
+          "american-art": "From the American paintings, follow the corridor east. The walls transition from oil canvases to silver-gelatin prints — painting gives way to photography, another American invention.",
+          "*": "Continue along Level 2 to the Photography galleries.",
+        },
+        passByNarration: {
+          "american-art": "We're passing some wonderful Mary Cassatt paintings here — mothers and children, soft pastels. She was the only American in the original Impressionist circle in Paris. Don't stop, but notice how tender they are.",
+        },
         highlights: [
           {
             title: "Photography Collection",
             description: "Over 20,000 photographs spanning the history of the medium from its invention to today.",
+          },
+        ],
+      },
+      {
+        id: "modern",
+        name: "Modern Wing",
+        floor: "Level 3",
+        walkingOrder: 5,
+        adjacentTo: ["photography"],
+        walkingDirections: {
+          photography: "Cross the Nichols Bridgeway into the Modern Wing — Renzo Piano's glass-and-steel addition. The daylight flooding from above is part of the architecture.",
+          "*": "Head to the Modern Wing on Level 3 via the Nichols Bridgeway.",
+        },
+        passByNarration: {
+          photography: "As we cross the bridgeway, look out the windows — that's Millennium Park below, with Anish Kapoor's Cloud Gate, the big silver bean. The museum and the city are in constant conversation here. Keep walking, but enjoy the view.",
+        },
+        highlights: [
+          {
+            title: "The Old Guitarist",
+            description: "Picasso's haunting Blue Period masterpiece depicting a blind musician.",
           },
         ],
       },
@@ -204,11 +361,16 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
     id: "smithsonian",
     name: "Smithsonian American Art Museum",
     city: "Washington D.C.",
+    character: "tells the story of America through its artists — from colonial portraits to contemporary installations, it's a mirror of the nation's evolving identity.",
     sections: [
       {
         id: "entrance",
         name: "Kogod Courtyard",
         floor: "1st Floor",
+        isEntrance: true,
+        walkingOrder: 0,
+        adjacentTo: ["early-american"],
+        walkingDirections: { "*": "You're standing under the undulating glass canopy of the Kogod Courtyard." },
         highlights: [
           {
             title: "Kogod Courtyard",
@@ -220,6 +382,15 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         id: "early-american",
         name: "Early American Art",
         floor: "1st Floor",
+        walkingOrder: 1,
+        adjacentTo: ["entrance", "civil-war"],
+        walkingDirections: {
+          entrance: "Step from the courtyard into the 1st Floor galleries. The earliest American art is straight ahead — portraits from a young nation trying to define itself.",
+          "*": "Head to the Early American Art galleries on the 1st Floor.",
+        },
+        passByNarration: {
+          entrance: "As we leave the courtyard, glance at the building itself — this was the U.S. Patent Office before it became a museum. Those marble columns and vaulted ceilings? They were designed to impress inventors, not art lovers. The building has its own story.",
+        },
         highlights: [
           {
             title: "George Catlin's Indian Gallery",
@@ -231,6 +402,15 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         id: "civil-war",
         name: "Civil War Era",
         floor: "2nd Floor",
+        walkingOrder: 2,
+        adjacentTo: ["early-american", "folk-art"],
+        walkingDirections: {
+          "early-american": "Take the marble staircase to the 2nd Floor. The art here darkens — landscapes give way to battlefields, and the color palette shifts to grays and reds. America at war with itself.",
+          "*": "Head up to the 2nd Floor Civil War Era galleries.",
+        },
+        passByNarration: {
+          "early-american": "On the staircase landing, look at the landscape paintings — those are the Hudson River School artists, painting the American wilderness as paradise. They believed nature was sacred. It's a beautiful, and complicated, vision. Keep climbing.",
+        },
         highlights: [
           {
             title: "Winslow Homer's The Veteran in a New Field",
@@ -242,6 +422,15 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         id: "folk-art",
         name: "Folk and Self-Taught Art",
         floor: "3rd Floor",
+        walkingOrder: 3,
+        adjacentTo: ["civil-war", "contemporary"],
+        walkingDirections: {
+          "civil-war": "Continue up to the 3rd Floor. Here the rules change — no art schools, no formal training. These are Americans who made art because they had to, not because someone taught them how.",
+          "*": "Head to the 3rd Floor Folk and Self-Taught Art galleries.",
+        },
+        passByNarration: {
+          "civil-war": "We're passing some Winslow Homer watercolors in the corridor — those seascapes. He painted them alone on the Maine coast, watching storms roll in. Raw, honest, no pretense. That spirit carries forward into where we're headed.",
+        },
         highlights: [
           {
             title: "The Throne of the Third Heaven",
@@ -253,6 +442,15 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         id: "contemporary",
         name: "Contemporary Art",
         floor: "3rd Floor",
+        walkingOrder: 4,
+        adjacentTo: ["folk-art", "luce-center"],
+        walkingDirections: {
+          "folk-art": "Walk through the connecting gallery — the folk art gives way to neon, video, and installation. Same floor, completely different world. That contrast is the point.",
+          "*": "Continue to the Contemporary Art galleries on the 3rd Floor.",
+        },
+        passByNarration: {
+          "folk-art": "In the hallway between the two galleries, there's a quilt on the wall — handmade, geometric, extraordinary. It was made by someone who never called themselves an artist. That blurring of 'art' and 'craft' is what this whole floor is about.",
+        },
         highlights: [
           {
             title: "Nam June Paik's Electronic Superhighway",
@@ -264,6 +462,15 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         id: "luce-center",
         name: "Luce Foundation Center",
         floor: "3rd Floor",
+        walkingOrder: 5,
+        adjacentTo: ["contemporary"],
+        walkingDirections: {
+          contemporary: "At the end of the Contemporary galleries, you'll find the Luce Foundation Center — a visible storage space where art isn't on pedestals but packed together on open shelves. It's like peeking behind the curtain.",
+          "*": "Find the Luce Foundation Center on the 3rd Floor, past the Contemporary galleries.",
+        },
+        passByNarration: {
+          contemporary: "On your way out of the Contemporary galleries, look for Nam June Paik's electronic map — 336 televisions forming the United States, each state playing different footage. It's impossible to miss and impossible to take in all at once. That's the point.",
+        },
         highlights: [
           {
             title: "Visible Storage",
@@ -273,8 +480,361 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
       },
     ],
   },
+  louvre: {
+    id: "louvre",
+    name: "Musée du Louvre",
+    city: "Paris",
+    character: "is the world's largest and most visited museum — a former royal palace holding 35,000 works spanning from ancient Mesopotamia to 19th-century France.",
+    sections: [
+      {
+        id: "entrance-pyramid",
+        name: "The Glass Pyramid & Napoleon Hall",
+        floor: "Main Entrance, Underground Level",
+        isEntrance: true,
+        walkingOrder: 0,
+        adjacentTo: ["denon-sculpture", "sully-egyptian", "richelieu-french-sculpture"],
+        walkingDirections: { "*": "You're beneath the glass pyramid in Napoleon Hall. Three wings radiate from here — Denon, Sully, and Richelieu." },
+        highlights: [
+          {
+            title: "The Glass Pyramid",
+            description: "I. M. Pei's striking glass and steel pyramid, completed in 1989, rises above the Napoleon Courtyard. Once controversial, it's now the symbol of the modern Louvre — a dialogue between old and new.",
+          },
+          {
+            title: "Napoleon Hall",
+            description: "Descend beneath the pyramid into this vast underground hall where the three wings of the Louvre converge. Look up — the inverted pyramid hangs from the ceiling like a chandelier of light.",
+          },
+        ],
+      },
+      {
+        id: "denon-sculpture",
+        name: "Greek & Roman Antiquities",
+        floor: "Denon Wing, Ground Floor",
+        walkingOrder: 1,
+        adjacentTo: ["entrance-pyramid", "sully-egyptian", "denon-french"],
+        walkingDirections: {
+          "entrance-pyramid": "From Napoleon Hall, follow the signs to the Denon Wing. Climb the wide marble staircase — and there she is at the top: the Winged Victory, standing at the prow of a stone ship. You'll see her before you reach her. That's the Louvre's way of building anticipation.",
+          "sully-egyptian": "Cross through the lower galleries into the Denon Wing. The shift from Egyptian limestone to Greek marble is immediate — the faces become more idealized, the bodies more dynamic.",
+          "*": "Head to the Denon Wing Ground Floor for Greek & Roman Antiquities.",
+        },
+        passByNarration: {
+          "entrance-pyramid": "As we climb toward the Denon Wing, look at the walls — those carved stone panels are medieval fragments from the original fortress that stood here before the palace. The Louvre is literally built on top of itself. Keep going.",
+          "sully-egyptian": "In the passage between the wings, there's a row of Roman portrait busts — notice how each face is unique. These aren't idealized gods; they're real senators, merchants, and emperors with crooked noses and double chins. Romans valued honesty over beauty.",
+        },
+        highlights: [
+          {
+            title: "Winged Victory of Samothrace",
+            description: "A Hellenistic masterpiece of Nike alighting on a ship's prow, positioned dramatically at the top of the Daru staircase. You see her before you reach her — that's by design.",
+            isFamous: true,
+          },
+          {
+            title: "Venus de Milo",
+            description: "The iconic Greek marble sculpture of Aphrodite, discovered on the island of Milos in 1820. Her missing arms only add to the mystery.",
+            isFamous: true,
+          },
+        ],
+      },
+      {
+        id: "sully-egyptian",
+        name: "Egyptian Antiquities",
+        floor: "Sully Wing, Ground Floor",
+        walkingOrder: 2,
+        adjacentTo: ["entrance-pyramid", "denon-sculpture", "richelieu-french-sculpture"],
+        walkingDirections: {
+          "entrance-pyramid": "From Napoleon Hall, take the passage into the Sully Wing. The air feels different here — cool stone, low ceilings. You're walking into a world four thousand years old.",
+          "denon-sculpture": "Leave the Greek sculptures behind and cross through the lower passage into the Sully Wing. The columns get shorter, the stone rougher — you've stepped back two thousand years, from Greece to Egypt.",
+          "*": "Make your way to the Sully Wing Ground Floor for the Egyptian Antiquities.",
+        },
+        passByNarration: {
+          "entrance-pyramid": "On the way in, you'll pass through the medieval Louvre foundations — the actual stone walls of the fortress that Philippe Auguste built in 1190. You're walking through 800-year-old architecture to reach 4,000-year-old art. Let that sink in.",
+          "denon-sculpture": "In the connecting corridor, look down — the mosaic floor beneath your feet is a Roman original, reassembled here tile by tile. Most people step on it without noticing. Now you won't.",
+        },
+        highlights: [
+          {
+            title: "The Great Sphinx of Tanis",
+            description: "One of the largest sphinxes outside Egypt, carved from a single block of granite over 4,000 years ago.",
+          },
+          {
+            title: "Seated Scribe",
+            description: "A remarkably lifelike painted limestone statue from the 4th Dynasty, with inlaid crystal eyes that seem to follow you.",
+          },
+        ],
+      },
+      {
+        id: "richelieu-french-sculpture",
+        name: "French Sculpture — Marly Court",
+        floor: "Richelieu Wing, Ground Floor",
+        walkingOrder: 3,
+        adjacentTo: ["entrance-pyramid", "sully-egyptian", "denon-french"],
+        walkingDirections: {
+          "sully-egyptian": "From the Egyptian galleries, circle back through Napoleon Hall and take the Richelieu Wing entrance. The courtyard ahead is covered by a glass roof — the light is extraordinary.",
+          "entrance-pyramid": "From Napoleon Hall, follow the signs to the Richelieu Wing. The glass-roofed courtyards ahead are some of the most beautiful spaces in the museum.",
+          "*": "Head to the Richelieu Wing Ground Floor for the Marly Court sculptures.",
+        },
+        passByNarration: {
+          "sully-egyptian": "As we cross through Napoleon Hall, look up at the bookshop level — see those Mesopotamian reliefs on the wall? Winged bulls with human faces, from the palace of an Assyrian king. They guarded a throne room 2,700 years ago. Now they guard a gift shop.",
+          "entrance-pyramid": "On the way to Richelieu, we pass through a gallery of Islamic art — gorgeous geometric tilework and calligraphy. The patterns are mathematical, infinitely repeating. It's a completely different philosophy of beauty. We'll save it for another visit.",
+        },
+        highlights: [
+          {
+            title: "Marly Horses",
+            description: "Guillaume Coustou's dramatic marble horse tamers, originally made for Louis XV's château. The glass-roofed courtyard is spectacular.",
+          },
+          {
+            title: "Psyche Revived by Cupid's Kiss",
+            description: "Antonio Canova's tender marble sculpture capturing the moment Cupid awakens Psyche — one of the most romantic works in art history.",
+          },
+        ],
+      },
+      {
+        id: "denon-french",
+        name: "French Romantic Paintings",
+        floor: "Denon Wing, Level 1",
+        walkingOrder: 4,
+        adjacentTo: ["denon-sculpture", "richelieu-french-sculpture", "denon-italian"],
+        walkingDirections: {
+          "denon-sculpture": "Climb the Daru staircase past the Winged Victory and continue into the Denon galleries on Level 1. The scale shifts from sculpture to painting — and these canvases are enormous. You can feel the drama from across the room.",
+          "richelieu-french-sculpture": "Take the staircase up to Level 1 and cross into the Denon Wing. The galleries here hold France's most dramatic paintings — you'll know you've arrived when the canvases are bigger than you are.",
+          "*": "Head up to Level 1 of the Denon Wing for the French Romantic Paintings.",
+        },
+        passByNarration: {
+          "denon-sculpture": "As we climb past the Winged Victory — I know it's tempting to stop, and we might come back. But for now, just feel the scale of her. She's nearly ten feet tall and she looks like she just landed. The wind in her robes isn't carved — it's felt.",
+          "richelieu-french-sculpture": "On the staircase, the walls are lined with Italian Renaissance drawings — pen and ink, quick sketches by masters planning their great works. These are the napkin doodles of geniuses. Don't stop, but appreciate the craftsmanship even in the margins.",
+        },
+        highlights: [
+          {
+            title: "The Raft of the Medusa",
+            description: "Théodore Géricault's harrowing depiction of shipwreck survivors, a breakthrough in Romantic painting that shocked audiences.",
+          },
+          {
+            title: "Liberty Leading the People",
+            description: "Eugène Delacroix's iconic painting of the 1830 revolution, with Marianne holding the tricolor — a symbol of France itself.",
+            isFamous: true,
+          },
+          {
+            title: "The Coronation of Napoleon",
+            description: "Jacques-Louis David's massive canvas depicting Napoleon crowning himself Emperor. Look for the artist's self-portrait in the balcony.",
+          },
+        ],
+      },
+      {
+        id: "denon-italian",
+        name: "Italian Paintings — Grande Galerie",
+        floor: "Denon Wing, Level 1",
+        walkingOrder: 5,
+        adjacentTo: ["denon-french", "sully-crown-jewels"],
+        walkingDirections: {
+          "denon-french": "Continue through the French galleries into the Grande Galerie — the longest corridor in the Louvre. Italian masterpieces line both walls. At the far end, behind bulletproof glass and a permanent crowd, you'll find what you came for.",
+          "*": "Walk through to the Grande Galerie in the Denon Wing, Level 1, for Italian Paintings.",
+        },
+        passByNarration: {
+          "denon-french": "As we enter the Grande Galerie, look at the ceiling — that's not painted plaster, it's gilded woodwork from the original palace. And the paintings on either side aren't arranged by date but by dialogue. The curators placed them so they'd talk to each other across the corridor.",
+        },
+        highlights: [
+          {
+            title: "The Wedding at Cana",
+            description: "Paolo Veronese's enormous painting — the largest in the Louvre — depicting a biblical feast filled with 130 figures, color, and spectacle.",
+          },
+          {
+            title: "Mona Lisa",
+            description: "Leonardo da Vinci's enigmatic portrait, the most visited painting in the world. Notice the sfumato technique and the mysterious landscape behind her.",
+            isFamous: true,
+          },
+        ],
+      },
+      {
+        id: "sully-crown-jewels",
+        name: "Decorative Arts — Crown Jewels",
+        floor: "Denon Wing, Level 1",
+        walkingOrder: 6,
+        adjacentTo: ["denon-italian"],
+        walkingDirections: {
+          "denon-italian": "From the Mona Lisa room, continue east into the Decorative Arts galleries. The scale changes — from massive canvases to tiny, impossibly precious objects behind glass. The Regent Diamond awaits.",
+          "*": "Continue along Level 1 into the Decorative Arts and Crown Jewels galleries.",
+        },
+        passByNarration: {
+          "denon-italian": "On the way out, you'll pass Veronese's 'Wedding at Cana' — it's directly facing the Mona Lisa but ten times larger. Most people have their backs to it while photographing Lisa. Glance at it: 130 figures, a feast, musicians, dogs, servants. It's a party trapped in paint.",
+        },
+        highlights: [
+          {
+            title: "The Regent Diamond",
+            description: "A 140-carat diamond discovered in India in 1698, once worn by Louis XV and Napoleon. One of the most famous diamonds in the world.",
+          },
+        ],
+      },
+    ],
+  },
 };
 
 export function getMuseum(id: string): MuseumInfo | undefined {
   return MUSEUMS[id];
+}
+
+// =============================================================================
+// FAMOUS ARTWORK DETECTION
+// =============================================================================
+
+/**
+ * Globally famous artworks that must NEVER appear as the first stop.
+ * These pieces must be EARNED through narrative buildup — arriving at them
+ * should feel like reaching a summit, not stepping off the bus.
+ *
+ * Add titles in lowercase. Matching is case-insensitive and uses includes().
+ */
+const FAMOUS_ARTWORK_TITLES: string[] = [
+  // Louvre
+  "mona lisa",
+  "venus de milo",
+  "winged victory of samothrace",
+  "liberty leading the people",
+  // Met
+  "washington crossing the delaware",
+  "temple of dendur",
+  // MoMA
+  "starry night",
+  "the persistence of memory",
+  "les demoiselles d'avignon",
+  // Uffizi
+  "birth of venus",
+  "primavera",
+  // Prado
+  "las meninas",
+  "the garden of earthly delights",
+  // British Museum
+  "rosetta stone",
+  "elgin marbles",
+  // Rijksmuseum
+  "the night watch",
+  "the milkmaid",
+  // General world-famous
+  "girl with a pearl earring",
+  "the scream",
+  "guernica",
+  "the kiss",
+  "david",
+  "the thinker",
+  "water lilies",
+];
+
+/**
+ * Check if an artwork title refers to a globally famous piece.
+ * Uses the static `isFamous` flag from museum data first, then falls back
+ * to the global title list.
+ */
+export function isFamousArtwork(title: string, museumId?: string): boolean {
+  const lower = title.toLowerCase();
+
+  // 1. Check static museum data flags
+  if (museumId) {
+    const museum = MUSEUMS[museumId];
+    if (museum) {
+      for (const section of museum.sections) {
+        for (const h of section.highlights) {
+          if (h.title.toLowerCase() === lower && h.isFamous) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Fallback to global title list
+  return FAMOUS_ARTWORK_TITLES.some(famous => lower.includes(famous));
+}
+
+/**
+ * Get the entrance section for a museum (the first section with isEntrance: true,
+ * or the very first section if none is explicitly marked).
+ */
+export function getEntranceSection(museumId: string): MuseumSection | null {
+  const museum = MUSEUMS[museumId];
+  if (!museum) return null;
+  return museum.sections.find(s => s.isEntrance) || museum.sections[0] || null;
+}
+
+// =============================================================================
+// WALKING PATH HELPERS
+// =============================================================================
+
+/**
+ * Get the spoken walking direction from one section to another.
+ * Returns a specific direction if one exists for the (from → to) pair,
+ * otherwise returns the fallback "*" direction.
+ */
+export function getWalkingDirection(
+  museumId: string,
+  fromSectionId: string,
+  toSectionId: string,
+): string | null {
+  const museum = MUSEUMS[museumId];
+  if (!museum) return null;
+
+  const toSection = museum.sections.find(s => s.id === toSectionId);
+  if (!toSection) return null;
+
+  return toSection.walkingDirections[fromSectionId]
+    || toSection.walkingDirections["*"]
+    || null;
+}
+
+/**
+ * Get pass-by narration for the walk from one section to another.
+ * Returns a spoken line the guide says mid-walk about nearby displays,
+ * or null if no pass-by data exists for this transition.
+ */
+export function getPassByNarration(
+  museumId: string,
+  fromSectionId: string,
+  toSectionId: string,
+): string | null {
+  const museum = MUSEUMS[museumId];
+  if (!museum) return null;
+
+  const toSection = museum.sections.find(s => s.id === toSectionId);
+  if (!toSection || !toSection.passByNarration) return null;
+
+  return toSection.passByNarration[fromSectionId]
+    || toSection.passByNarration["*"]
+    || null;
+}
+
+/**
+ * Get sections sorted in walking order for a museum.
+ * Returns a new array — does not mutate.
+ */
+export function getSectionsInWalkingOrder(museumId: string): MuseumSection[] {
+  const museum = MUSEUMS[museumId];
+  if (!museum) return [];
+  return [...museum.sections].sort((a, b) => a.walkingOrder - b.walkingOrder);
+}
+
+/**
+ * Check whether two sections are physically adjacent.
+ */
+export function areSectionsAdjacent(
+  museumId: string,
+  sectionIdA: string,
+  sectionIdB: string,
+): boolean {
+  const museum = MUSEUMS[museumId];
+  if (!museum) return false;
+  const sectionA = museum.sections.find(s => s.id === sectionIdA);
+  return !!sectionA && sectionA.adjacentTo.includes(sectionIdB);
+}
+
+/**
+ * Find the section a highlight belongs to.
+ */
+export function findSectionForHighlight(
+  museumId: string,
+  highlightTitle: string,
+): MuseumSection | null {
+  const museum = MUSEUMS[museumId];
+  if (!museum) return null;
+  const lower = highlightTitle.toLowerCase();
+  for (const section of museum.sections) {
+    if (section.highlights.some(h => h.title.toLowerCase() === lower)) {
+      return section;
+    }
+  }
+  return null;
 }

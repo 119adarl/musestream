@@ -34,10 +34,17 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { getMuseum } from "@/lib/museum-data";
+import { getMuseum, isFamousArtwork, findSectionForHighlight, getWalkingDirection, getPassByNarration, type MuseumInfo, type MuseumSection } from "@/lib/museum-data";
 import { getSyncedMuseum } from "@/lib/providers";
 import { prisma } from "@/lib/db";
-import { generateSpokenContent, type SpokenStopContent } from "@/lib/spoken-script";
+import { generateSpokenContent, generateFallbackPassBy, type SpokenStopContent } from "@/lib/spoken-script";
+import {
+  fetchLiveMuseumData,
+  applyAvailabilityFilter,
+  isSnapshotSufficient,
+  type LiveMuseumSnapshot,
+  type TourReadyMuseumData,
+} from "@/lib/live-museum-data";
 import {
   createProvenanceInfo,
   createGeneralContextProvenance,
@@ -72,6 +79,8 @@ import { generateNarrativeStructure, type NarrativeStructure } from "@/lib/narra
 import {
   buildNarrativeFirstTour,
   selectBestTheme,
+  scoreExhibitForSpine,
+  generateSpine,
   type ExhibitCandidate,
   type NarrativeTour,
   type NarrativePhase,
@@ -90,6 +99,15 @@ import {
   type ExhibitData,
   type MuseumContext,
 } from "@/lib/two-stage-tour";
+import {
+  buildVisitorPathProfile,
+  inferEngagementStyle,
+  inferInterestsFromContext,
+  shouldIncludePassBy,
+  type VisitorInterest,
+  type EngagementStyle,
+  type VisitorPathProfile,
+} from "@/lib/path-personalization";
 
 interface TourPreferences {
   duration?: number;
@@ -105,6 +123,10 @@ interface TourPreferences {
   useTwoStage?: boolean;
   /** Force a specific theme for the tour */
   forceTheme?: string;
+  /** Visitor's declared interests — affects WHICH galleries are visited */
+  interests?: VisitorInterest[];
+  /** Engagement style — affects stop depth, pass-by ratio, route shape */
+  engagementStyle?: EngagementStyle;
 }
 
 /**
@@ -113,7 +135,12 @@ interface TourPreferences {
  *
  * Request body:
  * - museumId: string
- * - preferences?: { duration: 30|60|120, vibe: "highlights"|"deep"|"chill" }
+ * - preferences?: {
+ *     duration: 30|60|120,
+ *     vibe: "highlights"|"deep"|"chill",
+ *     interests?: VisitorInterest[],     // e.g. ["mythology", "sculpture"]
+ *     engagementStyle?: EngagementStyle,  // e.g. "casual", "deep", "quick"
+ *   }
  *
  * Response:
  * - visitPlan: VisitPlan object with ordered stops, time estimates, and spoken scripts
@@ -142,6 +169,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       extraReassurance = false,
       useTwoStage = false,
       forceTheme,
+      interests: declaredInterests,
+      engagementStyle: declaredEngagement,
     } = preferences as TourPreferences;
     
     // Get audience profile for content adaptation
@@ -149,6 +178,30 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     
     // First-timer mode adjustments
     const firstTimerConfig = { isFirstTimer, avoidJargon, extraReassurance };
+
+    // ── Build visitor path profile (shapes the WALKING PATH) ──
+    const resolvedEngagement: EngagementStyle = declaredEngagement
+      || inferEngagementStyle(vibe, audienceType, isFirstTimer);
+    const resolvedInterests: VisitorInterest[] = declaredInterests && declaredInterests.length > 0
+      ? declaredInterests
+      : inferInterestsFromContext(audienceType, audienceOptions, forceTheme);
+    
+    const visitorPathProfile: VisitorPathProfile = buildVisitorPathProfile({
+      interests: resolvedInterests,
+      engagementStyle: resolvedEngagement,
+      durationMinutes: duration,
+      language: (language || "en") as Language,
+    });
+    
+    console.log(
+      `[PathPersonalization] Profile built:`,
+      `engagement=${resolvedEngagement}`,
+      `interests=[${resolvedInterests.join(", ")}]`,
+      `targetStops=${visitorPathProfile.targetTotalStops}`,
+      `deepStops=${visitorPathProfile.targetDeepStops}`,
+      `passByRatio=${(visitorPathProfile.passByRatio * 100).toFixed(0)}%`,
+      `maxGap=${visitorPathProfile.maxWalkingOrderGap}`,
+    );
     
     // Generate narrative structure for story-based tour
     // Will be populated after we know the museum name
@@ -176,22 +229,19 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       `museum=${museumId} duration=${duration} vibe=${vibe} lang=${tourLanguage}`);
 
     // ══════════════════════════════════════════════════════════════════════════
-    // STEP 2 — Museum resolved
+    // STEP 2 — Fetch LIVE museum data (mandatory before any tour generation)
     // ══════════════════════════════════════════════════════════════════════════
     currentStep = "museum_resolved";
-    logPipelineStep("museum_resolved", "started", museumId);
+    logPipelineStep("museum_resolved", "started", `Fetching live data for ${museumId}`);
 
-    const dbMuseum = await getMuseumContent(museumId);
-    
-    // Fall back to synced/static data if not in database
-    const syncedMuseum = getSyncedMuseum(museumId);
-    const staticMuseum = getMuseum(museumId);
-    
-    if (!dbMuseum && !syncedMuseum && !staticMuseum) {
+    // ── 2a. Build a live snapshot from ALL data sources ──
+    const liveSnapshot: LiveMuseumSnapshot = await fetchLiveMuseumData(museumId);
+
+    if (liveSnapshot.allGalleries.length === 0) {
       const failure = pipelineFailure(
         "museum_resolved",
         `Museum "${museumId}" was not found in any data source. It may not be supported yet.`,
-        { museumId, sources: { db: !!dbMuseum, synced: !!syncedMuseum, static: !!staticMuseum } },
+        { museumId, dataSources: liveSnapshot.dataSources },
       );
       logPipelineStep("museum_resolved", "failed", failure.reason);
       return NextResponse.json(
@@ -199,74 +249,128 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         { status: 404 },
       );
     }
-    
-    // If we have database objects, use those (they're from real APIs)
-    const hasDbObjects = dbMuseum && dbMuseum.objects.length >= MIN_OBJECTS_FOR_TOUR;
-    
-    const resolvedSource = hasDbObjects ? "database" : syncedMuseum ? "synced" : "static";
+
+    console.log(
+      `[LiveData] Snapshot for "${liveSnapshot.museumName}": ` +
+      `${liveSnapshot.allGalleries.length} galleries, ` +
+      `${liveSnapshot.allGalleries.reduce((a, g) => a + g.exhibits.length, 0)} total exhibits, ` +
+      `sources=[${liveSnapshot.dataSources.map(s => s.type).join(", ")}], ` +
+      `fetched=${liveSnapshot.dataFreshnessTimestamp}`
+    );
+
+    // ── 2b. Apply availability filter — exclude closed galleries & removed works ──
+    const tourReadyData: TourReadyMuseumData = applyAvailabilityFilter(liveSnapshot);
+
+    if (tourReadyData.excludedGalleries.length > 0) {
+      console.log(
+        `[LiveData] Excluded galleries: ${tourReadyData.excludedGalleries.map(g => `${g.name} (${g.reason})`).join("; ")}`
+      );
+    }
+
     logPipelineStep("museum_resolved", "completed",
-      `source=${resolvedSource} dbObjects=${dbMuseum?.objects.length ?? 0}`);
+      `live snapshot: ${tourReadyData.availableGalleries.length} open galleries, ` +
+      `${tourReadyData.availableExhibitCount} available exhibits, ` +
+      `freshness=${liveSnapshot.dataFreshnessTimestamp}`
+    );
+
+    // ── Keep legacy references alive so downstream code doesn't break ──
+    const dbMuseum = await getMuseumContent(museumId);
+    const syncedMuseum = getSyncedMuseum(museumId);
+    const staticMuseum = getMuseum(museumId);
+    const hasDbObjects = dbMuseum && dbMuseum.objects.length >= MIN_OBJECTS_FOR_TOUR;
 
     // ══════════════════════════════════════════════════════════════════════════
-    // STEP 3 — Data availability check
+    // STEP 3 — Data availability check (using live, filtered data)
     // ══════════════════════════════════════════════════════════════════════════
     currentStep = "data_availability";
     logPipelineStep("data_availability", "started");
     
-    // Count available objects - prioritize database objects
+    // Count available objects from the LIVE snapshot
     const dbObjectCount = dbMuseum?.objects.length || 0;
-    const syncedObjectCount = syncedMuseum?.sections.reduce((acc, s) => 
+    const syncedObjectCount = syncedMuseum?.sections.reduce((acc: number, s: { artworks?: unknown[] }) => 
       acc + (s.artworks?.length || 0), 0) || 0;
-    const staticObjectCount = staticMuseum?.sections.reduce((acc, s) => 
+    const staticObjectCount = staticMuseum?.sections.reduce((acc: number, s: { highlights: unknown[] }) => 
       acc + (s.highlights?.length || 0), 0) || 0;
     
-    // Use DB count if available, otherwise use synced/static
-    const totalObjectCount = hasDbObjects ? dbObjectCount : (syncedObjectCount + staticObjectCount);
+    // Use live snapshot count as the authoritative availability number
+    const totalObjectCount = tourReadyData.availableExhibitCount || 
+      (hasDbObjects ? dbObjectCount : (syncedObjectCount + staticObjectCount));
     
-    const dbGalleryCount = dbMuseum?.galleries.length || 0;
-    const syncedGalleryCount = syncedMuseum?.sections.length || 0;
-    const staticGalleryCount = staticMuseum?.sections.length || 0;
-    const totalGalleryCount = hasDbObjects ? dbGalleryCount : (syncedGalleryCount + staticGalleryCount);
+    // Static museums are hand-curated — skip strict sufficiency checks
+    const isStaticMuseum = !!staticMuseum && staticObjectCount >= 5;
     
-    const hasOfficialWebsite = !!(dbMuseum?.officialWebsite || syncedMuseum?.website);
-    const hasApiOrIiif = !!(
-      dbMuseum?.apiEndpoint || 
-      dbMuseum?.iiifManifest ||
-      syncedMuseum?.syncMeta?.sources?.some(s => s.type === "api" || s.type === "iiif")
-    );
+    // Also use the live snapshot's sufficiency check
+    const snapshotSufficiency = isSnapshotSufficient(tourReadyData);
     
-    // Check sufficiency
-    const sufficiencyCheck = checkDataSufficiencyInMemory(
-      totalObjectCount,
-      totalGalleryCount,
-      hasOfficialWebsite,
-      hasApiOrIiif
-    );
-    
-    if (!sufficiencyCheck.isSufficient) {
-      const museumDisplayName = dbMuseum?.name || syncedMuseum?.name || staticMuseum?.name || museumId;
-      const failure = pipelineFailure(
-        "data_availability",
-        `${museumDisplayName} doesn't have enough exhibit data yet (${totalObjectCount} objects, need ${MIN_OBJECTS_FOR_TOUR}). ${sufficiencyCheck.suggestions[0] || "Try a different museum."}`,
-        {
-          museumId,
-          museumName: museumDisplayName,
-          objectCount: totalObjectCount,
-          requiredMinimum: MIN_OBJECTS_FOR_TOUR,
-          galleryCount: totalGalleryCount,
-          reasons: sufficiencyCheck.reasons,
-        },
-      );
-      logPipelineStep("data_availability", "failed", failure.reason);
+    if (!isStaticMuseum) {
+      if (!snapshotSufficiency.sufficient) {
+        const failure = pipelineFailure(
+          "data_availability",
+          `${liveSnapshot.museumName}: ${snapshotSufficiency.reason}`,
+          {
+            museumId,
+            museumName: liveSnapshot.museumName,
+            availableExhibits: tourReadyData.availableExhibitCount,
+            availableGalleries: tourReadyData.availableGalleries.length,
+            excludedGalleries: tourReadyData.excludedGalleries.length,
+            excludedExhibits: tourReadyData.excludedExhibitCount,
+          },
+        );
+        logPipelineStep("data_availability", "failed", failure.reason);
+        
+        return NextResponse.json(
+          { success: false, error: failure.reason, pipelineFailure: failure },
+          { status: 422 },
+        );
+      }
       
-      return NextResponse.json(
-        { success: false, error: failure.reason, pipelineFailure: failure },
-        { status: 422 },
+      // Also run the legacy sufficiency check for non-static museums
+      const dbGalleryCount = dbMuseum?.galleries.length || 0;
+      const syncedGalleryCount = syncedMuseum?.sections.length || 0;
+      const staticGalleryCount = staticMuseum?.sections.length || 0;
+      const totalGalleryCount = hasDbObjects ? dbGalleryCount : (syncedGalleryCount + staticGalleryCount);
+      
+      const hasOfficialWebsite = !!(dbMuseum?.officialWebsite || syncedMuseum?.website);
+      const hasApiOrIiif = !!(
+        dbMuseum?.apiEndpoint || 
+        dbMuseum?.iiifManifest ||
+        syncedMuseum?.syncMeta?.sources?.some((s: { type: string }) => s.type === "api" || s.type === "iiif")
       );
+      
+      const sufficiencyCheck = checkDataSufficiencyInMemory(
+        totalObjectCount,
+        totalGalleryCount,
+        hasOfficialWebsite,
+        hasApiOrIiif
+      );
+      
+      if (!sufficiencyCheck.isSufficient) {
+        const museumDisplayName = liveSnapshot.museumName;
+        const failure = pipelineFailure(
+          "data_availability",
+          `${museumDisplayName} doesn't have enough exhibit data yet (${totalObjectCount} objects, need ${MIN_OBJECTS_FOR_TOUR}). ${sufficiencyCheck.suggestions[0] || "Try a different museum."}`,
+          {
+            museumId,
+            museumName: museumDisplayName,
+            objectCount: totalObjectCount,
+            requiredMinimum: MIN_OBJECTS_FOR_TOUR,
+            galleryCount: totalGalleryCount,
+            reasons: sufficiencyCheck.reasons,
+          },
+        );
+        logPipelineStep("data_availability", "failed", failure.reason);
+        
+        return NextResponse.json(
+          { success: false, error: failure.reason, pipelineFailure: failure },
+          { status: 422 },
+        );
+      }
     }
     
     logPipelineStep("data_availability", "completed",
-      `${totalObjectCount} objects, ${totalGalleryCount} galleries`);
+      `${totalObjectCount} available objects (static=${isStaticMuseum}), ` +
+      `freshness=${liveSnapshot.dataFreshnessTimestamp}, ` +
+      `excluded: ${tourReadyData.excludedGalleries.length} galleries, ${tourReadyData.excludedExhibitCount} exhibits`);
 
     // ══════════════════════════════════════════════════════════════════════════
     // STEP 4 — Tour generation
@@ -381,6 +485,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           createdAt: dbVisitPlan.createdAt.toISOString(),
           estimatedDurationMin: dbVisitPlan.estimatedDurationMin,
           conflicts: planData.conflicts || [],
+          dataFreshness: {
+            fetchedAt: liveSnapshot.dataFreshnessTimestamp,
+            label: liveSnapshot.freshnessLabel,
+            sources: liveSnapshot.dataSources.map(s => s.type),
+          },
           stops: dbVisitPlan.stops.map((s): VisitPlanStop => ({
             id: s.id,
             order: s.order,
@@ -457,7 +566,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     const targetStops = getTargetStops(effectiveDuration, vibe);
     
     // Generate the narrative structure for story-based tour
-    const museumNameForNarrative = dbMuseum?.name || syncedMuseum?.name || staticMuseum?.name || "Museum";
+    const museumNameForNarrative = liveSnapshot.museumName || dbMuseum?.name || syncedMuseum?.name || staticMuseum?.name || "Museum";
     narrativeStructure = generateNarrativeStructure(
       museumNameForNarrative,
       targetStops,
@@ -480,25 +589,36 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     
     if (hasDbObjects && dbMuseum) {
       // Use database-stored objects from content ingestion
-      exhibitCandidates = dbMuseum.objects.map(obj => ({
-        id: obj.id,
-        title: obj.title,
-        artist: obj.artist || undefined,
-        description: obj.description || obj.shortDescription || `A remarkable ${obj.objectType || "work"} in the collection.`,
-        location: obj.department || undefined,
-        floor: undefined, // Not directly available in MuseumObject
-        section: obj.department || undefined,
-        period: obj.period || undefined,
-        culture: obj.culture || undefined,
-        medium: obj.medium || undefined,
-        imageUrl: obj.thumbnailUrl || obj.primaryImageUrl || undefined,
-      }));
+      exhibitCandidates = dbMuseum.objects.map(obj => {
+        // Try to find this object's section in the static museum data
+        // so we can assign walkingOrder for physical path ordering
+        const staticSection = staticMuseum
+          ? findSectionForHighlight(museumId, obj.title)
+          : null;
+        return {
+          id: obj.id,
+          title: obj.title,
+          artist: obj.artist || undefined,
+          description: obj.description || obj.shortDescription || `A remarkable ${obj.objectType || "work"} in the collection.`,
+          location: obj.department || undefined,
+          floor: undefined, // Not directly available in MuseumObject
+          section: obj.department || undefined,
+          sectionId: staticSection?.id,
+          period: obj.period || undefined,
+          culture: obj.culture || undefined,
+          medium: obj.medium || undefined,
+          imageUrl: obj.thumbnailUrl || obj.primaryImageUrl || undefined,
+          isFamous: isFamousArtwork(obj.title, museumId),
+          walkingOrder: staticSection?.walkingOrder,
+        };
+      });
       console.log(`[NarrativeFirst] Using ${exhibitCandidates.length} DB objects for narrative tour`);
     } else {
       // Fall back to synced/static data
       exhibitCandidates = convertToExhibitCandidates(
         syncedMuseum as { sections: MuseumSectionData[] } | null,
-        staticMuseum
+        staticMuseum,
+        museumId
       );
     }
     
@@ -511,10 +631,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         language: tourLanguage,
         targetStops,
         durationMinutes: effectiveDuration,
+        visitorProfile: visitorPathProfile,
+        museumName: museumNameForNarrative,
+        allSectionNames: staticMuseum?.sections.map(s => s.name) || [],
       });
       
       console.log(`[NarrativeFirst] Built tour with theme: "${narrativeTour.theme.name[tourLanguage]}"`);
       console.log(`[NarrativeFirst] Narrative arc: ${narrativeTour.stops.map(s => s.phase).join(" → ")}`);
+      console.log(`[NarrativeFirst] Spine ending insight: "${narrativeTour.spine.endingInsight[tourLanguage].slice(0, 80)}…"`);
     } catch (err) {
       console.warn(`[NarrativeFirst] Could not build narrative tour, falling back: ${err}`);
     }
@@ -524,14 +648,50 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     let stopOrder = 1;
     let totalDuration = 0;
 
-    // Generate walking instructions
-    const walkingInstructions = getWalkingInstructions(vibe);
     
     // If we have a narrative tour, use it
+    // ── Build entrance context for the first stop ───────────────────────
+    // Used by generateEmbodiedContent to produce a spatially-grounded
+    // opening that tells the visitor where they are, what kind of museum
+    // this is, and what story today's tour will tell.
+    // ──────────────────────────────────────────────────────────────────
+    const entranceSection = staticMuseum
+      ? staticMuseum.sections.find(s => s.isEntrance) || staticMuseum.sections[0]
+      : null;
+    const museumCharacterText = staticMuseum?.character
+      || "houses a remarkable collection spanning centuries of human creativity.";
+    const tourStoryText = narrativeTour
+      ? `${narrativeTour.opening.hook} ${narrativeTour.opening.promise}`
+      : `We'll walk through ${targetStops} carefully chosen stops, each one building on the last.`;
+
+    const entranceCtx = entranceSection
+      ? {
+          isEntranceStop: true as const,
+          entranceName: entranceSection.highlights[0]?.title || entranceSection.name,
+          entranceDescription: entranceSection.highlights[0]?.description || "",
+          museumCharacter: museumCharacterText,
+          tourStoryPreview: tourStoryText,
+          totalStops: targetStops,
+          estimatedMinutes: duration,
+        }
+      : undefined;
+
     if (narrativeTour && narrativeTour.stops.length >= 5) {
       for (const narrativeStop of narrativeTour.stops) {
         const exhibit = narrativeStop.exhibit;
-        const durationMin = getStopDuration(stopOrder, vibe, duration);
+        // Duration scaling:
+        //   - Last stop: 150% of base (extra time for journey-aware closing)
+        //   - Brief stops (casual/quick visitors): 40% of base
+        //   - Masterpiece climaxes: 140% of base (extra time to breathe + resonance)
+        //   - Normal stops: base duration
+        const baseDuration = getStopDuration(stopOrder, vibe, duration);
+        const durationMin = isLastStop
+          ? Math.min(Math.ceil(baseDuration * 1.5), baseDuration + 4)
+          : narrativeStop.isMasterpieceClimax
+            ? Math.min(Math.ceil(baseDuration * 1.4), baseDuration + 3)
+            : narrativeStop.isDeepStop === false
+              ? Math.max(2, Math.floor(baseDuration * 0.4))
+              : baseDuration;
         totalDuration += durationMin;
         
         // Determine provenance based on exhibit source
@@ -561,6 +721,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           : exhibit.floor || "Gallery";
         const isLastStop = stopOrder === narrativeTour.stops.length;
         
+        // Pass entrance context only for the very first stop
+        // Pass warm-up info for warm-up stops (typically stops 2–3)
         const spokenContent = await generateEmbodiedContent(
           exhibit.title,
           exhibit.description,
@@ -581,25 +743,129 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           isFirstTimer,
           avoidJargon,
           narrativeStructure || undefined,
-          [...previousStopTitles]
+          [...previousStopTitles],
+          stopOrder === 1 ? entranceCtx : undefined,
+          narrativeStop.isWarmUp ? {
+            isWarmUp: true,
+            toneGuidance: narrativeStop.warmUpGuidance?.toneGuidance[tourLanguage],
+          } : undefined,
+          // Back-reference to previous stop (continuous conversation)
+          narrativeStop.backReference ? {
+            backReference: narrativeStop.backReference,
+            backReferenceType: narrativeStop.backReferenceType,
+          } : undefined,
+          // Brief stop: shorter narration for casual/quick engagement styles
+          narrativeStop.isDeepStop === false ? {
+            isBriefStop: true,
+            profileScore: narrativeStop.profileScore,
+          } : undefined,
+          // Masterpiece climax: slow, emotional arrival + present-day resonance
+          narrativeStop.isMasterpieceClimax ? {
+            isMasterpieceClimax: true,
+            climaxArrival: narrativeStop.masterpieceClimaxArrival,
+            climaxPause: narrativeStop.masterpieceClimaxPause,
+            resonance: narrativeStop.masterpieceResonance,
+          } : undefined,
+          // Journey-aware closing for the last stop
+          isLastStop ? narrativeTour!.journeyClosing.fullClosing : undefined,
         );
         
-        // Build transition text with narrative context
-        // EXPLICIT TRANSITIONS: Link each stop to the story arc
+        // Build walking + pass-by + transition text
+        // WALKING PATH: Physical directions → pass-by narration → narrative thread
         const transitionText = (() => {
-          let transition = spokenContent.transitionSpoken || "";
-          
-          // Add narrative transition from builder
+          // LAST STOP: the "transition" is the journey-aware closing —
+          // the guide reflects on the whole tour, not a walking direction.
+          if (isLastStop) {
+            return spokenContent.transitionSpoken || "";
+          }
+
+          // 1. Try to get real walking direction from museum data
+          let walking = "";
+          let passBy = "";
+          if (stopOrder > 1 && exhibit.sectionId) {
+            const prevExhibit = narrativeTour.stops[stopOrder - 2]?.exhibit;
+            const prevSectionId = prevExhibit?.sectionId;
+            if (prevSectionId && prevSectionId !== exhibit.sectionId) {
+              walking = getWalkingDirection(museumId, prevSectionId, exhibit.sectionId) || "";
+              // 2. Get pass-by narration (things we mention while walking)
+              passBy = getPassByNarration(museumId, prevSectionId, exhibit.sectionId) || "";
+              // If no static pass-by, use the visitor's profile to decide
+              // whether to generate one. The profile's passByRatio controls
+              // how talkative the guide is while walking.
+              if (!passBy && shouldIncludePassBy(prevSectionId, exhibit.sectionId, visitorPathProfile)) {
+                const prevSection = staticMuseum?.sections.find(s => s.id === prevSectionId);
+                const currSection = staticMuseum?.sections.find(s => s.id === exhibit.sectionId);
+                if (prevSection && currSection) {
+                  passBy = generateFallbackPassBy(prevSection.name, currSection.name, tourLanguage);
+                }
+              }
+            }
+          }
+
+          // 3. Add narrative transition on top
+          let narrative = "";
           if (narrativeStop.transitionFrom && stopOrder > 1) {
-            transition = `${narrativeStop.transitionFrom} ${transition}`;
+            narrative = narrativeStop.transitionFrom;
           }
-          
-          // Add forward transition for narrative flow
           if (narrativeStop.transitionTo && !isLastStop) {
-            transition = `${transition} ${narrativeStop.transitionTo}`;
+            narrative = narrative ? `${narrative} ${narrativeStop.transitionTo}` : narrativeStop.transitionTo;
           }
-          
-          return transition;
+
+          // 4. Decision language — guide explains route choices
+          // Placement determines where the decision line goes:
+          //   "before_walking" → before the walking direction
+          //   "during_walking" → between walking and pass-by
+          //   "before_arrival" → after all walking/pass-by text
+          let decisionBefore = "";
+          let decisionDuring = "";
+          let decisionArrival = "";
+          if (narrativeStop.decisionLanguage) {
+            switch (narrativeStop.decisionPlacement) {
+              case "before_walking":
+                decisionBefore = narrativeStop.decisionLanguage;
+                break;
+              case "during_walking":
+                decisionDuring = narrativeStop.decisionLanguage;
+                break;
+              case "before_arrival":
+                decisionArrival = narrativeStop.decisionLanguage;
+                break;
+              default:
+                decisionDuring = narrativeStop.decisionLanguage;
+            }
+          }
+
+          // 5. Masterpiece foreshadow / anticipation — build excitement
+          //    Foreshadow: subtle hint 2 stops before a masterpiece
+          //    Anticipation: open excitement 1 stop before a masterpiece
+          let masterpieceTease = "";
+          if (narrativeStop.masterpieceForeshadow) {
+            // Foreshadow placement: "context_close" → at end after narrative,
+            // "transition_to" → woven into narrative, "during_walking" → with walking
+            if (narrativeStop.masterpieceForeshadowPlacement === "during_walking") {
+              // Inject into the walking segment
+              if (walking) {
+                walking = `${walking} ${narrativeStop.masterpieceForeshadow}`;
+              } else {
+                masterpieceTease = narrativeStop.masterpieceForeshadow;
+              }
+            } else {
+              // "context_close" or "transition_to" → append after narrative
+              masterpieceTease = narrativeStop.masterpieceForeshadow;
+            }
+          }
+          if (narrativeStop.masterpieceAnticipation) {
+            // Anticipation is always the LAST thing the guide says before
+            // the visitor moves toward the masterpiece. It's the final beat.
+            masterpieceTease = masterpieceTease
+              ? `${masterpieceTease} ${narrativeStop.masterpieceAnticipation}`
+              : narrativeStop.masterpieceAnticipation;
+          }
+
+          // Combine: decision → walking direction → decision/pass-by → narrative → decision → masterpiece tease
+          const parts = [decisionBefore, walking, decisionDuring, passBy, narrative, decisionArrival, masterpieceTease].filter(Boolean);
+          if (parts.length > 0) return parts.join(" ");
+          return spokenContent.transitionSpoken || "";
         })();
         
         // Build arrival text with theme context for opening
@@ -611,11 +877,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             arrival = `${narrativeTour!.opening.hook} ${narrativeTour!.opening.promise} ${arrival}`;
           }
           
-          // For last stop, include closing reflection
-          if (isLastStop) {
-            const closing = narrativeTour!.closing;
-            arrival = `${arrival} ${closing.reflection} ${closing.presentDayConnection} ${closing.humanThankYou}`;
-          }
+          // For last stop: the journey-aware closing is now handled as
+          // the "transition" text (via journeyClosingText in spoken-script).
+          // The arrival is JUST the exhibit narration — the guide finishes
+          // discussing the last piece, THEN reflects on the journey.
+          // No more generic "reflection + insight + thanks" concatenation.
           
           return arrival;
         })();
@@ -655,6 +921,76 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     } else {
       // Fallback: Use original logic if narrative builder fails
       console.log(`[NarrativeFirst] Falling back to original tour building`);
+
+      // ── ENTRANCE INJECTION ──────────────────────────────────────────
+      // Even in fallback mode, the tour MUST start at the entrance.
+      // If we have static museum data with an entrance section, inject
+      // that stop first before iterating synced museum sections.
+      // ────────────────────────────────────────────────────────────────
+      if (staticMuseum && entranceSection && stops.length === 0) {
+        const entranceHighlight = entranceSection.highlights[0];
+        if (entranceHighlight) {
+          const durationMin = getStopDuration(stopOrder, vibe, duration);
+          totalDuration += durationMin;
+          const provenanceInfo = createGeneralContextProvenance();
+          const isLastStop = false;
+          const spokenContent = await generateEmbodiedContent(
+            entranceHighlight.title,
+            entranceHighlight.description,
+            true, // isFirst
+            vibe,
+            `${entranceSection.name} • ${entranceSection.floor}`,
+            undefined,
+            tourLanguage,
+            provenanceInfo,
+            entranceSection.floor,
+            socialMode,
+            staticMuseum.name,
+            durationMin,
+            0,
+            targetStops,
+            isLastStop,
+            audienceType,
+            isFirstTimer,
+            avoidJargon,
+            narrativeStructure || undefined,
+            [],
+            entranceCtx,
+          );
+
+          const stop: VisitPlanStop = {
+            id: `stop_${stopOrder}`,
+            order: stopOrder,
+            title: entranceHighlight.title,
+            sectionHint: `${entranceSection.name} • ${entranceSection.floor}`,
+            durationMin,
+            shortSpokenText: spokenContent.shortSpoken,
+            walkingInstruction: spokenContent.transitionSpoken,
+            arrivalSpoken: spokenContent.arrivalSpoken,
+            lookAtSpoken: spokenContent.lookAtSpoken,
+            contextSpoken: spokenContent.contextSpoken,
+            transitionSpoken: spokenContent.transitionSpoken,
+            dataProvenance: "general-context",
+            provenanceInfo,
+            narrative: {
+              whyThisStopMatters: spokenContent.arrivalSpoken,
+              whatToNotice: spokenContent.lookAtSpoken,
+              humanStory: spokenContent.contextSpoken,
+              emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
+              spokenNarration: spokenContent.shortSpoken,
+              emotionalTone: {
+                primaryTone: "wonder",
+                expressionPhrase: "Welcome. Let me orient you...",
+              },
+            },
+          };
+
+          stops.push(stop);
+          previousStopTitles.push(entranceHighlight.title);
+          stopOrder++;
+          console.log(`[Fallback] Injected entrance stop: "${entranceHighlight.title}"`);
+        }
+      }
       
       // Use synced data if available (has artworks)
       if (syncedMuseum) {
@@ -700,7 +1036,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
                 isFirstTimer,
                 avoidJargon,
                 narrativeStructure || undefined,
-                [...previousStopTitles]
+                [...previousStopTitles],
+                stopOrder === 1 ? entranceCtx : undefined,
               );
 
               const stop: VisitPlanStop = {
@@ -766,7 +1103,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               isFirstTimer,
               avoidJargon,
               narrativeStructure || undefined,
-              [...previousStopTitles]
+              [...previousStopTitles],
+              stopOrder === 1 ? entranceCtx : undefined,
             );
 
             const stop: VisitPlanStop = {
@@ -803,9 +1141,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         }
       }
       
-      // Fall back to or supplement with static data
+      // Fall back to or supplement with static data — walk in section order
       if (staticMuseum && stops.length < targetStops) {
-        for (const section of staticMuseum.sections) {
+        let prevStaticSectionId: string | null = null;
+        // Walk sections in walkingOrder (they're already sorted in museum data)
+        const sortedSections = [...staticMuseum.sections].sort(
+          (a, b) => a.walkingOrder - b.walkingOrder
+        );
+        for (const section of sortedSections) {
           if (stops.length >= targetStops) break;
           
           for (const highlight of section.highlights) {
@@ -819,6 +1162,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
 
             // Static data uses general-context provenance
             const provenanceInfo = createGeneralContextProvenance();
+
+            // Get real walking direction and pass-by narration from the previous section
+            const walkingDir = prevStaticSectionId
+              ? getWalkingDirection(museumId, prevStaticSectionId, section.id) || ""
+              : "";
+            const staticPassBy = prevStaticSectionId
+              ? getPassByNarration(museumId, prevStaticSectionId, section.id) || ""
+              : "";
 
             // Generate embodied spoken content with rich tour guide narration
             const isLastStop = stops.length === targetStops - 1;
@@ -842,8 +1193,13 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               isFirstTimer,
               avoidJargon,
               narrativeStructure || undefined,
-              [...previousStopTitles]
+              [...previousStopTitles],
+              stopOrder === 1 ? entranceCtx : undefined,
             );
+
+            // Use real walking direction + pass-by narration, fall back to spoken transition
+            const walkParts = [walkingDir, staticPassBy].filter(Boolean).join(" ");
+            const actualWalking = walkParts || spokenContent.transitionSpoken;
 
             const stop: VisitPlanStop = {
               id: `stop_${stopOrder}`,
@@ -852,11 +1208,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               sectionHint: `${section.name} • ${section.floor}`,
               durationMin,
               shortSpokenText: spokenContent.shortSpoken,
-              walkingInstruction: spokenContent.transitionSpoken,
+              walkingInstruction: actualWalking,
               arrivalSpoken: spokenContent.arrivalSpoken,
               lookAtSpoken: spokenContent.lookAtSpoken,
               contextSpoken: spokenContent.contextSpoken,
-              transitionSpoken: spokenContent.transitionSpoken,
+              transitionSpoken: actualWalking,
               dataProvenance: "general-context",
               provenanceInfo,
               narrative: {
@@ -874,6 +1230,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
 
             stops.push(stop);
             previousStopTitles.push(highlight.title);
+            prevStaticSectionId = section.id;
             stopOrder++;
           }
         }
@@ -899,7 +1256,34 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     //   3. Users to see honest feedback rather than hollow experiences
     // =========================================================================
     
-    const museumName = dbMuseum?.name || syncedMuseum?.name || staticMuseum?.name || "Museum";
+    const museumName = liveSnapshot.museumName || dbMuseum?.name || syncedMuseum?.name || staticMuseum?.name || "Museum";
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // STEP 4.5 — ENFORCE NARRATIVE ORDERING (no famous-first tours)
+    // ══════════════════════════════════════════════════════════════════════════
+    // If any of the first 2 stops is a famous artwork, push it later in the
+    // tour. This applies to BOTH the narrative builder output and the fallback.
+    // ══════════════════════════════════════════════════════════════════════════
+
+    if (stops.length > 2) {
+      const MIN_BUILDUP = 2; // famous works must not appear before position 3
+      for (let i = 0; i < MIN_BUILDUP && i < stops.length; i++) {
+        if (isFamousArtwork(stops[i].title, museumId)) {
+          // Find the first non-famous stop after position MIN_BUILDUP to swap with
+          const swapIdx = stops.findIndex(
+            (s, idx) => idx >= MIN_BUILDUP && !isFamousArtwork(s.title, museumId)
+          );
+          if (swapIdx !== -1) {
+            console.log(
+              `[NarrativeOrder] Swapping famous stop #${i + 1} "${stops[i].title}" with #${swapIdx + 1} "${stops[swapIdx].title}"`
+            );
+            [stops[i], stops[swapIdx]] = [stops[swapIdx], stops[i]];
+            // Re-number orders
+            stops.forEach((s, idx) => { s.order = idx + 1; s.id = `stop_${idx + 1}`; });
+          }
+        }
+      }
+    }
 
     // ══════════════════════════════════════════════════════════════════════════
     // STEP 5 — Tour validation (quality gate)
@@ -924,7 +1308,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         objectArtist: "Unknown", // Not available in current format
         objectDate: "Unknown", // Not available in current format
         objectVisualDescription: stop.lookAtSpoken || "",
-        storyHook: stop.narrative?.emotionalHook || stop.arrivalSpoken?.slice(0, 150) || "",
+        storyHook: stop.narrative?.emotionalHook || stop.arrivalSpoken || "",
         context: stop.narrative?.humanStory || stop.contextSpoken || "",
         whyItMattersNow: "", // Will be extracted if available
         guideScriptSSML: `<speak>${stop.shortSpokenText || ""}</speak>`,
@@ -945,6 +1329,21 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       };
     });
     
+    // Compute spine-relevance scores for each stop (for quality gate)
+    const spineForValidation = narrativeTour?.spine
+      ?? (staticMuseum ? generateSpine(selectBestTheme(exhibitCandidates), tourLanguage) : null);
+
+    const spineRelevanceScores: number[] | undefined = spineForValidation
+      ? stops.map(s => {
+          // Find the matching ExhibitCandidate for this stop
+          const candidate = exhibitCandidates.find(
+            ec => ec.title.toLowerCase() === s.title.toLowerCase()
+          );
+          if (!candidate) return 0;
+          return scoreExhibitForSpine(candidate, spineForValidation).score;
+        })
+      : undefined;
+
     // Build tour for validation
     const tourForValidation: TourForValidation = {
       stops: richStopsForValidation as RichTourStop[],
@@ -956,6 +1355,15 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       openingHook: stops.length > 0 
         ? stops[0].arrivalSpoken || stops[0].shortSpokenText || ""
         : "",
+      museumId, // For famous-artwork detection in quality gate
+      // Section IDs for spatial-continuity check
+      stopSectionIds: stops.map(s => {
+        if (!staticMuseum) return undefined;
+        const sec = findSectionForHighlight(museumId, s.title);
+        return sec?.id;
+      }),
+      // Spine-relevance scores for narrative coherence check
+      spineRelevanceScores,
     };
     
     // Run quality gate validation
@@ -966,10 +1374,23 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       score: qualityResult.score,
       stats: qualityResult.stats,
       rejectionReasons: qualityResult.rejectionReasons.map(r => r.message),
+      isStaticMuseum,
     });
     
-    // If quality gate fails, return detailed error
-    if (!qualityResult.passed) {
+    // FAMOUS_FIRST, STARTS_MID_MUSEUM, SPATIAL_JUMP, and OFF_SPINE
+    // rejections are NEVER bypassed — even for static museums.
+    // These are hard architectural rules:
+    // - Tours must earn their famous pieces through narrative buildup
+    // - Tours must begin at the museum entrance, not mid-gallery
+    // - Tours must follow a continuous walkable path
+    // - Every stop must serve the narrative spine
+    const hasHardRejection = qualityResult.rejectionReasons.some(
+      r => r.code === "FAMOUS_FIRST" || r.code === "STARTS_MID_MUSEUM" || r.code === "SPATIAL_JUMP" || r.code === "OFF_SPINE"
+    );
+
+    // Static/curated museums bypass MOST quality gate failures — their data
+    // is hand-picked — but NOT the narrative ordering rules.
+    if (!qualityResult.passed && (!isStaticMuseum || hasHardRejection)) {
       const errorResponse = formatQualityGateError({
         success: false,
         quality: qualityResult,
@@ -993,6 +1414,10 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         { success: false, error: failure.reason, pipelineFailure: failure },
         { status: 422 },
       );
+    }
+    
+    if (isStaticMuseum && !qualityResult.passed) {
+      console.log(`[QualityGate] Bypassed for curated static museum "${museumId}" (score ${qualityResult.score}/100)`);
     }
     
     logPipelineStep("tour_validation", "completed", `score ${qualityResult.score}/100`);
@@ -1062,6 +1487,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       createdAt: dbVisitPlan.createdAt.toISOString(),
       estimatedDurationMin: dbVisitPlan.estimatedDurationMin,
       conflicts: [], // TODO: Persist conflicts to database
+      dataFreshness: {
+        fetchedAt: liveSnapshot.dataFreshnessTimestamp,
+        label: liveSnapshot.freshnessLabel,
+        sources: liveSnapshot.dataSources.map(s => s.type),
+      },
       stops: dbVisitPlan.stops.map((s): VisitPlanStop => ({
         id: s.id,
         order: s.order,
@@ -1157,17 +1587,32 @@ interface MuseumSectionData {
 }
 
 /**
- * Convert museum data to exhibit candidates for narrative tour building
+ * Convert museum data to exhibit candidates for narrative tour building.
+ * Preserves isEntrance/isFamous flags from static data, and uses the global
+ * famous-artwork detector for synced/DB data.
  */
 function convertToExhibitCandidates(
   syncedMuseum: { sections: MuseumSectionData[] } | null,
-  staticMuseum: { sections: Array<{ name: string; floor: string; highlights: Array<{ title: string; description: string }> }> } | null
+  staticMuseum: MuseumInfo | undefined | null,
+  museumId?: string
 ): ExhibitCandidate[] {
   const candidates: ExhibitCandidate[] = [];
   
+  // Build a walkingOrder lookup from static museum data (if available)
+  const walkingOrderMap = new Map<string, number>();
+  if (staticMuseum) {
+    for (const sec of staticMuseum.sections) {
+      walkingOrderMap.set(sec.id, sec.walkingOrder);
+      walkingOrderMap.set(sec.name, sec.walkingOrder);
+    }
+  }
+
   // Process synced museum data (priority)
   if (syncedMuseum) {
     for (const section of syncedMuseum.sections) {
+      // Try to map synced section to static walkingOrder by name
+      const wo = walkingOrderMap.get(section.name);
+
       if (section.artworks && section.artworks.length > 0) {
         for (const artwork of section.artworks) {
           candidates.push({
@@ -1178,6 +1623,8 @@ function convertToExhibitCandidates(
             location: section.name,
             floor: section.floor,
             section: section.name,
+            isFamous: isFamousArtwork(artwork.title, museumId),
+            walkingOrder: wo,
           });
         }
       } else if (section.description) {
@@ -1188,12 +1635,13 @@ function convertToExhibitCandidates(
           location: section.name,
           floor: section.floor,
           section: section.name,
+          walkingOrder: wo,
         });
       }
     }
   }
   
-  // Add static museum highlights if needed
+  // Add static museum highlights — carry isEntrance/isFamous/walkingOrder/sectionId
   if (staticMuseum && candidates.length < 10) {
     for (const section of staticMuseum.sections) {
       for (const highlight of section.highlights) {
@@ -1207,6 +1655,10 @@ function convertToExhibitCandidates(
           location: section.name,
           floor: section.floor,
           section: section.name,
+          sectionId: section.id,
+          isEntrance: section.isEntrance,
+          isFamous: highlight.isFamous || isFamousArtwork(highlight.title, museumId),
+          walkingOrder: section.walkingOrder,
         });
       }
     }
@@ -1324,7 +1776,35 @@ async function generateEmbodiedContent(
   isFirstTimer: boolean = false,
   avoidJargon: boolean = false,
   narrativeStructure?: NarrativeStructure,
-  previousStopTitles: string[] = []
+  previousStopTitles: string[] = [],
+  entranceContext?: {
+    isEntranceStop: boolean;
+    entranceName: string;
+    entranceDescription: string;
+    museumCharacter: string;
+    tourStoryPreview: string;
+    totalStops: number;
+    estimatedMinutes: number;
+  },
+  warmUpInfo?: {
+    isWarmUp: boolean;
+    toneGuidance?: string;
+  },
+  backRefInfo?: {
+    backReference?: string;
+    backReferenceType?: "builds_on" | "contrasts_with" | "deepens" | "shifts";
+  },
+  briefStopInfo?: {
+    isBriefStop: boolean;
+    profileScore?: number;
+  },
+  masterpieceInfo?: {
+    isMasterpieceClimax: boolean;
+    climaxArrival?: string;
+    climaxPause?: string;
+    resonance?: string;
+  },
+  journeyClosingText?: string,
 ): Promise<SpokenStopContent> {
   // Use the new spoken content generator for embodied, spatial guide
   return await generateSpokenContent({
@@ -1349,6 +1829,31 @@ async function generateEmbodiedContent(
     avoidJargon,
     narrativeStructure,
     previousStopTitles,
+    // Entrance orientation context
+    isEntranceStop: entranceContext?.isEntranceStop,
+    entranceContext: entranceContext ? {
+      entranceName: entranceContext.entranceName,
+      entranceDescription: entranceContext.entranceDescription,
+      museumCharacter: entranceContext.museumCharacter,
+      tourStoryPreview: entranceContext.tourStoryPreview,
+      totalStops: entranceContext.totalStops,
+      estimatedMinutes: entranceContext.estimatedMinutes,
+    } : undefined,
+    // Warm-up stop guidance
+    isWarmUp: warmUpInfo?.isWarmUp,
+    warmUpToneGuidance: warmUpInfo?.toneGuidance,
+    // Back-reference to previous stop (continuous conversation)
+    backReference: backRefInfo?.backReference,
+    backReferenceType: backRefInfo?.backReferenceType,
+    // Brief stop: keep narration short (1-2 sentences), visitor is moving through
+    isBriefStop: briefStopInfo?.isBriefStop,
+    // Masterpiece climax: slow down, create a moment, present-day resonance
+    isMasterpieceClimax: masterpieceInfo?.isMasterpieceClimax,
+    masterpieceClimaxArrival: masterpieceInfo?.climaxArrival,
+    masterpieceClimaxPause: masterpieceInfo?.climaxPause,
+    masterpieceResonance: masterpieceInfo?.resonance,
+    // Journey closing: full closing narration for the last stop
+    journeyClosingText,
   });
 }
 

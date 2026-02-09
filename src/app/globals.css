@@ -272,14 +272,57 @@
 }
 
 .mobile-frame-screen {
+  position: relative;
   width: 100%;
   height: 100%;
+  overflow: hidden;
+}
+
+/* Simulate safe-area-inset env() for the dev phone frame.
+   Real devices set these via the browser; we fake them here.
+   Only when device chrome (notch/home indicator) is visible. */
+.mobile-frame-visible {
+  --safe-top: 48px;   /* space below the notch */
+  --safe-bottom: 20px; /* space above the home indicator */
+}
+
+/* Inner scroll container — children live here.
+   position:absolute so it forms a containing block; fixed elements
+   inside are overridden to absolute (see below) and stay pinned
+   relative to this container while normal content scrolls. */
+.mobile-frame-scroll {
+  position: absolute;
+  inset: 0;
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
-  /* Creates a new containing block so position:fixed children
-     are confined to the frame instead of the viewport */
-  transform: translate3d(0, 0, 0);
+  /* Prevent ANY child from exceeding the frame width */
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* Inside the mobile frame, position:fixed cannot reference the real
+   viewport (the frame IS the viewport). Convert to absolute so that
+   fixed overlays (inset-0) and fixed bottom bars (bottom-0) are
+   positioned relative to the scroll container, not the browser. */
+.mobile-frame-scroll .fixed {
+  position: absolute !important;
+}
+
+/* Simulate safe areas inside the dev frame (env() returns 0 on desktop).
+   Only apply when the device chrome (notch/home indicator) is visible. */
+.mobile-frame-visible .safe-area-top {
+  padding-top: var(--safe-top) !important;
+}
+.mobile-frame-visible .safe-area-bottom {
+  padding-bottom: var(--safe-bottom) !important;
+}
+
+/* Prevent horizontal overflow from block-level content */
+.mobile-frame-scroll #main-content,
+.mobile-frame-scroll main {
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 .mobile-frame-home-indicator {
@@ -295,9 +338,25 @@
 }
 
 /* When inside a mobile frame, constrain the main content */
-.mobile-frame-screen #main-content {
+.mobile-frame-scroll #main-content {
   max-width: 100%;
   min-height: 100%;
+}
+
+/* Override viewport-height units inside the phone frame.
+   dvh/svh/lvh/vh reference the real browser viewport, not the frame.
+   Remap them to 100% of the frame container instead. */
+.mobile-frame-scroll .min-h-dvh,
+.mobile-frame-scroll .min-h-screen {
+  min-height: 100% !important;
+}
+.mobile-frame-scroll .h-dvh,
+.mobile-frame-scroll .h-screen {
+  height: 100% !important;
+}
+.mobile-frame-scroll .max-h-dvh,
+.mobile-frame-scroll .max-h-screen {
+  max-height: 100% !important;
 }
 
 /* =============================================================================

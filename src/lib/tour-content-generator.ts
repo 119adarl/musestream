@@ -2472,9 +2472,14 @@ function extractThemes(description: string): string[] {
  * Returns true if the stop is valid, false if it should be removed.
  */
 export function validateObjectAnchoring(input: Partial<ContentGenerationInput>): boolean {
-  // A stop MUST have a named object with real content for each field
-  const requiredFields = [
-    input.objectName,
+  // objectName is a name — it can be short (e.g. "Mona Lisa" = 9 chars, "Pietà" = 5 chars)
+  // Use a shorter minimum (3 chars) for names, 10 chars for description fields
+  if (!input.objectName || input.objectName.trim().length < 3) {
+    return false;
+  }
+  
+  // Description fields need more substance
+  const descriptionFields = [
     input.visualDescription,
     input.whyItExists,
     input.whyItSurvived,
@@ -2482,11 +2487,16 @@ export function validateObjectAnchoring(input: Partial<ContentGenerationInput>):
   ];
   
   // Check that all fields exist and have meaningful content (not placeholder text)
-  for (const field of requiredFields) {
+  for (const field of descriptionFields) {
     if (!field || field.trim().length < 10) {
       return false;
     }
-    // Reject placeholder/generic text
+  }
+  
+  // Check ALL fields (including objectName) for placeholder/generic text
+  const allFields = [input.objectName, ...descriptionFields];
+  for (const field of allFields) {
+    if (!field) continue;
     const lowerField = field.toLowerCase();
     if (
       lowerField.includes("unknown") ||
@@ -5705,7 +5715,7 @@ export function filterValidObjectAnchoredStops<T extends Partial<ContentGenerati
     } else {
       const missingFields: string[] = [];
       
-      if (!stop.objectName || stop.objectName.trim().length < 10) {
+      if (!stop.objectName || stop.objectName.trim().length < 3) {
         missingFields.push("objectName");
       }
       if (!stop.visualDescription || stop.visualDescription.trim().length < 10) {
@@ -5859,7 +5869,7 @@ export function filterValidNarrativeStops<T extends Partial<ContentGenerationInp
     // Check object anchoring first
     if (!validateObjectAnchoring(stop)) {
       const missingFields: string[] = [];
-      if (!stop.objectName || stop.objectName.trim().length < 10) missingFields.push("objectName");
+      if (!stop.objectName || stop.objectName.trim().length < 3) missingFields.push("objectName");
       if (!stop.visualDescription || stop.visualDescription.trim().length < 10) missingFields.push("visualDescription");
       if (!stop.whyItExists || stop.whyItExists.trim().length < 10) missingFields.push("whyItExists");
       if (!stop.whyItSurvived || stop.whyItSurvived.trim().length < 10) missingFields.push("whyItSurvived");

@@ -7,7 +7,7 @@ import {
   type VoicePacing,
   type VoiceStyle,
 } from "@/lib/voice-config";
-import { ttsService, chunkForLongform } from "@/lib/tts";
+import { ttsService, chunkForLongform, huggingFaceProvider, getHFQualityMetrics } from "@/lib/tts";
 import type { Language } from "@/lib/i18n/languages";
 import type { VoicePersonality, VoiceGender, TTSPacing, VoiceProfile, GuideCharacterType } from "@/lib/tts/types";
 
@@ -35,6 +35,16 @@ interface ExtendedTTSRequest {
    * Short chunking should only be used for directions/Q&A.
    */
   useLongform?: boolean;
+  /**
+   * Prefer Hugging Face open-source TTS over commercial providers.
+   * When true, HF models are tried first (with automatic failover).
+   */
+  preferHuggingFace?: boolean;
+  /**
+   * Preload: array of upcoming text segments to synthesize in background.
+   * Enables smooth gapless playback on tour progression.
+   */
+  preloadTexts?: string[];
 }
 
 /**
@@ -88,6 +98,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
       usePremium = true,
       guideCharacter,
       useLongform = false,
+      preferHuggingFace = false,
+      preloadTexts,
     } = body;
 
     if (!text) {
@@ -117,6 +129,78 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
     const ttsPacing: TTSPacing = 
       pacing === "calm" || pacing === "slow" ? "slow" :
       pacing === "fast" ? "fast" : "normal";
+
+    // ══════════════════════════════════════════════════════════════════════
+    // PRELOADING: Fire-and-forget synthesis for upcoming segments
+    // ══════════════════════════════════════════════════════════════════════
+    if (preloadTexts && preloadTexts.length > 0) {
+      const preloadCount = Math.min(preloadTexts.length, 3); // Limit to 3
+      console.log(`[TTS] Preloading ${preloadCount} upcoming segments in background`);
+
+      // Don't await — these synthesize in the background
+      for (let i = 0; i < preloadCount; i++) {
+        ttsService.synthesize({
+          text: preloadTexts[i],
+          language: language as Language,
+          guideCharacter,
+          pacing: ttsPacing,
+        }).catch(err => {
+          console.warn(`[TTS] Preload ${i + 1} failed:`, err instanceof Error ? err.message : err);
+        });
+      }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // HUGGING FACE DIRECT: When preferHuggingFace is set, try HF first
+    // ══════════════════════════════════════════════════════════════════════
+    if (preferHuggingFace && huggingFaceProvider.isAvailable()) {
+      console.log(`[TTS] Hugging Face preferred — trying open-source models first`);
+      try {
+        const hfVoiceId = `hf_${guideCharacter || "warm"}`;
+        const hfResult = await huggingFaceProvider.synthesizeSSML(text, hfVoiceId, {
+          isSSML: false,
+          format: "wav",
+          rate: ttsPacing === "slow" ? 0.85 : ttsPacing === "fast" ? 1.15 : 1.0,
+        });
+
+        if (hfResult.audioBase64) {
+          console.log(`[TTS] ✓ Hugging Face success: ${hfResult.durationSec.toFixed(1)}s, voice=${hfVoiceId}`);
+
+          const textChunks = useLongform
+            ? chunkForLongform(text, pacing as VoicePacing)
+            : null;
+
+          return NextResponse.json({
+            success: true,
+            audio: hfResult.audioBase64,
+            audioFormat: hfResult.format,
+            isAudioUrl: false,
+            chunks: textChunks
+              ? textChunks.chunks.map(chunk => ({
+                  text: chunk.text,
+                  durationSec: chunk.estimatedDurationSec,
+                  index: chunk.index,
+                  isFirst: chunk.isFirst,
+                  isLast: chunk.isLast,
+                }))
+              : chunkText(text, pacing as VoicePacing).map((ct, i) => ({
+                  text: ct,
+                  durationSec: estimateDuration(ct, pacing as VoicePacing),
+                  index: i,
+                })),
+            totalDurationSec: hfResult.durationSec,
+            cached: hfResult.cached,
+            pacing: pacing as VoicePacing,
+            voiceStyle: voiceStyle as VoiceStyle,
+            isPremiumVoice: true,
+            ttsProvider: "huggingface",
+            chunkingMode: useLongform ? "longform" : "short",
+          });
+        }
+      } catch (hfError) {
+        console.warn(`[TTS] Hugging Face direct failed, falling back to service:`, hfError instanceof Error ? hfError.message : hfError);
+      }
+    }
 
     // Try premium TTS (ElevenLabs) if available and requested
     if (usePremium && ttsService.isPremiumAvailable()) {
@@ -256,11 +340,25 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           ...ttsService.getVoices("he"),
         ];
 
+    // Include Hugging Face voices if available
+    let hfVoices: { voiceId: string; name: string; style?: string }[] = [];
+    if (huggingFaceProvider.isAvailable()) {
+      const hfVoiceList = await huggingFaceProvider.listVoices(language || undefined);
+      hfVoices = hfVoiceList.map(v => ({
+        voiceId: v.voiceId,
+        name: v.name,
+        style: v.style,
+      }));
+    }
+
     return NextResponse.json({
       success: true,
       voices,
+      huggingFaceVoices: hfVoices,
       isPremiumAvailable: ttsService.isPremiumAvailable(),
+      isHuggingFaceAvailable: huggingFaceProvider.isAvailable(),
       defaultVoice: language ? ttsService.getDefaultVoice(language) : null,
+      qualityMetrics: getHFQualityMetrics(),
     });
   } catch (error) {
     console.error("[TTS] Error fetching voices:", error);

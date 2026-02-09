@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { syncMuseum, getSyncedMuseum, isMuseumStale } from "@/lib/providers";
+import { getMuseum } from "@/lib/museum-data";
 import { pipelineFailure } from "@/lib/tour-pipeline";
 
 /**
@@ -48,6 +49,24 @@ export async function POST(request: NextRequest) {
     const syncDuration = Date.now() - startTime;
 
     if (!result.success) {
+      // If external sync failed, check if we have curated static data
+      const staticMuseum = getMuseum(museumId);
+      if (staticMuseum) {
+        console.log(`[/api/museum/sync] External sync failed for ${museumId}, using static data (${staticMuseum.sections.length} sections)`);
+        return NextResponse.json({
+          success: true,
+          museum: {
+            id: staticMuseum.id,
+            name: staticMuseum.name,
+            city: staticMuseum.city,
+            sections: staticMuseum.sections,
+          },
+          syncMeta: { lastSyncedAt: new Date().toISOString(), sources: [{ type: "static" }] },
+          cached: false,
+          static: true,
+        });
+      }
+
       const reason = result.error
         ? `Museum data sync failed: ${result.error}`
         : "Museum data could not be fetched from external sources. The museum's API may be temporarily unavailable.";

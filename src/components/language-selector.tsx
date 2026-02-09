@@ -11,6 +11,8 @@ interface LanguageSelectorProps {
   size?: "sm" | "md" | "lg";
   /** Show as dropdown or inline buttons */
   variant?: "dropdown" | "inline";
+  /** Compact mode — icon only, no text label on the trigger */
+  compact?: boolean;
   /** Custom class name */
   className?: string;
 }
@@ -21,6 +23,7 @@ interface LanguageSelectorProps {
 export function LanguageSelector({
   size = "md",
   variant = "dropdown",
+  compact = false,
   className = "",
 }: LanguageSelectorProps) {
   const { language, setLanguage } = useI18n();
@@ -64,11 +67,11 @@ export function LanguageSelector({
         variant="outline"
         size={size === "sm" ? "sm" : "default"}
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2"
+        className={`flex items-center gap-1.5 ${compact ? "px-2" : "gap-2"}`}
       >
         <Globe className="w-4 h-4" />
         <span>{LANGUAGE_FLAGS[language]}</span>
-        <span>{LANGUAGE_NAMES[language]}</span>
+        {!compact && <span>{LANGUAGE_NAMES[language]}</span>}
       </Button>
 
       <AnimatePresence>

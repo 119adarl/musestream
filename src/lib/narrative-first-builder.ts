@@ -22,6 +22,11 @@
 
 import type { Language } from "./i18n/languages";
 import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone } from "@/types/tour";
+import type { VisitorPathProfile } from "./path-personalization";
+import { scoreExhibitForProfile, compressPathForTimeBudget, isDeepStop } from "./path-personalization";
+import { detectDecisionSignals, type DecisionLanguageResult } from "./guide-decision-language";
+import { planMasterpieceApproaches, applyMasterpieceApproaches } from "./masterpiece-approach";
+import { generateJourneyClosing, type JourneyClosing } from "./journey-closing";
 
 /**
  * Narrative arc phases - the emotional journey of a tour
@@ -60,12 +65,26 @@ export interface ExhibitCandidate {
   location: string;
   floor?: string;
   section?: string;
+  /** The museum-data section ID this exhibit belongs to (for walking-path ordering) */
+  sectionId?: string;
   tags?: string[];
   imageUrl?: string;
   /** How well this exhibit fits the theme (0-1) */
   thematicScore?: number;
   /** Suggested narrative phase for this exhibit */
   suggestedPhase?: NarrativePhase;
+  /** If true, this is the museum entrance / first gallery — tours MUST start here */
+  isEntrance?: boolean;
+  /** If true, this is a world-famous piece that must be EARNED (never first stop) */
+  isFamous?: boolean;
+  /** Walking order of this exhibit's section (lower = closer to entrance) */
+  walkingOrder?: number;
+  /** Period/era of the work */
+  period?: string;
+  /** Culture/origin */
+  culture?: string;
+  /** Medium of the work */
+  medium?: string;
 }
 
 /**
@@ -88,6 +107,147 @@ export interface NarrativeStop {
   emotionalTone: EmotionalTone;
   /** Conflict or tension at this stop (if any) */
   conflict?: TourConflict;
+  /**
+   * If true, this is a WARM-UP stop (typically stops 2–3).
+   * Warm-up stops are small, curious, inviting pieces that introduce
+   * the time period, the people, and the mindset of the museum.
+   * They must NOT be famous works.
+   */
+  isWarmUp?: boolean;
+  /** Guidance for spoken-content generation on warm-up stops */
+  warmUpGuidance?: WarmUpGuidance;
+  /**
+   * BACK-REFERENCE: an explicit spoken line explaining how THIS stop
+   * builds on or contrasts with the PREVIOUS stop. Every stop after
+   * the first MUST have one. The tour is a continuous conversation,
+   * not a series of isolated explanations.
+   *
+   * Examples:
+   *  - "We just saw power expressed through a royal portrait. Now look
+   *     at this — power expressed through architecture."
+   *  - "The last piece was intimate, domestic. This one is the opposite —
+   *     monumental, public, designed to overwhelm."
+   */
+  backReference?: string;
+  /**
+   * The relationship type detected between this stop and the previous.
+   * Used for spoken-content tone calibration.
+   */
+  backReferenceType?: "builds_on" | "contrasts_with" | "deepens" | "shifts";
+  /**
+   * If true, this is a "deep" stop — full narration, extended time.
+   * If false, it's a "brief" stop — 1-2 sentences, keep moving.
+   * Determined by the visitor's engagement style and path profile.
+   */
+  isDeepStop?: boolean;
+  /**
+   * The visitor's affinity score for this exhibit (from path personalization).
+   * Higher = the visitor's declared interests strongly match this exhibit.
+   * Null/undefined = no personalization applied.
+   */
+  profileScore?: number;
+  /**
+   * DECISION LANGUAGE: a spoken line where the guide explains WHY they
+   * chose this particular route — e.g., skipping a gallery, taking a
+   * detour, choosing this piece over a famous alternative.
+   * Makes the guide sound like a person making judgment calls.
+   */
+  decisionLanguage?: string;
+  /** Where the decision language should be placed relative to the transition */
+  decisionPlacement?: "before_walking" | "during_walking" | "before_arrival";
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // MASTERPIECE APPROACH — fields set by applyMasterpieceApproaches()
+  // Famous works should feel like CLIMAXES, not checklist items.
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  /**
+   * FORESHADOW: a spoken line injected at this stop to subtly
+   * hint at a masterpiece that's 2 stops away. Plants a thematic seed.
+   */
+  masterpieceForeshadow?: string;
+  /** Where to inject the foreshadow in this stop's script */
+  masterpieceForeshadowPlacement?: "transition_to" | "context_close" | "during_walking";
+
+  /**
+   * ANTICIPATION BEAT: a spoken line injected at this stop to openly
+   * build excitement for the masterpiece that's 1 stop away.
+   */
+  masterpieceAnticipation?: string;
+  /** Where to inject the anticipation in this stop's script */
+  masterpieceAnticipationPlacement?: "transition_to" | "context_close";
+
+  /**
+   * CLIMAX ARRIVAL: special arrival text for this stop IF it IS the masterpiece.
+   * The guide slows down, creates a moment, lets it land.
+   */
+  masterpieceClimaxArrival?: string;
+  /** A pause/silence cue before the big reveal */
+  masterpieceClimaxPause?: string;
+  /**
+   * PRESENT-DAY RESONANCE: why this masterpiece matters NOW, not just historically.
+   * Only set on the masterpiece stop itself.
+   */
+  masterpieceResonance?: string;
+  /** If true, this stop IS a masterpiece climax — the guide should slow down and create a moment */
+  isMasterpieceClimax?: boolean;
+}
+
+// =============================================================================
+// NARRATIVE SPINE
+// =============================================================================
+// The spine is the STORY CONTRACT generated BEFORE any stops are selected.
+// Every stop must serve the spine. If it doesn't, it's excluded.
+//
+// The spine defines:
+//   1. CENTRAL THEME   — the single idea threading every stop
+//   2. EMOTIONAL ARC   — the feeling-journey from start to finish
+//   3. INTELLECTUAL ARC — the idea-journey: what the visitor learns step by step
+//   4. ENDING INSIGHT   — the single takeaway the visitor carries home
+// =============================================================================
+
+/**
+ * One beat in the emotional arc — what the visitor should FEEL at this phase.
+ */
+export interface EmotionalBeat {
+  phase: NarrativePhase;
+  /** The target emotion at this phase */
+  feeling: string;
+  /** Why this feeling matters at this point in the tour */
+  purpose: string;
+  /** Keywords that signal an exhibit can evoke this feeling */
+  keywords: string[];
+}
+
+/**
+ * One step in the intellectual arc — what the visitor should UNDERSTAND.
+ */
+export interface IntellectualStep {
+  phase: NarrativePhase;
+  /** The idea or question introduced at this phase */
+  idea: string;
+  /** What the visitor should take from this step */
+  insight: string;
+  /** Keywords that signal an exhibit can deliver this idea */
+  keywords: string[];
+}
+
+/**
+ * The narrative spine — the story contract for the entire tour.
+ * Generated BEFORE stops are chosen. Stops are then selected
+ * to serve this spine, and excluded if they don't.
+ */
+export interface NarrativeSpine {
+  /** The single theme for the tour */
+  theme: TourTheme;
+  /** Emotional arc — 4 beats, one per phase */
+  emotionalArc: EmotionalBeat[];
+  /** Intellectual arc — 4 steps, one per phase */
+  intellectualArc: IntellectualStep[];
+  /** The single insight the visitor should carry home */
+  endingInsight: Record<Language, string>;
+  /** Minimum spine-relevance score (0-1) for a stop to be included */
+  minRelevance: number;
 }
 
 /**
@@ -96,6 +256,8 @@ export interface NarrativeStop {
 export interface NarrativeTour {
   /** The single theme threading through this tour */
   theme: TourTheme;
+  /** The narrative spine — the story contract stops were selected to serve */
+  spine: NarrativeSpine;
   /** Ordered stops following the narrative arc */
   stops: NarrativeStop[];
   /** The opening narration (before first stop) */
@@ -104,12 +266,20 @@ export interface NarrativeTour {
     promise: string;
     themeIntroduction: string;
   };
-  /** The closing narration (after last stop) */
+  /** The closing narration (after last stop) — LEGACY fields */
   closing: {
     reflection: string;
     presentDayConnection: string;
     humanThankYou: string;
+    /** The single insight the visitor carries home */
+    endingInsight: string;
   };
+  /**
+   * JOURNEY-AWARE CLOSING — the new, rich closing that reflects on
+   * the specific tour: where we started, how understanding changed,
+   * what to carry, where to wander, and farewell.
+   */
+  journeyClosing: JourneyClosing;
   /** Total estimated duration in minutes */
   estimatedDurationMin: number;
 }
@@ -298,6 +468,348 @@ export const NARRATIVE_THEMES: TourTheme[] = [
     },
   },
 ];
+
+// =============================================================================
+// SPINE GENERATOR
+// =============================================================================
+
+/**
+ * Build a narrative spine for a given theme.
+ *
+ * The spine is generated BEFORE any stops are selected.
+ * It defines the emotional and intellectual arc the tour must follow,
+ * plus the ending insight the visitor carries home.
+ */
+export function generateSpine(theme: TourTheme, language: Language): NarrativeSpine {
+  // Each theme produces a unique emotional + intellectual arc.
+  // The arcs are hand-crafted per theme so they feel intentional, not algorithmic.
+
+  const SPINE_MAP: Record<string, {
+    emotional: Array<{ phase: NarrativePhase; feeling: string; purpose: string; keywords: string[] }>;
+    intellectual: Array<{ phase: NarrativePhase; idea: string; insight: string; keywords: string[] }>;
+    endingInsight: Record<Language, string>;
+  }> = {
+    "human-condition": {
+      emotional: [
+        { phase: "orientation", feeling: "warmth", purpose: "Make the visitor feel welcome, seen, at ease among strangers across time", keywords: ["welcome", "gathering", "entrance", "hall"] },
+        { phase: "rising", feeling: "recognition", purpose: "The visitor starts seeing themselves in the art — a jolt of familiarity", keywords: ["portrait", "figure", "face", "gesture", "family", "love", "struggle"] },
+        { phase: "climax", feeling: "awe", purpose: "A single work that captures the full weight of being alive — grief, joy, transcendence", keywords: ["life", "death", "hope", "sorrow", "monumental", "masterpiece"] },
+        { phase: "reflection", feeling: "tenderness", purpose: "Quiet gratitude — the visitor leaves feeling connected, not just informed", keywords: ["memory", "legacy", "light", "quiet", "simple", "endure"] },
+      ],
+      intellectual: [
+        { phase: "orientation", idea: "Art is made by hands like yours", insight: "Every object here was someone's obsession", keywords: ["craft", "technique", "hand", "skill"] },
+        { phase: "rising", idea: "Human emotions repeat across centuries", insight: "A 3,000-year-old face shows the same grief you've felt", keywords: ["emotion", "expression", "universal", "ancient", "modern"] },
+        { phase: "climax", idea: "Some works crystallize the entire human experience", insight: "Certain pieces stop you because they contain everything at once", keywords: ["masterpiece", "iconic", "famous", "transcend"] },
+        { phase: "reflection", idea: "What survives is what mattered most", insight: "The art that lasts tells us what humans valued enough to preserve", keywords: ["survive", "preserve", "legacy", "memory", "endure"] },
+      ],
+      endingInsight: {
+        en: "The art that survives tells us what it means to be human. You just walked through that story.",
+        es: "El arte que sobrevive nos dice qué significa ser humano. Acabas de caminar a través de esa historia.",
+        he: "האמנות ששורדת מספרת לנו מה זה אומר להיות אנושי. הרגע הלכת דרך הסיפור הזה.",
+      },
+    },
+    "power-and-resistance": {
+      emotional: [
+        { phase: "orientation", feeling: "curiosity", purpose: "Set the stage — who built this place and why?", keywords: ["entrance", "grand", "palace", "hall", "architecture"] },
+        { phase: "rising", feeling: "tension", purpose: "Unease grows as the visitor sees power on display — wealth, conquest, control", keywords: ["king", "queen", "empire", "crown", "throne", "battle", "conquest", "gold"] },
+        { phase: "climax", feeling: "defiance", purpose: "A work that talks back — resistance, rebellion, the human refusal to submit", keywords: ["revolution", "freedom", "protest", "liberty", "rebel", "resistance"] },
+        { phase: "reflection", feeling: "resolve", purpose: "The visitor leaves asking: whose story am I telling? Whose am I ignoring?", keywords: ["voice", "silence", "forgotten", "memory", "question", "truth"] },
+      ],
+      intellectual: [
+        { phase: "orientation", idea: "Museums are themselves acts of power", insight: "Who chose what's on these walls?", keywords: ["collection", "palace", "acquisition", "display"] },
+        { phase: "rising", idea: "Art is used to legitimize authority", insight: "Every royal portrait is propaganda — deliberate image-making", keywords: ["portrait", "coronation", "propaganda", "commission", "patron"] },
+        { phase: "climax", idea: "Art can also be a weapon of resistance", insight: "The same medium that serves power can dismantle it", keywords: ["protest", "satire", "subversion", "revolution", "bold"] },
+        { phase: "reflection", idea: "The question of power is never settled", insight: "Every generation renegotiates who holds it and who challenges it", keywords: ["legacy", "question", "modern", "today", "future"] },
+      ],
+      endingInsight: {
+        en: "Power shapes the story, but it doesn't own it. You just saw proof.",
+        es: "El poder da forma a la historia, pero no es su dueño. Acabas de verlo.",
+        he: "כוח מעצב את הסיפור, אבל לא שולט בו. הרגע ראית את ההוכחה.",
+      },
+    },
+    "beauty-and-truth": {
+      emotional: [
+        { phase: "orientation", feeling: "openness", purpose: "Invite the visitor to slow down and actually see", keywords: ["entrance", "light", "space", "welcome"] },
+        { phase: "rising", feeling: "wonder", purpose: "Beauty builds — each work adds a new dimension of what 'beautiful' can mean", keywords: ["beauty", "color", "light", "harmony", "nature", "form", "sublime"] },
+        { phase: "climax", feeling: "stillness", purpose: "A moment of pure encounter — the visitor stops thinking and simply looks", keywords: ["masterpiece", "perfect", "transcend", "radiant", "iconic"] },
+        { phase: "reflection", feeling: "clarity", purpose: "Beauty revealed something true. The visitor leaves changed, not just pleased", keywords: ["truth", "real", "authentic", "simple", "essential"] },
+      ],
+      intellectual: [
+        { phase: "orientation", idea: "Beauty is a question, not an answer", insight: "What counts as beautiful has changed across centuries", keywords: ["aesthetic", "ideal", "standard", "classical"] },
+        { phase: "rising", idea: "Artists chase beauty through wildly different means", insight: "Color, line, proportion, chaos — all paths to the same feeling", keywords: ["technique", "color", "composition", "experiment", "bold"] },
+        { phase: "climax", idea: "The most beautiful works reveal something beyond themselves", insight: "When beauty works, it shows you something you already knew but couldn't say", keywords: ["transcend", "profound", "essence", "soul"] },
+        { phase: "reflection", idea: "Paying attention is itself a form of truth", insight: "The practice of looking closely — that's what the museum taught you today", keywords: ["attention", "seeing", "presence", "moment"] },
+      ],
+      endingInsight: {
+        en: "Beauty isn't decoration. It's a way of paying attention — and attention is a form of truth.",
+        es: "La belleza no es decoración. Es una forma de prestar atención — y la atención es una forma de verdad.",
+        he: "יופי הוא לא קישוט. הוא דרך לשים לב — ותשומת לב היא צורה של אמת.",
+      },
+    },
+    "innovation-rebellion": {
+      emotional: [
+        { phase: "orientation", feeling: "familiarity", purpose: "Start with something recognizable so the visitor has a baseline", keywords: ["entrance", "classical", "traditional", "established"] },
+        { phase: "rising", feeling: "surprise", purpose: "Show the first breaks from tradition — the visitor's expectations get disrupted", keywords: ["experiment", "new", "radical", "break", "bold", "abstract", "technique"] },
+        { phase: "climax", feeling: "exhilaration", purpose: "The boldest move — a work that rewrote the rules entirely", keywords: ["revolution", "masterpiece", "breakthrough", "avant-garde", "iconic", "modern"] },
+        { phase: "reflection", feeling: "inspiration", purpose: "The visitor leaves feeling that change is possible — in art and in life", keywords: ["legacy", "influence", "future", "change", "today"] },
+      ],
+      intellectual: [
+        { phase: "orientation", idea: "Every rule was once someone's invention", insight: "What feels 'normal' in art was once radical too", keywords: ["tradition", "classical", "convention", "established"] },
+        { phase: "rising", idea: "Innovation starts with refusal", insight: "Someone looked at the accepted way and said 'no'", keywords: ["reject", "break", "challenge", "question", "experiment"] },
+        { phase: "climax", idea: "The greatest breaks create new languages", insight: "After this work, art could never go back to what it was before", keywords: ["transform", "revolution", "define", "change", "landmark"] },
+        { phase: "reflection", idea: "Today's rebellion is tomorrow's tradition", insight: "The cycle never ends — and that's the engine of culture", keywords: ["legacy", "influence", "cycle", "evolve"] },
+      ],
+      endingInsight: {
+        en: "Every rebel was once called crazy. The courage to see differently is what moves the world forward.",
+        es: "Cada rebelde fue alguna vez llamado loco. El coraje de ver diferente es lo que impulsa al mundo.",
+        he: "כל מורד נקרא פעם משוגע. האומץ לראות אחרת הוא מה שמניע את העולם קדימה.",
+      },
+    },
+    "sacred-profane": {
+      emotional: [
+        { phase: "orientation", feeling: "stillness", purpose: "Quiet the visitor's mind — shift from museum noise to inner listening", keywords: ["entrance", "space", "light", "quiet", "simple"] },
+        { phase: "rising", feeling: "reverence", purpose: "Encounter the explicitly sacred — altarpieces, icons, ritual objects", keywords: ["sacred", "divine", "spiritual", "ritual", "religious", "icon", "altar"] },
+        { phase: "climax", feeling: "intimacy", purpose: "The sacred found in the ordinary — a kitchen scene, a gesture of care", keywords: ["domestic", "daily", "ordinary", "simple", "moment", "still", "light"] },
+        { phase: "reflection", feeling: "gratitude", purpose: "The visitor leaves paying attention to the sacred in their own daily life", keywords: ["meaning", "attention", "presence", "everyday", "sacred"] },
+      ],
+      intellectual: [
+        { phase: "orientation", idea: "Every culture builds sacred spaces", insight: "This museum is one of them — whether you think of it that way or not", keywords: ["architecture", "space", "museum", "threshold"] },
+        { phase: "rising", idea: "Art has always served religion and ritual", insight: "These objects weren't made for museums — they were made for prayer", keywords: ["religious", "prayer", "devotion", "ritual", "offering"] },
+        { phase: "climax", idea: "The sacred can also live in the everyday", insight: "A slant of light on a table can hold as much meaning as a cathedral", keywords: ["light", "domestic", "simple", "ordinary", "moment"] },
+        { phase: "reflection", idea: "Attention itself is a sacred act", insight: "When you really look at something, you honor it. That's what we did today.", keywords: ["attention", "seeing", "honor", "presence"] },
+      ],
+      endingInsight: {
+        en: "Maybe the sacred isn't far away. Maybe it's in how carefully you look at the world.",
+        es: "Quizás lo sagrado no está lejos. Quizás está en cuán cuidadosamente miras el mundo.",
+        he: "אולי הקדוש לא רחוק. אולי הוא באיך שאתה מסתכל על העולם בזהירות.",
+      },
+    },
+    "time-memory": {
+      emotional: [
+        { phase: "orientation", feeling: "presence", purpose: "Ground the visitor in NOW — they are alive, here, in this moment", keywords: ["entrance", "present", "here", "now", "welcome"] },
+        { phase: "rising", feeling: "nostalgia", purpose: "Time's passage becomes tangible — patina, wear, fading, age", keywords: ["ancient", "old", "worn", "history", "past", "century", "age", "ruin"] },
+        { phase: "climax", feeling: "awe", purpose: "Something so old yet so alive it collapses the distance between then and now", keywords: ["eternal", "masterpiece", "transcend", "timeless", "iconic", "monumental"] },
+        { phase: "reflection", feeling: "acceptance", purpose: "Everything passes, but something remains. The visitor leaves at peace with impermanence", keywords: ["memory", "legacy", "survive", "endure", "fleeting", "last"] },
+      ],
+      intellectual: [
+        { phase: "orientation", idea: "You are standing in a time machine", insight: "This building contains thousands of years of human effort", keywords: ["museum", "collection", "centuries", "history"] },
+        { phase: "rising", idea: "Objects carry the weight of their years", insight: "A chip, a crack, a faded pigment — each mark is a story of survival", keywords: ["wear", "age", "patina", "condition", "survive", "restore"] },
+        { phase: "climax", idea: "Some works defeat time entirely", insight: "Certain pieces feel as alive today as the day they were made", keywords: ["timeless", "alive", "fresh", "powerful", "eternal"] },
+        { phase: "reflection", idea: "Memory is an act of choice", insight: "What survives is what someone chose to save. What will you remember from today?", keywords: ["memory", "choice", "preserve", "remember", "value"] },
+      ],
+      endingInsight: {
+        en: "Art is humanity's fight against forgetting. You just walked through what we chose to remember.",
+        es: "El arte es la lucha de la humanidad contra el olvido. Acabas de caminar por lo que elegimos recordar.",
+        he: "אמנות היא המאבק של האנושות נגד השכחה. הרגע הלכת דרך מה שבחרנו לזכור.",
+      },
+    },
+  };
+
+  const spineData = SPINE_MAP[theme.id] || SPINE_MAP["human-condition"];
+
+  return {
+    theme,
+    emotionalArc: spineData.emotional,
+    intellectualArc: spineData.intellectual,
+    endingInsight: spineData.endingInsight,
+    minRelevance: 0.15, // At least 15% match to be included
+  };
+}
+
+// =============================================================================
+// SPINE-RELEVANCE SCORING
+// =============================================================================
+
+/**
+ * Score how well an exhibit serves the narrative spine.
+ *
+ * Returns a value between 0 and 1.
+ * - 0   = the exhibit adds nothing to the story
+ * - 0.5 = moderate fit (matches some keywords)
+ * - 1   = perfect fit (matches emotional AND intellectual arc)
+ *
+ * An exhibit is relevant if it can serve AT LEAST ONE emotional beat
+ * AND at least one intellectual step.
+ */
+export function scoreExhibitForSpine(
+  exhibit: ExhibitCandidate,
+  spine: NarrativeSpine,
+): { score: number; bestPhase: NarrativePhase } {
+  const text = `${exhibit.title} ${exhibit.description} ${exhibit.tags?.join(" ") || ""}`.toLowerCase();
+
+  // Entrance stops always score 1.0 for orientation — they are the spine's foundation
+  if (exhibit.isEntrance) {
+    return { score: 1.0, bestPhase: "orientation" };
+  }
+
+  let bestScore = 0;
+  let bestPhase: NarrativePhase = "rising";
+
+  for (const beat of spine.emotionalArc) {
+    const emotionalHits = beat.keywords.filter(k => text.includes(k)).length;
+    const emotionalScore = Math.min(emotionalHits / 3, 1); // 3 hits = max
+
+    // Find the matching intellectual step for this phase
+    const step = spine.intellectualArc.find(s => s.phase === beat.phase);
+    const intellectualHits = step ? step.keywords.filter(k => text.includes(k)).length : 0;
+    const intellectualScore = Math.min(intellectualHits / 3, 1);
+
+    // Combined: emotional and intellectual both matter, but emotional weighs more
+    const combined = emotionalScore * 0.6 + intellectualScore * 0.4;
+
+    if (combined > bestScore) {
+      bestScore = combined;
+      bestPhase = beat.phase;
+    }
+  }
+
+  // Famous works get a relevance boost — they almost always serve the climax
+  if (exhibit.isFamous && bestScore > 0) {
+    bestScore = Math.min(bestScore * 1.5, 1.0);
+    if (bestScore >= spine.minRelevance) {
+      bestPhase = "climax";
+    }
+  }
+
+  // Also check raw theme keyword match as a fallback (the old scoring)
+  const themeScore = scoreExhibitForTheme(exhibit, spine.theme);
+  if (themeScore > bestScore) {
+    bestScore = themeScore;
+  }
+
+  return { score: bestScore, bestPhase };
+}
+
+// =============================================================================
+// WARM-UP STOP SELECTION
+// =============================================================================
+// The first 2-3 stops (after the entrance) must be WARM-UP stops:
+// small, curious, inviting pieces that introduce the time period, the people,
+// and the mindset of the museum — NOT the most famous works.
+//
+// This mirrors how the best human guides ease visitors in:
+//   "Before we get to the big names, let me show you something
+//    most people walk right past…"
+//
+// A good warm-up exhibit is:
+//   ✓ NOT famous (no one came to the museum specifically for it)
+//   ✓ Human-scale (a portrait, a tool, a letter, a sketch — not a monumental canvas)
+//   ✓ Tells a story about people, a time period, or daily life
+//   ✓ Near the entrance (low walkingOrder)
+//   ✓ Accessible — doesn't require art-history knowledge to appreciate
+// =============================================================================
+
+/** Number of stops (after entrance) that must be warm-up stops */
+const WARM_UP_STOP_COUNT = 2;
+
+/**
+ * Keywords that signal a "small, curious, human" exhibit —
+ * the kind of thing a guide would use to warm visitors up.
+ */
+const WARM_UP_POSITIVE_KEYWORDS = [
+  // Human / people
+  "portrait", "figure", "face", "gesture", "person", "child", "woman", "man",
+  "daily", "domestic", "kitchen", "home", "family", "letter", "diary",
+  // Small / intimate scale
+  "sketch", "drawing", "study", "miniature", "detail", "fragment", "small",
+  "ceramic", "pottery", "jewelry", "tool", "instrument", "textile", "coin",
+  // Curious / inviting
+  "curious", "unusual", "rare", "mystery", "hidden", "secret", "overlooked",
+  "story", "legend", "myth", "ritual", "custom", "tradition",
+  // Time-period / context
+  "ancient", "medieval", "renaissance", "colonial", "early", "origin",
+  "dynasty", "empire", "century", "era", "period", "culture", "civilization",
+];
+
+/**
+ * Keywords that signal a "grand / monumental" exhibit —
+ * NOT suitable for warm-up.
+ */
+const WARM_UP_NEGATIVE_KEYWORDS = [
+  "masterpiece", "iconic", "famous", "celebrated", "monumental", "colossal",
+  "landmark", "world-renowned", "most visited", "must-see", "highlight",
+  "greatest", "finest", "best known", "blockbuster",
+];
+
+/**
+ * Score how well an exhibit works as a warm-up stop (0-1).
+ *
+ * High score = small, curious, human, inviting.
+ * Low score = grand, famous, monumental.
+ */
+export function scoreWarmUp(exhibit: ExhibitCandidate): number {
+  // Famous works are NEVER warm-ups
+  if (exhibit.isFamous) return 0;
+  // Entrance is not a warm-up (it's the entrance orientation)
+  if (exhibit.isEntrance) return 0;
+
+  const text = `${exhibit.title} ${exhibit.description} ${exhibit.tags?.join(" ") || ""} ${exhibit.period || ""} ${exhibit.culture || ""} ${exhibit.medium || ""}`.toLowerCase();
+
+  // Positive signals
+  let positiveHits = 0;
+  for (const kw of WARM_UP_POSITIVE_KEYWORDS) {
+    if (text.includes(kw)) positiveHits++;
+  }
+  const positiveScore = Math.min(positiveHits / 4, 1.0); // 4 hits = max
+
+  // Negative signals
+  let negativeHits = 0;
+  for (const kw of WARM_UP_NEGATIVE_KEYWORDS) {
+    if (text.includes(kw)) negativeHits++;
+  }
+  const negativePenalty = Math.min(negativeHits * 0.3, 1.0);
+
+  // Prefer exhibits with period/culture metadata (they can "introduce the time")
+  const hasContext = (exhibit.period ? 0.15 : 0) + (exhibit.culture ? 0.15 : 0);
+
+  // Prefer lower walkingOrder (closer to entrance = natural warm-up territory)
+  const proximityBonus = exhibit.walkingOrder !== undefined && exhibit.walkingOrder <= 3 ? 0.15 : 0;
+
+  return Math.max(0, Math.min(1, positiveScore + hasContext + proximityBonus - negativePenalty));
+}
+
+/**
+ * Warm-up guidance for spoken-content generation.
+ * Tells the guide HOW to present a warm-up stop.
+ */
+export interface WarmUpGuidance {
+  /** What this stop should introduce */
+  introduces: "time_period" | "people" | "mindset";
+  /** Spoken-content style guidance */
+  toneGuidance: Record<Language, string>;
+}
+
+/**
+ * Assign warm-up guidance to a stop based on its position and content.
+ * Stop 2 usually introduces the time period; stop 3 introduces the people.
+ */
+export function getWarmUpGuidance(
+  exhibit: ExhibitCandidate,
+  warmUpIndex: number, // 0 = first warm-up, 1 = second warm-up
+  language: Language,
+): WarmUpGuidance {
+  // First warm-up: introduce the time period and mindset
+  if (warmUpIndex === 0) {
+    return {
+      introduces: "time_period",
+      toneGuidance: {
+        en: `This is a warm-up stop. Don't lecture — charm. Use "${exhibit.title}" to transport the visitor to its time and place. What was the world like when this was made? Keep it conversational, like a friend pointing out something they love.`,
+        es: `Esta es una parada de calentamiento. No des una clase — encanta. Usa "${exhibit.title}" para transportar al visitante a su época y lugar. ¿Cómo era el mundo cuando se hizo esto? Mantenlo conversacional, como un amigo señalando algo que le encanta.`,
+        he: `זו תחנת חימום. אל תרצה — תקסים. השתמש ב"${exhibit.title}" כדי להעביר את המבקר לתקופה ולמקום שלו. איך נראה העולם כשזה נוצר? תשמור את זה שיחתי, כמו חבר שמצביע על משהו שהוא אוהב.`,
+      },
+    };
+  }
+
+  // Second warm-up: introduce the people and mindset
+  return {
+    introduces: "people",
+    toneGuidance: {
+      en: `This is a warm-up stop. Use "${exhibit.title}" to make the visitor care about the PEOPLE behind this museum's collection. Who made this? Who used it? Who kept it? Build empathy before we reach the big names.`,
+      es: `Esta es una parada de calentamiento. Usa "${exhibit.title}" para que al visitante le importen las PERSONAS detrás de la colección del museo. ¿Quién hizo esto? ¿Quién lo usó? ¿Quién lo guardó? Construye empatía antes de llegar a los grandes nombres.`,
+      he: `זו תחנת חימום. השתמש ב"${exhibit.title}" כדי לגרום למבקר לאכפת מהאנשים מאחורי אוסף המוזיאון. מי יצר את זה? מי השתמש בזה? מי שמר על זה? בנה אמפתיה לפני שנגיע לשמות הגדולים.`,
+    },
+  };
+}
 
 // =============================================================================
 // NARRATIVE PHASE HELPERS
@@ -661,7 +1173,21 @@ export function scoreExhibitForTheme(
 /**
  * Build a narrative-first tour from a set of exhibits
  * 
- * This is the main entry point for creating story-driven tours
+ * This is the main entry point for creating story-driven tours.
+ *
+ * FLOW (spine-first, personalization-aware):
+ *   1. Select ONE theme
+ *   2. Generate the NARRATIVE SPINE (before any stops are chosen)
+ *   3. Score every exhibit against the spine + visitor path profile
+ *   4. EXCLUDE exhibits that don't serve the spine (below minRelevance)
+ *   5. Among spine-relevant exhibits, apply walking-path ordering
+ *      influenced by visitor's interest affinities
+ *   5.5 Select warm-up stops
+ *   5.7 COMPRESS PATH for time-constrained visitors (if profile provided)
+ *   6. Assign each stop to its best-fit phase from the spine
+ *   7. Generate transitions that advance the spine's arcs
+ *   7.5 Generate back-references between stops
+ *   8. Mark stops as deep vs. brief based on engagement style
  */
 export function buildNarrativeFirstTour(
   exhibits: ExhibitCandidate[],
@@ -670,77 +1196,569 @@ export function buildNarrativeFirstTour(
     targetStops?: number;
     preferredThemeId?: string;
     durationMinutes?: number;
+    /** Visitor path profile — shapes WHICH stops are selected and the physical route */
+    visitorProfile?: VisitorPathProfile;
+    /** Museum name — used for journey-aware closing */
+    museumName?: string;
+    /** All section IDs available in the museum — used to compute unvisited sections for wander suggestions */
+    allSectionNames?: string[];
   }
 ): NarrativeTour {
   const { 
     language, 
-    targetStops = 8, 
+    targetStops: rawTargetStops = 8, 
     preferredThemeId,
-    durationMinutes = 60 
+    durationMinutes = 60,
+    visitorProfile,
+    museumName = "the museum",
+    allSectionNames = [],
   } = options;
   
-  // 1. Select ONE theme for the entire tour
+  // If a visitor profile is provided, use its stop targets instead of the raw default
+  const targetStops = visitorProfile
+    ? visitorProfile.targetTotalStops
+    : rawTargetStops;
+  
+  // =========================================================================
+  // STEP 1 — Select ONE theme for the entire tour
+  // =========================================================================
   const theme = selectBestTheme(exhibits, preferredThemeId);
-  
-  // 2. Score and select exhibits that fit the theme
-  const scoredExhibits = exhibits.map(exhibit => ({
-    exhibit,
-    thematicScore: scoreExhibitForTheme(exhibit, theme),
-  }));
-  
-  // Sort by thematic fit
-  scoredExhibits.sort((a, b) => b.thematicScore - a.thematicScore);
-  
-  // Take top N for the tour
-  const selectedExhibits = scoredExhibits
-    .slice(0, targetStops)
-    .map(s => s.exhibit);
-  
-  // 3. Build stops with narrative phases
-  const stops: NarrativeStop[] = selectedExhibits.map((exhibit, index) => {
-    const phase = determineNarrativePhase(index, selectedExhibits.length);
-    const emotionalTone = getPhaseEmotionalTone(phase);
+
+  // =========================================================================
+  // STEP 2 — Generate the NARRATIVE SPINE (before choosing ANY stops)
+  // =========================================================================
+  // The spine defines the emotional arc, intellectual arc, and ending insight.
+  // All stops will be measured against it; those that don't serve it are excluded.
+  const spine = generateSpine(theme, language);
+
+  console.log(
+    `[NarrativeFirst] Spine generated for theme "${theme.id}"`,
+    `| emotional: ${spine.emotionalArc.map(b => b.feeling).join(" → ")}`,
+    `| intellectual: ${spine.intellectualArc.map(s => s.idea.slice(0, 40)).join(" → ")}`,
+    `| ending: "${spine.endingInsight[language].slice(0, 60)}…"`,
+  );
+
+  // =========================================================================
+  // STEP 3 — Score every exhibit against the spine + visitor path profile
+  // =========================================================================
+  // Two scores are computed:
+  //   - spineScore: how well the exhibit serves the narrative story (0-1)
+  //   - profileScore: how well the exhibit matches the visitor's interests (-0.5 to 1.0)
+  // Both affect which exhibits are selected and their order in the path.
+  const spineScored = exhibits.map(exhibit => {
+    const { score, bestPhase } = scoreExhibitForSpine(exhibit, spine);
+    const profileScore = visitorProfile
+      ? scoreExhibitForProfile(exhibit, visitorProfile)
+      : 0;
+    // Combined score: spine is primary (70%), profile shapes the rest (30%)
+    const combinedScore = score * 0.7 + Math.max(0, profileScore) * 0.3;
+    return { exhibit, spineScore: score, profileScore, combinedScore, bestPhase };
+  });
+
+  if (visitorProfile) {
+    const topProfileHits = [...spineScored]
+      .sort((a, b) => b.profileScore - a.profileScore)
+      .slice(0, 5);
+    console.log(
+      `[PathPersonalization] Top profile matches:`,
+      topProfileHits.map(e =>
+        `"${e.exhibit.title}" (profile=${e.profileScore.toFixed(2)}, spine=${e.spineScore.toFixed(2)})`
+      ).join(", "),
+    );
+  }
+
+  // =========================================================================
+  // STEP 4 — EXCLUDE exhibits that don't serve the spine
+  // =========================================================================
+  // Entrance stops are never excluded (they score 1.0 by design).
+  const spineRelevant = spineScored.filter(
+    ({ spineScore, exhibit }) => spineScore >= spine.minRelevance || exhibit.isEntrance
+  );
+
+  const excluded = spineScored.length - spineRelevant.length;
+  if (excluded > 0) {
+    console.log(
+      `[NarrativeFirst] Excluded ${excluded}/${spineScored.length} exhibits that don't serve the spine (below ${spine.minRelevance} relevance)`,
+    );
+  }
+
+  // If too few exhibits pass the spine filter, relax threshold progressively
+  // so we still have enough stops to build a tour.
+  let pool = spineRelevant;
+  if (pool.length < targetStops) {
+    const relaxedThreshold = spine.minRelevance / 2;
+    pool = spineScored.filter(
+      ({ spineScore, exhibit }) => spineScore >= relaxedThreshold || exhibit.isEntrance
+    );
+    console.log(
+      `[NarrativeFirst] Relaxed spine threshold to ${relaxedThreshold} — ${pool.length} exhibits qualify`,
+    );
+  }
+  // Last resort: take everything
+  if (pool.length < targetStops) {
+    pool = spineScored;
+    console.log(`[NarrativeFirst] Using all ${pool.length} exhibits (not enough for spine filter)`);
+  }
+
+  // =========================================================================
+  // STEP 5 — WALKING-PATH ORDERING (among spine-relevant exhibits only)
+  // =========================================================================
+  // This is a PHYSICAL JOURNEY, not a playlist.
+  //
+  // Rules:
+  //   A. Tour MUST begin at the physical entrance.
+  //   B. Stops follow the museum's walking order (lower walkingOrder first).
+  //   C. We never jump backwards in the museum.
+  //   D. Among exhibits in the SAME section, prefer highest COMBINED score
+  //      (spine * 0.7 + profile * 0.3) — so the visitor's interests
+  //      physically shape which galleries are visited.
+  //   E. Famous works must NOT be in the first 2 stops.
+  //   F. If visitor profile constrains max walking-order gap, skip distant stops.
+
+  // Sort primarily by walkingOrder, secondarily by combinedScore (desc)
+  pool.sort((a, b) => {
+    const orderA = a.exhibit.walkingOrder ?? 9999;
+    const orderB = b.exhibit.walkingOrder ?? 9999;
+    if (orderA !== orderB) return orderA - orderB;
+    return b.combinedScore - a.combinedScore;
+  });
+
+  // If the visitor profile limits walking-order gaps, filter out stops that
+  // create physically impossible jumps (unless they're entrance or famous)
+  if (visitorProfile) {
+    const maxGap = visitorProfile.maxWalkingOrderGap;
+    const gapFiltered: typeof pool = [];
+    let lastOrder = 0; // Start from entrance (walkingOrder 0)
+
+    for (const entry of pool) {
+      const order = entry.exhibit.walkingOrder ?? 9999;
+      const gap = Math.abs(order - lastOrder);
+
+      // Always keep entrance, famous works, and high-profile-score exhibits
+      if (entry.exhibit.isEntrance || entry.exhibit.isFamous || entry.profileScore > 0.5) {
+        gapFiltered.push(entry);
+        lastOrder = order;
+      } else if (gap <= maxGap + 1) {
+        gapFiltered.push(entry);
+        lastOrder = order;
+      }
+      // else: skip this stop — it's too far away for this visitor's time budget
+    }
+
+    if (gapFiltered.length >= Math.min(5, targetStops)) {
+      const skipped = pool.length - gapFiltered.length;
+      if (skipped > 0) {
+        console.log(
+          `[PathPersonalization] Skipped ${skipped} exhibits due to walking-order gap > ${maxGap} ` +
+          `(${gapFiltered.length} remain)`
+        );
+      }
+      pool = gapFiltered;
+    }
+  }
+
+  // Deduplicate by section — pick the best COMBINED-scored exhibit per section,
+  // but allow up to 2 from the same section if one is famous and one is not.
+  const sectionPicks = new Map<string, typeof pool>();
+  for (const entry of pool) {
+    const key = entry.exhibit.sectionId || entry.exhibit.section || entry.exhibit.location || entry.exhibit.id;
+    const existing = sectionPicks.get(key) || [];
+    if (existing.length < 2) {
+      sectionPicks.set(key, [...existing, entry]);
+    }
+  }
+
+  // Flatten back into ordered list
+  let walkingPath = Array.from(sectionPicks.values()).flat();
+
+  // Re-sort by walkingOrder
+  walkingPath.sort((a, b) => {
+    const orderA = a.exhibit.walkingOrder ?? 9999;
+    const orderB = b.exhibit.walkingOrder ?? 9999;
+    return orderA - orderB;
+  });
+
+  // Ensure entrance is first
+  const entranceIdx = walkingPath.findIndex(e => e.exhibit.isEntrance);
+  if (entranceIdx > 0) {
+    const [entrance] = walkingPath.splice(entranceIdx, 1);
+    walkingPath.unshift(entrance);
+  }
+
+  // =========================================================================
+  // STEP 5.5 — WARM-UP STOP SELECTION (stops 2–3)
+  // =========================================================================
+  // The first 2-3 stops after the entrance must be WARM-UP stops:
+  // small, curious, inviting pieces that introduce the time period,
+  // the people, and the mindset of the museum. NOT famous works.
+  //
+  // This mirrors how the best human guides ease visitors in:
+  //   "Before we get to the big names, let me show you something
+  //    most people walk right past…"
+  //
+  // Algorithm:
+  //   1. Score all non-entrance, non-famous exhibits for warm-up fitness
+  //   2. Pick the top WARM_UP_STOP_COUNT by warm-up score
+  //      (preferring exhibits already near the front of the walking path)
+  //   3. Place them at positions 1–2 (indices 1–2, right after entrance)
+  //   4. Push everything else down
+  // =========================================================================
+
+  // Score warm-up candidates (exclude entrance and famous)
+  const warmUpCandidates = walkingPath
+    .map((entry, originalIdx) => ({
+      ...entry,
+      warmUpScore: scoreWarmUp(entry.exhibit),
+      originalIdx,
+    }))
+    .filter(e => !e.exhibit.isEntrance && !e.exhibit.isFamous && e.warmUpScore > 0);
+
+  // Sort by warm-up score (desc), then by walkingOrder (asc, prefer near entrance)
+  warmUpCandidates.sort((a, b) => {
+    if (Math.abs(a.warmUpScore - b.warmUpScore) > 0.1) return b.warmUpScore - a.warmUpScore;
+    return (a.exhibit.walkingOrder ?? 9999) - (b.exhibit.walkingOrder ?? 9999);
+  });
+
+  // Pick the best warm-ups
+  const warmUpPicks = warmUpCandidates.slice(0, WARM_UP_STOP_COUNT);
+
+  if (warmUpPicks.length > 0) {
+    // Remove warm-up picks from their current positions
+    const warmUpIds = new Set(warmUpPicks.map(w => w.exhibit.id));
+    walkingPath = walkingPath.filter(e => !warmUpIds.has(e.exhibit.id));
+
+    // Insert warm-up picks right after entrance (index 0)
+    // Sort warm-ups by walkingOrder so they still follow a physical path
+    warmUpPicks.sort((a, b) => (a.exhibit.walkingOrder ?? 9999) - (b.exhibit.walkingOrder ?? 9999));
+    walkingPath.splice(1, 0, ...warmUpPicks);
+
+    console.log(
+      `[NarrativeFirst] Warm-up stops selected:`,
+      warmUpPicks.map((w, i) =>
+        `  ${i + 1}. "${w.exhibit.title}" (warmUp=${w.warmUpScore.toFixed(2)}, order=${w.exhibit.walkingOrder ?? "?"})`
+      ).join("\n"),
+    );
+  } else {
+    console.log(`[NarrativeFirst] No warm-up candidates found — early stops will use regular ordering`);
+  }
+
+  // ALSO ensure no famous works in the first (1 + WARM_UP_STOP_COUNT) stops.
+  // The warm-up insertion already pushes famous works down, but belt-and-suspenders:
+  const protectedSlots = 1 + WARM_UP_STOP_COUNT; // entrance + warm-ups
+  for (let i = 0; i < protectedSlots && i < walkingPath.length; i++) {
+    if (walkingPath[i].exhibit.isFamous) {
+      const swapIdx = walkingPath.findIndex(
+        (e, idx) => idx >= protectedSlots && !e.exhibit.isFamous
+      );
+      if (swapIdx !== -1) {
+        [walkingPath[i], walkingPath[swapIdx]] = [walkingPath[swapIdx], walkingPath[i]];
+      }
+    }
+  }
+
+  // =========================================================================
+  // STEP 5.7 — COMPRESS PATH for time-constrained visitors
+  // =========================================================================
+  // If a visitor path profile is provided, use it to intelligently
+  // compress the path: keep high-affinity stops, drop distant/low-interest ones.
+  // This is what makes a 30-min mythology-lover's tour PHYSICALLY DIFFERENT
+  // from a 90-min casual explorer's tour.
+  if (visitorProfile && walkingPath.length > visitorProfile.targetTotalStops) {
+    walkingPath = compressPathForTimeBudget(walkingPath, visitorProfile);
+  }
+
+  // Trim to target (belt-and-suspenders after compression)
+  const selected = walkingPath.slice(0, targetStops);
+
+  // Build a set of warm-up exhibit IDs for easy lookup in STEP 6
+  const warmUpExhibitIds = new Set(warmUpPicks.map(w => w.exhibit.id));
+
+  console.log(
+    `[NarrativeFirst] Spine-filtered walking-path tour (${selected.length} stops):`,
+    selected.map((e, i) => {
+      const icon = e.exhibit.isEntrance ? "🚪" : warmUpExhibitIds.has(e.exhibit.id) ? "🌱" : e.exhibit.isFamous ? "⭐" : "📍";
+      const profileTag = visitorProfile ? ` profile=${e.profileScore.toFixed(2)}` : "";
+      return `${i + 1}.${icon}${e.exhibit.title} [spine=${e.spineScore.toFixed(2)}${profileTag}, phase=${e.bestPhase}, order=${e.exhibit.walkingOrder ?? "?"}]`;
+    }).join(" → ")
+  );
+
+  // =========================================================================
+  // STEP 6 — Assign each stop to its best-fit phase from the spine
+  // =========================================================================
+  // Instead of purely positional phase assignment (first 15% = orientation),
+  // we now use the spine's scoring to assign the BEST phase per stop,
+  // while still respecting the overall arc direction.
+  //
+  // Warm-up stops (🌱) are ALWAYS assigned to the "orientation" phase and
+  // receive warm-up guidance for spoken-content generation.
+  const stops: NarrativeStop[] = selected.map((entry, index) => {
+    const isWarmUp = warmUpExhibitIds.has(entry.exhibit.id);
+
+    // Warm-up stops are always orientation
+    let assignedPhase: NarrativePhase;
+    if (isWarmUp) {
+      assignedPhase = "orientation";
+    } else {
+      const positionalPhase = determineNarrativePhase(index, selected.length);
+      assignedPhase = reconcilePhase(positionalPhase, entry.bestPhase, index, selected.length);
+    }
+
+    const emotionalTone = getPhaseEmotionalTone(assignedPhase);
     
-    // Determine narrative role based on phase
-    const narrativeRole = getNarrativeRole(exhibit, phase, theme, language);
-    
-    // Add conflict at appropriate point (typically in rising or climax)
-    const conflict = shouldHaveConflict(index, selectedExhibits.length) 
-      ? generateConflict(exhibit, theme, language)
+    // Build narrative role — warm-ups get special roles
+    const narrativeRole = isWarmUp
+      ? getWarmUpNarrativeRole(entry.exhibit, index, language)
+      : getSpineAwareNarrativeRole(entry.exhibit, assignedPhase, spine, language);
+
+    // Warm-up guidance for spoken-content generation
+    const warmUpIdx = isWarmUp ? warmUpPicks.findIndex(w => w.exhibit.id === entry.exhibit.id) : -1;
+    const warmUpGuidance = isWarmUp && warmUpIdx >= 0
+      ? getWarmUpGuidance(entry.exhibit, warmUpIdx, language)
       : undefined;
+
+    // No conflict on warm-up stops — they're gentle
+    const conflict = isWarmUp
+      ? undefined
+      : shouldHaveConflict(index, selected.length)
+        ? generateConflict(entry.exhibit, theme, language)
+        : undefined;
     
+    // Determine if this is a deep stop or brief stop based on engagement style
+    const deepStop = visitorProfile
+      ? isDeepStop(entry.exhibit, index, selected.length, visitorProfile)
+      : true; // Default: all stops are deep if no profile
+
     return {
-      exhibit,
-      phase,
+      exhibit: entry.exhibit,
+      phase: assignedPhase,
       order: index + 1,
       narrativeRole,
       emotionalTone,
       conflict,
+      isWarmUp,
+      warmUpGuidance,
+      isDeepStop: deepStop,
+      profileScore: entry.profileScore,
     };
   });
   
-  // 4. Generate explicit transitions between stops
+  // =========================================================================
+  // STEP 7 — Generate transitions that advance the spine's arcs
+  // =========================================================================
   for (let i = 0; i < stops.length; i++) {
     const prevStop = i > 0 ? stops[i - 1] : null;
     const currStop = stops[i];
     const nextStop = i < stops.length - 1 ? stops[i + 1] : null;
     
-    // Transition FROM previous stop
     currStop.transitionFrom = generateTransition(prevStop, currStop, theme, language);
     
-    // Transition TO next stop (if not last)
     if (nextStop) {
       currStop.transitionTo = generateForwardTransition(currStop, nextStop, theme, language);
     }
   }
   
-  // 5. Calculate duration
+  // =========================================================================
+  // STEP 7.5 — Generate BACK-REFERENCES (every stop references the previous)
+  // =========================================================================
+  // The tour is a continuous conversation. No stop exists in isolation.
+  // Every stop after the first MUST explicitly say how it builds on,
+  // contrasts with, deepens, or shifts from the previous stop.
+  for (let i = 1; i < stops.length; i++) {
+    const prev = stops[i - 1];
+    const curr = stops[i];
+    const { text, type } = generateBackReference(prev, curr, theme, spine, language);
+    curr.backReference = text;
+    curr.backReferenceType = type;
+  }
+
+  console.log(
+    `[NarrativeFirst] Back-references:`,
+    stops.slice(1).map((s, i) =>
+      `  ${i + 2}. [${s.backReferenceType}] "${s.backReference?.slice(0, 70)}…"`
+    ).join("\n"),
+  );
+
+  // =========================================================================
+  // STEP 7.7 — DECISION LANGUAGE (guide explains route choices)
+  // =========================================================================
+  // The guide should feel like a person making judgment calls, not a script.
+  // Decision language surfaces WHY the guide chose this path:
+  //   - "We could turn left here, but I think you'll get more from going right."
+  //   - "Normally I'd skip this, but based on what you liked earlier…"
+  //
+  // We detect signals (skipped galleries, high profile matches, contrasts)
+  // and generate appropriate decision language for ~40-60% of transitions.
+
+  // Build a set of all selected section IDs for skipped-gallery detection
+  const selectedSectionIds = new Set(stops.map(s => s.exhibit.sectionId).filter(Boolean));
+  // Find galleries in the pool that were NOT selected (skipped)
+  const allPoolSectionIds = new Set(pool.map(e => e.exhibit.sectionId).filter(Boolean));
+
+  const isTimeConstrained = visitorProfile
+    ? visitorProfile.targetTotalStops <= 6
+    : durationMinutes <= 45;
+
+  for (let i = 1; i < stops.length; i++) {
+    const curr = stops[i];
+    const prev = stops[i - 1];
+    const next = i < stops.length - 1 ? stops[i + 1] : null;
+
+    // Detect skipped galleries between the previous and current stop
+    const prevOrder = prev.exhibit.walkingOrder ?? 0;
+    const currOrder = curr.exhibit.walkingOrder ?? 0;
+    const skippedGalleries: string[] = [];
+    for (const entry of pool) {
+      const entryOrder = entry.exhibit.walkingOrder ?? -1;
+      if (
+        entryOrder > prevOrder &&
+        entryOrder < currOrder &&
+        !selectedSectionIds.has(entry.exhibit.sectionId) &&
+        entry.exhibit.section
+      ) {
+        if (!skippedGalleries.includes(entry.exhibit.section)) {
+          skippedGalleries.push(entry.exhibit.section);
+        }
+      }
+    }
+
+    // Detect if we skipped a famous work
+    let skippedFamousTitle: string | undefined;
+    for (const entry of pool) {
+      if (
+        entry.exhibit.isFamous &&
+        !selectedSectionIds.has(entry.exhibit.sectionId) &&
+        entry.exhibit.sectionId !== curr.exhibit.sectionId
+      ) {
+        skippedFamousTitle = entry.exhibit.title;
+        break;
+      }
+    }
+
+    // Detect hidden gem (non-famous, high profile match)
+    const isHiddenGem = !curr.exhibit.isFamous &&
+      curr.profileScore !== undefined && curr.profileScore > 0.3;
+
+    const decisions: DecisionLanguageResult[] = detectDecisionSignals(
+      curr, prev, next,
+      {
+        skippedGalleries: skippedGalleries.length > 0 ? skippedGalleries : undefined,
+        profileScore: curr.profileScore,
+        isTimeConstrained,
+        skippedFamousTitle,
+        isHiddenGem,
+        totalStops: stops.length,
+        stopIndex: i,
+      },
+      language,
+    );
+
+    if (decisions.length > 0) {
+      curr.decisionLanguage = decisions[0].spoken;
+      curr.decisionPlacement = decisions[0].placement;
+    }
+  }
+
+  const decisionCount = stops.filter(s => s.decisionLanguage).length;
+  if (decisionCount > 0) {
+    console.log(
+      `[DecisionLanguage] Generated ${decisionCount}/${stops.length - 1} decision lines:`,
+      stops.filter(s => s.decisionLanguage).map(s =>
+        `  ${s.order}. "${s.decisionLanguage?.slice(0, 80)}…"`
+      ).join("\n"),
+    );
+  }
+
+  // =========================================================================
+  // STEP 7.9 — MASTERPIECE APPROACH (foreshadow → anticipation → climax)
+  // =========================================================================
+  // Famous works should feel like CLIMAXES, not checklist items.
+  // For each famous work in the tour:
+  //   - 2 stops before: inject a foreshadowing line (subtle thematic seed)
+  //   - 1 stop before: inject an anticipation beat (open excitement)
+  //   - At the masterpiece: inject climax arrival + present-day resonance
+  //
+  // The visitor should be thinking about the masterpiece BEFORE they see it.
+  // =========================================================================
+
+  const masterpieceApproaches = planMasterpieceApproaches(stops, language);
+
+  if (masterpieceApproaches.length > 0) {
+    applyMasterpieceApproaches(stops, masterpieceApproaches);
+    console.log(
+      `[MasterpieceApproach] Planned approach for ${masterpieceApproaches.length} masterpiece(s):`,
+      masterpieceApproaches.map(a =>
+        `  ⭐ "${a.masterpiece.title}" at stop #${a.masterpieceStopIndex + 1}` +
+        ` → foreshadow at #${a.masterpieceStopIndex - 1}, anticipation at #${a.masterpieceStopIndex}`
+      ).join("\n"),
+    );
+  }
+
+  // =========================================================================
+  // STEP 8 — Log personalization summary
+  // =========================================================================
+  if (visitorProfile) {
+    const deepCount = stops.filter(s => s.isDeepStop).length;
+    const briefCount = stops.filter(s => !s.isDeepStop).length;
+    const avgProfileScore = stops.reduce((a, s) => a + (s.profileScore || 0), 0) / stops.length;
+    console.log(
+      `[PathPersonalization] Tour shaped by visitor profile:`,
+      `\n  deep stops: ${deepCount}, brief stops: ${briefCount}`,
+      `\n  avg profile affinity: ${avgProfileScore.toFixed(2)}`,
+      `\n  pass-by ratio: ${(visitorProfile.passByRatio * 100).toFixed(0)}%`,
+      `\n  max walking-order gap: ${visitorProfile.maxWalkingOrderGap}`,
+      `\n  allow detours: ${visitorProfile.allowDetours}`,
+    );
+  }
+
+  // =========================================================================
+  // STEP 9 — Assemble final tour
+  // =========================================================================
   const avgTimePerStop = durationMinutes / stops.length;
   const estimatedDurationMin = Math.round(avgTimePerStop * stops.length);
+
+  // =========================================================================
+  // STEP 9.5 — Generate JOURNEY-AWARE CLOSING
+  // =========================================================================
+  // The tour must feel FINISHED, not cut off. The closing reflects on
+  // where we started, how understanding changed, what to carry, and
+  // optionally suggests where to wander next.
+  // =========================================================================
+
+  const climaxStop = stops.find(s => s.phase === "climax") || stops[Math.floor(stops.length * 0.6)];
+  const firstStop = stops[0];
+  const lastStop = stops[stops.length - 1];
+
+  // Compute unvisited sections by comparing selected section IDs against all
+  const visitedSectionIds = new Set(stops.map(s => s.exhibit.section).filter(Boolean));
+  const unvisitedSections = allSectionNames.filter(name => !visitedSectionIds.has(name));
+
+  const journeyClosing = generateJourneyClosing({
+    theme,
+    spine,
+    firstStopTitle: firstStop.exhibit.title,
+    climaxStopTitle: climaxStop.exhibit.title,
+    lastStopTitle: lastStop.exhibit.title,
+    totalStops: stops.length,
+    hadMasterpieceClimax: stops.some(s => s.isMasterpieceClimax),
+    masterpieceTitle: stops.find(s => s.isMasterpieceClimax)?.exhibit.title,
+    warmUpTitles: stops.filter(s => s.isWarmUp).map(s => s.exhibit.title),
+    museumName,
+    durationMinutes,
+    unvisitedSections,
+    language,
+  });
+
+  console.log(
+    `[JourneyClosing] Generated journey-aware closing:`,
+    `\n  reflection: "${journeyClosing.journeyReflection.slice(0, 80)}…"`,
+    `\n  transformation: "${journeyClosing.transformation.slice(0, 80)}…"`,
+    `\n  carry-with-you: "${journeyClosing.carryWithYou.slice(0, 80)}…"`,
+    `\n  wander: "${journeyClosing.wanderSuggestion.slice(0, 80)}…"`,
+  );
   
-  // 6. Build complete tour
   return {
     theme,
+    spine,
     stops,
     opening: {
       hook: theme.openingHook[language],
@@ -751,9 +1769,103 @@ export function buildNarrativeFirstTour(
       reflection: theme.closingReflection[language],
       presentDayConnection: theme.relevance[language],
       humanThankYou: generateThankYou(language),
+      endingInsight: spine.endingInsight[language],
     },
+    journeyClosing,
     estimatedDurationMin,
   };
+}
+
+// =============================================================================
+// SPINE PHASE RECONCILIATION
+// =============================================================================
+
+/**
+ * Reconcile a spine-suggested phase with the positional phase.
+ *
+ * The spine scores an exhibit for its "best phase" (e.g., an exhibit might be
+ * great for "climax"), but we can't have climax before rising. This function
+ * ensures the arc always moves forward.
+ */
+function reconcilePhase(
+  positionalPhase: NarrativePhase,
+  spineBestPhase: NarrativePhase,
+  index: number,
+  totalStops: number,
+): NarrativePhase {
+  const PHASE_ORDER: NarrativePhase[] = ["orientation", "rising", "climax", "reflection"];
+  const posIdx = PHASE_ORDER.indexOf(positionalPhase);
+  const spineIdx = PHASE_ORDER.indexOf(spineBestPhase);
+
+  // The first stop is ALWAYS orientation
+  if (index === 0) return "orientation";
+  // The last stop is ALWAYS reflection
+  if (index === totalStops - 1) return "reflection";
+
+  // Don't allow the spine to regress the arc (e.g., orientation at stop 6 of 8)
+  // Allow the spine to advance by at most one phase beyond positional
+  if (spineIdx >= posIdx && spineIdx <= posIdx + 1) {
+    return spineBestPhase;
+  }
+
+  // Otherwise stick with positional
+  return positionalPhase;
+}
+
+/**
+ * Generate a narrative role that references the spine's emotional/intellectual arc,
+ * not just the generic phase description.
+ */
+function getSpineAwareNarrativeRole(
+  exhibit: ExhibitCandidate,
+  phase: NarrativePhase,
+  spine: NarrativeSpine,
+  language: Language,
+): string {
+  const emotionalBeat = spine.emotionalArc.find(b => b.phase === phase);
+  const intellectualStep = spine.intellectualArc.find(s => s.phase === phase);
+
+  if (!emotionalBeat || !intellectualStep) {
+    // Fallback to generic role
+    return getNarrativeRole(exhibit, phase, spine.theme, language);
+  }
+
+  const roles: Record<Language, string> = {
+    en: `Evokes ${emotionalBeat.feeling} while exploring: "${intellectualStep.idea}"`,
+    es: `Evoca ${emotionalBeat.feeling} mientras explora: "${intellectualStep.idea}"`,
+    he: `מעורר ${emotionalBeat.feeling} תוך חקירה של: "${intellectualStep.idea}"`,
+  };
+
+  return roles[language];
+}
+
+/**
+ * Generate a narrative role specifically for warm-up stops.
+ * These roles emphasize curiosity, intimacy, and scene-setting —
+ * not analysis or grandeur.
+ */
+function getWarmUpNarrativeRole(
+  exhibit: ExhibitCandidate,
+  stopIndex: number,
+  language: Language,
+): string {
+  // Stop index 1 = first warm-up (introduces time period)
+  // Stop index 2 = second warm-up (introduces people)
+  if (stopIndex <= 1) {
+    const roles: Record<Language, string> = {
+      en: `Warm-up: introduces the time period and setting through "${exhibit.title}" — a small, curious piece most visitors walk past`,
+      es: `Calentamiento: introduce la época y el entorno a través de "${exhibit.title}" — una pieza pequeña y curiosa que la mayoría de los visitantes pasan de largo`,
+      he: `חימום: מציג את התקופה והסביבה דרך "${exhibit.title}" — יצירה קטנה וסקרנית שרוב המבקרים עוברים לידה`,
+    };
+    return roles[language];
+  }
+
+  const roles: Record<Language, string> = {
+    en: `Warm-up: introduces the people and mindset behind the collection through "${exhibit.title}" — building empathy before the big names`,
+    es: `Calentamiento: presenta a las personas y la mentalidad detrás de la colección a través de "${exhibit.title}" — construyendo empatía antes de los grandes nombres`,
+    he: `חימום: מציג את האנשים והמנטליות מאחורי האוסף דרך "${exhibit.title}" — בונה אמפתיה לפני השמות הגדולים`,
+  };
+  return roles[language];
 }
 
 // =============================================================================
@@ -832,6 +1944,204 @@ function generateConflict(
     uncertaintyAcknowledgment: templates[language].uncertainty,
     stopId: exhibit.id,
   };
+}
+
+// =============================================================================
+// BACK-REFERENCE GENERATOR
+// =============================================================================
+// Every stop after the first must explicitly reference the previous stop.
+// The guide says HOW this stop builds on or contrasts with the last one.
+// This makes the tour feel like a continuous conversation, not isolated talks.
+// =============================================================================
+
+type BackRefType = "builds_on" | "contrasts_with" | "deepens" | "shifts";
+
+/**
+ * Detect the relationship between two consecutive exhibits.
+ * Returns the type and a set of detected signals.
+ */
+function detectRelationship(
+  prev: ExhibitCandidate,
+  curr: ExhibitCandidate,
+): { type: BackRefType; signals: string[] } {
+  const signals: string[] = [];
+
+  const prevText = `${prev.description} ${prev.tags?.join(" ") || ""}`.toLowerCase();
+  const currText = `${curr.description} ${curr.tags?.join(" ") || ""}`.toLowerCase();
+
+  // --- SAME period / culture / medium → "builds_on" or "deepens" ---
+  const samePeriod = prev.period && curr.period && prev.period === curr.period;
+  const sameCulture = prev.culture && curr.culture && prev.culture === curr.culture;
+  const sameMedium = prev.medium && curr.medium && prev.medium === curr.medium;
+
+  if (samePeriod) signals.push(`same_period:${prev.period}`);
+  if (sameCulture) signals.push(`same_culture:${prev.culture}`);
+  if (sameMedium) signals.push(`same_medium:${prev.medium}`);
+
+  // --- DIFFERENT period / culture / medium → "contrasts_with" or "shifts" ---
+  const diffPeriod = prev.period && curr.period && prev.period !== curr.period;
+  const diffCulture = prev.culture && curr.culture && prev.culture !== curr.culture;
+  const diffMedium = prev.medium && curr.medium && prev.medium !== curr.medium;
+
+  if (diffPeriod) signals.push(`diff_period:${prev.period}→${curr.period}`);
+  if (diffCulture) signals.push(`diff_culture:${prev.culture}→${curr.culture}`);
+  if (diffMedium) signals.push(`diff_medium:${prev.medium}→${curr.medium}`);
+
+  // --- Scale / emotional contrast ---
+  const prevSmall = /small|miniature|intimate|domestic|portrait|sketch|drawing|letter/i.test(prevText);
+  const currLarge = /large|monumental|enormous|massive|grand|colossal/i.test(currText);
+  const prevLarge = /large|monumental|enormous|massive|grand|colossal/i.test(prevText);
+  const currSmall = /small|miniature|intimate|domestic|portrait|sketch|drawing|letter/i.test(currText);
+
+  if (prevSmall && currLarge) signals.push("scale:small→large");
+  if (prevLarge && currSmall) signals.push("scale:large→small");
+
+  // --- Keyword overlap (shared concepts → deepens) ---
+  const sharedKeywords = ["power", "beauty", "death", "life", "love", "war", "faith", "light", "nature", "human"];
+  const overlap = sharedKeywords.filter(k => prevText.includes(k) && currText.includes(k));
+  if (overlap.length > 0) signals.push(`shared:${overlap.join(",")}`);
+
+  // --- Decide type ---
+  const sameCount = [samePeriod, sameCulture, sameMedium].filter(Boolean).length;
+  const diffCount = [diffPeriod, diffCulture, diffMedium].filter(Boolean).length;
+  const hasScaleContrast = signals.some(s => s.startsWith("scale:"));
+  const hasShared = overlap.length > 0;
+
+  if (hasScaleContrast || (diffCount >= 2)) {
+    return { type: "contrasts_with", signals };
+  }
+  if (sameCount >= 2 && hasShared) {
+    return { type: "deepens", signals };
+  }
+  if (sameCount >= 1 || hasShared) {
+    return { type: "builds_on", signals };
+  }
+  if (diffCount >= 1) {
+    return { type: "shifts", signals };
+  }
+
+  // Fallback: use phase progression to decide
+  return { type: "builds_on", signals: ["fallback"] };
+}
+
+/**
+ * Generate a back-reference: a spoken line that explicitly says how this stop
+ * relates to the previous one. Returns the text and the relationship type.
+ */
+function generateBackReference(
+  prevStop: NarrativeStop,
+  currStop: NarrativeStop,
+  theme: TourTheme,
+  spine: NarrativeSpine,
+  language: Language,
+): { text: string; type: BackRefType } {
+  const prev = prevStop.exhibit;
+  const curr = currStop.exhibit;
+  const { type, signals } = detectRelationship(prev, curr);
+
+  // Build the spoken back-reference based on type
+  const prevTitle = prev.title;
+  const currTitle = curr.title;
+
+  const templates: Record<BackRefType, Record<Language, string[]>> = {
+    builds_on: {
+      en: [
+        `We just explored "${prevTitle}". Now "${currTitle}" takes that same idea further — watch how it develops.`,
+        `"${prevTitle}" planted a seed. "${currTitle}" is where it grows. Notice the connection.`,
+        `What we saw in "${prevTitle}" continues here. "${currTitle}" picks up the thread and carries it forward.`,
+        `Think back to "${prevTitle}" for a moment. "${currTitle}" is the next chapter of that same story.`,
+        `"${prevTitle}" opened a door. Now "${currTitle}" walks us through it — same theme, new perspective.`,
+      ],
+      es: [
+        `Acabamos de explorar "${prevTitle}". Ahora "${currTitle}" lleva esa misma idea más lejos — observa cómo se desarrolla.`,
+        `"${prevTitle}" plantó una semilla. "${currTitle}" es donde crece. Nota la conexión.`,
+        `Lo que vimos en "${prevTitle}" continúa aquí. "${currTitle}" recoge el hilo y lo lleva adelante.`,
+        `Piensa en "${prevTitle}" por un momento. "${currTitle}" es el siguiente capítulo de esa misma historia.`,
+        `"${prevTitle}" abrió una puerta. Ahora "${currTitle}" nos lleva a través de ella — mismo tema, nueva perspectiva.`,
+      ],
+      he: [
+        `הרגע חקרנו את "${prevTitle}". עכשיו "${currTitle}" לוקח את אותו רעיון הלאה — שים לב איך הוא מתפתח.`,
+        `"${prevTitle}" שתל זרע. "${currTitle}" הוא המקום שבו הוא צומח. שים לב לקשר.`,
+        `מה שראינו ב"${prevTitle}" ממשיך כאן. "${currTitle}" תופס את החוט וממשיך אותו.`,
+        `תחשוב על "${prevTitle}" לרגע. "${currTitle}" הוא הפרק הבא של אותו סיפור.`,
+        `"${prevTitle}" פתח דלת. עכשיו "${currTitle}" מוביל אותנו דרכה — אותו נושא, נקודת מבט חדשה.`,
+      ],
+    },
+    contrasts_with: {
+      en: [
+        `"${prevTitle}" was one world. "${currTitle}" is the opposite — and that contrast is the point.`,
+        `Notice the shift. After "${prevTitle}", "${currTitle}" feels completely different. The artists saw the world through opposite lenses.`,
+        `If "${prevTitle}" whispered, "${currTitle}" shouts. Feel the difference — that tension is what makes this tour come alive.`,
+        `We've gone from "${prevTitle}" to something entirely different. "${currTitle}" challenges everything the last piece said.`,
+        `"${prevTitle}" and "${currTitle}" are in conversation — but they disagree about almost everything. That's exactly why they're both here.`,
+      ],
+      es: [
+        `"${prevTitle}" era un mundo. "${currTitle}" es lo opuesto — y ese contraste es el punto.`,
+        `Nota el cambio. Después de "${prevTitle}", "${currTitle}" se siente completamente diferente. Los artistas veían el mundo con lentes opuestos.`,
+        `Si "${prevTitle}" susurraba, "${currTitle}" grita. Siente la diferencia — esa tensión es lo que da vida al tour.`,
+        `Hemos pasado de "${prevTitle}" a algo totalmente diferente. "${currTitle}" desafía todo lo que dijo la pieza anterior.`,
+        `"${prevTitle}" y "${currTitle}" están en conversación — pero no están de acuerdo en casi nada. Por eso están aquí.`,
+      ],
+      he: [
+        `"${prevTitle}" היה עולם אחד. "${currTitle}" הוא ההפך — והניגוד הזה הוא העניין.`,
+        `שים לב לשינוי. אחרי "${prevTitle}", "${currTitle}" מרגיש שונה לגמרי. האמנים ראו את העולם דרך עדשות הפוכות.`,
+        `אם "${prevTitle}" לחש, "${currTitle}" צועק. תרגיש את ההבדל — המתח הזה הוא מה שמחיה את הסיור.`,
+        `עברנו מ"${prevTitle}" למשהו שונה לחלוטין. "${currTitle}" מאתגר הכל שהיצירה הקודמת אמרה.`,
+        `"${prevTitle}" ו"${currTitle}" בשיחה — אבל הם חולקים על כמעט הכל. בדיוק בגלל זה שניהם כאן.`,
+      ],
+    },
+    deepens: {
+      en: [
+        `"${prevTitle}" showed us the surface. "${currTitle}" takes us underneath — same subject, deeper truth.`,
+        `We're staying in the same world as "${prevTitle}", but "${currTitle}" peels back another layer. Look closer.`,
+        `"${prevTitle}" asked a question. "${currTitle}" doesn't answer it — it asks a harder one.`,
+        `Think of "${prevTitle}" as the first verse. "${currTitle}" is the chorus — same melody, more resonance.`,
+        `"${prevTitle}" introduced the idea. "${currTitle}" lives inside it. We're going deeper, not wider.`,
+      ],
+      es: [
+        `"${prevTitle}" nos mostró la superficie. "${currTitle}" nos lleva debajo — mismo tema, verdad más profunda.`,
+        `Nos quedamos en el mismo mundo que "${prevTitle}", pero "${currTitle}" quita otra capa. Mira más cerca.`,
+        `"${prevTitle}" hizo una pregunta. "${currTitle}" no la responde — hace una más difícil.`,
+        `Piensa en "${prevTitle}" como el primer verso. "${currTitle}" es el coro — misma melodía, más resonancia.`,
+        `"${prevTitle}" presentó la idea. "${currTitle}" vive dentro de ella. Vamos más profundo, no más ancho.`,
+      ],
+      he: [
+        `"${prevTitle}" הראה לנו את פני השטח. "${currTitle}" לוקח אותנו מתחת — אותו נושא, אמת עמוקה יותר.`,
+        `אנחנו נשארים באותו עולם כמו "${prevTitle}", אבל "${currTitle}" מקלף עוד שכבה. תסתכל מקרוב.`,
+        `"${prevTitle}" שאל שאלה. "${currTitle}" לא עונה עליה — הוא שואל אחת קשה יותר.`,
+        `תחשוב על "${prevTitle}" כבית הראשון. "${currTitle}" הוא הפזמון — אותו מנגינה, יותר תהודה.`,
+        `"${prevTitle}" הציג את הרעיון. "${currTitle}" חי בתוכו. אנחנו הולכים עמוק יותר, לא רחוק יותר.`,
+      ],
+    },
+    shifts: {
+      en: [
+        `We're shifting gears. "${prevTitle}" belonged to one chapter; "${currTitle}" opens another. Stay with me — the connection will become clear.`,
+        `"${prevTitle}" was about one thing. "${currTitle}" moves us somewhere new — but both serve the same story we're telling.`,
+        `The mood changes here. After "${prevTitle}", "${currTitle}" takes us in a different direction. Trust the path.`,
+        `"${prevTitle}" set one tone. "${currTitle}" changes it — not randomly, but deliberately. The story needs this turn.`,
+        `We're moving from "${prevTitle}" into new territory with "${currTitle}". Different feel, same journey. Watch how they rhyme.`,
+      ],
+      es: [
+        `Cambiamos de marcha. "${prevTitle}" pertenecía a un capítulo; "${currTitle}" abre otro. Quédate conmigo — la conexión se aclarará.`,
+        `"${prevTitle}" trataba de una cosa. "${currTitle}" nos lleva a un lugar nuevo — pero ambos sirven a la misma historia.`,
+        `El ambiente cambia aquí. Después de "${prevTitle}", "${currTitle}" nos lleva en otra dirección. Confía en el camino.`,
+        `"${prevTitle}" estableció un tono. "${currTitle}" lo cambia — no al azar, sino deliberadamente. La historia necesita este giro.`,
+        `Nos movemos de "${prevTitle}" a nuevo territorio con "${currTitle}". Sensación diferente, mismo viaje.`,
+      ],
+      he: [
+        `אנחנו מחליפים הילוך. "${prevTitle}" שייך לפרק אחד; "${currTitle}" פותח אחר. תישאר איתי — הקשר יתבהר.`,
+        `"${prevTitle}" היה על דבר אחד. "${currTitle}" מזיז אותנו למקום חדש — אבל שניהם משרתים את אותו סיפור.`,
+        `האווירה משתנה כאן. אחרי "${prevTitle}", "${currTitle}" לוקח אותנו לכיוון אחר. תסמוך על הדרך.`,
+        `"${prevTitle}" קבע טון אחד. "${currTitle}" משנה אותו — לא באקראי, אלא בכוונה. הסיפור צריך את הפנייה הזו.`,
+        `אנחנו עוברים מ"${prevTitle}" לטריטוריה חדשה עם "${currTitle}". תחושה שונה, אותו מסע.`,
+      ],
+    },
+  };
+
+  const options = templates[type][language];
+  const text = options[Math.floor(Math.random() * options.length)];
+
+  return { text, type };
 }
 
 function generateForwardTransition(

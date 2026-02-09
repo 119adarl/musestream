@@ -305,15 +305,6 @@ function VisitContent() {
   // Accessibility
   const { settings: a11ySettings } = useAccessibility();
 
-  // Keyboard nav (uses handleNextStop for walking direction flow)
-  useKeyboardNavigation({
-    onNext: hasNextStop ? handleNextStop : undefined,
-    onPrevious: hasPreviousStop ? previousStop : undefined,
-    onPlayPause: togglePlayPause,
-    onEscape: () => router.push("/"),
-    enabled: hasUserStarted && !showHelp,
-  });
-
   // Auto-start when autoplay=true (ref prevents re-firing)
   useEffect(() => {
     if (
@@ -400,8 +391,25 @@ function VisitContent() {
     nextStop();
   }, [nextStop]);
 
+  // Keyboard nav (must be after handleNextStop is defined)
+  useKeyboardNavigation({
+    onNext: hasNextStop ? handleNextStop : undefined,
+    onPrevious: hasPreviousStop ? previousStop : undefined,
+    onPlayPause: togglePlayPause,
+    onEscape: () => router.push("/"),
+    enabled: hasUserStarted && !showHelp,
+  });
+
   // ── Primary action (context-sensitive) ────────────────────────────────────
   const primaryAction = (() => {
+    // Still loading — show a disabled "loading" state
+    if (isLoading || !visitPlan)
+      return {
+        label: "Loading…",
+        Icon: Loader2,
+        action: () => {},
+        color: "bg-muted text-muted-foreground cursor-wait",
+      };
     // Walking transition in progress — user can skip
     if (walkingTransition)
       return {
@@ -442,17 +450,21 @@ function VisitContent() {
   })();
 
   // ── Guide state label ─────────────────────────────────────────────────────
-  const guideStateLabel = walkingTransition
-    ? "Walking"
-    : isInterrupted
-      ? "Listening"
-      : isPlaying
-        ? "Speaking"
-        : state === "paused"
-          ? "Paused"
-          : hasNextStop
-            ? "Ready"
-            : "Complete";
+  const guideStateLabel = isLoading
+    ? "Loading"
+    : walkingTransition
+      ? "Walking"
+      : isInterrupted
+        ? "Listening"
+        : isPlaying
+          ? "Speaking"
+          : state === "paused"
+            ? "Paused"
+            : !visitPlan
+              ? "Loading"
+              : hasNextStop
+                ? "Ready"
+                : "Complete";
 
   // ── Error state ───────────────────────────────────────────────────────────
   if (state === "error") {
@@ -729,6 +741,13 @@ function VisitContent() {
           <HelpCircle className="w-4 h-4" />
           I&apos;m lost
         </button>
+
+        {/* Data freshness timestamp — subtle, informational */}
+        {visitPlan?.dataFreshness?.label && (
+          <p className="text-[10px] text-muted-foreground/50 text-center leading-tight mt-1">
+            {visitPlan.dataFreshness.label}
+          </p>
+        )}
       </div>
 
       {/* Live Captions — accessibility */}

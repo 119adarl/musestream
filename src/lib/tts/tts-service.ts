@@ -39,6 +39,7 @@ import {
 } from "./types";
 import { elevenlabsProvider } from "./elevenlabs-provider";
 import { browserProvider } from "./browser-provider";
+import { huggingFaceProvider } from "./huggingface-provider";
 import { 
   performHumanityCheck, 
   enhanceForHumanity,
@@ -166,12 +167,27 @@ class TTSService {
     // Browser provider is excluded from the main list
     this.providers = [elevenlabsProvider];
     
-    // Set primary (ElevenLabs if available)
+    // ══════════════════════════════════════════════════════════════════════
+    // PROVIDER PRIORITY:
+    //   1. ElevenLabs (highest quality, requires API key)
+    //   2. Hugging Face open-source models (good quality, requires HF token)
+    //   3. Browser TTS (FORBIDDEN in production, dev-only emergency fallback)
+    // ══════════════════════════════════════════════════════════════════════
+    
     if (elevenlabsProvider.isAvailable()) {
       this.primaryProvider = elevenlabsProvider;
-      // NO fallback to browser - return error instead
+      // Use Hugging Face as fallback if available
       this.fallbackProvider = null;
-      console.log("[TTS] ✓ Using ElevenLabs neural TTS (approved provider)");
+      console.log("[TTS] ✓ Using ElevenLabs neural TTS (primary provider)");
+      if (huggingFaceProvider.isAvailable()) {
+        console.log("[TTS] ✓ Hugging Face TTS available as fallback");
+      }
+    } else if (huggingFaceProvider.isAvailable()) {
+      // ElevenLabs not available, use Hugging Face as primary
+      this.primaryProvider = null; // Legacy provider system — HF uses NeuralTTSProvider
+      this.fallbackProvider = null;
+      console.log("[TTS] ✓ Using Hugging Face open-source TTS (primary provider)");
+      console.log("[TTS]   Models: VibeVoice-1.5B → XTTS-v2 → Parler-TTS → Kokoro-82M → Chatterbox");
     } else {
       // No neural TTS available
       this.primaryProvider = null;
@@ -184,8 +200,9 @@ class TTSService {
         this.primaryProvider = browserProvider;
         this.providers.push(browserProvider);
       } else {
-        console.error("[TTS] ✗ No neural TTS provider available. Set ELEVENLABS_API_KEY.");
-        console.error("[TTS] Text-only mode will be offered to users.");
+        console.error("[TTS] ✗ No neural TTS provider available.");
+        console.error("[TTS]   Set ELEVENLABS_API_KEY or HUGGINGFACE_API_TOKEN.");
+        console.error("[TTS]   Text-only mode will be offered to users.");
       }
     }
   }
@@ -194,7 +211,7 @@ class TTSService {
    * Check if any approved (neural) TTS provider is available.
    */
   isNeuralTTSAvailable(): boolean {
-    return elevenlabsProvider.isAvailable();
+    return elevenlabsProvider.isAvailable() || huggingFaceProvider.isAvailable();
   }
   
   /**
@@ -206,10 +223,17 @@ class TTSService {
   }
 
   /**
-   * Check if premium TTS (ElevenLabs) is available
+   * Check if premium TTS (ElevenLabs or Hugging Face) is available
    */
   isPremiumAvailable(): boolean {
-    return elevenlabsProvider.isAvailable();
+    return elevenlabsProvider.isAvailable() || huggingFaceProvider.isAvailable();
+  }
+
+  /**
+   * Check if Hugging Face TTS is available
+   */
+  isHuggingFaceAvailable(): boolean {
+    return huggingFaceProvider.isAvailable();
   }
 
   /**
@@ -402,11 +426,55 @@ class TTSService {
       console.warn("[TTS] Primary provider failed:", result.error);
     }
 
+    // ══════════════════════════════════════════════════════════════════════
+    // HUGGING FACE FALLBACK — try open-source models if ElevenLabs failed
+    // ══════════════════════════════════════════════════════════════════════
+    if (huggingFaceProvider.isAvailable()) {
+      console.log("[TTS] Attempting Hugging Face fallback...");
+      try {
+        const voiceId = `hf_${request.guideCharacter || "warm"}`;
+        const hfResult = await huggingFaceProvider.synthesizeSSML(
+          textToSynthesize,
+          voiceId,
+          {
+            isSSML: false,
+            format: "wav",
+            rate: request.pacing === "slow" ? 0.85 : request.pacing === "fast" ? 1.15 : 1.0,
+          }
+        );
+
+        if (hfResult.audioBase64) {
+          console.log(`[TTS] ✓ Hugging Face fallback success: ${hfResult.durationSec.toFixed(1)}s`);
+
+          const response: TTSSynthesisResponse = {
+            success: true,
+            audio: hfResult.audioBase64,
+            format: hfResult.format === "opus" ? "ogg" : hfResult.format as "mp3" | "wav" | "ogg",
+            isUrl: false,
+            durationSec: hfResult.durationSec,
+            provider: "huggingface",
+            voiceId,
+            guideCharacter: request.guideCharacter,
+          };
+
+          storeInCache(cacheKey, response);
+
+          return {
+            ...response,
+            humanityCheck: humanityResult,
+            textEnhanced,
+          };
+        }
+      } catch (hfError) {
+        console.warn("[TTS] Hugging Face fallback failed:", hfError instanceof Error ? hfError.message : hfError);
+      }
+    }
+
     // NO SILENT FALLBACK TO BROWSER TTS
     return {
       success: false,
       provider: this.primaryProvider?.id || "browser",
-      error: "TTS_SYNTHESIS_FAILED: Neural TTS provider failed. " +
+      error: "TTS_SYNTHESIS_FAILED: All neural TTS providers failed. " +
              "Please try again or use text-only mode. " +
              "Browser TTS fallback is disabled.",
       humanityCheck: humanityResult,

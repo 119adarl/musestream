@@ -2,6 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 
 /**
+ * Known museum coordinates (geolocation was removed from DB schema).
+ * Used for nearest-museum matching when the visitor shares their location.
+ */
+const MUSEUM_COORDS: Record<string, { lat: number; lng: number }> = {
+  aic:     { lat: 41.8796, lng: -87.6237 },  // Art Institute of Chicago
+  met:     { lat: 40.7794, lng: -73.9632 },  // The Metropolitan Museum of Art
+  moma:    { lat: 40.7614, lng: -73.9776 },  // Museum of Modern Art
+  louvre:  { lat: 48.8606, lng: 2.3376 },     // Musée du Louvre
+  british: { lat: 51.5194, lng: -0.1270 },   // British Museum
+  uffizi:  { lat: 43.7677, lng: 11.2553 },   // Uffizi Gallery
+  prado:   { lat: 40.4138, lng: -3.6921 },   // Museo del Prado
+  rijks:   { lat: 52.3600, lng: 4.8852 },    // Rijksmuseum
+};
+
+/**
  * Find nearest museum to given coordinates.
  * Used for quick-start auto-detection.
  */
@@ -16,19 +31,14 @@ export async function POST(req: NextRequest) {
       }, { status: 400 });
     }
 
-    // Get all museums with coordinates
+    // Get all museums from DB
     const museums = await prisma.museum.findMany({
-      where: {
-        latitude: { not: null },
-        longitude: { not: null },
-      },
       select: {
         id: true,
+        externalId: true,
         name: true,
         city: true,
         country: true,
-        latitude: true,
-        longitude: true,
         _count: {
           select: { objects: true },
         },
@@ -38,20 +48,32 @@ export async function POST(req: NextRequest) {
     if (museums.length === 0) {
       return NextResponse.json({
         success: false,
-        error: "No museums with coordinates found",
+        error: "No museums found",
       });
     }
 
-    // Calculate distance to each museum (Haversine formula)
-    const museumsWithDistance = museums.map((museum) => {
-      const distance = calculateDistance(
-        lat,
-        lng,
-        museum.latitude!,
-        museum.longitude!
-      );
-      return { ...museum, distance };
-    });
+    // Calculate distance using known coordinates lookup
+    const museumsWithDistance = museums
+      .filter((m) => MUSEUM_COORDS[m.externalId])
+      .map((museum) => {
+        const coords = MUSEUM_COORDS[museum.externalId];
+        const distance = calculateDistance(lat, lng, coords.lat, coords.lng);
+        return { ...museum, distance };
+      });
+
+    if (museumsWithDistance.length === 0) {
+      // No coordinate data — return first museum with data
+      const fallback = museums.find((m) => m._count.objects >= 10) || museums[0];
+      return NextResponse.json({
+        success: true,
+        museum: {
+          id: fallback.externalId,
+          name: fallback.name,
+          city: fallback.city,
+          country: fallback.country,
+        },
+      });
+    }
 
     // Sort by distance
     museumsWithDistance.sort((a, b) => a.distance - b.distance);
@@ -66,7 +88,7 @@ export async function POST(req: NextRequest) {
         success: false,
         error: "No museums found nearby",
         nearest: {
-          id: nearest.id,
+          id: nearest.externalId,
           name: nearest.name,
           city: nearest.city,
           country: nearest.country,
@@ -78,7 +100,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       museum: {
-        id: nearest.id,
+        id: nearest.externalId,
         name: nearest.name,
         city: nearest.city,
         country: nearest.country,

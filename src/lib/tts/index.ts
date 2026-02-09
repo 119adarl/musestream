@@ -16,6 +16,17 @@ export { ttsService } from "./tts-service";
 // =============================================================================
 export { elevenLabsNeural, ElevenLabsNeuralProvider } from "./elevenlabs-neural";
 
+// Hugging Face open-source TTS (multi-model with failover)
+export {
+  huggingFaceProvider,
+  HuggingFaceNeuralProvider,
+  HF_TTS_MODELS,
+  HF_VOICE_PERSONALITIES,
+  getHFQualityMetrics,
+  ssmlToNaturalText,
+} from "./huggingface-provider";
+export type { HFModelConfig, HFVoicePersonalityConfig } from "./huggingface-provider";
+
 // Audio cache
 export { audioCache, generateCacheKey } from "./audio-cache";
 export type { CachedAudio, CacheStats } from "./audio-cache";
