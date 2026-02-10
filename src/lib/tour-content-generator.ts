@@ -3697,57 +3697,62 @@ function generateWhatToNotice(input: ContentGenerationInput): string {
 
 /**
  * Generate "Human Story" - a person, moment, or conflict
- * Every stop MUST have a human element
+ * Every stop MUST have a human element.
+ * 
+ * GROUNDING RULE: Template-generated stories MUST use hedging language
+ * ("imagine", "probably", "perhaps") because we're inferring from limited data,
+ * not stating verified facts. Only use assertive language when the description
+ * contains specific, verifiable claims.
  */
 function generateHumanStory(input: ContentGenerationInput): string {
   const { title, artist, year, description, objectName, whyItExists, whyItSurvived } = input;
   
   const lowerDesc = description.toLowerCase();
   
-  // Artist-centered story
+  // Artist-centered story (hedged — we know the artist but not the process)
   if (artist) {
     if (lowerDesc.includes("commission")) {
-      return `${artist} made this for a patron—someone with money and demands. Every brushstroke was a negotiation between artistic vision and economic survival. If you look closely, you can find moments where ${artist} slipped in their own voice, adding touches no one asked for but everyone now celebrates.`;
+      return `${artist} was commissioned to make this — which usually meant balancing what the patron wanted with what the artist needed to express. That tension between money and vision was part of the creative process back then.`;
     }
     if (lowerDesc.includes("final") || lowerDesc.includes("last") || lowerDesc.includes("dying")) {
-      return `This was among ${artist}'s final works. The artist knew time was running out. Every mark carries extra weight when you know what came next—or rather, what didn't.`;
+      return `This was among ${artist}'s later works. There's something about knowing that — it changes how you look at it, knowing what was coming.`;
     }
     if (lowerDesc.includes("young") || lowerDesc.includes("early") || lowerDesc.includes("debut")) {
-      return `${artist} was still young when this was made—still hungry, still trying to prove something to the world and to themselves. You can feel that ambition in every line.`;
+      return `${artist} was still developing when this was made — still finding a voice. There's an energy to early work that's different from what comes later.`;
     }
     if (lowerDesc.includes("rejected") || lowerDesc.includes("refused") || lowerDesc.includes("scandalous")) {
-      return `When ${artist} first showed this, people rejected it. Critics attacked it. The public was confused or offended. Now here it is, in a museum, proved right by time.`;
+      return `This wasn't well received at first. It challenged something people weren't ready for. Now it's in a museum — which says something about how time changes what we value.`;
     }
-    // Default artist story
-    return `${artist} lived with this work for weeks, maybe months—making decisions, unmaking them, arguing with themselves in the quiet of the studio. What you see is the end of that internal battle. The version they finally decided to let go.`;
+    // Default artist story — explicitly hedged
+    return `Think about ${artist} working on this — the decisions, the revisions. We don't know exactly how long it took, but every finished work is the survivor of many abandoned versions. This is the one they kept.`;
   }
   
-  // Survival-centered story
+  // Survival-centered story (grounded in the provided data)
   if (whyItSurvived && whyItSurvived.length > 40) {
-    return `The human story here isn't just about creation—it's about all the people who protected this across centuries. ${whyItSurvived} Each generation chose to save it when they could have let it disappear. You're seeing the result of countless acts of care.`;
+    return `The human story here isn't just about creation — it's about survival. ${whyItSurvived} That chain of care across generations is part of what you're looking at.`;
   }
   
   // Subject-centered story
   if (lowerDesc.includes("portrait") || lowerDesc.includes("depicts") || lowerDesc.includes("shows")) {
-    return `Look at the person in this work. They were real—with hopes, fears, and daily concerns just like yours. They probably couldn't imagine that centuries later, strangers would still be studying their face. What story would they tell you if they could?`;
+    return `There's a real person behind this — someone who lived, worried about things, had routines. Centuries later, here we are, still looking. That's a strange kind of immortality.`;
   }
   
-  // Event-centered story
+  // Event-centered story (hedged — we know the theme but not specific claims)
   if (lowerDesc.includes("war") || lowerDesc.includes("battle") || lowerDesc.includes("conflict")) {
-    return `This was made in the shadow of violence—when everything felt uncertain and tomorrow wasn't guaranteed. That tension is baked into the work, visible if you know to look for it.`;
+    return `This comes from a time of conflict — and that context shapes everything about it. Art made during upheaval carries a different weight.`;
   }
   if (lowerDesc.includes("revolution") || lowerDesc.includes("uprising") || lowerDesc.includes("protest")) {
-    return `This is an act of defiance frozen in time. Someone made this knowing it could cost them—their reputation, their freedom, maybe their life. That courage lives on in the work.`;
+    return `This was made during a time of defiance. That political moment shaped what the artist could say and how they said it.`;
   }
   if (lowerDesc.includes("love") || lowerDesc.includes("romance") || lowerDesc.includes("passion")) {
-    return `Behind this work is a love story—not the simple kind from fairy tales, but the complicated, painful, exhilarating kind that actually happens. The kind that drives people to make things that outlast them.`;
+    return `There's a love story threaded through this — the complicated kind that drives people to create.`;
   }
   if (lowerDesc.includes("death") || lowerDesc.includes("grief") || lowerDesc.includes("mourning")) {
-    return `This came from grief. Someone was trying to process a loss so overwhelming that only making something could help. Art as a way to keep holding on.`;
+    return `This comes from a place of grief — someone trying to process loss through making. That's one of the oldest reasons art exists.`;
   }
   
-  // Default story connecting to human chain of preservation
-  return `Behind ${objectName || "this piece"} is an unbroken chain of human choices. Someone made it—poured hours or years into its creation. Others recognized something worth saving and protected it across generations. Curators chose to display it here. And now you're looking at it, adding your own moment to its story.`;
+  // Default story — honest about the limits of what we know
+  return `We don't always know the full story behind ${objectName || "a piece like this"}. But someone made it, others chose to preserve it, and curators put it here for a reason. That chain of choices is part of its meaning.`;
 }
 
 /**
@@ -3803,8 +3808,8 @@ function generateEmotionalHook(input: ContentGenerationInput): string {
     return `Struggle is universal—we all know what it means to push against something that won't easily give way. This work carries that weight.`;
   }
   
-  // Default emotional hook
-  return `Art is a message in a bottle from another consciousness. Someone who lived and breathed and worried about things just like you do is trying to tell you something across time. The fact that you're standing here, feeling something, means the transmission worked.`;
+  // Default emotional hook — honest, not grandiose
+  return `Someone made this — and now you're here looking at it. Whatever you feel right now is a valid response. You don't need an art degree for that.`;
 }
 
 // ========== CONFLICT DETECTION AND GENERATION ==========

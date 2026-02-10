@@ -44,6 +44,8 @@ interface PreflightResponse {
   objectCount?: number;
   /** Minimum required objects */
   requiredMinimum?: number;
+  /** Coverage tier — how well-supported this museum is */
+  coverageTier?: "full" | "partial" | "listed" | "unknown";
 }
 
 export async function POST(
@@ -84,6 +86,22 @@ export async function POST(
       return NextResponse.json({ ready: false, issues });
     }
 
+    // ── 1b. Coverage tier check ────────────────────────────────────────────
+    const { assessMuseumCoverage } = await import("@/lib/live-museum-data");
+    const coverage = assessMuseumCoverage(museumId);
+
+    if (!coverage.canGenerateTour) {
+      issues.push({
+        code: "MUSEUM_NOT_SUPPORTED",
+        message: coverage.userMessage,
+      });
+      return NextResponse.json({
+        ready: false,
+        issues,
+        coverageTier: coverage.tier,
+      });
+    }
+
     // ── 2. Museum resolution ───────────────────────────────────────────────
 
     const dbMuseum = await getMuseumContent(museumId);
@@ -95,7 +113,7 @@ export async function POST(
         code: "MUSEUM_NOT_FOUND",
         message: `"${museumId}" was not found in any data source. It may not be supported yet.`,
       });
-      return NextResponse.json({ ready: false, issues });
+      return NextResponse.json({ ready: false, issues, coverageTier: coverage.tier });
     }
 
     const museumName =
@@ -165,6 +183,7 @@ export async function POST(
       museumName,
       objectCount: totalObjectCount,
       requiredMinimum: MIN_OBJECTS_FOR_TOUR,
+      coverageTier: coverage.tier,
     });
   } catch (err) {
     console.error("[/api/tour/preflight]", err instanceof Error ? err.message : err);
