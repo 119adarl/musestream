@@ -128,12 +128,13 @@ export function TourSuccessCelebration({
     return () => timers.forEach(clearTimeout);
   }, []);
 
-  // Speak the confirmation once
+  // Speak the full confirmation once (heading + body for emotional closure)
   useEffect(() => {
     if (phase === "message" && speakText && !hasSpoken.current) {
       hasSpoken.current = true;
       const heading = isFirstEver ? copy.firstHeading : copy.returningHeading;
-      speakText(heading);
+      const body = isFirstEver ? copy.firstBody : copy.returningBody;
+      speakText(`${heading} ... ${body}`);
     }
   }, [phase, speakText, isFirstEver, copy]);
 
