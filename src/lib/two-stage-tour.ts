@@ -328,6 +328,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Implicit personalization
       personalization: stop.personalization,
 
+      // Negative guidance
+      negativeGuidance: stop.negativeGuidance,
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",

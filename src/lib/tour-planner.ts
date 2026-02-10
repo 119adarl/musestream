@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -568,6 +568,13 @@ export interface PlannedStop {
    * reflection-moment stops.
    */
   personalization: StopPersonalization;
+
+  /**
+   * Optional counterintuitive viewing guidance — tells the visitor what
+   * NOT to focus on, redirects attention, and explains why.
+   * 20–40% of stops, never back-to-back.
+   */
+  negativeGuidance?: NegativeGuidance;
   
   // Timing
   durationMin: number;
@@ -2671,6 +2678,208 @@ function generateStopPersonalization(
   }
 
   return { adaptations, allowExplicitQuestion, reflectionQuestion };
+}
+
+// =============================================================================
+// NEGATIVE GUIDANCE — Counterintuitive viewing directions
+// =============================================================================
+
+/**
+ * Content-aware negative guidance templates.
+ * Each entry has a detector regex and a pool of { avoidFocus, redirectTo,
+ * reason, spokenTemplate } objects.  spokenTemplate uses {avoid} and
+ * {redirect} placeholders.
+ */
+interface NegativeGuidanceTemplate {
+  avoidFocus: string;
+  redirectTo: string;
+  reason: string;
+  spokenTemplate: string;
+}
+
+const NEGATIVE_GUIDANCE_TEMPLATES: {
+  detector: RegExp;
+  templates: NegativeGuidanceTemplate[];
+}[] = [
+  {
+    detector: /\b(portrait|face|gaze|eyes|self-portrait)\b/i,
+    templates: [
+      {
+        avoidFocus: "the face and expression",
+        redirectTo: "the hands and what they're holding",
+        reason: "Hands reveal status, trade, and personality — things the face was trained to hide.",
+        spokenTemplate: "Don't worry about the face yet — look at the hands first. They tell you what the smile won't.",
+      },
+      {
+        avoidFocus: "the subject's eyes",
+        redirectTo: "the background behind the figure",
+        reason: "The background is the artist's commentary — it shows the world the subject wanted you to see.",
+        spokenTemplate: "Skip the eyes for a moment. Look at what's behind them — that background is the real message.",
+      },
+    ],
+  },
+  {
+    detector: /\b(landscape|sky|horizon|field|mountain|river|sea)\b/i,
+    templates: [
+      {
+        avoidFocus: "the dramatic sky or horizon",
+        redirectTo: "the foreground details at the bottom edge",
+        reason: "The foreground is where the artist hid their opinion about the world — tiny figures, broken fences, abandoned tools.",
+        spokenTemplate: "Ignore the sky for now — everyone looks up. Look down instead, at the very bottom edge. That's where the story hides.",
+      },
+      {
+        avoidFocus: "the central subject of the landscape",
+        redirectTo: "what's happening at the edges",
+        reason: "Edges are where painters put the things they didn't want censored or questioned.",
+        spokenTemplate: "Don't look at the centre — look at the margins. The edges of this painting are where the artist was most honest.",
+      },
+    ],
+  },
+  {
+    detector: /\b(battle|war|soldier|sword|armour|conflict)\b/i,
+    templates: [
+      {
+        avoidFocus: "the heroes and main figures",
+        redirectTo: "the fallen, wounded, or fleeing in the margins",
+        reason: "The margins show the cost the commissioner didn't want you to dwell on.",
+        spokenTemplate: "Don't look at the heroes — look at the ones on the ground. That's the part nobody was paying to see.",
+      },
+    ],
+  },
+  {
+    detector: /\b(sacred|religious|madonna|christ|saint|altar)\b/i,
+    templates: [
+      {
+        avoidFocus: "the holy figures at the centre",
+        redirectTo: "the ordinary people at the edges or below",
+        reason: "The real humanity is in the crowd — the artist painted belief through the faces of real neighbours.",
+        spokenTemplate: "Skip the saints for a second — look at the ordinary faces around them. Those are the artist's neighbours. That's where real belief lives.",
+      },
+    ],
+  },
+  {
+    detector: /\b(abstract|modern|colour|shape|form|composition)\b/i,
+    templates: [
+      {
+        avoidFocus: "the bold colours or dominant shapes",
+        redirectTo: "the texture and surface marks",
+        reason: "The texture shows the artist's body — speed, pressure, hesitation. The colour is just the costume.",
+        spokenTemplate: "Don't get caught by the colour — step closer and look at the surface. Every scrape and drag mark is a decision the artist made with their body.",
+      },
+    ],
+  },
+  {
+    detector: /\b(sculpture|marble|bronze|stone|carved|statue)\b/i,
+    templates: [
+      {
+        avoidFocus: "the face or front of the sculpture",
+        redirectTo: "the back or base — the parts not meant for display",
+        reason: "Unfinished or hidden surfaces reveal the maker's process and priorities.",
+        spokenTemplate: "Don't stand where everyone else stands — walk around and look at the back. The parts nobody was supposed to see tell you more than the front ever will.",
+      },
+    ],
+  },
+  {
+    detector: /\b(textile|tapestry|weav|fabric|silk)\b/i,
+    templates: [
+      {
+        avoidFocus: "the grand scene or figures woven in",
+        redirectTo: "the borders and repeating patterns at the edges",
+        reason: "Borders encode symbols, status markers, and messages separate from the main image.",
+        spokenTemplate: "Forget the big picture for a second — look at the border. Those patterns aren't decoration. They're a code that tells you who this was made for.",
+      },
+    ],
+  },
+];
+
+/**
+ * Generic fallback templates for when no content detector matches.
+ */
+const NEGATIVE_GUIDANCE_FALLBACK: NegativeGuidanceTemplate[] = [
+  {
+    avoidFocus: "the most obvious focal point",
+    redirectTo: "the smallest detail in the corner",
+    reason: "The least noticed element often carries the artist's most personal statement.",
+    spokenTemplate: "Don't look at what grabs you first — find the smallest thing in the corner. That's usually where the real story is hiding.",
+  },
+  {
+    avoidFocus: "the label and title card",
+    redirectTo: "the object itself, without reading first",
+    reason: "Labels front-load interpretation — looking first lets you form your own impression.",
+    spokenTemplate: "Don't read the label yet. Look first. Let the thing speak before the museum tells you what to think.",
+  },
+  {
+    avoidFocus: "the most famous element everyone photographs",
+    redirectTo: "what's directly next to it that nobody stops for",
+    reason: "Proximity in a gallery is never accidental — the neighbour was chosen to create a conversation.",
+    spokenTemplate: "Ignore the piece everyone's photographing. Look at what's right next to it — the curator put it there for a reason, and almost nobody notices.",
+  },
+];
+
+/**
+ * Select which stop indices should receive negative guidance.
+ * Target: 20–40% of stops, evenly spread, never back-to-back.
+ */
+function selectNegativeGuidanceSlots(stopCount: number): Set<number> {
+  const target = Math.max(
+    Math.round(stopCount * 0.25),
+    Math.min(2, stopCount),
+  );
+  const capped = Math.min(target, Math.floor(stopCount * 0.4));
+
+  const selected = new Set<number>();
+  if (stopCount <= 2) {
+    selected.add(0);
+    return selected;
+  }
+
+  // Spread evenly
+  const step = stopCount / capped;
+  for (let j = 0; j < capped; j++) {
+    const idx = Math.min(Math.round(j * step + step * 0.4), stopCount - 1);
+    // Never back-to-back
+    if (selected.has(idx - 1) || selected.has(idx + 1)) continue;
+    selected.add(idx);
+  }
+
+  return selected;
+}
+
+/**
+ * Generate negative guidance for an exhibit.
+ */
+function generateNegativeGuidance(
+  exhibit: ExhibitData,
+  stopIndex: number,
+): NegativeGuidance {
+  const corpus = [
+    exhibit.description,
+    exhibit.significance,
+    exhibit.visualDetails,
+    exhibit.title,
+    exhibit.medium,
+    exhibit.objectType,
+  ].filter(Boolean).join(" ");
+
+  // Find matching template pool
+  let pool: NegativeGuidanceTemplate[] = NEGATIVE_GUIDANCE_FALLBACK;
+  for (const entry of NEGATIVE_GUIDANCE_TEMPLATES) {
+    if (entry.detector.test(corpus)) {
+      pool = entry.templates;
+      break;
+    }
+  }
+
+  const tpl = pool[(stopIndex * 11 + 5) % pool.length];
+
+  return {
+    avoidFocus: tpl.avoidFocus,
+    redirectTo: tpl.redirectTo,
+    reason: tpl.reason,
+    spokenText: tpl.spokenTemplate
+      .replace(/\{avoid\}/g, tpl.avoidFocus)
+      .replace(/\{redirect\}/g, tpl.redirectTo),
+  };
 }
 
 // =============================================================================
@@ -6443,6 +6652,9 @@ export function planTour(
   // Temporal modulation tracking (for variety enforcement)
   let prevTemporalScale: TemporalScale | undefined;
   let temporalConsecutiveCount = 0;
+
+  // Pre-compute which stops get negative guidance (20–40%, no back-to-back)
+  const negativeGuidanceSlots = selectNegativeGuidanceSlots(selectedExhibits.length);
   
   for (let i = 0; i < selectedExhibits.length; i++) {
     const exhibit = selectedExhibits[i];
@@ -6708,6 +6920,9 @@ export function planTour(
         assignedRole, rhythmProfile, emotionalIntent,
         i, selectedExhibits.length,
       ),
+      negativeGuidance: negativeGuidanceSlots.has(i)
+        ? generateNegativeGuidance(exhibit, i)
+        : undefined,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -7181,6 +7396,24 @@ export function planTour(
     console.log(
       `[TourPlanner] Implicit personalization: ${totalDirectives} adaptation directives across ${finalStops.length} stops. ` +
       `Explicit questions allowed at ${explicitStops} reflection moments.`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP VALIDATION: Negative guidance
+  // ═══════════════════════════════════════════════════════════════════════
+  const negGuidanceValidation = validateNegativeGuidance(
+    finalStops.map(s => s.negativeGuidance),
+  );
+  if (!negGuidanceValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Negative guidance validation:\n` +
+      negGuidanceValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const ngCount = finalStops.filter(s => s.negativeGuidance).length;
+    console.log(
+      `[TourPlanner] Negative guidance: ${ngCount}/${finalStops.length} stops have counterintuitive viewing directions.`,
     );
   }
 

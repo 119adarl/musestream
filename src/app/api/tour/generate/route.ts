@@ -991,6 +991,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             adaptations: [{ dimension: "depthAppetite" as const, trigger: "low" as const, action: { durationFactor: 0.65, description: "Brevity mode — shorten narration." } }],
             allowExplicitQuestion: false,
           },
+          negativeGuidance: (narrativeStop as any).negativeGuidance,
           shortSpokenText: spokenContent.shortSpoken,
           walkingInstruction: transitionText,
           arrivalSpoken: arrivalText,

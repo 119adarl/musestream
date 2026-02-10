@@ -1522,6 +1522,89 @@ export function validateStopPersonalization(
 }
 
 // =============================================================================
+// NEGATIVE GUIDANCE — Counterintuitive viewing directions
+// =============================================================================
+
+/**
+ * A negative guidance moment tells the visitor what NOT to focus on first,
+ * then redirects their attention to something more revealing — and explains
+ * why.  This breaks autopilot viewing habits.
+ *
+ * Rules:
+ *   - 20–40% of stops may include one
+ *   - `avoidFocus` and `redirectTo` must each be ≥ 10 chars
+ *   - `reason` must be ≥ 20 chars (explain why)
+ *   - `spokenText` must be ≥ 25 chars (the full spoken line)
+ *   - Never on back-to-back stops (to avoid feeling nagging)
+ */
+export interface NegativeGuidance {
+  /** What the visitor should NOT focus on first. */
+  avoidFocus: string;
+  /** Where the visitor should look / attend instead. */
+  redirectTo: string;
+  /** Why this redirection matters. */
+  reason: string;
+  /** The full spoken narration fragment delivered to the visitor. */
+  spokenText: string;
+}
+
+/**
+ * Validate negative guidance across a tour.
+ *   - 20–40% of stops
+ *   - Field length minimums
+ *   - Never back-to-back
+ */
+export function validateNegativeGuidance(
+  guidances: (NegativeGuidance | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const total = guidances.length;
+
+  const filled = guidances.filter(Boolean) as NegativeGuidance[];
+  const pct = total > 0 ? filled.length / total : 0;
+
+  if (filled.length > 0 && pct < 0.2) {
+    errors.push(
+      `Tour has ${filled.length}/${total} negative guidance moments (${(pct * 100).toFixed(0)}%, need ≥ 20%).`,
+    );
+  }
+  if (pct > 0.4) {
+    errors.push(
+      `Tour has ${filled.length}/${total} negative guidance moments (${(pct * 100).toFixed(0)}%, max 40%).`,
+    );
+  }
+
+  let prevHad = false;
+  for (let i = 0; i < total; i++) {
+    const g = guidances[i];
+    if (!g) {
+      prevHad = false;
+      continue;
+    }
+
+    if (g.avoidFocus.trim().length < 10) {
+      errors.push(`Stop ${i + 1}: avoidFocus too short (need ≥ 10 chars).`);
+    }
+    if (g.redirectTo.trim().length < 10) {
+      errors.push(`Stop ${i + 1}: redirectTo too short (need ≥ 10 chars).`);
+    }
+    if (g.reason.trim().length < 20) {
+      errors.push(`Stop ${i + 1}: reason too short (need ≥ 20 chars).`);
+    }
+    if (g.spokenText.trim().length < 25) {
+      errors.push(`Stop ${i + 1}: spokenText too short (need ≥ 25 chars).`);
+    }
+
+    if (prevHad) {
+      errors.push(`Stop ${i + 1}: back-to-back negative guidance (stops ${i} and ${i + 1}).`);
+    }
+    prevHad = true;
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // CONTRAST STOPS — Less-famous works intentionally paired with famous ones
 // =============================================================================
 
@@ -1940,6 +2023,13 @@ export interface VisitPlanStop {
    * observed visitor behavior.  Explicit questions only at reflection moments.
    */
   personalization: StopPersonalization;
+
+  /**
+   * Optional counterintuitive viewing guidance — tells the visitor what
+   * NOT to focus on first, redirects attention, and explains why.
+   * 20–40% of stops, never back-to-back.
+   */
+  negativeGuidance?: NegativeGuidance;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care
