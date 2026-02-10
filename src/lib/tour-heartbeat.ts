@@ -329,11 +329,19 @@ export class TourHeartbeat {
   }
   
   /**
-   * Call when user asks a question
+   * Call when user asks a question.
+   * Questions are the strongest engagement signal — a human guide would
+   * immediately offer more depth. We signal this via a heartbeat adjustment.
    */
   onQuestion(): void {
     this.state.questionsAsked++;
     this.state.questionsThisStop++;
+
+    // 2+ questions in the tour → switch to deep mode immediately
+    // (don't wait for the next evaluate() cycle)
+    if (this.state.questionsAsked >= 2) {
+      this.externalAdjustments.depthLevel = "deep";
+    }
   }
   
   /**
