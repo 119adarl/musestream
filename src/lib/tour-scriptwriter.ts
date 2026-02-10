@@ -402,6 +402,78 @@ const TEXTBOOK_REPLACEMENTS: [RegExp, string][] = [
   [/\((?:circa|ca?\.)\s*\d{4}[^)]*\)/gi, ""], // strip "(ca. 1503)"
 ];
 
+// ---------------------------------------------------------------------------
+// Quiet authority — remove over-explanation
+// ---------------------------------------------------------------------------
+//
+// A great guide doesn't say "This is important because…" — the
+// structure itself shows why something matters.  These patterns strip
+// hedging, signposting, and over-justification so the narration
+// earns its authority through concision and silence, not assertion.
+//
+// RULES:
+//   - Remove phrases like "This is important because…"
+//   - Remove "The reason this matters is…"
+//   - Remove "What makes this special is…"
+//   - Remove "As you can see…" (the visitor IS seeing it)
+//   - Let meaning emerge through structure, not explanation
+// ---------------------------------------------------------------------------
+
+const OVER_EXPLANATION_PATTERNS: [RegExp, string][] = [
+  // Importance signposting — let the content speak
+  [/\bThis is important because\b/gi,            ""],
+  [/\bThe reason this matters is\b/gi,            ""],
+  [/\bWhat makes this (?:so )?special is\b/gi,    ""],
+  [/\bWhat makes this (?:so )?significant is\b/gi, ""],
+  [/\bThe significance (?:of this )?(?:is|lies in)\b/gi, ""],
+  [/\bIt['']s worth noting that\b/gi,             ""],
+  [/\bIt['']s important to (?:note|understand|remember) that\b/gi, ""],
+  [/\bYou should know that\b/gi,                  ""],
+  [/\bI want you to understand that\b/gi,         ""],
+  [/\bI should mention that\b/gi,                 ""],
+  [/\bIt bears mentioning that\b/gi,              ""],
+  [/\bPay attention to the fact that\b/gi,        ""],
+
+  // Rhetorical crutches — the guide is already showing, not telling
+  [/\bAs you can see,?\s*/gi,                      ""],
+  [/\bAs I mentioned (?:before|earlier),?\s*/gi,   ""],
+  [/\bAs we discussed,?\s*/gi,                     ""],
+  [/\bNeedless to say,?\s*/gi,                     ""],
+  [/\bIt goes without saying that\b/gi,           ""],
+  [/\bOf course,?\s*/gi,                           ""],
+  [/\bObviously,?\s*/gi,                           ""],
+  [/\bClearly,?\s*/gi,                             ""],
+
+  // Over-justification — trust the visitor to get it
+  [/\bThe reason (?:for this |I['']m showing you this )is\b/gi, ""],
+  [/\bThis is here because\b/gi,                   ""],
+  [/\bI chose to show you this because\b/gi,       ""],
+  [/\bLet me explain why\b/gi,                     ""],
+  [/\bTo understand this,? you need to know\b/gi,  ""],
+  [/\bWhat you need to know is\b/gi,               ""],
+];
+
+/**
+ * Strip over-explanatory phrases from narration text.
+ *
+ * The quiet-authority style trusts the visitor: if the structure is
+ * right, the meaning emerges without signposting.  This filter removes
+ * hedges, importance assertions, and rhetorical crutches that make
+ * narration feel like a lecture instead of a conversation.
+ */
+function removeOverExplanation(text: string): string {
+  let result = text;
+  for (const [pattern, replacement] of OVER_EXPLANATION_PATTERNS) {
+    result = result.replace(pattern, replacement);
+  }
+  // Capitalise the first letter of sentences left dangling after removal
+  result = result.replace(/([.!?]\s+)([a-z])/g, (_, punct, letter) =>
+    punct + letter.toUpperCase(),
+  );
+  // Clean up double spaces and leading whitespace
+  return result.replace(/\s{2,}/g, " ").trim();
+}
+
 /**
  * Replace academic/textbook phrases with conversational equivalents.
  */
@@ -579,6 +651,13 @@ const TEXTBOOK_SIGNALS: { pattern: RegExp; label: string }[] = [
   // Wikipedia-style citation markers
   { pattern: /\[\d+\]/, label: "citation bracket" },
   { pattern: /\((?:see|cf\.)\s/i, label: "cross-reference" },
+
+  // Over-explanation / importance signposting
+  { pattern: /\bthis is important because\b/i, label: "over-explanation: importance" },
+  { pattern: /\bwhat makes this (?:so )?special\b/i, label: "over-explanation: special" },
+  { pattern: /\bthe reason this matters\b/i, label: "over-explanation: reason" },
+  { pattern: /\bneedless to say\b/i, label: "over-explanation: needless" },
+  { pattern: /\bit goes without saying\b/i, label: "over-explanation: goes-without" },
 ];
 
 export interface TextbookDetection {
@@ -777,6 +856,9 @@ export function naturalizeText(text: string, language: Language = "en"): string 
   if (!text || text.length === 0) return text;
 
   let result = text;
+
+  // Step 0: quiet authority — strip over-explanation before anything else
+  result = removeOverExplanation(result);
 
   // Step 1: de-academicize
   result = deAcademicize(result);
