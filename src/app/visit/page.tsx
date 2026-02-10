@@ -301,6 +301,8 @@ function VisitContent() {
   const [isFirstEverTour, setIsFirstEverTour] = useState(false);
   const hasAutoStarted = useRef(false);
   const walkingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [walkingProgress, setWalkingProgress] = useState(0);
+  const walkingProgressRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const tourStartedAtRef = useRef<number>(Date.now());
 
   // ── Text-only mode detection ─────────────────────────────────────────────
@@ -635,15 +637,35 @@ function VisitContent() {
 
     // Clear any previous timer
     if (walkingTimerRef.current) clearTimeout(walkingTimerRef.current);
+    if (walkingProgressRef.current) clearInterval(walkingProgressRef.current);
+
+    // Haptic feedback on transition start (subtle pulse)
+    if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+      navigator.vibrate(80);
+    }
 
     // Auto-advance after walking time (minimum 5s, use estimated time + buffer).
     // Use jumpToStop instead of nextStop to avoid re-speaking the transition —
     // walking directions have already been spoken above.
     const nextIdx = currentStopIndex + 1;
     const autoAdvanceMs = Math.max(5000, nav.sequence.totalSeconds * 1000 + 2000);
+
+    // Walking progress indicator (updates every 200ms for smooth animation)
+    setWalkingProgress(0);
+    const progressStep = 200 / autoAdvanceMs;
+    walkingProgressRef.current = setInterval(() => {
+      setWalkingProgress((prev) => Math.min(1, prev + progressStep));
+    }, 200);
+
     walkingTimerRef.current = setTimeout(() => {
+      if (walkingProgressRef.current) clearInterval(walkingProgressRef.current);
+      setWalkingProgress(0);
       setWalkingTransition(null);
       setNavContext(null);
+      // Haptic feedback on arrival
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+        navigator.vibrate([50, 100, 50]);
+      }
       jumpToStop(nextIdx);
     }, autoAdvanceMs);
   }, [hasNextStop, nextStopData, currentStop, museumId, visitPlan, language, jumpToStop, currentStopIndex, speakText, isPlaying, isTextOnlyMode, textReadProgress, heartbeat]);
@@ -651,8 +673,14 @@ function VisitContent() {
   // Allow user to skip walking transition early ("I'm there")
   const skipWalkingTransition = useCallback(() => {
     if (walkingTimerRef.current) clearTimeout(walkingTimerRef.current);
+    if (walkingProgressRef.current) clearInterval(walkingProgressRef.current);
+    setWalkingProgress(0);
     setWalkingTransition(null);
     setNavContext(null);
+    // Haptic tap to confirm "arrived"
+    if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+      navigator.vibrate(50);
+    }
     // Jump directly — walking directions were already spoken
     jumpToStop(currentStopIndex + 1);
   }, [jumpToStop, currentStopIndex]);
@@ -935,6 +963,7 @@ function VisitContent() {
               onArrive={skipWalkingTransition}
               isSpeaking={isPlaying}
               compact={false}
+              walkingProgress={walkingProgress}
               className="mt-5"
             />
           ) : walkingTransition ? (
@@ -952,6 +981,13 @@ function VisitContent() {
                   <p className="text-base text-foreground leading-relaxed">
                     {walkingTransition}
                   </p>
+                </div>
+                {/* Walking progress bar */}
+                <div className="mt-3 h-1 rounded-full bg-[var(--sage)]/10 overflow-hidden">
+                  <div
+                    className="h-full bg-[var(--sage)]/60 rounded-full transition-all duration-200"
+                    style={{ width: `${walkingProgress * 100}%` }}
+                  />
                 </div>
               </div>
             </motion.div>

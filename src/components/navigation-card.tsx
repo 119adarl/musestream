@@ -238,6 +238,8 @@ interface NavigationCardProps {
   isSpeaking?: boolean;
   /** Compact mode for smaller screens */
   compact?: boolean;
+  /** Walking progress 0–1 for visual indicator */
+  walkingProgress?: number;
   className?: string;
 }
 
@@ -247,6 +249,7 @@ export function NavigationCard({
   onArrive,
   isSpeaking = false,
   compact = false,
+  walkingProgress = 0,
   className,
 }: NavigationCardProps) {
   const { t, language } = useI18n();
@@ -375,11 +378,23 @@ export function NavigationCard({
         </div>
       )}
 
-      {/* Arrive button */}
+      {/* Walking progress bar */}
+      {walkingProgress > 0 && (
+        <div className="px-4 pb-2">
+          <div className="h-1 rounded-full bg-[var(--sage)]/10 overflow-hidden">
+            <div
+              className="h-full bg-[var(--sage)]/60 rounded-full transition-all duration-200"
+              style={{ width: `${walkingProgress * 100}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Arrive button — large touch target for walking visitors */}
       <div className="px-4 pb-4">
         <Button
           onClick={onArrive}
-          className="w-full h-12 text-base rounded-xl bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white font-medium"
+          className="w-full h-14 text-lg rounded-xl bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white font-medium active:scale-[0.98] transition-transform"
         >
           <Check className="w-5 h-5 mr-2" />
           {language === "he" ? "הגעתי" : language === "es" ? "Ya llegué" : "I'm there"}
