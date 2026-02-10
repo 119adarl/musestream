@@ -576,6 +576,11 @@ function VisitContent() {
   const handleNextStop = useCallback(() => {
     if (!hasNextStop || !nextStopData || !currentStop) return;
 
+    // Detect if this is a skip (user advancing before narration finished)
+    if (isPlaying || (isTextOnlyMode && textReadProgress < 0.8)) {
+      heartbeat.onSkip();
+    }
+
     // Get the raw walking direction
     const direction = nextStopData.walkingInstruction;
 
@@ -638,7 +643,7 @@ function VisitContent() {
       setNavContext(null);
       nextStop();
     }, autoAdvanceMs);
-  }, [hasNextStop, nextStopData, currentStop, museumId, visitPlan, language, nextStop, speakText]);
+  }, [hasNextStop, nextStopData, currentStop, museumId, visitPlan, language, nextStop, speakText, isPlaying, isTextOnlyMode, textReadProgress, heartbeat]);
 
   // Allow user to skip walking transition early ("I'm there")
   const skipWalkingTransition = useCallback(() => {
