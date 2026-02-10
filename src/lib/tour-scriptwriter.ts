@@ -269,24 +269,29 @@ function soft(text: string): string {
 }
 
 /**
- * Contemplative delivery — very slow, gentle
+ * Contemplative delivery — slower, gentle, but not funereal.
+ * Audio guides default to "museum voice" (x-slow, soft). Human guides
+ * slow down but still have warmth and presence.
  */
 function contemplative(text: string): string {
-  return `<prosody rate="x-slow" volume="soft">${text}</prosody>`;
+  return `<prosody rate="slow">${text}</prosody>`;
 }
 
 /**
- * Energised delivery for moments of discovery
+ * Energised delivery for moments of discovery.
+ * Human guides speed up when they're excited about something. This
+ * should feel like a person leaning forward, not an audio guide.
  */
 function lively(text: string): string {
-  return `<prosody rate="105%">${text}</prosody>`;
+  return `<prosody rate="110%">${text}</prosody>`;
 }
 
 /**
- * Measured delivery for weighty content
+ * Measured delivery for weighty content — conversational speed.
+ * 95% is indistinguishable from normal in most TTS engines.
  */
 function measured(text: string): string {
-  return `<prosody rate="92%">${text}</prosody>`;
+  return `<prosody rate="95%">${text}</prosody>`;
 }
 
 // =============================================================================
