@@ -172,23 +172,52 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     logPipelineStep("preferences_received", "started");
 
     const body = await request.json();
-    const { museumId, preferences = {} } = body;
-    const { 
-      duration = 60, 
-      vibe = "highlights", 
-      language = "en", 
-      socialMode = "solo",
-      audienceType = "casual",
-      audienceOptions,
-      isFirstTimer = false,
-      avoidJargon = false,
-      extraReassurance = false,
-      useTwoStage = false,
-      forceTheme,
-      interests: declaredInterests,
-      engagementStyle: declaredEngagement,
-    } = preferences as TourPreferences;
-    
+    const { museumId: rawMuseumId, preferences = {} } = body;
+
+    // ── SECURITY: Validate all inputs server-side ──
+    // museumId: must be a short alphanumeric+hyphen string
+    if (!rawMuseumId || typeof rawMuseumId !== "string" || rawMuseumId.length > 100
+        || !/^[a-zA-Z0-9_-]+$/.test(rawMuseumId)) {
+      return NextResponse.json({
+        success: false,
+        visitPlan: null,
+        error: "Invalid museumId",
+        pipelineStep: "preferences_received",
+      } as GenerateTourResponse, { status: 400 });
+    }
+    const museumId = rawMuseumId;
+
+    const rawPrefs = (preferences || {}) as TourPreferences;
+
+    // Duration: clamp to sane range (15 min – 4 hours)
+    const duration = Math.min(240, Math.max(15, Number(rawPrefs.duration) || 60));
+
+    // Enum validations with safe defaults
+    const VALID_VIBES: TourVibe[] = ["highlights", "deep", "chill"];
+    const vibe: TourVibe = VALID_VIBES.includes(rawPrefs.vibe as TourVibe) ? rawPrefs.vibe as TourVibe : "highlights";
+
+    const VALID_LANGS = ["en", "es", "he", "fr", "de", "zh", "ja", "ar"];
+    const language = VALID_LANGS.includes(rawPrefs.language as string) ? rawPrefs.language as Language : "en" as Language;
+
+    const VALID_SOCIAL = ["solo", "couple", "friends", "family", "group"];
+    const socialMode = VALID_SOCIAL.includes(rawPrefs.socialMode as string) ? rawPrefs.socialMode! : "solo";
+
+    const VALID_AUDIENCE = ["casual", "family", "expert", "group", "student"];
+    const audienceType = VALID_AUDIENCE.includes(rawPrefs.audienceType as string) ? rawPrefs.audienceType! : "casual";
+
+    const audienceOptions = rawPrefs.audienceOptions;
+    const isFirstTimer = rawPrefs.isFirstTimer === true;
+    const avoidJargon = rawPrefs.avoidJargon === true;
+    const extraReassurance = rawPrefs.extraReassurance === true;
+    const useTwoStage = rawPrefs.useTwoStage === true;
+
+    // forceTheme: sanitize — only allow alphanumeric+hyphen
+    const forceTheme = typeof rawPrefs.forceTheme === "string" && /^[a-zA-Z0-9_-]{1,50}$/.test(rawPrefs.forceTheme)
+      ? rawPrefs.forceTheme : undefined;
+
+    const declaredInterests = Array.isArray(rawPrefs.interests) ? rawPrefs.interests.slice(0, 10) : undefined;
+    const declaredEngagement = rawPrefs.engagementStyle;
+
     // Get audience profile for content adaptation
     const audienceProfile = getAudienceProfile(audienceType);
     

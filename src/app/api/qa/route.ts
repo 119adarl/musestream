@@ -312,6 +312,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
       language = "en",
     } = body;
 
+    // ── Input validation: length limits, type checks ──
     if (!question || !question.trim()) {
       return NextResponse.json(
         { success: false, error: "Question is required" },
@@ -319,12 +320,34 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
       );
     }
 
-    if (!museumId) {
+    // Cap question length — no legitimate question exceeds 500 chars
+    const MAX_QUESTION_LENGTH = 500;
+    if (question.length > MAX_QUESTION_LENGTH) {
       return NextResponse.json(
-        { success: false, error: "museumId is required" },
+        { success: false, error: `Question exceeds maximum length of ${MAX_QUESTION_LENGTH} characters` },
         { status: 400 }
       );
     }
+
+    if (!museumId || typeof museumId !== "string" || museumId.length > 100) {
+      return NextResponse.json(
+        { success: false, error: "Valid museumId is required" },
+        { status: 400 }
+      );
+    }
+
+    // Validate language — only supported values
+    const VALID_LANGUAGES = ["en", "es", "he"];
+    const validatedLanguage = VALID_LANGUAGES.includes(language) ? language : "en";
+
+    // Cap conversation history to prevent memory exhaustion
+    const MAX_HISTORY_ENTRIES = 20;
+    const safeConversationHistory = Array.isArray(conversationHistory)
+      ? conversationHistory.slice(-MAX_HISTORY_ENTRIES).map((entry) => ({
+          role: entry.role === "user" || entry.role === "assistant" ? entry.role : "user" as const,
+          content: typeof entry.content === "string" ? entry.content.slice(0, 1000) : "",
+        }))
+      : [];
 
     // Get current stop context if available
     let currentStop: VisitPlanStop | null = null;
@@ -509,8 +532,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
       }
     }
 
-    // Check if this is a follow-up question
-    const isFollowUp = conversationHistory.length > 0;
+    // Check if this is a follow-up question (use sanitized history)
+    const isFollowUp = safeConversationHistory.length > 0;
 
     // =========================================================================
     // GROUNDED Q&A: Use real object/museum data when available
@@ -533,12 +556,12 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
         || currentStop?.shortSpokenText;
 
       const groundedResponse = generateGroundedAnswer({
-        question,
-        language: language as Language,
+        question: question.slice(0, MAX_QUESTION_LENGTH),
+        language: validatedLanguage as Language,
         object: groundedObject,
         museum: groundedMuseum,
         narrativeContext: narrativeCtx,
-        previousQuestions: conversationHistory
+        previousQuestions: safeConversationHistory
           .filter(m => m.role === "user")
           .map(m => m.content),
       });
@@ -600,12 +623,12 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
     console.log(`[Q&A] Using fallback conversational answer (no context)`);
     
     const answer = generateAnswer(
-      question,
+      question.slice(0, MAX_QUESTION_LENGTH),
       museumId,
       currentStop,
       visitPlan,
-      conversationHistory,
-      language
+      safeConversationHistory,
+      validatedLanguage as "en" | "es"
     );
 
     return NextResponse.json({
@@ -616,11 +639,12 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
       isGrounded: false,
     });
   } catch (error) {
+    // Log full error server-side, but never expose internals to client
     console.error("[/api/qa] Error:", error);
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to process question",
+        error: "Failed to process question",
       },
       { status: 500 }
     );
