@@ -3629,7 +3629,7 @@ function generateWhatToNotice(input: ContentGenerationInput): string {
   
   // Use provided visual description if specific enough
   if (visualDescription && visualDescription.length > 40) {
-    return `Look closely at ${objectName || "this piece"}. ${visualDescription}`;
+    return `Look closely at ${objectName || "it"}. ${visualDescription}`;
   }
   
   const observations: string[] = [];
@@ -5040,24 +5040,24 @@ function generateSpokenNarration(
   // Each part should flow into the next with natural transitions.
   const proseParts: string[] = [];
   
-  // Opening - Name the piece warmly (short, intimate)
+  // Opening - Name the piece clearly (audio-first: name it, don't point at it)
   if (language === "he") {
     if (artist) {
-      proseParts.push(`זה ${displayName}... של ${artist}.`);
+      proseParts.push(`${displayName}, של ${artist}.`);
     } else {
-      proseParts.push(`בוא נסתכל על ${displayName}.`);
+      proseParts.push(`${displayName}.`);
     }
   } else if (language === "es") {
     if (artist) {
-      proseParts.push(`Mira... esta es ${displayName}, de ${artist}.`);
+      proseParts.push(`${displayName}, de ${artist}.`);
     } else {
-      proseParts.push(`Mira esto. ${displayName}.`);
+      proseParts.push(`${displayName}.`);
     }
   } else {
     if (artist) {
-      proseParts.push(`This is ${displayName}... by ${artist}.`);
+      proseParts.push(`${displayName}, by ${artist}.`);
     } else {
-      proseParts.push(`Look at this. ${displayName}.`);
+      proseParts.push(`${displayName}.`);
     }
   }
   
@@ -5090,10 +5090,10 @@ function generateSpokenNarration(
     proseParts.push(hookSentences[0].trim());
   }
   
-  // Combine into flowing prose
-  // The key is that these parts should read as ONE continuous thought,
-  // not a checklist of disconnected facts
-  let narration = proseParts.join(" ");
+  // Combine into flowing prose with natural pauses between sections.
+  // Ellipses between major parts give TTS engines breathing room and
+  // help audio-only listeners distinguish the opening, story, and detail.
+  let narration = proseParts.join("... ");
   const words = narration.split(/\s+/);
   
   // If too short (under 60 words), expand the human story

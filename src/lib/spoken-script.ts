@@ -530,12 +530,12 @@ export const GUIDE_PRESENCE_INTROS: Record<Language, {
     middle: [
       "Now.",
       "Alright.",
-      "Here.",
+      "Next one.",
       "Okay, this one.",
-      "Look at this.",
-      "Come here.",
-      "Let me show you this.",
+      "Ready for this?",
+      "Here we go.",
       "This is a good one.",
+      "Okay.",
     ],
     late: [
       "Almost there...",
@@ -657,11 +657,11 @@ const OPENERS: Record<Language, {
       "Okay. Let's do this. First up is",
     ],
     highlights: [
-      "Stand here with me... This is",
-      "Come look at this —",
-      "Right here. See this?",
-      "Let me show you this. It's",
-      "Here's what I wanted to show you —",
+      "Stop. This is",
+      "This next one —",
+      "You need to see this. It's",
+      "Pay attention to this one. It's",
+      "This is the one I wanted to show you —",
     ],
     deep: [
       "Let's slow down here...",
@@ -670,10 +670,10 @@ const OPENERS: Record<Language, {
       "Take a breath here. This one deserves it.",
     ],
     chill: [
-      "Oh, I love this one —",
-      "Look at this with me —",
+      "Oh, I love this one.",
+      "This one's nice.",
       "This is a favorite of mine.",
-      "There's something lovely here.",
+      "There's something lovely about this one.",
     ],
     transition: [
       "Ready? Come this way —",
@@ -755,25 +755,25 @@ const OPENERS: Record<Language, {
  */
 const ARRIVAL_PHRASES: Record<Language, string[]> = {
   en: [
-    "Stand here with me...",
-    "Let's pause here for a moment.",
-    "Come stand right here...",
-    "Let's stop here together.",
-    "Right here... take a moment.",
+    "Okay, stop. We're at the next one.",
+    "Let's pause for a moment.",
+    "Slow down. This is our next stop.",
+    "We're here. Take a moment.",
+    "Stop walking. This one's worth your time.",
   ],
   es: [
-    "Párate aquí conmigo...",
-    "Pausemos aquí un momento.",
-    "Ven, párate aquí...",
-    "Detengámonos aquí juntos.",
-    "Aquí mismo... toma un momento.",
+    "Bien, para. Estamos en la siguiente.",
+    "Pausemos un momento.",
+    "Ve más despacio. Esta es nuestra siguiente parada.",
+    "Llegamos. Toma un momento.",
+    "Deja de caminar. Esta vale tu tiempo.",
   ],
   he: [
-    "עמוד כאן איתי...",
-    "בואו נעצור כאן לרגע.",
-    "בוא לעמוד כאן...",
-    "נעצור כאן יחד.",
-    "ממש כאן... קח רגע.",
+    "טוב, עצור. אנחנו בתחנה הבאה.",
+    "נעצור לרגע.",
+    "תאט. זו התחנה הבאה שלנו.",
+    "הגענו. קח רגע.",
+    "תפסיק ללכת. הזו שווה את הזמן שלך.",
   ],
 };
 
@@ -785,29 +785,31 @@ const ARRIVAL_PHRASES: Record<Language, string[]> = {
  */
 const LOOK_AT_PHRASES: Record<Language, string[]> = {
   en: [
-    "Look to the left with me...",
-    "Look straight ahead...",
-    "See it there, to the right?",
-    "Look up...",
-    "Right here...",
-    "See that, right in front of us?",
-    "Look here...",
+    "On your left —",
+    "Straight ahead of you —",
+    "On the wall to your right —",
+    "Up above you —",
+    "Right in front of you —",
+    "On the wall ahead —",
+    "Just to your left —",
   ],
   es: [
-    "Gira conmigo ligeramente a la izquierda...",
-    "Mira directamente al frente conmigo...",
-    "Ahora dirige tu mirada a la derecha — ¿lo ves?",
-    "Mira ahí arriba conmigo...",
-    "Justo aquí — déjame mostrarte...",
-    "¿Ves esa pieza justo frente a nosotros?",
+    "A tu izquierda —",
+    "Justo frente a ti —",
+    "En la pared a tu derecha —",
+    "Arriba, sobre ti —",
+    "Justo delante de ti —",
+    "En la pared de enfrente —",
+    "A tu izquierda —",
   ],
   he: [
-    "פנו איתי קצת לשמאל...",
-    "הסתכלו ישר קדימה איתי...",
-    "עכשיו הפנו את המבט ימינה — רואים?",
-    "הסתכלו למעלה שם איתי...",
-    "ממש כאן — תנו לי להראות לכם...",
-    "רואים את היצירה ממש מולנו?",
+    "משמאלכם —",
+    "ישר מולכם —",
+    "על הקיר מימין —",
+    "למעלה מעליכם —",
+    "ממש מולכם —",
+    "על הקיר לפניכם —",
+    "משמאלכם —",
   ],
 };
 
@@ -874,9 +876,9 @@ const WALKING_TEMPLATES: Record<Language, {
       "Let's go up one level... I'm with you.",
     ],
     nearby: [
-      "Just a few steps ahead... I'm right here.",
-      "It's right nearby... come with me.",
-      "Just around the corner... follow me.",
+      "A few steps forward, same wall.",
+      "Stay in this room. It's close — just ahead of you.",
+      "Don't go far. Turn slightly and you'll see the next one.",
     ],
   },
   es: {
@@ -901,9 +903,9 @@ const WALKING_TEMPLATES: Record<Language, {
       "Subamos un nivel... estoy contigo.",
     ],
     nearby: [
-      "Solo unos pasos adelante... estoy aquí.",
-      "Está muy cerca... ven conmigo.",
-      "Justo a la vuelta de la esquina... sígueme.",
+      "Unos pasos hacia adelante, misma pared.",
+      "Quédate en esta sala. Está cerca — justo delante de ti.",
+      "No vayas lejos. Gira un poco y verás la siguiente.",
     ],
   },
   he: {
@@ -928,9 +930,9 @@ const WALKING_TEMPLATES: Record<Language, {
       "נעלה קומה אחת... אני איתך.",
     ],
     nearby: [
-      "רק כמה צעדים קדימה... אני כאן.",
-      "זה ממש קרוב... בוא איתי.",
-      "ממש מעבר לפינה... לך אחרי.",
+      "כמה צעדים קדימה, אותו קיר.",
+      "תישאר באולם הזה. זה קרוב — ממש לפניך.",
+      "אל תלך רחוק. סובב קצת ותראה את הבאה.",
     ],
   },
 };
@@ -996,25 +998,18 @@ const LOW_CONFIDENCE_DISCLAIMERS: Record<Language, string[]> = {
  * Ellipses create natural pauses in speech synthesis
  */
 function addBreathingCues(text: string): string {
-  // Don't double-add ellipses
-  if (text.includes("...")) {
-    return text;
-  }
+  // Normalize existing ellipses so we can add new ones cleanly
+  let result = text.replace(/\.{4,}/g, "...");
   
-  return text
-    // Add pause after spatial positioning phrases
-    .replace(/(Stand here|Let's pause|Come stand|Right here|Párate aquí|Pausemos aquí)([^.!?])/g, "$1...$2")
-    // Add pause after spatial direction phrases
-    .replace(/(Turn slightly|Look straight|Turn your gaze|Look up|Direct your attention|Gira ligeramente|Mira directamente)([^.!?])/g, "$1...$2")
-    // Add pause after "Let's" / "Vamos" phrases for natural flow
-    .replace(/(Let's [^.!?]{10,40})([.!?])/g, "$1...$2")
-    .replace(/(Vamos [^.!?]{10,40})([.!?])/g, "$1...$2")
-    // Add pause between short sentences for breathing
-    .replace(/\. ([A-Z][^.!?]{0,40})\./g, "... $1.")
-    // Add pause after questions
-    .replace(/\? ([A-Z])/g, "?... $1")
+  result = result
+    // Add pause after questions (only if not already followed by ellipsis)
+    .replace(/\?(?!\.\.\.) ([A-Z])/g, "?... $1")
+    // Add pause between short sentences for breathing (only if not already present)
+    .replace(/\.(?!\.\.) ([A-Z][^.!?]{0,40})\./g, "... $1.")
     // Ensure natural pauses in longer sentences (mid-sentence break)
-    .replace(/([^.!?]{60,})([.!?])/g, (match, before, punct) => {
+    .replace(/([^.!?]{60,})([.!?])/g, (match, before: string, punct: string) => {
+      // Skip if already has breathing pauses
+      if (before.includes("...")) return match;
       const midPoint = Math.floor(before.length / 2);
       const lastComma = before.lastIndexOf(",", midPoint);
       const lastSpace = before.lastIndexOf(" ", midPoint);
@@ -1024,6 +1019,9 @@ function addBreathingCues(text: string): string {
       }
       return match;
     });
+  
+  // Clean up any quadruple+ ellipses created by stacking
+  return result.replace(/\.{4,}/g, "...");
 }
 
 // ========== FALLBACK OBJECT-ANCHORED CONTENT GENERATORS ==========
@@ -1513,21 +1511,21 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
         `Now, before we get to the big names, let me show you something most people walk right past.`,
         `Okay, come this way. I want to show you something small but fascinating.`,
         `Here's where it gets interesting. Most tours skip this, but that's their loss.`,
-        `Hold on — before we go further, look at this. This is the kind of thing I love showing people.`,
+        `Hold on — before we go further, there's something here. This is the kind of thing I love showing people.`,
         `Let me share a secret with you. This little piece tells you more about this museum than any masterpiece could.`,
       ],
       es: [
         `Ahora, antes de llegar a los grandes nombres, déjame mostrarte algo que la mayoría pasa de largo.`,
         `Bien, ven por aquí. Quiero mostrarte algo pequeño pero fascinante.`,
         `Aquí es donde se pone interesante. La mayoría de los tours se saltan esto, pero se lo pierden.`,
-        `Espera — antes de seguir, mira esto. Es el tipo de cosa que me encanta mostrar.`,
+        `Espera — antes de seguir, hay algo aquí. Es el tipo de cosa que me encanta mostrar.`,
         `Déjame compartir un secreto contigo. Esta pequeña pieza te dice más sobre este museo que cualquier obra maestra.`,
       ],
       he: [
         `עכשיו, לפני שנגיע לשמות הגדולים, תן לי להראות לך משהו שרוב האנשים עוברים לידו.`,
         `טוב, בוא לכאן. אני רוצה להראות לך משהו קטן אבל מרתק.`,
         `כאן זה נהיה מעניין. רוב הסיורים מדלגים על זה, אבל זו הפסד שלהם.`,
-        `רגע — לפני שנמשיך הלאה, תסתכל על זה. זה הסוג של דבר שאני אוהב להראות לאנשים.`,
+        `רגע — לפני שנמשיך הלאה, יש כאן משהו. זה הסוג של דבר שאני אוהב להראות לאנשים.`,
         `תן לי לשתף אותך בסוד. היצירה הקטנה הזו מספרת לך יותר על המוזיאון הזה מכל יצירת מופת.`,
       ],
     };
