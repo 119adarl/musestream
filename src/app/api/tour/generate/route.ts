@@ -34,6 +34,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { checkRateLimit, RATE_LIMIT_TOUR_GENERATE } from "@/lib/rate-limit";
 import { getMuseum, isFamousArtwork, findSectionForHighlight, getWalkingDirection, getPassByNarration, type MuseumInfo, type MuseumSection } from "@/lib/museum-data";
 import { getSyncedMuseum } from "@/lib/providers";
 import { prisma } from "@/lib/db";
@@ -157,6 +158,10 @@ interface TourPreferences {
  * - visitPlan: VisitPlan object with ordered stops, time estimates, and spoken scripts
  */
 export async function POST(request: NextRequest): Promise<NextResponse<GenerateTourResponse>> {
+  // ── Rate limiting: tour generation is expensive (LLM + DB) ──
+  const rateLimited = checkRateLimit(request, RATE_LIMIT_TOUR_GENERATE);
+  if (rateLimited) return rateLimited as NextResponse<GenerateTourResponse>;
+
   // ── Pipeline step tracker ──
   let currentStep: PipelineStep = "preferences_received";
 

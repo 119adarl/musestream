@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { checkRateLimit, RATE_LIMIT_TTS } from "@/lib/rate-limit";
 import type { TTSResponse } from "@/types/tour";
 import {
   VOICE_SYSTEM_PROMPT,
@@ -83,6 +84,10 @@ interface ExtendedTTSResponse extends TTSResponse {
  * - isPremiumVoice: Whether premium voice was used
  */
 export async function POST(request: NextRequest): Promise<NextResponse<ExtendedTTSResponse>> {
+  // ── Rate limiting: TTS burns external API quota ──
+  const rateLimited = checkRateLimit(request, RATE_LIMIT_TTS);
+  if (rateLimited) return rateLimited as NextResponse<ExtendedTTSResponse>;
+
   try {
     const body: ExtendedTTSRequest = await request.json();
     const {
@@ -113,6 +118,23 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
           pacing: "normal",
           voiceStyle: "normal",
           error: "text is required",
+        },
+        { status: 400 }
+      );
+    }
+
+    // ── Input size cap: prevent abuse of TTS as a free speech service ──
+    const MAX_TTS_CHARS = 5000;
+    if (text.length > MAX_TTS_CHARS) {
+      return NextResponse.json(
+        {
+          success: false,
+          chunks: [],
+          totalDurationSec: 0,
+          cached: false,
+          pacing: "normal",
+          voiceStyle: "normal",
+          error: `Text exceeds maximum length of ${MAX_TTS_CHARS} characters`,
         },
         { status: 400 }
       );

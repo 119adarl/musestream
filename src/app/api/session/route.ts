@@ -166,6 +166,14 @@ interface UpdateSessionBody {
  */
 export async function PUT(request: NextRequest): Promise<NextResponse<SessionResponse>> {
   try {
+    const visitorId = request.headers.get("x-visitor-id");
+    if (!visitorId) {
+      return NextResponse.json(
+        { success: false, error: "x-visitor-id header is required" },
+        { status: 400 }
+      );
+    }
+
     const body: UpdateSessionBody = await request.json();
     const { sessionId, currentStopIndex, status } = body;
 
@@ -173,6 +181,18 @@ export async function PUT(request: NextRequest): Promise<NextResponse<SessionRes
       return NextResponse.json(
         { success: false, error: "sessionId is required" },
         { status: 400 }
+      );
+    }
+
+    // ── SECURITY: Verify session ownership before updating ──
+    // Without this check, any user could modify any session (IDOR).
+    const existingSession = await prisma.visitSession.findFirst({
+      where: { id: sessionId, visitorId },
+    });
+    if (!existingSession) {
+      return NextResponse.json(
+        { success: false, error: "Session not found" },
+        { status: 404 }
       );
     }
 
@@ -186,10 +206,29 @@ export async function PUT(request: NextRequest): Promise<NextResponse<SessionRes
     };
 
     if (currentStopIndex !== undefined) {
+      // ── SECURITY: Validate stop index is within bounds ──
+      const plan = await prisma.visitPlan.findUnique({
+        where: { id: existingSession.visitPlanId },
+        include: { stops: { select: { id: true } } },
+      });
+      if (plan && (currentStopIndex < 0 || currentStopIndex >= plan.stops.length)) {
+        return NextResponse.json(
+          { success: false, error: "Invalid stop index" },
+          { status: 400 }
+        );
+      }
       updateData.currentStopIndex = currentStopIndex;
     }
 
     if (status) {
+      // ── SECURITY: Only allow valid status transitions ──
+      const validStatuses = ["active", "paused", "completed", "abandoned"];
+      if (!validStatuses.includes(status)) {
+        return NextResponse.json(
+          { success: false, error: "Invalid status" },
+          { status: 400 }
+        );
+      }
       updateData.status = status;
       if (status === "completed") {
         updateData.completedAt = new Date();
@@ -229,6 +268,14 @@ export async function PUT(request: NextRequest): Promise<NextResponse<SessionRes
  */
 export async function DELETE(request: NextRequest): Promise<NextResponse<{ success: boolean; error?: string }>> {
   try {
+    const visitorId = request.headers.get("x-visitor-id");
+    if (!visitorId) {
+      return NextResponse.json(
+        { success: false, error: "x-visitor-id header is required" },
+        { status: 400 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const sessionId = searchParams.get("sessionId");
 
@@ -236,6 +283,17 @@ export async function DELETE(request: NextRequest): Promise<NextResponse<{ succe
       return NextResponse.json(
         { success: false, error: "sessionId query parameter is required" },
         { status: 400 }
+      );
+    }
+
+    // ── SECURITY: Verify session ownership before deleting ──
+    const session = await prisma.visitSession.findFirst({
+      where: { id: sessionId, visitorId },
+    });
+    if (!session) {
+      return NextResponse.json(
+        { success: false, error: "Session not found" },
+        { status: 404 }
       );
     }
 

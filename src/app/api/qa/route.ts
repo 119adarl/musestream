@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { checkRateLimit, RATE_LIMIT_QA } from "@/lib/rate-limit";
 import { getSyncedMuseum } from "@/lib/providers";
 import { prisma } from "@/lib/db";
 import type { VisitPlan, VisitPlanStop } from "@/types/tour";
@@ -294,6 +295,10 @@ function getReturnPhrase(language: "en" | "es" = "en"): string {
  * - isFollowUp: boolean
  */
 export async function POST(request: NextRequest): Promise<NextResponse<QAResponse>> {
+  // ── Rate limiting ──
+  const rateLimited = checkRateLimit(request, RATE_LIMIT_QA);
+  if (rateLimited) return rateLimited as NextResponse<QAResponse>;
+
   try {
     const body: QARequest = await request.json();
     const {
