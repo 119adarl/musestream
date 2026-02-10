@@ -1153,17 +1153,20 @@ function phasePause(phase: NarrativePhase): string {
 
 /**
  * A breathing pause that sounds human — short silence + optional filler.
- * Prevents the TTS from sounding like a machine between sentences.
+ * Audio guides pack information continuously. Human guides breathe.
+ * 500ms is the natural pause between a guide's spoken sentences.
  */
 function breathPause(): string {
-  return `<break time="350ms"/>`;
+  return `<break time="500ms"/>`;
 }
 
 /**
  * A dramatic beat — used before reveals or emotional turns.
+ * A human guide pauses 2+ seconds before a reveal — they look at
+ * the piece, then at you. 1.5s is our equivalent.
  */
 function dramaticBeat(): string {
-  return `<break time="1000ms"/>`;
+  return `<break time="1500ms"/>`;
 }
 
 // =============================================================================
