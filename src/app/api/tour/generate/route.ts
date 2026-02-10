@@ -1003,6 +1003,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           tourAct: (narrativeStop as any).tourAct ?? (1 as const),
           attentionReset: (narrativeStop as any).attentionReset,
           guideConfidence: (narrativeStop as any).guideConfidence ?? { confidenceLevel: "measured" as const, toneMarker: "thoughtful pacing, slight pauses", calibrationReason: "Default measured confidence — balanced authority." },
+          temporalImmediacy: (narrativeStop as any).temporalImmediacy,
           spatialNarrative: (narrativeStop as any).spatialNarrative ?? {
             cues: ["threshold" as const],
             spokenIntegration: "Every room tells its own version of the story.",

@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain, UnresolvedThread, SpatialNarrative, SpatialCueKind, AttentionReset, GuideConfidence, ConfidenceLevel } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments, validateUnresolvedThread, validateSpatialNarratives, SPATIAL_CUE_KINDS, validateAttentionResets, validateGuideConfidence, CONFIDENCE_LEVELS } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain, UnresolvedThread, SpatialNarrative, SpatialCueKind, AttentionReset, GuideConfidence, ConfidenceLevel, TemporalImmediacy, ImmediacyAnchor } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments, validateUnresolvedThread, validateSpatialNarratives, SPATIAL_CUE_KINDS, validateAttentionResets, validateGuideConfidence, CONFIDENCE_LEVELS, validateTemporalImmediacy, IMMEDIACY_ANCHORS } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -630,6 +630,12 @@ export interface PlannedStop {
    * derived from data provenance and emotional intent.
    */
   guideConfidence: GuideConfidence;
+
+  /**
+   * Optional present-moment framing — connects the exhibit, the current
+   * time, and the visitor's presence right now.  ≥ 1 per tour, assigned post-loop.
+   */
+  temporalImmediacy?: TemporalImmediacy;
   
   // Timing
   durationMin: number;
@@ -4005,6 +4011,220 @@ function generateInflectionMoment(
     beforeReveal: fb.beforeReveal,
     afterReveal: fb.afterReveal,
     whyItMattered: fb.whyItMattered,
+  };
+}
+
+// =============================================================================
+// TEMPORAL IMMEDIACY — Present-moment framing
+// =============================================================================
+
+/**
+ * Content-aware spoken framings.
+ * Each entry has a pattern that matches exhibit text and a set of
+ * spoken lines that connect exhibit + now + visitor.
+ */
+const IMMEDIACY_SPOKEN_TEMPLATES: { pattern: RegExp; anchor: ImmediacyAnchor; lines: string[] }[] = [
+  {
+    pattern: /power|authority|ruler|king|queen|empire|political|govern/i,
+    anchor: "cultural-moment",
+    lines: [
+      "You're seeing this at a moment when the question of who holds power is being asked all over again.",
+      "Right now, as you stand here, this painting's argument about authority is happening in real time, on every screen you own.",
+      "Today, this image of power reads differently than it did a decade ago — and you're standing in front of it at exactly the right moment to feel that shift.",
+    ],
+  },
+  {
+    pattern: /identity|self|portrait|face|human|individual/i,
+    anchor: "personal-now",
+    lines: [
+      "You're seeing this face at a moment when the question of identity has never been more complicated — or more personal.",
+      "Standing here today, your own sense of self meets theirs. That collision is the whole point.",
+      "Right now, in this room, you and this portrait are having a conversation about what it means to be seen.",
+    ],
+  },
+  {
+    pattern: /nature|landscape|garden|tree|water|sky|season/i,
+    anchor: "seasonal",
+    lines: [
+      "You're seeing this landscape at a moment when the light outside is doing something similar — and that's not an accident.",
+      "Today, standing here, the season outside and the season in this painting are in conversation.",
+      "Right now the world outside this museum is doing exactly what this artist tried to freeze. You're living in both moments at once.",
+    ],
+  },
+  {
+    pattern: /war|conflict|peace|soldier|battle|revolution/i,
+    anchor: "contemporary-echo",
+    lines: [
+      "You're seeing this at a moment when the same argument is still being fought — just on different ground.",
+      "Today this isn't history. As you stand here, the echoes of this conflict are alive in the morning news.",
+      "Right now, this image of struggle is not a relic. It's a mirror. And you're standing close enough to see your own reflection.",
+    ],
+  },
+  {
+    pattern: /innovation|science|machine|technology|progress|invent/i,
+    anchor: "contemporary-echo",
+    lines: [
+      "You're seeing this at a moment when the pace of invention makes this object feel both ancient and prophetic.",
+      "Today, standing here, you're watching an old argument about progress play out in a world that moves faster than this artist could have imagined.",
+      "Right now, the tension between human craft and machine precision that this object embodies is the defining question of your generation.",
+    ],
+  },
+  {
+    pattern: /sacred|religious|spiritual|faith|ritual|prayer|church|temple/i,
+    anchor: "personal-now",
+    lines: [
+      "You're standing here at a moment when questions of faith are as unsettled as they were when this was made.",
+      "Right now, in this secular space, this sacred object asks you the same question it asked its original audience: what do you believe?",
+      "Today, your presence in front of this is its own kind of pilgrimage — whether you intended it or not.",
+    ],
+  },
+  {
+    pattern: /woman|gender|feminine|masculine|body|nude/i,
+    anchor: "cultural-moment",
+    lines: [
+      "You're seeing this at a moment when how we look at bodies — and who gets to look — is being rewritten.",
+      "Today, standing here, the gaze this painting assumes has become the very thing we're questioning. That makes your presence political.",
+      "Right now, this image means something different than it did even five years ago. You're seeing it at a turning point.",
+    ],
+  },
+];
+
+const IMMEDIACY_FALLBACK_LINES: { anchor: ImmediacyAnchor; lines: string[] }[] = [
+  {
+    anchor: "personal-now",
+    lines: [
+      "You're seeing this at a moment that will never repeat — this exact light, this exact crowd, this exact version of you.",
+      "Right now, your presence changes this room. The object doesn't know you're here, but the experience is entirely yours.",
+      "Today, in this moment, you and this object are sharing the same space for what might be the only time.",
+    ],
+  },
+  {
+    anchor: "contemporary-echo",
+    lines: [
+      "You're seeing this at a moment when its questions feel more urgent than they have in decades.",
+      "Right now, what this object says about the human condition is not abstract — it's your daily life.",
+      "Today, standing here, the distance between then and now collapses. This isn't history. It's a conversation.",
+    ],
+  },
+];
+
+/**
+ * Select which stops should receive a temporal immediacy moment.
+ *
+ * Strategy:
+ *   - Score each stop by content richness (how well it matches templates),
+ *     narrative role (synthesis, deep-dive, emotional-peak preferred),
+ *     and act position (Act 2 or 3 preferred).
+ *   - Select 1–2 stops, ensuring at least 1.
+ *   - Prefer stops that aren't already carrying heavy optional features
+ *     (micro story, inflection moment) to avoid overloading.
+ */
+function selectTemporalImmediacySlots(stops: PlannedStop[]): number[] {
+  if (stops.length < 2) return stops.length === 1 ? [0] : [];
+
+  const candidates: { idx: number; score: number }[] = [];
+
+  for (let i = 0; i < stops.length; i++) {
+    const s = stops[i];
+    const text = [
+      s.exhibit.title || "",
+      s.exhibit.description || "",
+      s.exhibit.significance || "",
+      s.exhibit.period || "",
+      s.exhibit.culture || "",
+    ].join(" ");
+
+    let score = 0;
+
+    // Template match bonus
+    if (IMMEDIACY_SPOKEN_TEMPLATES.some(t => t.pattern.test(text))) score += 3;
+
+    // Role preference
+    if (s.narrativeRole === "synthesis" || s.narrativeRole === "deep-dive") score += 2;
+    if (s.narrativeRole === "emotional-peak") score += 1;
+
+    // Act preference (later acts feel more earned)
+    if (s.tourAct === 3) score += 2;
+    if (s.tourAct === 2) score += 1;
+
+    // Emotional intent bonus (reflection, awe pair well with immediacy)
+    if (s.emotionalIntent === "reflection" || s.emotionalIntent === "awe") score += 1;
+
+    // Penalty if already carrying micro story or inflection moment
+    if (s.microStory) score -= 1;
+    if (s.inflectionMoment) score -= 1;
+
+    candidates.push({ idx: i, score });
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+
+  // Pick 1–2 best, non-consecutive
+  const selected: number[] = [];
+  for (const c of candidates) {
+    if (selected.some(s => Math.abs(s - c.idx) <= 1)) continue;
+    selected.push(c.idx);
+    if (selected.length >= 2) break;
+  }
+
+  // Ensure at least 1
+  if (selected.length === 0 && stops.length > 0) {
+    // Last resort: middle stop
+    selected.push(Math.floor(stops.length / 2));
+  }
+
+  return selected;
+}
+
+/**
+ * Generate a TemporalImmediacy for a stop.
+ */
+function generateTemporalImmediacy(
+  exhibit: ExhibitData,
+  stopIndex: number,
+): TemporalImmediacy {
+  const text = [
+    exhibit.title || "",
+    exhibit.description || "",
+    exhibit.significance || "",
+    exhibit.period || "",
+    exhibit.culture || "",
+    exhibit.objectType || "",
+  ].join(" ");
+
+  // Try content-aware template
+  const match = IMMEDIACY_SPOKEN_TEMPLATES.find(t => t.pattern.test(text));
+  let anchor: ImmediacyAnchor;
+  let spokenFraming: string;
+
+  if (match) {
+    anchor = match.anchor;
+    spokenFraming = match.lines[stopIndex % match.lines.length];
+  } else {
+    const fb = IMMEDIACY_FALLBACK_LINES[stopIndex % IMMEDIACY_FALLBACK_LINES.length];
+    anchor = fb.anchor;
+    spokenFraming = fb.lines[stopIndex % fb.lines.length];
+  }
+
+  // exhibitToNowConnection — explain the bridge
+  const exhibitToNowConnection =
+    match
+      ? `The exhibit's theme (${match.pattern.source.split("|").slice(0, 2).join("/")}) resonates with ongoing cultural conversations, creating a natural bridge to the present.`
+      : `The exhibit's subject matter carries forward into the visitor's lived experience, creating temporal resonance even without explicit current-event alignment.`;
+
+  // visitorPresenceReason — why being HERE NOW matters
+  const PRESENCE_REASONS: string[] = [
+    "The visitor's physical presence completes the circuit — the object was made to be seen, and this moment is the latest instance of that intention.",
+    "Standing in front of this work at this particular point in time gives the visitor a unique interpretive lens no previous audience had.",
+    "The visitor brings their own context — their news cycle, their worries, their generation — and that context changes what the object means.",
+    "Being here now means the visitor isn't reading about this work; they're experiencing it in real space and time, which is irreducible.",
+  ];
+
+  return {
+    anchor,
+    spokenFraming,
+    exhibitToNowConnection,
+    visitorPresenceReason: PRESENCE_REASONS[stopIndex % PRESENCE_REASONS.length],
   };
 }
 
@@ -9995,6 +10215,37 @@ export function planTour(
     console.log(
       `[TourPlanner] Guide confidence: ${levels.size} distinct levels ` +
       `[${[...levels].join(", ")}].`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP ASSIGNMENT + VALIDATION: Temporal immediacy (≥ 1 per tour)
+  // ═══════════════════════════════════════════════════════════════════════
+  const immediacySlots = selectTemporalImmediacySlots(finalStops);
+  for (const idx of immediacySlots) {
+    finalStops[idx].temporalImmediacy = generateTemporalImmediacy(
+      finalStops[idx].exhibit, idx,
+    );
+  }
+
+  const immediacyValidation = validateTemporalImmediacy(
+    finalStops.map(s => s.temporalImmediacy),
+  );
+  if (!immediacyValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Temporal immediacy validation:\n` +
+      immediacyValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const imCount = finalStops.filter(s => s.temporalImmediacy).length;
+    const imSummary = finalStops
+      .map((s, i) => s.temporalImmediacy
+        ? `stop ${i + 1} (${s.temporalImmediacy.anchor})`
+        : null)
+      .filter(Boolean)
+      .join("; ");
+    console.log(
+      `[TourPlanner] Temporal immediacy: ${imCount} present-moment framing(s). ${imSummary}`,
     );
   }
 

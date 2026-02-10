@@ -2035,6 +2035,142 @@ export function validatePostVisitContinuity(
 }
 
 // =============================================================================
+// TEMPORAL IMMEDIACY — Present-moment framing
+// =============================================================================
+
+/**
+ * A present-moment framing that connects the exhibit, the current time,
+ * and the visitor's physical presence *right now*.
+ *
+ * The guide grounds an historical or artistic object in the lived
+ * present — not as trivia ("it was made in 1503") but as felt relevance
+ * ("You're seeing this at a moment when…").
+ *
+ * Rules:
+ *   - At least 1 stop per tour must carry a temporalImmediacy moment.
+ *   - The spoken line must reference all three anchors: the exhibit,
+ *     the present, and the visitor.
+ *   - The connection must feel natural, not forced — no random current
+ *     events shoehorned in.
+ */
+
+/**
+ * What aspect of the present is being invoked.
+ *
+ *   "cultural-moment"  — a current cultural conversation or shift
+ *   "seasonal"         — time of year, light, weather, season
+ *   "personal-now"     — the visitor's act of standing here today
+ *   "anniversary"      — a relevant anniversary or date alignment
+ *   "contemporary-echo"— a modern parallel to the exhibit's theme
+ */
+export type ImmediacyAnchor =
+  | "cultural-moment"
+  | "seasonal"
+  | "personal-now"
+  | "anniversary"
+  | "contemporary-echo";
+
+export const IMMEDIACY_ANCHORS: readonly ImmediacyAnchor[] = [
+  "cultural-moment", "seasonal", "personal-now", "anniversary", "contemporary-echo",
+] as const;
+
+export interface TemporalImmediacy {
+  /** Which present-time anchor the guide invokes. */
+  anchor: ImmediacyAnchor;
+
+  /**
+   * The spoken line that connects exhibit + now + visitor.
+   * Must reference all three.  ≥ 25 chars.
+   *
+   * Example:
+   *   "You're seeing this at a moment when the conversation
+   *    about power looks exactly like it did when this was painted."
+   */
+  spokenFraming: string;
+
+  /**
+   * How the exhibit connects to the present.  Internal reasoning.  ≥ 15 chars.
+   */
+  exhibitToNowConnection: string;
+
+  /**
+   * Why the visitor's presence matters — what changes because THEY
+   * are HERE, NOW.  Internal reasoning.  ≥ 15 chars.
+   */
+  visitorPresenceReason: string;
+}
+
+/**
+ * Validate temporal immediacy across all stops.
+ *
+ * Checks:
+ *   1. At least 1 stop has a temporalImmediacy (for tours ≥ 3 stops).
+ *   2. Each present has a valid anchor.
+ *   3. spokenFraming ≥ 25 chars.
+ *   4. exhibitToNowConnection ≥ 15 chars.
+ *   5. visitorPresenceReason ≥ 15 chars.
+ *   6. spokenFraming references the present (contains a present-tense
+ *      or now-oriented phrase).
+ */
+export function validateTemporalImmediacy(
+  entries: (TemporalImmediacy | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  let count = 0;
+
+  const PRESENT_PHRASES =
+    /\b(now|today|right now|this moment|at a moment when|standing here|you're seeing|you are seeing|as you|as we stand|in this room today|this year|this season|this century)\b/i;
+
+  for (let i = 0; i < entries.length; i++) {
+    const ti = entries[i];
+    if (!ti) continue;
+    count++;
+    const label = `Stop ${i + 1}`;
+
+    // 2. Valid anchor
+    if (!IMMEDIACY_ANCHORS.includes(ti.anchor)) {
+      errors.push(`${label}: invalid anchor "${ti.anchor}".`);
+    }
+
+    // 3. spokenFraming length
+    if (!ti.spokenFraming || ti.spokenFraming.trim().length < 25) {
+      errors.push(
+        `${label}: spokenFraming too short (need ≥ 25 chars). ` +
+        `The framing must connect exhibit, present, and visitor.`,
+      );
+    }
+
+    // 6. Must reference the present
+    if (ti.spokenFraming && !PRESENT_PHRASES.test(ti.spokenFraming)) {
+      errors.push(
+        `${label}: spokenFraming doesn't reference the present moment. ` +
+        `Must include a now-oriented phrase ("right now", "today", "at a moment when", etc.).`,
+      );
+    }
+
+    // 4. exhibitToNowConnection
+    if (!ti.exhibitToNowConnection || ti.exhibitToNowConnection.trim().length < 15) {
+      errors.push(`${label}: exhibitToNowConnection too short (need ≥ 15 chars).`);
+    }
+
+    // 5. visitorPresenceReason
+    if (!ti.visitorPresenceReason || ti.visitorPresenceReason.trim().length < 15) {
+      errors.push(`${label}: visitorPresenceReason too short (need ≥ 15 chars).`);
+    }
+  }
+
+  // 1. Minimum 1
+  if (entries.length >= 3 && count < 1) {
+    errors.push(
+      `Tour has no temporal immediacy moments. At least 1 stop must ` +
+      `connect the exhibit to the visitor's present moment.`,
+    );
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // GUIDE CONFIDENCE — Calibrated certainty based on scholarship + intent
 // =============================================================================
 
@@ -3749,6 +3885,13 @@ export interface VisitPlanStop {
    */
   guideConfidence: GuideConfidence;
 
+  /**
+   * Optional present-moment framing — connects the exhibit, the current
+   * time, and the visitor's physical presence right now.
+   * At least 1 per tour.
+   */
+  temporalImmediacy?: TemporalImmediacy;
+
   /** 
    * REQUIRED: Rich narrative content that makes visitors care
    * If any field is missing or generic, the stop is invalid
@@ -4350,6 +4493,16 @@ export function validateVisitPlan(plan: VisitPlan): TourValidation {
   if (!confidenceValidation.valid) {
     tourLevelIssues.push(
       ...confidenceValidation.errors.map(e => `[GuideConfidence] ${e}`),
+    );
+  }
+
+  // Validate temporal immediacy (≥ 1 present-moment framing per tour)
+  const immediacyValidation = validateTemporalImmediacy(
+    plan.stops.map(s => s.temporalImmediacy),
+  );
+  if (!immediacyValidation.valid) {
+    tourLevelIssues.push(
+      ...immediacyValidation.errors.map(e => `[TemporalImmediacy] ${e}`),
     );
   }
   

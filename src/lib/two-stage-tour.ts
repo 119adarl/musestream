@@ -352,6 +352,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Attention reset — cognitive breathing room after dense stops
       attentionReset: stop.attentionReset,
 
+      // Temporal immediacy — present-moment framing
+      temporalImmediacy: stop.temporalImmediacy,
+
       // Guide confidence — calibrated certainty per stop
       guideConfidence: stop.guideConfidence ?? {
         confidenceLevel: "measured" as const,
