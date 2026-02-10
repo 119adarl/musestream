@@ -257,7 +257,7 @@ export async function generateTwoStageTour(
 // CONVERSION TO VISIT PLAN FORMAT
 // =============================================================================
 
-import type { VisitPlan, VisitPlanStop, DataProvenance, NarrativeRole } from "@/types/tour";
+import type { VisitPlan, VisitPlanStop, DataProvenance, NarrativeRole, StopThreadLink } from "@/types/tour";
 import { guardFreeAccess, buildAccessPolicy, NARRATIVE_ROLE_LABELS } from "@/types/tour";
 
 /**
@@ -283,6 +283,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
         || NARRATIVE_ROLE_LABELS[stop.narrativeRole as NarrativeRole]
         || "Supporting the narrative arc.",
       
+      // Story thread links
+      storyThreadLinks: stop.storyThreadLinks || [],
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",

@@ -498,6 +498,7 @@ function makeScriptedStop(
     exhibit,
     narrativeRole: "deep-dive" as any,
     narrativeRoleExplanation: "Supporting the theme",
+    storyThreadLinks: [],
     transitionFromPrevious: order > 1
       ? "The thread from what we just saw continues here, but with a twist."
       : undefined,

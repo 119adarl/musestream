@@ -21,7 +21,7 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole } from "@/types/tour";
+import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { VisitorPathProfile } from "./path-personalization";
 import { scoreExhibitForProfile, compressPathForTimeBudget, isDeepStop } from "./path-personalization";
@@ -137,6 +137,12 @@ export interface NarrativeStop {
    * Used for spoken-content tone calibration.
    */
   backReferenceType?: "builds_on" | "contrasts_with" | "deepens" | "shifts";
+  /**
+   * Story thread links — connections to recurring thematic threads.
+   * Assigned after all stops are planned.
+   */
+  storyThreadLinks: StopThreadLink[];
+
   /**
    * If true, this is a "deep" stop — full narration, extended time.
    * If false, it's a "brief" stop — 1-2 sentences, keep moving.
@@ -1540,6 +1546,7 @@ export function buildNarrativeFirstTour(
       order: index + 1,
       narrativeRole,
       narrativeRoleExplanation,
+      storyThreadLinks: [],  // Assigned later by the thread system
       emotionalTone,
       conflict,
       isWarmUp,

@@ -82,6 +82,7 @@ function makeStop(
     exhibit: makeExhibit(exhibitOverrides),
     narrativeRole: "deep-dive" as any,
     narrativeRoleExplanation: "Supporting the theme",
+    storyThreadLinks: [],
     emotionalTone: "wonder" as any,
     vividDetail: "A vivid detail about this piece.",
     humanConnection: "A meaningful human story connecting to visitors.",

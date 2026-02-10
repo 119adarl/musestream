@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -408,6 +408,12 @@ export interface PlannedStop {
    * Undefined for the first stop (the orientation covers that walk).
    */
   walkingCommentary?: WalkingCommentary;
+
+  /**
+   * Story thread links — how this stop connects to recurring thematic threads.
+   * Assigned by the story-thread system after all stops are planned.
+   */
+  storyThreadLinks: StopThreadLink[];
   
   // Timing
   durationMin: number;
@@ -654,6 +660,12 @@ export interface PlannedTour {
   // Metadata
   estimatedDurationMin: number;
   stopCount: number;
+
+  /**
+   * Recurring story threads woven through the tour.
+   * Each thread reappears in ≥ 3 stops with explicit callbacks.
+   */
+  storyThreads: StoryThread[];
 
   /**
    * Constraint enforcement result (set by planTour).
@@ -1048,6 +1060,274 @@ function repairNarrativeRoles(stops: PlannedStop[]): void {
       stops[i].narrativeRoleExplanation =
         `[Repaired] ${NARRATIVE_ROLE_LABELS[newRole]} — "${stops[i].exhibit.title}".`;
       existing.add(newRole);
+    }
+  }
+}
+
+// =============================================================================
+// STORY THREAD SYSTEM — Recurring thematic threads woven through the tour
+// =============================================================================
+
+/**
+ * Library of available story threads.
+ * 2–4 are selected per tour based on theme + exhibit content overlap.
+ */
+const STORY_THREAD_LIBRARY: Record<string, Omit<StoryThread, "id"> & { id: string }> = {
+  "power-and-authority": {
+    id: "power-and-authority",
+    label: "Power & Authority",
+    description: "How rulers, institutions, and systems assert and maintain control.",
+    keywords: ["king", "queen", "empire", "throne", "crown", "authority", "rule", "power", "government", "war", "conquest", "dynasty", "pharaoh", "emperor"],
+  },
+  "innovation-and-craft": {
+    id: "innovation-and-craft",
+    label: "Innovation & Craft",
+    description: "Breakthroughs in technique, material, and artistic method.",
+    keywords: ["technique", "innovation", "invention", "experiment", "material", "method", "craft", "new", "breakthrough", "pioneer", "revolutionary", "perspective", "light"],
+  },
+  "symbolism-and-meaning": {
+    id: "symbolism-and-meaning",
+    label: "Symbolism & Meaning",
+    description: "Hidden meanings, allegory, and the language of symbols in art.",
+    keywords: ["symbol", "allegory", "meaning", "represent", "metaphor", "hidden", "signify", "motif", "iconography", "emblem", "sacred", "ritual"],
+  },
+  "identity-and-self": {
+    id: "identity-and-self",
+    label: "Identity & Self",
+    description: "How individuals and groups express who they are.",
+    keywords: ["identity", "portrait", "self", "face", "personal", "individual", "gender", "race", "culture", "belonging", "outsider", "community"],
+  },
+  "beauty-and-form": {
+    id: "beauty-and-form",
+    label: "Beauty & Form",
+    description: "The pursuit of aesthetic perfection and its evolving standards.",
+    keywords: ["beauty", "form", "proportion", "harmony", "elegance", "aesthetic", "ideal", "body", "composition", "balance", "graceful"],
+  },
+  "conflict-and-struggle": {
+    id: "conflict-and-struggle",
+    label: "Conflict & Struggle",
+    description: "Tension, resistance, and the human experience of adversity.",
+    keywords: ["conflict", "struggle", "battle", "war", "tension", "resist", "fight", "oppression", "suffering", "hardship", "revolution", "protest"],
+  },
+  "nature-and-environment": {
+    id: "nature-and-environment",
+    label: "Nature & Environment",
+    description: "The relationship between humans and the natural world.",
+    keywords: ["nature", "landscape", "garden", "animal", "flower", "tree", "water", "sky", "earth", "season", "weather", "environment", "organic"],
+  },
+  "time-and-memory": {
+    id: "time-and-memory",
+    label: "Time & Memory",
+    description: "How humans reckon with impermanence, legacy, and the passage of time.",
+    keywords: ["time", "memory", "legacy", "death", "immortal", "ancient", "ruin", "decay", "preservation", "history", "ancestor", "eternal", "ephemeral"],
+  },
+  "sacred-and-spiritual": {
+    id: "sacred-and-spiritual",
+    label: "Sacred & Spiritual",
+    description: "Faith, devotion, ritual, and humanity's quest for transcendence.",
+    keywords: ["sacred", "spiritual", "religious", "faith", "prayer", "temple", "church", "god", "divine", "ritual", "worship", "devotion", "soul"],
+  },
+  "everyday-life": {
+    id: "everyday-life",
+    label: "Everyday Life",
+    description: "Ordinary moments, domestic scenes, and daily human existence.",
+    keywords: ["daily", "domestic", "home", "food", "family", "market", "street", "child", "work", "simple", "ordinary", "genre", "everyday"],
+  },
+};
+
+/**
+ * Score how well an exhibit matches a story thread.
+ * Returns 0–1.
+ */
+function scoreThreadFit(exhibit: ExhibitData, thread: StoryThread): number {
+  const searchable = [
+    exhibit.title,
+    exhibit.description,
+    exhibit.significance,
+    exhibit.visualDetails,
+    exhibit.department,
+    exhibit.culture,
+    exhibit.period,
+    exhibit.medium,
+    exhibit.objectType,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+  if (!searchable) return 0;
+
+  let hits = 0;
+  for (const kw of thread.keywords) {
+    if (searchable.includes(kw.toLowerCase())) hits++;
+  }
+
+  return Math.min(hits / Math.max(thread.keywords.length * 0.25, 1), 1);
+}
+
+/**
+ * Select 2–4 story threads that best fit the tour's exhibits and theme.
+ */
+function selectStoryThreads(
+  exhibits: ExhibitData[],
+  theme: TourTheme,
+): StoryThread[] {
+  const allThreads = Object.values(STORY_THREAD_LIBRARY);
+
+  // Score each thread by total fit across all exhibits
+  const scored = allThreads.map(thread => {
+    // Bonus for overlap with theme keywords
+    const themeOverlap = thread.keywords.filter(kw =>
+      theme.keywords.some(tk => tk.toLowerCase().includes(kw) || kw.includes(tk.toLowerCase())),
+    ).length;
+
+    const exhibitScore = exhibits.reduce(
+      (sum, ex) => sum + scoreThreadFit(ex, thread),
+      0,
+    );
+
+    return {
+      thread,
+      score: exhibitScore + themeOverlap * 0.5,
+      exhibitCoverage: exhibits.filter(ex => scoreThreadFit(ex, thread) > 0).length,
+    };
+  });
+
+  // Sort by score descending, then by coverage
+  scored.sort((a, b) => {
+    if (Math.abs(a.score - b.score) < 0.5) return b.exhibitCoverage - a.exhibitCoverage;
+    return b.score - a.score;
+  });
+
+  // Take 2–4, requiring at least 3 exhibits of coverage each
+  const selected: StoryThread[] = [];
+  for (const { thread, exhibitCoverage } of scored) {
+    if (selected.length >= 4) break;
+    // Allow threads that cover ≥ 3 exhibits (or relax for the first 2)
+    if (exhibitCoverage >= 3 || (selected.length < 2 && exhibitCoverage >= 2)) {
+      selected.push(thread);
+    }
+  }
+
+  // Ensure at least 2 threads (take top 2 regardless of coverage)
+  if (selected.length < 2) {
+    for (const { thread } of scored) {
+      if (!selected.find(s => s.id === thread.id)) {
+        selected.push(thread);
+        if (selected.length >= 2) break;
+      }
+    }
+  }
+
+  return selected;
+}
+
+/**
+ * Callback phrase templates — used to generate the spoken reference to an earlier stop.
+ */
+const CALLBACK_PHRASES = [
+  `Remember when we stood in front of "{title}" in {gallery}? That same thread of {threadLabel} reappears here, but transformed.`,
+  `As we saw earlier with "{title}", {threadLabel} runs through this collection — and here it takes a new shape.`,
+  `Think back to "{title}" for a moment. The {threadLabel} we noticed there? It deepens here.`,
+  `There's a connection to what we saw at "{title}". The {threadLabel} that began there continues.`,
+  `Earlier, at "{title}", we encountered {threadLabel}. Now the story advances.`,
+  `You might recall "{title}" — the {threadLabel} we explored there echoes in what you're seeing now.`,
+];
+
+/**
+ * Generate a callback phrase for a thread reference.
+ */
+function generateCallbackPhrase(
+  thread: StoryThread,
+  earlierStop: PlannedStop,
+): string {
+  const template = CALLBACK_PHRASES[
+    Math.floor(Math.random() * CALLBACK_PHRASES.length)
+  ];
+  return template
+    .replace("{title}", earlierStop.exhibit.title)
+    .replace("{gallery}", earlierStop.exhibit.galleryLocation || earlierStop.exhibit.department || "that gallery")
+    .replace(/{threadLabel}/g, thread.label.toLowerCase());
+}
+
+/**
+ * Assign story thread links to all stops.
+ * Each thread gets introduced at its first appearance, then callbacks at later stops.
+ */
+function assignStoryThreadLinks(
+  stops: PlannedStop[],
+  threads: StoryThread[],
+): void {
+  // For each thread, find the stops where it resonates
+  const threadStopScores: Map<string, { stopIndex: number; score: number }[]> = new Map();
+
+  for (const thread of threads) {
+    const scores: { stopIndex: number; score: number }[] = [];
+    for (let i = 0; i < stops.length; i++) {
+      const score = scoreThreadFit(stops[i].exhibit, thread);
+      if (score > 0) {
+        scores.push({ stopIndex: i, score });
+      }
+    }
+    // Sort by score descending
+    scores.sort((a, b) => b.score - a.score);
+    threadStopScores.set(thread.id, scores);
+  }
+
+  // Initialize all stops with empty thread links
+  for (const stop of stops) {
+    if (!stop.storyThreadLinks) {
+      stop.storyThreadLinks = [];
+    }
+  }
+
+  // Assign threads to stops, ensuring each thread appears in ≥ 3 stops
+  for (const thread of threads) {
+    const scores = threadStopScores.get(thread.id) || [];
+
+    // Pick at least 3 stops (more if they fit well)
+    const selectedIndices: number[] = [];
+    for (const { stopIndex } of scores) {
+      selectedIndices.push(stopIndex);
+      if (selectedIndices.length >= Math.max(3, Math.min(stops.length - 1, 5))) break;
+    }
+
+    // If we don't have 3, spread across evenly
+    if (selectedIndices.length < 3) {
+      const step = Math.floor(stops.length / 3);
+      for (let i = 0; i < stops.length && selectedIndices.length < 3; i += step) {
+        if (!selectedIndices.includes(i)) {
+          selectedIndices.push(i);
+        }
+      }
+    }
+
+    // Sort by stop order (for intro → callback sequencing)
+    selectedIndices.sort((a, b) => a - b);
+
+    // First occurrence = introduction, rest = callbacks
+    let introStopIndex: number | undefined;
+
+    for (const idx of selectedIndices) {
+      if (introStopIndex == null) {
+        // Introduction
+        introStopIndex = idx;
+        stops[idx].storyThreadLinks.push({
+          threadId: thread.id,
+          type: "introduction",
+          connectionNote: `Introduces the "${thread.label}" thread: ${thread.description}`,
+        });
+      } else {
+        // Callback — must reference the intro or most recent callback stop
+        const refStop = stops[introStopIndex];
+        stops[idx].storyThreadLinks.push({
+          threadId: thread.id,
+          type: "callback",
+          callbackText: generateCallbackPhrase(thread, refStop),
+          callbackToStopOrder: introStopIndex + 1, // 1-indexed
+          connectionNote: `Callback to "${thread.label}" first seen at stop ${introStopIndex + 1} ("${refStop.exhibit.title}").`,
+        });
+      }
     }
   }
 }
@@ -3754,6 +4034,7 @@ export function planTour(
       narrativeBeats,
       climaxContext,
       walkingCommentary,
+      storyThreadLinks: [],  // Assigned later by assignStoryThreadLinks()
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -3842,6 +4123,37 @@ export function planTour(
     );
   }
 
+  // ═══════════════════════════════════════════════════════════════════════
+  // STORY THREADS — Select 2–4 recurring themes and weave them through stops
+  // ═══════════════════════════════════════════════════════════════════════
+  const storyThreads = selectStoryThreads(
+    finalStops.map(s => s.exhibit),
+    theme,
+  );
+  assignStoryThreadLinks(finalStops, storyThreads);
+
+  // Validate thread distribution
+  const threadValidation = validateStoryThreads(
+    storyThreads,
+    finalStops.map(s => s.storyThreadLinks),
+  );
+  if (!threadValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Story thread validation:\n` +
+      threadValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const threadSummary = storyThreads
+      .map(t => {
+        const count = finalStops.filter(s =>
+          s.storyThreadLinks.some(l => l.threadId === t.id),
+        ).length;
+        return `"${t.label}" (${count} stops)`;
+      })
+      .join(", ");
+    console.log(`[TourPlanner] Story threads assigned: ${threadSummary}`);
+  }
+
   // ── Generate the orientation step ────────────────────────────────────
   // This is spoken BEFORE the first object.  It grounds the visitor in
   // the museum and previews the story ahead.
@@ -3883,6 +4195,9 @@ export function planTour(
     
     estimatedDurationMin: durationMinutes,
     stopCount: finalStops.length,
+
+    // Story threads woven through the tour
+    storyThreads,
 
     /** Constraint enforcement metadata (for diagnostics / quality gates) */
     constraintEnforcement: {

@@ -377,6 +377,132 @@ export function validateNarrativeRoles(
   return { valid: errors.length === 0, errors };
 }
 
+// =============================================================================
+// STORY THREADS — Recurring thematic threads woven through the tour
+// =============================================================================
+
+/**
+ * A story thread is a recurring thematic idea that appears in multiple stops,
+ * creating a sense of narrative weaving. Each tour has 2–4 threads.
+ *
+ * Rules:
+ *   - A tour must have 2–4 story threads
+ *   - Each thread must appear in ≥ 3 different stops
+ *   - Later mentions MUST reference an earlier moment explicitly
+ *     (a "callback"), creating narrative continuity
+ *
+ * Example threads: "power", "innovation", "symbolism", "identity"
+ */
+export interface StoryThread {
+  /** Unique thread identifier (slug, e.g. "power-and-authority") */
+  id: string;
+  /** Human-readable label (e.g. "Power & Authority") */
+  label: string;
+  /** One-sentence description of what this thread explores */
+  description: string;
+  /**
+   * Keywords used to detect whether an exhibit resonates with this thread.
+   * Matched against exhibit description, significance, title, etc.
+   */
+  keywords: string[];
+}
+
+/**
+ * A stop's connection to a specific story thread.
+ *
+ * The FIRST occurrence of a thread at a stop is an "introduction".
+ * Every SUBSEQUENT occurrence is a "callback" that MUST reference
+ * an earlier stop where this thread was introduced.
+ */
+export interface StopThreadLink {
+  /** Which thread this links to */
+  threadId: string;
+  /** Is this the first mention (intro) or a later reference (callback)? */
+  type: "introduction" | "callback";
+  /**
+   * For callbacks: the spoken phrase that references the earlier stop.
+   * E.g. "As we saw earlier in Gallery 2, power here takes a different form…"
+   * MUST be non-empty for callbacks.
+   */
+  callbackText?: string;
+  /**
+   * For callbacks: which stop (order, 1-indexed) is being referenced.
+   */
+  callbackToStopOrder?: number;
+  /**
+   * Brief note on how this stop connects to the thread.
+   */
+  connectionNote: string;
+}
+
+/**
+ * Validate story threads across a tour.
+ *
+ * Returns `{ valid, errors }`.
+ */
+export function validateStoryThreads(
+  threads: StoryThread[],
+  stopThreadLinks: StopThreadLink[][],  // outer = stops, inner = links for that stop
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  // Rule 1: 2–4 threads
+  if (threads.length < 2) {
+    errors.push(`Tour has ${threads.length} story thread(s) (need 2–4).`);
+  } else if (threads.length > 4) {
+    errors.push(`Tour has ${threads.length} story threads (max 4).`);
+  }
+
+  // Rule 2: each thread must appear in ≥ 3 different stops
+  for (const thread of threads) {
+    const stopsWithThread = stopThreadLinks.filter(links =>
+      links.some(l => l.threadId === thread.id),
+    ).length;
+    if (stopsWithThread < 3) {
+      errors.push(
+        `Thread "${thread.label}" (${thread.id}) appears in only ${stopsWithThread} stop(s) (need ≥ 3).`
+      );
+    }
+  }
+
+  // Rule 3: callbacks must have callbackText
+  for (let stopIdx = 0; stopIdx < stopThreadLinks.length; stopIdx++) {
+    for (const link of stopThreadLinks[stopIdx]) {
+      if (link.type === "callback") {
+        if (!link.callbackText || link.callbackText.trim().length < 10) {
+          errors.push(
+            `Stop ${stopIdx + 1}: callback for thread "${link.threadId}" has no/short callbackText.`
+          );
+        }
+        if (link.callbackToStopOrder == null) {
+          errors.push(
+            `Stop ${stopIdx + 1}: callback for thread "${link.threadId}" missing callbackToStopOrder.`
+          );
+        } else if (link.callbackToStopOrder > stopIdx + 1) {
+          errors.push(
+            `Stop ${stopIdx + 1}: callback references future stop ${link.callbackToStopOrder} (must be earlier).`
+          );
+        }
+      }
+    }
+  }
+
+  // Rule 4: every thread must have at least one callback (i.e., appear more than once)
+  for (const thread of threads) {
+    const callbackCount = stopThreadLinks.flat().filter(
+      l => l.threadId === thread.id && l.type === "callback",
+    ).length;
+    if (callbackCount === 0) {
+      errors.push(
+        `Thread "${thread.label}" (${thread.id}) has introductions but no callbacks. ` +
+        `Later mentions must explicitly reference earlier stops.`
+      );
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
 /**
  * A single stop in a museum tour
  */
@@ -404,6 +530,13 @@ export interface VisitPlanStop {
    * portrait style of the previous gallery with monumental civic sculpture.").
    */
   narrativeRoleExplanation: string;
+
+  /**
+   * Story thread links for this stop.
+   * Each entry connects the stop to a recurring thematic thread.
+   * Callbacks must reference an earlier stop where the thread was introduced.
+   */
+  storyThreadLinks?: StopThreadLink[];
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care
