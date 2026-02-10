@@ -21,7 +21,7 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup } from "@/types/tour";
+import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { VisitorPathProfile } from "./path-personalization";
 import { scoreExhibitForProfile, compressPathForTimeBudget, isDeepStop } from "./path-personalization";
@@ -147,6 +147,11 @@ export interface NarrativeStop {
    * Curiosity setup — mystery, question, or tension planted at this stop.
    */
   curiositySetup?: CuriositySetup;
+
+  /**
+   * Sensory cue — grounds narration in physical, embodied experience.
+   */
+  sensoryCue?: SensoryCue;
 
   /**
    * If true, this is a "deep" stop — full narration, extended time.

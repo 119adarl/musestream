@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -420,6 +420,12 @@ export interface PlannedStop {
    * At least 40% of tour stops must have one.  The payoff may come later.
    */
   curiositySetup?: CuriositySetup;
+
+  /**
+   * REQUIRED: A sensory cue that grounds narration in physical experience.
+   * Every stop must have one.  Stops without sensory language are flagged.
+   */
+  sensoryCue: SensoryCue;
   
   // Timing
   durationMin: number;
@@ -1336,6 +1342,177 @@ function assignStoryThreadLinks(
       }
     }
   }
+}
+
+// =============================================================================
+// SENSORY CUE GENERATION — Grounding narration in physical experience
+// =============================================================================
+
+/**
+ * Keyword patterns mapped to sensory channels.
+ * Used to detect which channel an exhibit naturally supports.
+ */
+const SENSORY_DETECTORS: { channel: SensoryChannel; patterns: RegExp }[] = [
+  { channel: "light",    patterns: /\b(light|shadow|glow|illuminat|shimmer|reflect|gleam|lumin|sunlit|candle|golden|radiant|dark|bright)\b/i },
+  { channel: "texture",  patterns: /\b(texture|rough|smooth|grain|polish|carv|chisel|etch|engrav|woven|fabric|silk|velvet|surface|patina|crackle)\b/i },
+  { channel: "scale",    patterns: /\b(monumental|tiny|massive|miniature|towering|vast|intimate|enormous|grand|small|delicate|colossal|life-size|oversized)\b/i },
+  { channel: "movement", patterns: /\b(movement|motion|gesture|flow|danc|sway|twist|turn|reach|lean|stride|run|fall|frozen|still|dynamic|energy)\b/i },
+  { channel: "sound",    patterns: /\b(silent|quiet|loud|music|sound|echo|whisper|roar|bell|drum|sing|chant|acoustic|hush|noise)\b/i },
+  { channel: "space",    patterns: /\b(space|room|gallery|ceiling|corridor|arch|dome|window|open|enclosed|narrow|wide|intimate|expansive|threshold)\b/i },
+  { channel: "sight",    patterns: /\b(colour|color|hue|red|blue|green|gold|silver|palette|vivid|muted|contrast|pattern|stripe|dot|line|shape|form)\b/i },
+];
+
+/**
+ * Spoken cue templates per sensory channel.
+ * Each template has a `{detail}` placeholder filled by exhibit data.
+ */
+const SENSORY_TEMPLATES: Record<SensoryChannel, string[]> = {
+  sight: [
+    "Notice the {detail} — let your eye follow it across the surface.",
+    "Look at how the {detail} draws your attention before anything else.",
+    "The {detail} here is deliberate. The artist wanted your eye to land there first.",
+  ],
+  sound: [
+    "If you pause for a moment, listen to the space around you. {detail}.",
+    "Imagine the sounds that once surrounded this — {detail}.",
+    "Stand still and feel the quiet here. {detail}.",
+  ],
+  scale: [
+    "Step back and take in the sheer {detail} of this piece.",
+    "Notice how {detail} it feels compared to what we just saw.",
+    "The {detail} is part of the message — it's meant to make you feel something.",
+  ],
+  texture: [
+    "Look closely at the surface — you can almost feel the {detail}.",
+    "Imagine running your fingers across this. The {detail} tells its own story.",
+    "The {detail} gives this piece a physical presence that a photograph can't capture.",
+  ],
+  light: [
+    "Watch how the {detail} plays across the surface right now.",
+    "The way the {detail} falls here changes how you read the whole piece.",
+    "Stand where you are and notice the {detail}. It's doing half the work.",
+  ],
+  movement: [
+    "There's a sense of {detail} here — your eye wants to follow it.",
+    "Even though this is still, there's {detail} built into the composition.",
+    "Look at the {detail}. The artist captured a split second of motion.",
+  ],
+  space: [
+    "Feel the {detail} of this gallery for a moment before we look closer.",
+    "The {detail} of this room is part of the experience — it was designed that way.",
+    "Step to the side and notice how the {detail} changes what you see.",
+  ],
+};
+
+/**
+ * Fallback detail words when no content-specific detail is extracted.
+ */
+const SENSORY_FALLBACK_DETAILS: Record<SensoryChannel, string[]> = {
+  sight:    ["interplay of colour", "visual rhythm", "bold contrast"],
+  sound:    ["The silence here is intentional", "This was made to be experienced in quiet", "Imagine a crowd once gathered here"],
+  scale:    ["intimate", "monumental", "surprisingly small"],
+  texture:  ["rough grain of the stone", "smooth polish", "visible brushstrokes"],
+  light:    ["overhead light", "soft gallery glow", "natural light from the windows"],
+  movement: ["implied motion", "frozen energy", "dynamic tension"],
+  space:    ["openness", "intimacy of this corner", "height of the ceiling above you"],
+};
+
+/**
+ * Detect the best sensory channel for an exhibit based on its content.
+ */
+function detectSensoryChannel(exhibit: ExhibitData): SensoryChannel {
+  const searchable = [
+    exhibit.visualDetails,
+    exhibit.description,
+    exhibit.significance,
+    exhibit.medium,
+  ].filter(Boolean).join(" ");
+
+  // Score each channel by number of keyword hits
+  let best: SensoryChannel = "sight";
+  let bestScore = 0;
+
+  for (const { channel, patterns } of SENSORY_DETECTORS) {
+    const matches = (searchable.match(patterns) || []).length;
+    if (matches > bestScore) {
+      bestScore = matches;
+      best = channel;
+    }
+  }
+
+  return best;
+}
+
+/**
+ * Extract a specific detail word/phrase for the detected channel.
+ */
+function extractSensoryDetail(exhibit: ExhibitData, channel: SensoryChannel): string {
+  const searchable = [
+    exhibit.visualDetails,
+    exhibit.description,
+    exhibit.significance,
+  ].filter(Boolean).join(". ");
+
+  const detector = SENSORY_DETECTORS.find(d => d.channel === channel);
+  if (detector) {
+    const match = searchable.match(detector.patterns);
+    if (match) {
+      // Extract the sentence containing the match for context
+      const sentences = searchable.split(/[.!?]+/).filter(s => s.trim());
+      for (const s of sentences) {
+        if (detector.patterns.test(s)) {
+          // Pull a short phrase around the match
+          const trimmed = s.trim();
+          if (trimmed.length <= 60) return trimmed.toLowerCase();
+          // Truncate to a reasonable phrase
+          return trimmed.slice(0, 55).trim().toLowerCase() + "…";
+        }
+      }
+    }
+  }
+
+  // Fallback
+  const fallbacks = SENSORY_FALLBACK_DETAILS[channel];
+  return fallbacks[Math.floor(Math.random() * fallbacks.length)];
+}
+
+/**
+ * Detect whether an exhibit's description is purely abstract/factual
+ * (no sensory language at all).
+ */
+function isAbstractOnly(exhibit: ExhibitData): boolean {
+  const text = [
+    exhibit.visualDetails,
+    exhibit.description,
+    exhibit.significance,
+  ].filter(Boolean).join(" ");
+
+  if (!text || text.length < 20) return true;
+
+  // Check if ANY sensory detector fires
+  for (const { patterns } of SENSORY_DETECTORS) {
+    if (patterns.test(text)) return false;
+  }
+  return true;
+}
+
+/**
+ * Generate a SensoryCue for a stop.
+ */
+function generateSensoryCue(exhibit: ExhibitData): SensoryCue {
+  const wasAbstract = isAbstractOnly(exhibit);
+  const channel = wasAbstract ? "space" : detectSensoryChannel(exhibit);
+  const detail = extractSensoryDetail(exhibit, channel);
+
+  const templates = SENSORY_TEMPLATES[channel];
+  const template = templates[Math.floor(Math.random() * templates.length)];
+  const spokenCue = template.replace("{detail}", detail);
+
+  return {
+    channel,
+    spokenCue,
+    wasAbstractRescue: wasAbstract || undefined,
+  };
 }
 
 // =============================================================================
@@ -4282,6 +4459,9 @@ export function planTour(
       phase, exhibit, theme.id, i, selectedExhibits.length,
     );
 
+    // ── Sensory cue (ground narration in physical experience) ──────────
+    const sensoryCue = generateSensoryCue(exhibit);
+
     // ── Curiosity setup (mystery / question / tension) ────────────────
     let curiositySetup: CuriositySetup | undefined;
     const curiosityCount = plannedStops.filter(s => s.curiositySetup).length;
@@ -4315,6 +4495,7 @@ export function planTour(
       walkingCommentary,
       storyThreadLinks: [],  // Assigned later by assignStoryThreadLinks()
       curiositySetup,
+      sensoryCue,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -4451,6 +4632,35 @@ export function planTour(
     console.log(
       `[TourPlanner] Curiosity setups: ${csCount}/${finalStops.length} stops ` +
       `(${Math.round(csCount / finalStops.length * 100)}%), ${deferred} deferred.`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // SENSORY CUE VALIDATION — Every stop must have sensory grounding
+  // ═══════════════════════════════════════════════════════════════════════
+  const sensoryValidation = validateSensoryCues(finalStops);
+  if (!sensoryValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Sensory cue validation:\n` +
+      sensoryValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const channelCounts: Record<string, number> = {};
+    for (const s of finalStops) {
+      if (s.sensoryCue) {
+        channelCounts[s.sensoryCue.channel] = (channelCounts[s.sensoryCue.channel] || 0) + 1;
+      }
+    }
+    const channelSummary = Object.entries(channelCounts)
+      .sort((a, b) => b[1] - a[1])
+      .map(([ch, n]) => `${ch}(${n})`)
+      .join(", ");
+    console.log(
+      `[TourPlanner] Sensory cues: all ${finalStops.length} stops grounded. ` +
+      `Channels: ${channelSummary}.` +
+      (sensoryValidation.abstractStops.length > 0
+        ? ` Abstract-rescued: stops [${sensoryValidation.abstractStops.join(", ")}].`
+        : ""),
     );
   }
 

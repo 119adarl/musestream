@@ -597,6 +597,81 @@ export function validateCuriositySetups(
   return { valid: errors.length === 0, errors };
 }
 
+// =============================================================================
+// SENSORY CUES — Grounding narration in physical experience
+// =============================================================================
+
+/**
+ * The sensory channel a cue targets.
+ */
+export type SensoryChannel =
+  | "sight"      // Colour, pattern, visual detail
+  | "sound"      // Ambient noise, silence, acoustics
+  | "scale"      // Size, height, monumentality, intimacy
+  | "texture"    // Surface quality, material feel
+  | "light"      // Illumination, shadow, glow, reflection
+  | "movement"   // Implied motion, gesture, flow, stillness
+  | "space";     // Gallery volume, proximity, openness, enclosure
+
+/** All sensory channels for iteration. */
+export const SENSORY_CHANNELS: readonly SensoryChannel[] = [
+  "sight", "sound", "scale", "texture", "light", "movement", "space",
+] as const;
+
+/**
+ * A sensory cue anchors narration in physical, embodied experience.
+ * Every stop MUST have at least one.
+ *
+ * Stops that are purely abstract or factual with no sensory grounding
+ * are flagged as invalid.
+ */
+export interface SensoryCue {
+  /** Which sensory channel this cue engages. */
+  channel: SensoryChannel;
+  /**
+   * The spoken cue — a short phrase that invites the visitor to
+   * physically perceive something.  Must be concrete, not abstract.
+   *
+   * Good: "Notice how the gold leaf catches the overhead light."
+   * Bad:  "This is significant."
+   */
+  spokenCue: string;
+  /**
+   * If true, this stop was flagged as purely abstract/factual before
+   * the cue was injected.  The cue was generated to rescue it.
+   */
+  wasAbstractRescue?: boolean;
+}
+
+/**
+ * Validate that every stop has at least one sensory cue.
+ * Returns flagged stops that were purely abstract.
+ */
+export function validateSensoryCues(
+  stops: { sensoryCue?: SensoryCue }[],
+): { valid: boolean; errors: string[]; abstractStops: number[] } {
+  const errors: string[] = [];
+  const abstractStops: number[] = [];
+
+  for (let i = 0; i < stops.length; i++) {
+    const cue = stops[i].sensoryCue;
+    if (!cue) {
+      errors.push(`Stop ${i + 1}: missing sensoryCue. Every stop must include at least one sensory cue.`);
+    } else {
+      if (!cue.spokenCue || cue.spokenCue.trim().length < 10) {
+        errors.push(
+          `Stop ${i + 1}: sensoryCue.spokenCue is too short (${cue.spokenCue?.length ?? 0} chars, need ≥ 10).`
+        );
+      }
+      if (cue.wasAbstractRescue) {
+        abstractStops.push(i + 1);
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors, abstractStops };
+}
+
 /**
  * A single stop in a museum tour
  */
@@ -638,6 +713,12 @@ export interface VisitPlanStop {
    * The resolution may come later in the same stop, a future stop, or be left open.
    */
   curiositySetup?: CuriositySetup;
+
+  /**
+   * REQUIRED: A sensory cue that grounds the narration in physical experience.
+   * Stops that are purely abstract/factual are flagged via wasAbstractRescue.
+   */
+  sensoryCue?: SensoryCue;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care

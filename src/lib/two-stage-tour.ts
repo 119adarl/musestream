@@ -289,6 +289,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Curiosity setup
       curiositySetup: stop.curiositySetup,
 
+      // Sensory cue
+      sensoryCue: stop.sensoryCue,
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",
