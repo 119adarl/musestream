@@ -700,8 +700,10 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         segments.push(fallbackText);
       }
 
-      // Join segments with natural pauses (ellipses create pauses in TTS)
-      const fullText = segments.join("... ");
+      // Join segments with natural pauses.
+      // A short ellipsis + period creates a ~0.7s breath pause in neural TTS,
+      // which is the natural rhythm of a human guide arriving at a new piece.
+      const fullText = segments.join("  ...  ");
 
       // NOTE: Emotional prompts are disabled until real behavioral signals
       // are wired in. The hardcoded defaults produced false prompts that

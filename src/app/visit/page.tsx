@@ -636,22 +636,26 @@ function VisitContent() {
     // Clear any previous timer
     if (walkingTimerRef.current) clearTimeout(walkingTimerRef.current);
 
-    // Auto-advance after walking time (minimum 5s, use estimated time + buffer)
+    // Auto-advance after walking time (minimum 5s, use estimated time + buffer).
+    // Use jumpToStop instead of nextStop to avoid re-speaking the transition —
+    // walking directions have already been spoken above.
+    const nextIdx = currentStopIndex + 1;
     const autoAdvanceMs = Math.max(5000, nav.sequence.totalSeconds * 1000 + 2000);
     walkingTimerRef.current = setTimeout(() => {
       setWalkingTransition(null);
       setNavContext(null);
-      nextStop();
+      jumpToStop(nextIdx);
     }, autoAdvanceMs);
-  }, [hasNextStop, nextStopData, currentStop, museumId, visitPlan, language, nextStop, speakText, isPlaying, isTextOnlyMode, textReadProgress, heartbeat]);
+  }, [hasNextStop, nextStopData, currentStop, museumId, visitPlan, language, jumpToStop, currentStopIndex, speakText, isPlaying, isTextOnlyMode, textReadProgress, heartbeat]);
 
   // Allow user to skip walking transition early ("I'm there")
   const skipWalkingTransition = useCallback(() => {
     if (walkingTimerRef.current) clearTimeout(walkingTimerRef.current);
     setWalkingTransition(null);
     setNavContext(null);
-    nextStop();
-  }, [nextStop]);
+    // Jump directly — walking directions were already spoken
+    jumpToStop(currentStopIndex + 1);
+  }, [jumpToStop, currentStopIndex]);
 
   // Keyboard nav (must be after handleNextStop is defined)
   useKeyboardNavigation({
