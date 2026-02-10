@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -508,6 +508,12 @@ export interface PlannedStop {
    * rhetorical question (≤ 2 sentences).  20–30% of stops get one.
    */
   guideAside?: GuideAside;
+
+  /**
+   * Optional agency moment — the guide offers the visitor a choice.
+   * At least 2 per tour.
+   */
+  agencyMoment?: AgencyMoment;
   
   // Timing
   durationMin: number;
@@ -1564,6 +1570,166 @@ function generateGuideAside(
     spokenText: fillAsideTemplate(template, exhibit),
     placement: TYPE_PLACEMENT[asideType],
   };
+}
+
+// =============================================================================
+// AGENCY MOMENTS — Visitor choice points (≥ 2 per tour)
+// =============================================================================
+
+/**
+ * Conversational lead-in templates, keyed by the narrative phase.
+ * These set up the choice without sounding like a menu.
+ */
+const AGENCY_LEAD_INS: Record<NarrativePhase, string[]> = {
+  orientation: [
+    "Before we move on — this is your tour. Would you like to…",
+    "We could go a few directions from here. What feels right?",
+  ],
+  rising: [
+    "There's more to this story, if you're interested. Or we can keep moving.",
+    "I could tell you something most people never hear about this piece. Up to you.",
+    "We're at a fork. Do you want to stay with this thread, or shift gears?",
+  ],
+  climax: [
+    "This is the heart of the tour. Take your time — what would you like?",
+    "We could spend a while here. There's a lot to unpack, or we can let it settle.",
+  ],
+  reflection: [
+    "We're winding down. One last choice — would you rather…",
+    "Before we close, I want to give you the option.",
+  ],
+};
+
+/**
+ * Conversational prompts for each choice kind, varied per emotional intent.
+ */
+const AGENCY_PROMPTS: Record<AgencyChoiceKind, string[]> = {
+  "go-deeper": [
+    "Shall we go deeper into this?",
+    "Want to hear the full story behind this one?",
+    "I could tell you something surprising about this — interested?",
+    "There's a hidden layer here. Want to see it?",
+    "Shall I slow down and dig into the details?",
+  ],
+  "move-on": [
+    "Or we can keep the momentum and head to the next stop.",
+    "We could also move on — there's something wonderful waiting.",
+    "If you're ready, let's keep walking. The next one's worth it.",
+    "No pressure — we can always come back to this.",
+  ],
+  "shift-theme": [
+    "Actually, there's a completely different angle we could explore.",
+    "If you're in the mood for something different, I have an idea.",
+    "We could pivot here — there's a thread I've been saving.",
+    "Want to change direction? I know a detour you'd enjoy.",
+  ],
+};
+
+/**
+ * Select which stops get agency moments.
+ * Targets 2–3 moments, evenly spaced but avoiding the very first and last stop.
+ */
+function selectAgencySlots(stopCount: number): boolean[] {
+  const slots = new Array<boolean>(stopCount).fill(false);
+  if (stopCount < 3) return slots; // Too few stops for meaningful choice
+
+  const momentCount = stopCount <= 5 ? 2 : 3;
+  // Usable range: stop index 1 through stopCount-2 (avoid first/last)
+  const usableStart = 1;
+  const usableEnd = stopCount - 2;
+  const usableRange = usableEnd - usableStart + 1;
+
+  if (usableRange <= 0) return slots;
+
+  const spacing = usableRange / momentCount;
+  for (let k = 0; k < momentCount; k++) {
+    const idx = usableStart + Math.min(Math.round(spacing * k + spacing * 0.5), usableRange - 1);
+    slots[idx] = true;
+  }
+
+  return slots;
+}
+
+/**
+ * Which choice kinds to offer at a given stop, based on narrative role.
+ * Returns [kind1, kind2] or [kind1, kind2, kind3].
+ */
+function pickAgencyKinds(
+  narrativeRole: NarrativeRole,
+  _phase: NarrativePhase,
+  stopIndex: number,
+  usedKinds: Set<AgencyChoiceKind>,
+): AgencyChoiceKind[] {
+  // Ensure all three kinds appear across the tour
+  const missing = AGENCY_CHOICE_KINDS.filter(k => !usedKinds.has(k));
+
+  // Role-based affinity for the primary kind
+  const roleAffinity: Record<NarrativeRole, AgencyChoiceKind> = {
+    "orientation":    "move-on",
+    "foreshadowing":  "go-deeper",
+    "deep-dive":      "go-deeper",
+    "contrast":       "shift-theme",
+    "emotional-peak": "go-deeper",
+    "synthesis":      "shift-theme",
+    "cooldown":       "move-on",
+  };
+
+  const primary = roleAffinity[narrativeRole] || "go-deeper";
+  const others = AGENCY_CHOICE_KINDS.filter(k => k !== primary);
+
+  // Always include a missing kind if any, plus the primary
+  const kinds: AgencyChoiceKind[] = [];
+  if (missing.length > 0 && !missing.includes(primary)) {
+    kinds.push(primary, missing[0]);
+    if (stopIndex % 2 === 0 && others.length > 1) {
+      // Sometimes offer 3 choices
+      const third = others.find(k => k !== missing[0]);
+      if (third) kinds.push(third);
+    }
+  } else {
+    kinds.push(primary, ...others.slice(0, 1));
+    if (stopIndex % 2 === 0) kinds.push(others[1] || others[0]);
+  }
+
+  // Deduplicate
+  return [...new Set(kinds)];
+}
+
+/**
+ * Generate an AgencyMoment for a stop, or undefined if the stop isn't a choice point.
+ */
+function generateAgencyMoment(
+  exhibit: ExhibitData,
+  narrativeRole: NarrativeRole,
+  phase: NarrativePhase,
+  stopIndex: number,
+  shouldHaveAgency: boolean,
+  usedKinds: Set<AgencyChoiceKind>,
+): AgencyMoment | undefined {
+  if (!shouldHaveAgency) return undefined;
+
+  // Lead-in
+  const leadInPool = AGENCY_LEAD_INS[phase] || AGENCY_LEAD_INS.rising;
+  const leadIn = leadInPool[stopIndex % leadInPool.length];
+
+  // Pick kinds
+  const kinds = pickAgencyKinds(narrativeRole, phase, stopIndex, usedKinds);
+
+  // Build choices; the first kind is the default path
+  const choices: AgencyChoice[] = kinds.map((kind, idx) => {
+    const promptPool = AGENCY_PROMPTS[kind];
+    const prompt = promptPool[(stopIndex * 7 + idx * 3) % promptPool.length];
+    return {
+      kind,
+      prompt,
+      isDefault: idx === 0, // First choice = default
+    };
+  });
+
+  // Track which kinds we've used
+  for (const c of choices) usedKinds.add(c.kind);
+
+  return { leadIn, choices };
 }
 
 // =============================================================================
@@ -4702,6 +4868,10 @@ export function planTour(
 
   // Pre-compute which stops get a human aside (targeting 20–30%)
   const asideSlots = selectAsideSlots(selectedExhibits.length);
+
+  // Pre-compute which stops are agency moments (≥ 2 per tour)
+  const agencySlots = selectAgencySlots(selectedExhibits.length);
+  const agencyKindsUsed = new Set<AgencyChoiceKind>();
   
   for (let i = 0; i < selectedExhibits.length; i++) {
     const exhibit = selectedExhibits[i];
@@ -4871,6 +5041,11 @@ export function planTour(
     // ── Guide aside (controlled human interjection, 20–30% of stops) ─
     const guideAside = generateGuideAside(exhibit, emotionalIntent, i, asideSlots[i]);
 
+    // ── Agency moment (visitor choice point, ≥ 2 per tour) ───────────
+    const agencyMoment = generateAgencyMoment(
+      exhibit, assignedRole, phase, i, agencySlots[i], agencyKindsUsed,
+    );
+
     // ── Curiosity setup (mystery / question / tension) ────────────────
     let curiositySetup: CuriositySetup | undefined;
     const curiosityCount = plannedStops.filter(s => s.curiositySetup).length;
@@ -4907,6 +5082,7 @@ export function planTour(
       sensoryCue,
       emotionalIntent,
       guideAside,
+      agencyMoment,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -5142,6 +5318,23 @@ export function planTour(
       .map(([l, n]) => `${l}: ${n}`)
       .join(", ");
     console.log(`[TourPlanner] Walking layers: ${layerSummary}`);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // AGENCY MOMENTS VALIDATION — At least 2 per tour, all kinds represented
+  // ═══════════════════════════════════════════════════════════════════════
+  const agencyValidation = validateAgencyMoments(finalStops.map(s => s.agencyMoment));
+  if (!agencyValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Agency moment validation:\n` +
+      agencyValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const momentCount = finalStops.filter(s => s.agencyMoment).length;
+    const kindsUsed = [...agencyKindsUsed].join(", ");
+    console.log(
+      `[TourPlanner] Agency moments: ${momentCount} choice points. Kinds: ${kindsUsed}`,
+    );
   }
 
   // ── Generate the orientation step ────────────────────────────────────

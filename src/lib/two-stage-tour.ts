@@ -298,6 +298,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Guide aside (human interjection)
       guideAside: stop.guideAside,
 
+      // Agency moment
+      agencyMoment: stop.agencyMoment,
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",

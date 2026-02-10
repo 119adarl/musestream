@@ -892,6 +892,102 @@ export function validateGuideAsides(
   return { valid: errors.length === 0, errors, asideRate: rate };
 }
 
+// =============================================================================
+// AGENCY MOMENTS — Visitor choice points (≥ 2 per tour)
+// =============================================================================
+
+/**
+ * The kind of choice offered to the visitor.
+ */
+export type AgencyChoiceKind =
+  | "go-deeper"    // Explore the current stop in more detail
+  | "move-on"      // Continue to the next stop
+  | "shift-theme"; // Pivot the narrative toward a different angle
+
+export const AGENCY_CHOICE_KINDS: readonly AgencyChoiceKind[] = [
+  "go-deeper", "move-on", "shift-theme",
+] as const;
+
+/**
+ * A single option presented to the visitor at an agency moment.
+ */
+export interface AgencyChoice {
+  /** Which kind of choice this is. */
+  kind: AgencyChoiceKind;
+  /** Conversational prompt shown/spoken to the visitor (1 sentence). */
+  prompt: string;
+  /** Whether this is the default path if the visitor doesn't choose. */
+  isDefault: boolean;
+}
+
+/**
+ * An agency moment — a point where the guide offers the visitor a choice.
+ *
+ * Rules:
+ *   - At least 2 per tour
+ *   - Each moment offers 2–3 choices
+ *   - Exactly one choice must be marked isDefault
+ *   - Language must be conversational, not menu-like
+ */
+export interface AgencyMoment {
+  /** The conversational lead-in the guide speaks before presenting choices. */
+  leadIn: string;
+  /** The available choices (2–3). */
+  choices: AgencyChoice[];
+}
+
+/**
+ * Validate agency moments across a tour.
+ *   - At least 2 moments total
+ *   - Each moment has 2–3 choices with exactly 1 default
+ *   - All three choice kinds must appear across the tour
+ */
+export function validateAgencyMoments(
+  moments: (AgencyMoment | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const present = moments.filter(Boolean) as AgencyMoment[];
+
+  if (present.length < 2) {
+    errors.push(
+      `Only ${present.length} agency moment(s) found. Minimum 2 required.`
+    );
+  }
+
+  const allKinds = new Set<AgencyChoiceKind>();
+
+  for (let i = 0; i < moments.length; i++) {
+    const m = moments[i];
+    if (!m) continue;
+
+    if (m.choices.length < 2 || m.choices.length > 3) {
+      errors.push(
+        `Stop ${i + 1} agency moment has ${m.choices.length} choices (need 2–3).`
+      );
+    }
+
+    const defaults = m.choices.filter(c => c.isDefault);
+    if (defaults.length !== 1) {
+      errors.push(
+        `Stop ${i + 1} agency moment has ${defaults.length} default(s) (need exactly 1).`
+      );
+    }
+
+    for (const c of m.choices) {
+      allKinds.add(c.kind);
+    }
+  }
+
+  if (present.length >= 2 && allKinds.size < AGENCY_CHOICE_KINDS.length) {
+    const missing = AGENCY_CHOICE_KINDS.filter(k => !allKinds.has(k));
+    errors.push(
+      `Choice kinds [${missing.join(", ")}] never appear. All three kinds should be offered across the tour.`
+    );
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
 /**
  * A single stop in a museum tour
  */
@@ -952,6 +1048,12 @@ export interface VisitPlanStop {
    * or rhetorical question (≤ 2 sentences).  20–30% of stops may have one.
    */
   guideAside?: GuideAside;
+
+  /**
+   * Optional agency moment — the guide offers the visitor a choice
+   * (go deeper / move on / shift theme).  At least 2 per tour.
+   */
+  agencyMoment?: AgencyMoment;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care

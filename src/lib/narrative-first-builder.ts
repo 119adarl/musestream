@@ -21,7 +21,7 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside } from "@/types/tour";
+import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside, AgencyMoment } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { VisitorPathProfile } from "./path-personalization";
 import { scoreExhibitForProfile, compressPathForTimeBudget, isDeepStop } from "./path-personalization";
@@ -162,6 +162,11 @@ export interface NarrativeStop {
    * Optional human aside (≤ 2 sentences, 20–30% of stops).
    */
   guideAside?: GuideAside;
+
+  /**
+   * Optional agency moment — visitor choice point (≥ 2 per tour).
+   */
+  agencyMoment?: AgencyMoment;
 
   /**
    * If true, this is a "deep" stop — full narration, extended time.
