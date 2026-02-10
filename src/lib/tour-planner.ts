@@ -22,7 +22,7 @@
 
 import type { Language } from "./i18n/languages";
 import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -7414,6 +7414,26 @@ export function planTour(
     const ngCount = finalStops.filter(s => s.negativeGuidance).length;
     console.log(
       `[TourPlanner] Negative guidance: ${ngCount}/${finalStops.length} stops have counterintuitive viewing directions.`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP VALIDATION: Emotional arc consistency
+  // ═══════════════════════════════════════════════════════════════════════
+  const arcResult = validateEmotionalArc(
+    finalStops.map(s => s.emotionalIntent),
+  );
+  if (!arcResult.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Emotional arc validation:\n` +
+      arcResult.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const curveStr = arcResult.curve.join(" → ");
+    console.log(
+      `[TourPlanner] Emotional arc: intensity curve [${curveStr}]. ` +
+      `Arc shape: ${arcResult.hasArcShape ? "✓" : "✗"}. ` +
+      `Ending earned: ${arcResult.endingEarned ? "✓" : "✗"}.`,
     );
   }
 

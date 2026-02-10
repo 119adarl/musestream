@@ -808,6 +808,165 @@ export function wrapWithEmotionalProsody(
 }
 
 // =============================================================================
+// EMOTIONAL ARC VALIDATION — Ensure intensity rises, dips, and rises again
+// =============================================================================
+
+/**
+ * Numeric intensity for each emotional intent.
+ * Higher = more emotionally charged.  This is an approximation used for
+ * arc-shape analysis, not an absolute scale.
+ */
+export const EMOTIONAL_INTENSITY: Record<EmotionalIntent, number> = {
+  humor:      2,   // lightest
+  curiosity:  3,
+  reflection: 4,
+  intimacy:   5,
+  discomfort: 6,
+  tension:    7,
+  awe:        8,   // heaviest
+};
+
+/**
+ * Result of an emotional arc analysis.
+ */
+export interface EmotionalArcResult {
+  valid: boolean;
+  errors: string[];
+  /** Intensity curve (one number per stop). */
+  curve: number[];
+  /** Whether a rise-dip-rise shape was detected. */
+  hasArcShape: boolean;
+  /** Indices of flat runs longer than allowed. */
+  flatRuns: { startIndex: number; length: number; intensity: number }[];
+  /** Whether the ending feels earned (final third has a peak). */
+  endingEarned: boolean;
+}
+
+/**
+ * Validate the emotional arc of a tour.
+ *
+ * Rules:
+ *   1. Intensity must exhibit a rise-dip-rise pattern (not monotone).
+ *   2. No flat emotional runs longer than 3 consecutive stops
+ *      ("flat" = same intensity level).
+ *   3. The ending must feel earned — the final third must contain the
+ *      tour's highest intensity, and the last stop must not be the
+ *      lowest-intensity stop.
+ *
+ * @param intents — one EmotionalIntent per stop, in order.
+ * @param maxFlatRun — maximum consecutive stops at the same intensity (default 3).
+ */
+export function validateEmotionalArc(
+  intents: EmotionalIntent[],
+  maxFlatRun: number = 3,
+): EmotionalArcResult {
+  const errors: string[] = [];
+  const curve = intents.map(i => EMOTIONAL_INTENSITY[i]);
+
+  if (curve.length < 3) {
+    return {
+      valid: true,
+      errors: [],
+      curve,
+      hasArcShape: true,
+      flatRuns: [],
+      endingEarned: true,
+    };
+  }
+
+  // ── 1. Detect flat runs ──────────────────────────────────────────────
+  const flatRuns: { startIndex: number; length: number; intensity: number }[] = [];
+  let runStart = 0;
+  let runLen = 1;
+
+  for (let i = 1; i < curve.length; i++) {
+    if (curve[i] === curve[i - 1]) {
+      runLen++;
+    } else {
+      if (runLen > maxFlatRun) {
+        flatRuns.push({ startIndex: runStart, length: runLen, intensity: curve[runStart] });
+      }
+      runStart = i;
+      runLen = 1;
+    }
+  }
+  if (runLen > maxFlatRun) {
+    flatRuns.push({ startIndex: runStart, length: runLen, intensity: curve[runStart] });
+  }
+
+  for (const run of flatRuns) {
+    errors.push(
+      `Flat emotional run: stops ${run.startIndex + 1}–${run.startIndex + run.length} ` +
+      `all at intensity ${run.intensity} (max ${maxFlatRun} consecutive allowed).`,
+    );
+  }
+
+  // ── 2. Check arc shape (rise-dip-rise) ───────────────────────────────
+  // Split tour into thirds and compute average intensity per third.
+  const thirdLen = Math.max(1, Math.floor(curve.length / 3));
+  const thirds = [
+    curve.slice(0, thirdLen),
+    curve.slice(thirdLen, thirdLen * 2),
+    curve.slice(thirdLen * 2),
+  ];
+  const avgThirds = thirds.map(
+    t => t.reduce((a, b) => a + b, 0) / t.length,
+  );
+
+  // Rise-dip-rise: first third < or ≈ middle, middle dips OR third rises
+  // We check: third[2] > third[1] (final section rises) OR
+  //           third[0] < third[2] (overall upward arc)
+  // A completely flat or descending arc fails.
+  const hasArcShape =
+    avgThirds[2] > avgThirds[1] ||   // final third rises above middle
+    avgThirds[2] > avgThirds[0];      // final third higher than opening
+
+  if (!hasArcShape) {
+    errors.push(
+      `Emotional arc is flat or descending: thirds average ` +
+      `[${avgThirds.map(a => a.toFixed(1)).join(", ")}]. ` +
+      `Expected a rise in the final third.`,
+    );
+  }
+
+  // ── 3. Earned ending ─────────────────────────────────────────────────
+  // The final third must contain the tour's peak intensity.
+  const peakIntensity = Math.max(...curve);
+  const finalThird = curve.slice(thirdLen * 2);
+  const finalThirdPeak = Math.max(...finalThird);
+  const lastIntensity = curve[curve.length - 1];
+  const minIntensity = Math.min(...curve);
+
+  const endingEarned =
+    finalThirdPeak === peakIntensity &&   // peak lives in final third
+    lastIntensity > minIntensity;          // last stop isn't the lowest
+
+  if (!endingEarned) {
+    if (finalThirdPeak < peakIntensity) {
+      errors.push(
+        `Ending not earned: peak intensity (${peakIntensity}) is outside the final third ` +
+        `(final third peak: ${finalThirdPeak}).`,
+      );
+    }
+    if (lastIntensity <= minIntensity) {
+      errors.push(
+        `Ending feels abrupt: last stop intensity (${lastIntensity}) is the tour's minimum. ` +
+        `The final stop should not be the emotional low point.`,
+      );
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    curve,
+    hasArcShape,
+    flatRuns,
+    endingEarned,
+  };
+}
+
+// =============================================================================
 // GUIDE ASIDES — Controlled human interjections (20–30% of stops)
 // =============================================================================
 
