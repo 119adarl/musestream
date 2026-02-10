@@ -974,6 +974,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           narrativeRole: narrativeStop.narrativeRole,
           narrativeRoleExplanation: narrativeStop.narrativeRoleExplanation || narrativeStop.narrativeRole,
           storyThreadLinks: narrativeStop.storyThreadLinks || [],
+          curiositySetup: (narrativeStop as any).curiositySetup,
           shortSpokenText: spokenContent.shortSpoken,
           walkingInstruction: transitionText,
           arrivalSpoken: arrivalText,

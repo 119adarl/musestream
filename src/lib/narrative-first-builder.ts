@@ -21,7 +21,7 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink } from "@/types/tour";
+import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { VisitorPathProfile } from "./path-personalization";
 import { scoreExhibitForProfile, compressPathForTimeBudget, isDeepStop } from "./path-personalization";
@@ -142,6 +142,11 @@ export interface NarrativeStop {
    * Assigned after all stops are planned.
    */
   storyThreadLinks: StopThreadLink[];
+
+  /**
+   * Curiosity setup — mystery, question, or tension planted at this stop.
+   */
+  curiositySetup?: CuriositySetup;
 
   /**
    * If true, this is a "deep" stop — full narration, extended time.

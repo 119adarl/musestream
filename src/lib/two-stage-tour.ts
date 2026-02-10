@@ -286,6 +286,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Story thread links
       storyThreadLinks: stop.storyThreadLinks || [],
 
+      // Curiosity setup
+      curiositySetup: stop.curiositySetup,
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",

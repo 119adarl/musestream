@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -414,6 +414,12 @@ export interface PlannedStop {
    * Assigned by the story-thread system after all stops are planned.
    */
   storyThreadLinks: StopThreadLink[];
+
+  /**
+   * Curiosity setup — a mystery, question, or tension planted at this stop.
+   * At least 40% of tour stops must have one.  The payoff may come later.
+   */
+  curiositySetup?: CuriositySetup;
   
   // Timing
   durationMin: number;
@@ -1329,6 +1335,272 @@ function assignStoryThreadLinks(
         });
       }
     }
+  }
+}
+
+// =============================================================================
+// CURIOSITY SETUP — Mystery / question / tension planted at stops
+// =============================================================================
+
+/**
+ * Templates for generating curiosity hooks.
+ *
+ * Each template targets a different trigger: visual anomaly, historical
+ * question, technique mystery, hidden detail, or artist intent.
+ * The guide deliberately withholds the explanation.
+ */
+const CURIOSITY_TEMPLATES: {
+  trigger: string;
+  templates: string[];
+  resolution: CuriosityResolution;
+}[] = [
+  {
+    trigger: "visual-anomaly",
+    templates: [
+      `There's something strange about this {element} — see if you can spot it before I say more.`,
+      `Look closely at the {element}. Something's off. We'll get to why in a moment.`,
+      `Most people walk past this without noticing, but there's a hidden detail in the {element} that changes everything.`,
+    ],
+    resolution: "same-stop",
+  },
+  {
+    trigger: "historical-question",
+    templates: [
+      `Why would {agent} commission something like this? The answer is more surprising than you'd think.`,
+      `This was considered scandalous when it was first shown. Can you guess why?`,
+      `When this was created, it was meant to deliver a message — but not the one you'd expect.`,
+    ],
+    resolution: "same-stop",
+  },
+  {
+    trigger: "deferred-mystery",
+    templates: [
+      `There's something about this figure — but we'll come back to that at our next stop.`,
+      `Keep this image in your mind. In a few minutes, you'll see why it matters.`,
+      `Remember this detail. It connects to something we'll encounter soon.`,
+      `I want you to notice the {element} here. Don't forget it — it reappears later in a way that might surprise you.`,
+    ],
+    resolution: "future-stop",
+  },
+  {
+    trigger: "technique-mystery",
+    templates: [
+      `How do you get {material} to look like that? The technique behind this is a story in itself.`,
+      `This looks simple, but the process of making it was anything but. Let me explain — slowly.`,
+      `The surface is deceiving. What you see took a method that most artists wouldn't attempt.`,
+    ],
+    resolution: "same-stop",
+  },
+  {
+    trigger: "open-question",
+    templates: [
+      `Scholars still argue about what this represents. I'll share the leading theory — but I'm not sure I agree.`,
+      `We don't actually know who made this. That mystery is part of its power.`,
+      `There's a debate about whether this was made as art or as something practical. What do you think?`,
+    ],
+    resolution: "open",
+  },
+  {
+    trigger: "artist-intent",
+    templates: [
+      `The artist left a clue here that wasn't discovered until decades later.`,
+      `There's a hidden self-portrait somewhere in this scene — see if you can find it.`,
+      `This was the last piece the artist ever made. The reason why might surprise you.`,
+    ],
+    resolution: "same-stop",
+  },
+];
+
+/**
+ * Detect element keywords from exhibit data for template substitution.
+ */
+function detectCuriosityElement(exhibit: ExhibitData): string {
+  const searchable = [
+    exhibit.visualDetails,
+    exhibit.description,
+    exhibit.significance,
+  ].filter(Boolean).join(" ").toLowerCase();
+
+  const elements = [
+    { pattern: /\b(hand|finger|gesture)\b/, word: "hands" },
+    { pattern: /\b(eye|gaze|stare|look)\b/, word: "gaze" },
+    { pattern: /\b(face|expression|smile)\b/, word: "expression" },
+    { pattern: /\b(color|colour|hue|palette)\b/, word: "colour palette" },
+    { pattern: /\b(background|horizon|sky|landscape)\b/, word: "background" },
+    { pattern: /\b(shadow|light|illumin|glow)\b/, word: "play of light" },
+    { pattern: /\b(symbol|motif|pattern|emblem)\b/, word: "symbols" },
+    { pattern: /\b(frame|border|edge)\b/, word: "frame" },
+    { pattern: /\b(texture|surface|brush|stroke)\b/, word: "texture" },
+    { pattern: /\b(figure|body|form|pose)\b/, word: "figure" },
+  ];
+
+  for (const { pattern, word } of elements) {
+    if (pattern.test(searchable)) return word;
+  }
+  return "composition";
+}
+
+/**
+ * Detect material/medium keywords for template substitution.
+ */
+function detectCuriosityMaterial(exhibit: ExhibitData): string {
+  const medium = (exhibit.medium || "").toLowerCase();
+  if (medium.includes("oil")) return "oil paint";
+  if (medium.includes("marble")) return "marble";
+  if (medium.includes("bronze")) return "bronze";
+  if (medium.includes("ceramic") || medium.includes("pottery")) return "clay";
+  if (medium.includes("wood")) return "wood";
+  if (medium.includes("gold") || medium.includes("silver")) return "metal";
+  if (medium.includes("watercolor")) return "watercolour";
+  if (medium.includes("fresco")) return "wet plaster";
+  if (medium.includes("stone")) return "stone";
+  return "this material";
+}
+
+/**
+ * Detect the agent (patron, artist, culture) for template substitution.
+ */
+function detectCuriosityAgent(exhibit: ExhibitData): string {
+  if (exhibit.artist) return exhibit.artist;
+  if (exhibit.culture) return `the ${exhibit.culture}`;
+  return "someone";
+}
+
+/**
+ * Decide whether a stop should get a curiosity setup.
+ *
+ * We target ≥ 40% of stops.  To distribute naturally:
+ *   - Orientation/cooldown stops rarely get curiosity setups
+ *   - Foreshadowing and contrast stops are natural fits
+ *   - Otherwise distribute probabilistically
+ */
+function shouldHaveCuriosity(
+  stopIndex: number,
+  totalStops: number,
+  phase: NarrativePhase,
+  narrativeRole: NarrativeRole,
+  currentCount: number,
+): boolean {
+  const minRequired = Math.ceil(totalStops * 0.4);
+  const remaining = totalStops - stopIndex;
+  const stillNeeded = minRequired - currentCount;
+
+  // Force if we're running out of stops to meet the 40% threshold
+  if (stillNeeded >= remaining) return true;
+
+  // Strong candidates
+  if (narrativeRole === "foreshadowing") return true;
+  if (narrativeRole === "contrast") return true;
+
+  // Orientation and cooldown are less natural for curiosity setups
+  if (narrativeRole === "orientation" || narrativeRole === "cooldown") return false;
+
+  // Probabilistic for others — rising and climax phases are good fits
+  if (phase === "rising") return stopIndex % 2 === 0;
+  if (phase === "climax") return stopIndex % 2 === 1;
+
+  // Fallback: every other stop
+  return stopIndex % 2 === 0;
+}
+
+/**
+ * Pick a curiosity template group based on exhibit content.
+ */
+function pickCuriosityTrigger(
+  exhibit: ExhibitData,
+  stopIndex: number,
+  totalStops: number,
+): typeof CURIOSITY_TEMPLATES[number] {
+  const searchable = [
+    exhibit.description,
+    exhibit.significance,
+    exhibit.visualDetails,
+  ].filter(Boolean).join(" ").toLowerCase();
+
+  // Prefer deferred-mystery for early stops (payoff comes later)
+  if (stopIndex < totalStops * 0.4) {
+    const deferred = CURIOSITY_TEMPLATES.find(t => t.trigger === "deferred-mystery");
+    if (deferred) return deferred;
+  }
+
+  // Content-based matching
+  if (/\b(scandal|controversy|radical|forbidden|shock)\b/.test(searchable)) {
+    return CURIOSITY_TEMPLATES.find(t => t.trigger === "historical-question")!;
+  }
+  if (/\b(technique|method|process|craft|skill)\b/.test(searchable)) {
+    return CURIOSITY_TEMPLATES.find(t => t.trigger === "technique-mystery")!;
+  }
+  if (/\b(debate|unknown|mystery|disputed|anonymous)\b/.test(searchable)) {
+    return CURIOSITY_TEMPLATES.find(t => t.trigger === "open-question")!;
+  }
+  if (/\b(hidden|secret|clue|discover|reveal)\b/.test(searchable)) {
+    return CURIOSITY_TEMPLATES.find(t => t.trigger === "artist-intent")!;
+  }
+  if (/\b(hand|eye|face|shadow|light|figure|strange|odd|unusual)\b/.test(searchable)) {
+    return CURIOSITY_TEMPLATES.find(t => t.trigger === "visual-anomaly")!;
+  }
+
+  // Default: rotate through triggers
+  return CURIOSITY_TEMPLATES[stopIndex % CURIOSITY_TEMPLATES.length];
+}
+
+/**
+ * Generate a CuriositySetup for a stop.
+ */
+function generateCuriositySetup(
+  exhibit: ExhibitData,
+  stopIndex: number,
+  totalStops: number,
+): CuriositySetup {
+  const group = pickCuriosityTrigger(exhibit, stopIndex, totalStops);
+  const template = group.templates[Math.floor(Math.random() * group.templates.length)];
+
+  const element = detectCuriosityElement(exhibit);
+  const material = detectCuriosityMaterial(exhibit);
+  const agent = detectCuriosityAgent(exhibit);
+
+  const hook = template
+    .replace(/{element}/g, element)
+    .replace(/{material}/g, material)
+    .replace(/{agent}/g, agent);
+
+  const setup: CuriositySetup = {
+    hook,
+    resolution: group.resolution,
+  };
+
+  // For future-stop resolutions, we'll assign payoffAtStopOrder in a second pass
+  // once all stops are planned (see assignCuriosityPayoffs).
+  return setup;
+}
+
+/**
+ * Second pass: wire up deferred curiosity payoffs.
+ * For each stop with resolution === "future-stop", assign a target stop
+ * and generate the payoff callback text.
+ */
+function assignCuriosityPayoffs(stops: PlannedStop[]): void {
+  for (let i = 0; i < stops.length; i++) {
+    const cs = stops[i].curiositySetup;
+    if (!cs || cs.resolution !== "future-stop") continue;
+
+    // Pick a future stop (2-3 stops ahead, or the last available)
+    const targetIdx = Math.min(i + 2 + Math.floor(Math.random() * 2), stops.length - 1);
+    if (targetIdx <= i) continue; // safety
+
+    cs.payoffAtStopOrder = targetIdx + 1; // 1-indexed
+
+    // Generate payoff callback text
+    const sourceTitle = stops[i].exhibit.title;
+    const sourceGallery = stops[i].exhibit.galleryLocation || stops[i].exhibit.department || "earlier";
+
+    const payoffTemplates = [
+      `Remember what I pointed out at "${sourceTitle}" in ${sourceGallery}? Here's the payoff.`,
+      `Earlier, at "${sourceTitle}", I asked you to keep something in mind. Now you can see why.`,
+      `That mystery from "${sourceTitle}"? This is where it connects.`,
+      `I told you we'd come back to "${sourceTitle}". Look at this — the thread continues.`,
+    ];
+    cs.payoffText = payoffTemplates[Math.floor(Math.random() * payoffTemplates.length)];
   }
 }
 
@@ -4010,6 +4282,13 @@ export function planTour(
       phase, exhibit, theme.id, i, selectedExhibits.length,
     );
 
+    // ── Curiosity setup (mystery / question / tension) ────────────────
+    let curiositySetup: CuriositySetup | undefined;
+    const curiosityCount = plannedStops.filter(s => s.curiositySetup).length;
+    if (shouldHaveCuriosity(i, selectedExhibits.length, phase, assignedRole, curiosityCount)) {
+      curiositySetup = generateCuriositySetup(exhibit, i, selectedExhibits.length);
+    }
+
     const plannedStop: PlannedStop = {
       order: i + 1,
       phase,
@@ -4035,6 +4314,7 @@ export function planTour(
       climaxContext,
       walkingCommentary,
       storyThreadLinks: [],  // Assigned later by assignStoryThreadLinks()
+      curiositySetup,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -4152,6 +4432,26 @@ export function planTour(
       })
       .join(", ");
     console.log(`[TourPlanner] Story threads assigned: ${threadSummary}`);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // CURIOSITY PAYOFFS — Wire deferred curiosity setups to their target stops
+  // ═══════════════════════════════════════════════════════════════════════
+  assignCuriosityPayoffs(finalStops);
+
+  const curiosityValidation = validateCuriositySetups(finalStops);
+  if (!curiosityValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Curiosity setup validation:\n` +
+      curiosityValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const csCount = finalStops.filter(s => s.curiositySetup).length;
+    const deferred = finalStops.filter(s => s.curiositySetup?.resolution === "future-stop").length;
+    console.log(
+      `[TourPlanner] Curiosity setups: ${csCount}/${finalStops.length} stops ` +
+      `(${Math.round(csCount / finalStops.length * 100)}%), ${deferred} deferred.`,
+    );
   }
 
   // ── Generate the orientation step ────────────────────────────────────

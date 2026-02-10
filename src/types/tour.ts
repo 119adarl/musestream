@@ -503,6 +503,100 @@ export function validateStoryThreads(
   return { valid: errors.length === 0, errors };
 }
 
+// =============================================================================
+// CURIOSITY SETUP — Mystery / question / tension planted at a stop
+// =============================================================================
+
+/**
+ * Where the curiosity is resolved.
+ *   - "same-stop"   — the guide reveals the answer later in this stop's narration
+ *   - "future-stop" — the payoff comes at a later stop (deferred tension)
+ *   - "open"        — left as an open question for the visitor to ponder
+ */
+export type CuriosityResolution = "same-stop" | "future-stop" | "open";
+
+/**
+ * A curiosity setup introduces a mystery, question, or tension that
+ * hooks the visitor's attention and avoids immediate resolution.
+ *
+ * At least 40% of stops must have a curiositySetup.
+ *
+ * Examples:
+ *   - "There's something strange about this figure — but we'll come back to that."
+ *   - "Why would a wealthy patron commission a painting of a beggar?"
+ *   - "Look closely at the left hand. Something's off."
+ */
+export interface CuriositySetup {
+  /**
+   * The spoken hook — a mystery, question, or tension.
+   * Must NOT immediately resolve.  Language should tease, not explain.
+   */
+  hook: string;
+
+  /**
+   * Where/when the resolution happens.
+   */
+  resolution: CuriosityResolution;
+
+  /**
+   * For "future-stop": which stop order (1-indexed) will provide the payoff.
+   * Undefined for "same-stop" and "open".
+   */
+  payoffAtStopOrder?: number;
+
+  /**
+   * For "future-stop": the callback phrase spoken at the payoff stop.
+   * E.g. "Remember that strange hand position? Here's why…"
+   */
+  payoffText?: string;
+}
+
+/**
+ * Validate that curiosity setups meet the 40% minimum and structural rules.
+ */
+export function validateCuriositySetups(
+  stops: { curiositySetup?: CuriositySetup }[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const totalStops = stops.length;
+  const stopsWithSetup = stops.filter(s => s.curiositySetup).length;
+  const minRequired = Math.ceil(totalStops * 0.4);
+
+  if (stopsWithSetup < minRequired) {
+    errors.push(
+      `Only ${stopsWithSetup}/${totalStops} stops have a curiosity setup ` +
+      `(need ≥ 40% = ${minRequired}).`
+    );
+  }
+
+  for (let i = 0; i < stops.length; i++) {
+    const cs = stops[i].curiositySetup;
+    if (!cs) continue;
+
+    // Hook must be substantial
+    if (!cs.hook || cs.hook.trim().length < 15) {
+      errors.push(
+        `Stop ${i + 1}: curiosity hook is too short (${cs.hook?.length ?? 0} chars, need ≥ 15).`
+      );
+    }
+
+    // Future-stop payoffs must reference a later stop
+    if (cs.resolution === "future-stop") {
+      if (cs.payoffAtStopOrder == null) {
+        errors.push(
+          `Stop ${i + 1}: resolution is "future-stop" but payoffAtStopOrder is missing.`
+        );
+      } else if (cs.payoffAtStopOrder <= i + 1) {
+        errors.push(
+          `Stop ${i + 1}: payoffAtStopOrder (${cs.payoffAtStopOrder}) must be a later stop.`
+        );
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
 /**
  * A single stop in a museum tour
  */
@@ -537,6 +631,13 @@ export interface VisitPlanStop {
    * Callbacks must reference an earlier stop where the thread was introduced.
    */
   storyThreadLinks?: StopThreadLink[];
+
+  /**
+   * Curiosity setup — a mystery, question, or tension planted at this stop.
+   * At least 40% of tour stops must have one.
+   * The resolution may come later in the same stop, a future stop, or be left open.
+   */
+  curiositySetup?: CuriositySetup;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care
