@@ -61,7 +61,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<IngestRes
     const body = await request.json() as IngestRequest;
     const { museumId, forceRefresh = false } = body;
     
-    if (!museumId) {
+    if (!museumId || typeof museumId !== "string" || museumId.length > 100
+        || !/^[a-zA-Z0-9_-]+$/.test(museumId)) {
       return NextResponse.json(
         {
           success: false,

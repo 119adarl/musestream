@@ -162,6 +162,27 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
   const rateLimited = checkRateLimit(request, RATE_LIMIT_TOUR_GENERATE);
   if (rateLimited) return rateLimited as NextResponse<GenerateTourResponse>;
 
+  // ── SECURITY: Cap total tours per visitor to prevent DB bloat ──
+  // A patient attacker could generate 720 tours/day even within rate limits.
+  const visitorId = request.headers.get("x-visitor-id");
+  if (visitorId) {
+    const MAX_TOURS_PER_VISITOR = 50;
+    const tourCount = await prisma.visitPlan.count({
+      where: {
+        sessions: { some: { visitorId } },
+      },
+    });
+    if (tourCount >= MAX_TOURS_PER_VISITOR) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Tour generation limit reached. Please contact support.",
+        } as GenerateTourResponse,
+        { status: 429 },
+      );
+    }
+  }
+
   // ── Pipeline step tracker ──
   let currentStep: PipelineStep = "preferences_received";
 
