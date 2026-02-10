@@ -563,9 +563,18 @@ function VisitContent() {
     const signatureText = visitPlan.guideSignatureText;
 
     if (conclusionText) {
-      // Build the closing sequence
+      // Build the closing sequence — like a human guide's farewell.
+      // Audio guides end with "please return the device." We end with
+      // a personal closing + an invitation for final questions.
       const closingSegments = [conclusionText];
       if (afterText) closingSegments.push(afterText);
+      // Final Q&A invitation — human guides always offer this
+      const finalQA: Record<string, string> = {
+        en: "Before I let you go — any last questions about what we saw today?",
+        es: "Antes de despedirme — ¿alguna última pregunta sobre lo que vimos hoy?",
+        he: "לפני שנפרד — יש שאלות אחרונות על מה שראינו היום?",
+      };
+      closingSegments.push(finalQA[language as string] || finalQA.en);
       if (signatureText) closingSegments.push(signatureText);
       
       // Update narration text for text-only mode
