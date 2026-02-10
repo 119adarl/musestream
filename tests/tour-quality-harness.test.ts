@@ -507,6 +507,7 @@ function makeScriptedStop(
     rhythmProfile: "standard" as any,
     memoryAnchor: { anchor: "Think of this room as a conversation frozen mid-sentence." },
     existentialContext: { whyStillMatters: "We keep coming back to this because the question it asks hasn't been answered yet." },
+    temporalModulation: { scale: "compress" as any, spokenCue: "Five hundred years collapse into this one look." },
     transitionFromPrevious: order > 1
       ? "The thread from what we just saw continues here, but with a twist."
       : undefined,

@@ -1239,6 +1239,110 @@ export function validateExistentialContext(
 }
 
 // =============================================================================
+// TEMPORAL MODULATION — Compressing centuries or stretching a single second
+// =============================================================================
+
+/**
+ * The temporal "lens" used at a stop:
+ *   - `compress`: collapse a long span (decades, centuries) into one vivid moment
+ *   - `stretch`:  slow down and magnify a single second, gesture, or brushstroke
+ *   - `juxtapose`: place two distant time points side by side for contrast
+ */
+export type TemporalScale = "compress" | "stretch" | "juxtapose";
+
+export const TEMPORAL_SCALES: readonly TemporalScale[] = [
+  "compress",
+  "stretch",
+  "juxtapose",
+] as const;
+
+/**
+ * Temporal modulation for a single stop.  The guide explicitly cues a
+ * time-shift in narration, either compressing centuries into one look
+ * or stretching a single gesture into a full story.
+ *
+ * Rules:
+ *   - Every stop MUST have a temporalModulation
+ *   - spokenCue ≥ 20 chars (vivid, not generic)
+ *   - Tour must use at least 2 distinct temporal scales
+ *   - No more than 3 consecutive stops with the same scale
+ */
+export interface TemporalModulation {
+  /** Which temporal lens this stop uses. */
+  scale: TemporalScale;
+  /**
+   * The spoken narration fragment that cues the time shift.
+   * e.g. "Five hundred years collapse into this one look."
+   */
+  spokenCue: string;
+  /**
+   * Optional: approximate time span being referenced, for context.
+   * e.g. "1503–2024", "a single heartbeat", "three dynasties"
+   */
+  timeSpan?: string;
+}
+
+/**
+ * Validate temporal modulation across a tour.
+ *   - Every stop must have one with a spokenCue ≥ 20 chars
+ *   - At least 2 distinct scales used across the tour
+ *   - No more than 3 consecutive stops with the same scale
+ */
+export function validateTemporalModulation(
+  modulations: (TemporalModulation | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const MIN_CUE_LENGTH = 20;
+
+  const scalesUsed = new Set<TemporalScale>();
+  let consecutiveCount = 1;
+  let lastScale: TemporalScale | undefined;
+
+  for (let i = 0; i < modulations.length; i++) {
+    const m = modulations[i];
+    if (!m) {
+      errors.push(`Stop ${i + 1}: temporalModulation is missing.`);
+      lastScale = undefined;
+      consecutiveCount = 1;
+      continue;
+    }
+
+    if (!TEMPORAL_SCALES.includes(m.scale)) {
+      errors.push(`Stop ${i + 1}: invalid temporal scale "${m.scale}".`);
+    } else {
+      scalesUsed.add(m.scale);
+    }
+
+    if (!m.spokenCue || m.spokenCue.trim().length < MIN_CUE_LENGTH) {
+      errors.push(
+        `Stop ${i + 1}: spokenCue is missing or too short (need ≥ ${MIN_CUE_LENGTH} chars).`,
+      );
+    }
+
+    // Consecutive check
+    if (m.scale === lastScale) {
+      consecutiveCount++;
+      if (consecutiveCount > 3) {
+        errors.push(
+          `Stop ${i + 1}: ${consecutiveCount} consecutive "${m.scale}" stops (max 3).`,
+        );
+      }
+    } else {
+      consecutiveCount = 1;
+    }
+    lastScale = m.scale;
+  }
+
+  if (scalesUsed.size < 2) {
+    errors.push(
+      `Tour uses only ${scalesUsed.size} temporal scale(s) (need ≥ 2 distinct).`,
+    );
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // CONTRAST STOPS — Less-famous works intentionally paired with famous ones
 // =============================================================================
 
@@ -1643,6 +1747,13 @@ export interface VisitPlanStop {
    * across the tour.  Prevents pure description without purpose.
    */
   existentialContext: ExistentialContext;
+
+  /**
+   * REQUIRED: Temporal modulation — how the guide manipulates the sense of
+   * time at this stop (compress centuries, stretch a second, juxtapose eras).
+   * Includes a spoken cue that explicitly signals the time shift.
+   */
+  temporalModulation: TemporalModulation;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care

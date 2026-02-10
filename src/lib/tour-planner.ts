@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -555,6 +555,12 @@ export interface PlannedStop {
    * why-then, why-still-matters.  Prevents description without purpose.
    */
   existentialContext: ExistentialContext;
+
+  /**
+   * REQUIRED: Temporal modulation — how the guide manipulates time
+   * (compress centuries, stretch a second, juxtapose eras).
+   */
+  temporalModulation: TemporalModulation;
   
   // Timing
   durationMin: number;
@@ -2346,6 +2352,163 @@ function repairExistentialCoverage(
     const tpl = fallback[bestIdx % fallback.length];
     (stops[bestIdx].existentialContext as any)[field] = fill(tpl, stops[bestIdx].exhibit);
   }
+}
+
+// =============================================================================
+// TEMPORAL MODULATION — Compressing centuries or stretching a single second
+// =============================================================================
+
+/**
+ * Content signals that suggest a "compress" lens — vast spans collapsed
+ * into a single moment.
+ */
+const COMPRESS_DETECTORS: RegExp[] = [
+  /\b(centur|millennium|dynasty|era|epoch|generation|ancient|medieval|civiliz)\b/i,
+  /\b(tradition|lineage|heritage|legacy|endur|surviv|persist)\b/i,
+  /\b(\d{3,4})\s*[-–]\s*(\d{3,4})/,  // date ranges spanning centuries
+];
+
+/**
+ * Content signals that suggest a "stretch" lens — a single gesture or
+ * second magnified into a full story.
+ */
+const STRETCH_DETECTORS: RegExp[] = [
+  /\b(gesture|brushstroke|glance|touch|fold|crack|drip|stitch|chisel)\b/i,
+  /\b(moment|instant|second|breath|pause|frozen|still|capture)\b/i,
+  /\b(detail|close-up|miniature|tiny|subtle|barely|almost)\b/i,
+];
+
+/**
+ * Spoken cue templates per scale, with {title}, {artist}, {period},
+ * {timeSpan} placeholders.
+ */
+const TEMPORAL_CUE_TEMPLATES: Record<TemporalScale, string[]> = {
+  compress: [
+    "Five hundred years collapse into this one look.",
+    "Everything that happened between {timeSpan} — all of it funnels into what you're seeing right now.",
+    "Centuries of {period} thinking, compressed into a single surface.",
+    "Imagine folding {timeSpan} into an envelope small enough to hold in your hand — that's this.",
+    "Whole dynasties rose and fell while this idea took shape. And here it is, in one room.",
+    "This carries the weight of {timeSpan}. You're looking at compressed time.",
+  ],
+  stretch: [
+    "Slow down here. This one brushstroke — just this one — took a decision that changed everything.",
+    "Forget the whole painting for a moment. Just look at the hand. That gesture is a story by itself.",
+    "There's a single second frozen here — and it has more to say than some entire galleries.",
+    "This detail is so small most people never see it. But once you do, you can't unsee it.",
+    "The artist paused right here. You can feel the hesitation. That pause is the whole point.",
+    "One breath. That's all this captures — but it's the most honest breath in the room.",
+  ],
+  juxtapose: [
+    "Stand here and you're in two centuries at once. The {period} made this, but right now it's talking to you.",
+    "This was made in a world that looks nothing like ours — and yet the feeling hasn't moved an inch.",
+    "Then and now, side by side. The gap is smaller than you'd think.",
+    "Put {timeSpan} next to today — the difference isn't as big as the label makes it sound.",
+    "The artist couldn't have imagined you standing here. And yet they made this for exactly this moment.",
+    "Two timelines collide in front of this piece. Neither one wins.",
+  ],
+};
+
+/**
+ * Time-span descriptions derived from exhibit dates/periods.
+ */
+function deriveTimeSpan(exhibit: ExhibitData): string {
+  if (exhibit.date) {
+    // Try to detect a range like "1503-1519"
+    const rangeMatch = exhibit.date.match(/(\d{3,4})\s*[-–]\s*(\d{3,4})/);
+    if (rangeMatch) return `${rangeMatch[1]}–${rangeMatch[2]}`;
+    // Single date — span to present
+    const yearMatch = exhibit.date.match(/(\d{3,4})/);
+    if (yearMatch) {
+      const year = parseInt(yearMatch[1], 10);
+      if (year < 1900) return `${year} to today`;
+    }
+    return exhibit.date;
+  }
+  if (exhibit.period) return `the ${exhibit.period}`;
+  return "centuries";
+}
+
+/**
+ * Choose the best temporal scale for an exhibit.
+ */
+function chooseTemporalScale(
+  exhibit: ExhibitData,
+  stopIndex: number,
+  totalStops: number,
+  prevScale: TemporalScale | undefined,
+  consecutiveCount: number,
+): TemporalScale {
+  const corpus = [
+    exhibit.description,
+    exhibit.significance,
+    exhibit.visualDetails,
+    exhibit.artistBio,
+    exhibit.period,
+    exhibit.date,
+    exhibit.medium,
+  ].filter(Boolean).join(" ");
+
+  // Score each scale by content affinity
+  const scores: Record<TemporalScale, number> = { compress: 0, stretch: 0, juxtapose: 0 };
+
+  for (const re of COMPRESS_DETECTORS) {
+    if (re.test(corpus)) scores.compress += 2;
+  }
+  for (const re of STRETCH_DETECTORS) {
+    if (re.test(corpus)) scores.stretch += 2;
+  }
+
+  // Juxtapose works well for the second half of tours and when dates exist
+  if (exhibit.date && stopIndex >= totalStops / 2) scores.juxtapose += 2;
+  if (exhibit.period) scores.juxtapose += 1;
+
+  // Break ties with variety: avoid more than 3 consecutive same scale
+  if (prevScale && consecutiveCount >= 2) {
+    scores[prevScale] -= 3; // strongly discourage a 4th repeat
+  }
+  // Mild variety bonus
+  if (prevScale) {
+    for (const s of TEMPORAL_SCALES) {
+      if (s !== prevScale) scores[s] += 1;
+    }
+  }
+
+  // Pick highest scoring
+  let best: TemporalScale = "compress";
+  let bestScore = -Infinity;
+  for (const s of TEMPORAL_SCALES) {
+    if (scores[s] > bestScore) {
+      bestScore = scores[s];
+      best = s;
+    }
+  }
+
+  return best;
+}
+
+/**
+ * Generate a temporal modulation for a stop.
+ */
+function generateTemporalModulation(
+  exhibit: ExhibitData,
+  stopIndex: number,
+  totalStops: number,
+  prevScale: TemporalScale | undefined,
+  consecutiveCount: number,
+): TemporalModulation {
+  const scale = chooseTemporalScale(exhibit, stopIndex, totalStops, prevScale, consecutiveCount);
+  const timeSpan = deriveTimeSpan(exhibit);
+
+  const pool = TEMPORAL_CUE_TEMPLATES[scale];
+  const raw = pool[(stopIndex * 11 + 3) % pool.length];
+  const spokenCue = raw
+    .replace(/\{title\}/g, exhibit.title || "this piece")
+    .replace(/\{artist\}/g, exhibit.artist || "the artist")
+    .replace(/\{period\}/g, exhibit.period || "its era")
+    .replace(/\{timeSpan\}/g, timeSpan);
+
+  return { scale, spokenCue, timeSpan };
 }
 
 // =============================================================================
@@ -6114,6 +6277,10 @@ export function planTour(
   // Identify contrast stop pairs (≥ 1 per tour)
   const contrastPairs = identifyContrastStops(selectedExhibits);
   const contrastIndices = new Set(contrastPairs.map(p => p.contrastIndex));
+
+  // Temporal modulation tracking (for variety enforcement)
+  let prevTemporalScale: TemporalScale | undefined;
+  let temporalConsecutiveCount = 0;
   
   for (let i = 0; i < selectedExhibits.length; i++) {
     const exhibit = selectedExhibits[i];
@@ -6326,6 +6493,18 @@ export function planTour(
       curiositySetup = generateCuriositySetup(exhibit, i, selectedExhibits.length);
     }
 
+    // ── Temporal modulation ───────────────────────────────────────────
+    const temporalMod = generateTemporalModulation(
+      exhibit, i, selectedExhibits.length,
+      prevTemporalScale, temporalConsecutiveCount,
+    );
+    if (temporalMod.scale === prevTemporalScale) {
+      temporalConsecutiveCount++;
+    } else {
+      temporalConsecutiveCount = 1;
+    }
+    prevTemporalScale = temporalMod.scale;
+
     const plannedStop: PlannedStop = {
       order: i + 1,
       phase,
@@ -6362,6 +6541,7 @@ export function planTour(
       contrastStop,
       memoryAnchor: generateMemoryAnchor(exhibit, i),
       existentialContext: generateExistentialContext(exhibit, i, selectedExhibits.length),
+      temporalModulation: temporalMod,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -6785,6 +6965,31 @@ export function planTour(
     }).join("; ");
     console.log(
       `[TourPlanner] Existential context: all stops framed. ${questionsPerStop}`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP VALIDATION: Temporal modulation
+  // ═══════════════════════════════════════════════════════════════════════
+  const temporalValidation = validateTemporalModulation(
+    finalStops.map(s => s.temporalModulation),
+  );
+  if (!temporalValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Temporal modulation validation:\n` +
+      temporalValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const scaleCounts: Record<string, number> = {};
+    for (const s of finalStops) {
+      const sc = s.temporalModulation.scale;
+      scaleCounts[sc] = (scaleCounts[sc] || 0) + 1;
+    }
+    const breakdown = Object.entries(scaleCounts)
+      .map(([k, v]) => `${k}: ${v}`)
+      .join(", ");
+    console.log(
+      `[TourPlanner] Temporal modulation: ${breakdown}.`,
     );
   }
 

@@ -322,6 +322,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Existential context
       existentialContext: stop.existentialContext,
 
+      // Temporal modulation
+      temporalModulation: stop.temporalModulation,
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",
