@@ -803,6 +803,34 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
 
         await playAudioFromBase64(data.audio, data.audioFormat);
         setState("ready");
+
+        // ── Prefetch next stop's TTS (fire-and-forget) ──────────────
+        // Warm the TTS cache while the visitor is still at this stop.
+        // This eliminates the 3-5s delay when advancing on slow WiFi.
+        const nextIdx = currentStopIndex + 1;
+        const nextStopForPrefetch = visitPlan?.stops[nextIdx];
+        if (nextStopForPrefetch) {
+          const nextText =
+            (nextStopForPrefetch as any).narrative?.spokenNarration
+            || nextStopForPrefetch.shortSpokenText
+            || "";
+          if (nextText.trim()) {
+            fetch("/api/voice/tts", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                text: nextText.substring(0, 3000),
+                language,
+                voiceStyle,
+                pacing,
+                stopId: nextStopForPrefetch.id,
+                usePremium: true,
+                guideCharacter: guideCharacter || undefined,
+              }),
+            }).catch(() => { /* prefetch failure is fine */ });
+          }
+        }
+
         return;
       }
 
