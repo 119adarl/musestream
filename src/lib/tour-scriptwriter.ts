@@ -420,6 +420,20 @@ const TEXTBOOK_REPLACEMENTS: [RegExp, string][] = [
   // Citation-style parentheticals → conversational
   [/\((?:born|b\.)\s*\d{4}[^)]*\)/gi, ""],  // strip "(born 1452–1519)"
   [/\((?:circa|ca?\.)\s*\d{4}[^)]*\)/gi, ""], // strip "(ca. 1503)"
+
+  // LLM-favourite academic words → plain conversational
+  [/\bepitomizes\b/gi,                  "shows"],
+  [/\bembodies\b/gi,                    "captures"],
+  [/\btranscends\b/gi,                  "goes beyond"],
+  [/\bjuxtaposition\b/gi,              "contrast"],
+  [/\bjuxtaposes\b/gi,                 "puts side by side"],
+  [/\bparadigm\b/gi,                   "way of thinking"],
+  [/\bpivotal\b/gi,                    "key"],
+  [/\bfacilitate\b/gi,                 "help"],
+  [/\butilize\b/gi,                    "use"],
+  [/\beveryday vernacular\b/gi,        "everyday speech"],
+  [/\baesthetic sensibility\b/gi,      "sense of beauty"],
+  [/\bvisual lexicon\b/gi,             "visual language"],
 ];
 
 // ---------------------------------------------------------------------------
