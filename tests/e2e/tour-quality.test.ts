@@ -358,7 +358,7 @@ async function runTourQualityTest(): Promise<TestResult[]> {
         stop.guideScriptSSML,
         stop.vividDetail,
         stop.humanConnection,
-        stop.narrativeRole,
+        stop.narrativeRoleExplanation || stop.narrativeRole,
       ].filter(Boolean).join(" ");
       
       const check = containsHumanPhrase(allText);

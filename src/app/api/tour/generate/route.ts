@@ -703,7 +703,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         engagementStyle: resolvedEngagement,
         durationMinutes: duration,
         firstStopTitle: firstStop.exhibit.title,
-        firstStopReason: firstStop.narrativeRole,
+        firstStopReason: firstStop.narrativeRoleExplanation || firstStop.narrativeRole,
         totalStops: narrativeTour.stops.length,
         language: (tourLanguage || "en") as Language,
       });
@@ -971,6 +971,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           title: exhibit.title,
           sectionHint: sectionName,
           durationMin,
+          narrativeRole: narrativeStop.narrativeRole,
+          narrativeRoleExplanation: narrativeStop.narrativeRoleExplanation || narrativeStop.narrativeRole,
           shortSpokenText: spokenContent.shortSpoken,
           walkingInstruction: transitionText,
           arrivalSpoken: arrivalText,
@@ -980,7 +982,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           dataProvenance,
           provenanceInfo,
           narrative: {
-            whyThisStopMatters: `${narrativeStop.narrativeRole}. ${spokenContent.arrivalSpoken || ""}`,
+            whyThisStopMatters: `${narrativeStop.narrativeRoleExplanation || narrativeStop.narrativeRole}. ${spokenContent.arrivalSpoken || ""}`,
             whatToNotice: spokenContent.lookAtSpoken,
             humanStory: spokenContent.contextSpoken,
             emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",

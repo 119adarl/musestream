@@ -21,7 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone } from "@/types/tour";
+import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { VisitorPathProfile } from "./path-personalization";
 import { scoreExhibitForProfile, compressPathForTimeBudget, isDeepStop } from "./path-personalization";
 import { detectDecisionSignals, type DecisionLanguageResult } from "./guide-decision-language";
@@ -97,8 +98,10 @@ export interface NarrativeStop {
   phase: NarrativePhase;
   /** Order in the tour (1-indexed) */
   order: number;
-  /** Why this stop matters in the narrative */
-  narrativeRole: string;
+  /** Typed narrative purpose of this stop in the tour arc */
+  narrativeRole: NarrativeRole;
+  /** Human-readable explanation of the role */
+  narrativeRoleExplanation: string;
   /** Transition FROM the previous stop (how we got here) */
   transitionFrom?: string;
   /** Transition TO the next stop (where we're going) */
@@ -1506,9 +1509,12 @@ export function buildNarrativeFirstTour(
     const emotionalTone = getPhaseEmotionalTone(assignedPhase);
     
     // Build narrative role — warm-ups get special roles
-    const narrativeRole = isWarmUp
+    const narrativeRoleExplanation = isWarmUp
       ? getWarmUpNarrativeRole(entry.exhibit, index, language)
       : getSpineAwareNarrativeRole(entry.exhibit, assignedPhase, spine, language);
+    const narrativeRole: NarrativeRole = assignNarrativeRoleFromPhase(
+      assignedPhase, index, selected.length,
+    );
 
     // Warm-up guidance for spoken-content generation
     const warmUpIdx = isWarmUp ? warmUpPicks.findIndex(w => w.exhibit.id === entry.exhibit.id) : -1;
@@ -1533,6 +1539,7 @@ export function buildNarrativeFirstTour(
       phase: assignedPhase,
       order: index + 1,
       narrativeRole,
+      narrativeRoleExplanation,
       emotionalTone,
       conflict,
       isWarmUp,
@@ -1866,6 +1873,32 @@ function getWarmUpNarrativeRole(
     he: `חימום: מציג את האנשים והמנטליות מאחורי האוסף דרך "${exhibit.title}" — בונה אמפתיה לפני השמות הגדולים`,
   };
   return roles[language];
+}
+
+// =============================================================================
+// NARRATIVE ROLE ASSIGNMENT (typed)
+// =============================================================================
+
+/**
+ * Map NarrativePhase + position → typed NarrativeRole.
+ * Same logic as tour-planner's assignNarrativeRole but without exhibit data.
+ */
+function assignNarrativeRoleFromPhase(
+  phase: NarrativePhase,
+  stopIndex: number,
+  totalStops: number,
+): NarrativeRole {
+  const isFirst = stopIndex === 0;
+  const isLast = stopIndex === totalStops - 1;
+  const inFinalThird = stopIndex >= Math.floor(totalStops * (2 / 3));
+
+  if (isFirst) return "orientation";
+  if (isLast) return "cooldown";
+  if (phase === "climax" && inFinalThird) return "emotional-peak";
+  if (phase === "reflection") return "synthesis";
+  if (stopIndex === 1) return "foreshadowing";
+  if (stopIndex % 3 === 0) return "contrast";
+  return "deep-dive";
 }
 
 // =============================================================================

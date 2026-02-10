@@ -21,7 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -350,7 +351,8 @@ export interface PlannedStop {
   exhibit: ExhibitData;
   
   // Narrative planning
-  narrativeRole: string;       // Why this stop is here in the narrative
+  narrativeRole: NarrativeRole;       // Typed narrative purpose of this stop
+  narrativeRoleExplanation: string;   // Human-readable reason for the role
   transitionFromPrevious?: string;  // How we got here from the previous stop
   transitionToNext?: string;   // Hint about what's coming next
   emotionalTone: EmotionalTone;
@@ -869,20 +871,184 @@ function getPhaseEmotionalTone(phase: NarrativePhase): EmotionalTone {
 }
 
 /**
- * Generate narrative role description based on phase
+ * Assign a typed NarrativeRole and a human-readable explanation.
+ *
+ * The mapping from NarrativePhase → NarrativeRole is NOT 1-to-1.
+ * Multiple rising-phase stops may receive different roles (foreshadowing,
+ * deep-dive, contrast) depending on their content and position.
+ */
+function assignNarrativeRole(
+  phase: NarrativePhase,
+  exhibit: ExhibitData,
+  _themeId: string,
+  stopIndex: number,
+  totalStops: number,
+): { role: NarrativeRole; explanation: string } {
+  const title = exhibit.title;
+  const isLast = stopIndex === totalStops - 1;
+  const isFirst = stopIndex === 0;
+  const inFinalThird = stopIndex >= Math.floor(totalStops * (2 / 3));
+
+  // ── FIRST STOP: always orientation ──
+  if (isFirst) {
+    return {
+      role: "orientation",
+      explanation:
+        `Opens the tour by grounding visitors with "${title}". ` +
+        `Sets the stage, introduces the theme, and establishes expectations.`,
+    };
+  }
+
+  // ── LAST STOP: always cooldown ──
+  if (isLast) {
+    return {
+      role: "cooldown",
+      explanation:
+        `"${title}" provides a reflective close, helping visitors carry ` +
+        `meaning out of the museum.`,
+    };
+  }
+
+  // ── CLIMAX PHASE in final third: emotional-peak ──
+  if (phase === "climax" && inFinalThird) {
+    return {
+      role: "emotional-peak",
+      explanation:
+        `"${title}" is the emotional peak — the most powerful expression of the theme, ` +
+        `placed in the final third where tension is highest.`,
+    };
+  }
+
+  // ── RISING PHASE: distribute among foreshadowing, deep-dive, contrast ──
+  if (phase === "rising" || phase === "orientation") {
+    // Second stop after orientation → foreshadowing
+    if (stopIndex === 1) {
+      return {
+        role: "foreshadowing",
+        explanation:
+          `"${title}" plants a seed early in the tour — hinting at the ` +
+          `central question the arc will explore.`,
+      };
+    }
+
+    // If the exhibit's period/culture differs markedly from the previous stop
+    // we'd assign contrast, but without previous-stop data here we use
+    // positional heuristics: every third rising stop is a contrast.
+    if (stopIndex % 3 === 0) {
+      return {
+        role: "contrast",
+        explanation:
+          `"${title}" shifts the perspective — showing a different angle, era, ` +
+          `or style that challenges what came before.`,
+      };
+    }
+
+    // Default rising → deep-dive
+    return {
+      role: "deep-dive",
+      explanation:
+        `"${title}" invites the visitor to slow down and unpack detail, ` +
+        `technique, and meaning.`,
+    };
+  }
+
+  // ── REFLECTION PHASE (but not last — last is cooldown) ──
+  if (phase === "reflection") {
+    return {
+      role: "synthesis",
+      explanation:
+        `"${title}" ties earlier threads together, connecting what the visitor ` +
+        `has seen into a coherent understanding.`,
+    };
+  }
+
+  // ── CLIMAX PHASE outside final third (rare for shorter tours) ──
+  // Use synthesis to bridge into the peak
+  return {
+    role: "synthesis",
+    explanation:
+      `"${title}" connects the narrative threads before the tour reaches its peak.`,
+  };
+}
+
+/**
+ * @deprecated Use assignNarrativeRole instead.
+ * Kept for backwards compatibility with test fixtures.
  */
 function generateNarrativeRole(phase: NarrativePhase, exhibit: ExhibitData, themeId: string): string {
-  const title = exhibit.title;
-  
-  switch (phase) {
-    case "orientation":
-      return `Opens the tour by grounding visitors with "${title}". Sets expectations and introduces the theme gently.`;
-    case "rising":
-      return `Builds complexity with "${title}". Raises questions and deepens the theme.`;
-    case "climax":
-      return `The emotional peak — "${title}" represents the most powerful expression of the theme.`;
-    case "reflection":
-      return `"${title}" helps visitors connect the journey back to their own lives.`;
+  const { explanation } = assignNarrativeRole(phase, exhibit, themeId, 1, 7);
+  return explanation;
+}
+
+/**
+ * Repair narrative roles in-place when the initial assignment violates rules.
+ *
+ * Strategy:
+ *   1. Force first stop → orientation
+ *   2. Force last stop → cooldown
+ *   3. Place emotional-peak in the final third (pick the climax-phase stop
+ *      closest to the 3/4 mark)
+ *   4. Distribute remaining roles to ensure ≥ 4 distinct values
+ */
+function repairNarrativeRoles(stops: PlannedStop[]): void {
+  if (stops.length < 2) return;
+  const n = stops.length;
+
+  // Rule 1 & 2: first = orientation, last = cooldown
+  stops[0].narrativeRole = "orientation";
+  stops[0].narrativeRoleExplanation =
+    `[Repaired] Opens the tour — grounding with "${stops[0].exhibit.title}".`;
+
+  stops[n - 1].narrativeRole = "cooldown";
+  stops[n - 1].narrativeRoleExplanation =
+    `[Repaired] Reflective close — "${stops[n - 1].exhibit.title}" carries meaning outward.`;
+
+  // Rule 3: emotional-peak in final third
+  const finalThirdStart = Math.floor(n * (2 / 3));
+  const hasPeakInFinalThird = stops.some(
+    (s, i) => s.narrativeRole === "emotional-peak" && i >= finalThirdStart && i < n - 1,
+  );
+
+  if (!hasPeakInFinalThird) {
+    // Pick the best candidate in the final third (prefer climax-phase stops)
+    let bestIdx = -1;
+    for (let i = finalThirdStart; i < n - 1; i++) {
+      if (stops[i].phase === "climax") {
+        bestIdx = i;
+        break;
+      }
+    }
+    if (bestIdx < 0) bestIdx = Math.max(finalThirdStart, n - 2);
+    stops[bestIdx].narrativeRole = "emotional-peak";
+    stops[bestIdx].narrativeRoleExplanation =
+      `[Repaired] Emotional peak — "${stops[bestIdx].exhibit.title}" is the most powerful moment.`;
+  }
+
+  // Rule 4: ensure ≥ 4 distinct roles
+  const existing = new Set(stops.map(s => s.narrativeRole));
+  const needed: NarrativeRole[] = (
+    ["foreshadowing", "deep-dive", "contrast", "synthesis"] as NarrativeRole[]
+  ).filter(r => !existing.has(r));
+
+  // Assign missing roles to middle stops (skip first and last)
+  let nextNeeded = 0;
+  for (let i = 1; i < n - 1 && nextNeeded < needed.length; i++) {
+    // Don't overwrite emotional-peak
+    if (stops[i].narrativeRole === "emotional-peak") continue;
+    if (existing.size >= 4 && nextNeeded >= needed.length) break;
+
+    // Only replace if this stop's role is already represented elsewhere
+    const thisRole = stops[i].narrativeRole;
+    const othersWithSameRole = stops.filter(
+      (s, j) => j !== i && s.narrativeRole === thisRole,
+    ).length;
+    if (othersWithSameRole > 0) {
+      const newRole = needed[nextNeeded++];
+      stops[i].narrativeRole = newRole;
+      stops[i].narrativeRoleExplanation =
+        `[Repaired] ${NARRATIVE_ROLE_LABELS[newRole]} — "${stops[i].exhibit.title}".`;
+      existing.add(newRole);
+    }
   }
 }
 
@@ -3559,11 +3725,17 @@ export function planTour(
       modeConfig.maxMinutesPerStop,
     );
     
+    // ── Assign typed narrative role ──────────────────────────────────
+    const { role: assignedRole, explanation: roleExplanation } = assignNarrativeRole(
+      phase, exhibit, theme.id, i, selectedExhibits.length,
+    );
+
     const plannedStop: PlannedStop = {
       order: i + 1,
       phase,
       exhibit,
-      narrativeRole: generateNarrativeRole(phase, exhibit, theme.id),
+      narrativeRole: assignedRole,
+      narrativeRoleExplanation: roleExplanation,
       transitionFromPrevious: generateTransitionFrom(phase, previousStop, exhibit),
       transitionToNext: generateTransitionTo(phase, nextPhase),
       emotionalTone: getPhaseEmotionalTone(phase),
@@ -3637,6 +3809,37 @@ export function planTour(
         console.warn(`  [${c.id}] ${c.violations[0]}`);
       }
     }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // NARRATIVE ROLE VALIDATION
+  // Ensures ≥ 4 distinct roles, orientation first, cooldown last,
+  // emotional-peak in the final third.
+  // ═══════════════════════════════════════════════════════════════════════
+  const roleValidation = validateNarrativeRoles(
+    finalStops.map(s => s.narrativeRole),
+  );
+  if (!roleValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Narrative role validation failed:\n` +
+      roleValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+    // Auto-repair: re-assign roles based on position to satisfy constraints
+    repairNarrativeRoles(finalStops);
+    const recheck = validateNarrativeRoles(finalStops.map(s => s.narrativeRole));
+    if (recheck.valid) {
+      console.log(`[TourPlanner] Narrative roles repaired successfully.`);
+    } else {
+      console.warn(
+        `[TourPlanner] Narrative roles still invalid after repair:\n` +
+        recheck.errors.map(e => `  - ${e}`).join("\n"),
+      );
+    }
+  } else {
+    console.log(
+      `[TourPlanner] Narrative roles valid — ` +
+      `${new Set(finalStops.map(s => s.narrativeRole)).size} distinct roles across ${finalStops.length} stops.`,
+    );
   }
 
   // ── Generate the orientation step ────────────────────────────────────

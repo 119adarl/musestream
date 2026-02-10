@@ -253,6 +253,130 @@ export interface TourStopValidation {
   reasons: string[];
 }
 
+// =============================================================================
+// NARRATIVE ROLES — Each stop's explicit purpose in the tour arc
+// =============================================================================
+
+/**
+ * The explicit narrative purpose of each tour stop.
+ *
+ * Every stop must declare WHY it exists in the tour. This prevents
+ * aimless "here's another painting" tours and forces narrative
+ * intentionality.
+ *
+ * Rules:
+ *   - A tour must include ≥ 4 distinct narrative roles
+ *   - "orientation" must appear exactly once, as the FIRST stop
+ *   - "cooldown" must appear exactly once, as the LAST stop
+ *   - "emotional-peak" must appear in the final third of the tour
+ */
+export type NarrativeRole =
+  | "orientation"      // Grounding: introduces the setting, theme, and what to expect
+  | "foreshadowing"    // Plants a seed: hints at a theme, question, or surprise to come
+  | "deep-dive"        // Immersion: spends time unpacking detail, technique, or history
+  | "contrast"         // Juxtaposition: shows a different perspective, era, or style
+  | "emotional-peak"   // Climax: the most powerful moment in the tour arc
+  | "synthesis"        // Connection: ties earlier threads together, builds understanding
+  | "cooldown";        // Landing: reflective close, carries meaning out of the museum
+
+/** All allowed narrative role values (for iteration / validation). */
+export const NARRATIVE_ROLES: readonly NarrativeRole[] = [
+  "orientation",
+  "foreshadowing",
+  "deep-dive",
+  "contrast",
+  "emotional-peak",
+  "synthesis",
+  "cooldown",
+] as const;
+
+/**
+ * Human-readable labels for each narrative role.
+ * Used in the guide's internal reasoning ("Why am I here?") and in the
+ * TourQA report.
+ */
+export const NARRATIVE_ROLE_LABELS: Record<NarrativeRole, string> = {
+  "orientation":    "Tour opening — grounding the visitor in place and theme",
+  "foreshadowing":  "Planting a seed — hinting at what the tour will explore",
+  "deep-dive":      "Going deep — spending time with detail and meaning",
+  "contrast":       "Showing contrast — a shift in perspective or style",
+  "emotional-peak": "Emotional peak — the most powerful moment of the arc",
+  "synthesis":      "Tying threads — connecting earlier stops into new understanding",
+  "cooldown":       "Gentle landing — reflective close before the visitor leaves",
+};
+
+/**
+ * Validate that narrative roles across all stops satisfy the structural rules.
+ *
+ * Returns `{ valid, errors }` where errors is empty when valid.
+ */
+export function validateNarrativeRoles(
+  roles: NarrativeRole[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  // Rule 1: ≥ 4 distinct roles
+  const distinct = new Set(roles);
+  if (distinct.size < 4) {
+    errors.push(
+      `Tour has only ${distinct.size} distinct narrative role(s) (need ≥ 4). ` +
+      `Present: ${[...distinct].join(", ")}.`
+    );
+  }
+
+  // Rule 2: orientation must appear exactly once, at position 0
+  const orientationIndices = roles
+    .map((r, i) => (r === "orientation" ? i : -1))
+    .filter((i) => i >= 0);
+  if (orientationIndices.length === 0) {
+    errors.push('Missing "orientation" role. The first stop must be orientation.');
+  } else if (orientationIndices.length > 1) {
+    errors.push(
+      `"orientation" appears ${orientationIndices.length} times (must be exactly once, at the beginning).`
+    );
+  } else if (orientationIndices[0] !== 0) {
+    errors.push(
+      `"orientation" is at position ${orientationIndices[0] + 1} but must be the first stop.`
+    );
+  }
+
+  // Rule 3: cooldown must appear exactly once, at the last position
+  const cooldownIndices = roles
+    .map((r, i) => (r === "cooldown" ? i : -1))
+    .filter((i) => i >= 0);
+  if (cooldownIndices.length === 0) {
+    errors.push('Missing "cooldown" role. The last stop must be cooldown.');
+  } else if (cooldownIndices.length > 1) {
+    errors.push(
+      `"cooldown" appears ${cooldownIndices.length} times (must be exactly once, at the end).`
+    );
+  } else if (cooldownIndices[0] !== roles.length - 1) {
+    errors.push(
+      `"cooldown" is at position ${cooldownIndices[0] + 1} but must be the last stop (position ${roles.length}).`
+    );
+  }
+
+  // Rule 4: emotional-peak must appear in the final third
+  const finalThirdStart = Math.floor(roles.length * (2 / 3));
+  const peakIndices = roles
+    .map((r, i) => (r === "emotional-peak" ? i : -1))
+    .filter((i) => i >= 0);
+  if (peakIndices.length === 0) {
+    errors.push('Missing "emotional-peak" role. At least one stop must be the emotional peak.');
+  } else {
+    for (const idx of peakIndices) {
+      if (idx < finalThirdStart) {
+        errors.push(
+          `"emotional-peak" at position ${idx + 1} is outside the final third ` +
+          `(final third starts at position ${finalThirdStart + 1}).`
+        );
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
 /**
  * A single stop in a museum tour
  */
@@ -268,6 +392,19 @@ export interface VisitPlanStop {
   /** Estimated duration at this stop in minutes */
   durationMin: number;
   
+  /**
+   * REQUIRED: The explicit narrative purpose of this stop in the tour.
+   * Declares WHY this stop exists — not just WHAT is shown.
+   */
+  narrativeRole: NarrativeRole;
+
+  /**
+   * Human-readable explanation of why this stop was given its narrative role.
+   * Used for transparency and debugging ("This stop contrasts the intimate
+   * portrait style of the previous gallery with monumental civic sculpture.").
+   */
+  narrativeRoleExplanation: string;
+
   /** 
    * REQUIRED: Rich narrative content that makes visitors care
    * If any field is missing or generic, the stop is invalid

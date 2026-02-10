@@ -257,8 +257,8 @@ export async function generateTwoStageTour(
 // CONVERSION TO VISIT PLAN FORMAT
 // =============================================================================
 
-import type { VisitPlan, VisitPlanStop, DataProvenance } from "@/types/tour";
-import { guardFreeAccess, buildAccessPolicy } from "@/types/tour";
+import type { VisitPlan, VisitPlanStop, DataProvenance, NarrativeRole } from "@/types/tour";
+import { guardFreeAccess, buildAccessPolicy, NARRATIVE_ROLE_LABELS } from "@/types/tour";
 
 /**
  * Convert a ScriptedTour to the legacy VisitPlan format
@@ -276,6 +276,12 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       title: stop.exhibit.title,
       sectionHint: stop.exhibit.department || stop.exhibit.galleryLocation || "Gallery",
       durationMin: stop.durationMin,
+
+      // Narrative role
+      narrativeRole: stop.narrativeRole as NarrativeRole,
+      narrativeRoleExplanation: stop.narrativeRoleExplanation
+        || NARRATIVE_ROLE_LABELS[stop.narrativeRole as NarrativeRole]
+        || "Supporting the narrative arc.",
       
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
@@ -297,7 +303,7 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       
       // Narrative (for rich tour content)
       narrative: {
-        whyThisStopMatters: stop.narrativeRole,
+        whyThisStopMatters: stop.narrativeRoleExplanation || NARRATIVE_ROLE_LABELS[stop.narrativeRole as NarrativeRole],
         whatToNotice: stop.vividDetail,
         humanStory: stop.humanConnection,
         emotionalHook: stop.emotionalTone.expressionPhrases[0] || "",

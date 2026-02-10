@@ -496,7 +496,8 @@ function makeScriptedStop(
     order,
     phase,
     exhibit,
-    narrativeRole: "Supporting the theme",
+    narrativeRole: "deep-dive" as any,
+    narrativeRoleExplanation: "Supporting the theme",
     transitionFromPrevious: order > 1
       ? "The thread from what we just saw continues here, but with a twist."
       : undefined,
