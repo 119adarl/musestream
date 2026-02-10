@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: false,
       error: "VALIDATION_FAILED",
-      message: error instanceof Error ? error.message : "Validation failed",
+      message: "Validation failed",
     }, { status: 500 });
   }
 }

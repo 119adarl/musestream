@@ -16,6 +16,17 @@ import type { GeneratedTour, TourExplanation } from "@/lib/tour-engine";
  * - Generation stats and timings
  */
 export async function GET(req: NextRequest) {
+  // ── SECURITY: Debug-only endpoint — disabled in production ──
+  // Exposes internal generation decisions (theme selection, exclusion
+  // reasons, narrative logic) that could reveal algorithm details.
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json({
+      success: false,
+      error: "NOT_AVAILABLE",
+      message: "This endpoint is not available in production",
+    }, { status: 403 });
+  }
+
   try {
     const tourId = req.nextUrl.searchParams.get("tourId");
     const sessionId = req.nextUrl.searchParams.get("sessionId");

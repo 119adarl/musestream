@@ -11,13 +11,16 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     
+    // ── SECURITY: Validate and clamp numeric inputs ──
     const state: HeartbeatState = {
-      currentStopIndex: body.currentStopIndex || 0,
-      totalStops: body.totalStops || 0,
-      stopDurations: body.stopDurations || [],
-      questionsAsked: body.questionsAsked || 0,
-      skippedStops: body.skippedStops || 0,
-      replays: body.replays || 0,
+      currentStopIndex: Math.max(0, Math.min(100, Number(body.currentStopIndex) || 0)),
+      totalStops: Math.max(0, Math.min(100, Number(body.totalStops) || 0)),
+      stopDurations: Array.isArray(body.stopDurations)
+        ? body.stopDurations.slice(0, 100).map((d: unknown) => Math.max(0, Math.min(3600000, Number(d) || 0)))
+        : [],
+      questionsAsked: Math.max(0, Math.min(100, Number(body.questionsAsked) || 0)),
+      skippedStops: Math.max(0, Math.min(100, Number(body.skippedStops) || 0)),
+      replays: Math.max(0, Math.min(100, Number(body.replays) || 0)),
     };
     
     const config: PacingConfig = body.pacingConfig || {
@@ -47,7 +50,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: false,
       error: "HEARTBEAT_FAILED",
-      message: error instanceof Error ? error.message : "Heartbeat failed",
+      message: "Heartbeat failed",
     }, { status: 500 });
   }
 }
