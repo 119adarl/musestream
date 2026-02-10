@@ -737,12 +737,32 @@ export interface PlannedTour {
   
   stops: PlannedStop[];
   
+  /**
+   * Tour closing — NO exhibit summaries.
+   *
+   * Structure:
+   *   1. narrativeReturn   — revisit the central question from the opening
+   *   2. modernConnection  — connect museum themes to the visitor's modern life
+   *   3. lingeringThought  — one sentence that stays with the visitor for days
+   *   4. thankyou          — warm, conversational goodbye
+   */
   closing: {
-    reflection: string;
-    presentDayConnection: string;
+    /** Revisits the tour's central narrative question (NOT a recap of exhibits). */
+    narrativeReturn: string;
+    /** Connects the theme to something real in modern life. */
+    modernConnection: string;
+    /** A single sentence designed to linger after the visitor leaves. */
+    lingeringThought: string;
+    /** Warm, human thank-you. */
     thankyou: string;
   };
-  
+
+  /**
+   * "After you leave" reflection — spoken softly as the very last thing.
+   * A private, almost whispered thought the visitor carries out the door.
+   */
+  afterYouLeave: string;
+
   /**
    * Personal takeaway - the final reflection that leaves the visitor changed.
    * 
@@ -826,6 +846,127 @@ export const TOUR_THEMES: Record<string, TourTheme> = {
     keywords: ["modern", "traditional", "revolution", "experiment", "avant-garde", "classical", "change"],
   },
 };
+
+// =============================================================================
+// REFLECTIVE CLOSING GENERATORS — No exhibit summaries, only meaning
+// =============================================================================
+
+/**
+ * Generate the narrativeReturn: revisit the central question.
+ * This explicitly echoes the opening question and reframes it after the journey.
+ */
+function generateNarrativeReturn(theme: TourTheme): string {
+  const TEMPLATES: Record<string, string[]> = {
+    "human-condition": [
+      `We started with a question: ${theme.centralQuestion} After everything we've seen, I don't think the answer has changed — but the question is deeper now.`,
+      `Remember what I asked at the beginning? "${theme.centralQuestion}" I hope you feel it differently now. Not more certain — more curious.`,
+    ],
+    "power-and-resistance": [
+      `We began by asking: ${theme.centralQuestion} The art didn't answer it — it made it more urgent.`,
+      `That question we started with — "${theme.centralQuestion}" — it's not one that gets resolved. But now you've seen it from a dozen angles.`,
+    ],
+    "beauty-and-truth": [
+      `At the start I asked: ${theme.centralQuestion} I still don't know the answer. But I think the asking itself is the point.`,
+      `"${theme.centralQuestion}" — that's where we began. And honestly, after this tour, the question feels bigger, not smaller.`,
+    ],
+    "tradition-vs-innovation": [
+      `We opened with: ${theme.centralQuestion} Every piece we saw gave a different answer. Which one felt most true to you?`,
+      `Remember the question? "${theme.centralQuestion}" I think the artists would say: both. Always both.`,
+    ],
+  };
+  const pool = TEMPLATES[theme.id] || [
+    `We started this tour with a question: ${theme.centralQuestion} I hope the answer is messier now — in the best way.`,
+    `"${theme.centralQuestion}" — that's what brought us here. The art didn't settle the question. It deepened it.`,
+  ];
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+/**
+ * Generate the modernConnection: link the museum themes to today.
+ */
+function generateModernConnection(theme: TourTheme): string {
+  const TEMPLATES: Record<string, string[]> = {
+    "human-condition": [
+      "The people in these galleries faced the same loneliness, the same hope, the same fear of being forgotten that we do. The centuries between us are thinner than you think.",
+      "Next time you scroll past a stranger's photo online, remember: the impulse to be seen, to matter, to leave a mark — that's exactly what you just walked through.",
+    ],
+    "power-and-resistance": [
+      "The power dynamics we saw here aren't relics. They're in your news feed, in your workplace, in whose voices get amplified and whose get silenced.",
+      "Every protest song, every viral image, every act of defiance today — they're all descendants of what these artists started. The resistance never stopped.",
+    ],
+    "beauty-and-truth": [
+      "We curate our lives just like these galleries. What we show the world, what we hide — the question of beauty and truth isn't historical. It's in your pocket right now.",
+      "In a world of filters and algorithms, asking 'what is real?' isn't philosophical — it's survival. These artists were asking it centuries before us.",
+    ],
+    "tradition-vs-innovation": [
+      "Every industry, every relationship, every generation faces the same choice these artists did: honour what came before, or tear it up and start fresh.",
+      "The tension between old and new isn't just in art. It's in how you live your life — what you keep, what you let go, and why.",
+    ],
+  };
+  const pool = TEMPLATES[theme.id] || [
+    "What we saw today isn't locked behind these walls. These themes are alive — in your conversations, your choices, your city. The museum just made them visible.",
+    "The gap between 'then' and 'now' is an illusion. The same human questions echo across every century. You just spent an hour proving it.",
+  ];
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+/**
+ * Generate the lingeringThought: one sentence that stays with them.
+ */
+function generateLingeringThought(theme: TourTheme): string {
+  const TEMPLATES: Record<string, string[]> = {
+    "human-condition": [
+      "The oldest piece we saw today was made by someone who wanted to be remembered — just like you do.",
+      "Every brushstroke was a heartbeat.",
+    ],
+    "power-and-resistance": [
+      "The powerful always commission art. The brave always disrupt it.",
+      "Silence is also a choice — and these artists refused it.",
+    ],
+    "beauty-and-truth": [
+      "Maybe beauty isn't something you find. Maybe it's something you decide to see.",
+      "The most honest thing in this museum might be the one that makes you uncomfortable.",
+    ],
+    "tradition-vs-innovation": [
+      "Every tradition started as someone's reckless experiment.",
+      "The artists who followed the rules are forgotten. The ones who broke them — you just met them.",
+    ],
+  };
+  const pool = TEMPLATES[theme.id] || [
+    "These objects survived wars, floods, and forgetting — because someone believed they mattered. The question is: what will you make that survives?",
+    "You've been looking at the past for an hour. But the past has been looking back at you the whole time.",
+  ];
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+/**
+ * Generate the afterYouLeave: a soft, private, almost whispered final thought.
+ */
+function generateAfterYouLeave(theme: TourTheme): string {
+  const TEMPLATES: Record<string, string[]> = {
+    "human-condition": [
+      "When you step outside, look at the first face you see. Really look. That's what this was all about.",
+      "Tonight, if something from today surfaces unbidden — let it. That's the museum still working.",
+    ],
+    "power-and-resistance": [
+      "On your way out, notice who's in the portraits on the walls — and who isn't. The silence is the story too.",
+      "The next time someone tells you 'that's just how things are' — remember what you saw today.",
+    ],
+    "beauty-and-truth": [
+      "Tomorrow, find one beautiful thing that isn't trying to sell you anything. That's enough.",
+      "When you walk outside and the light hits the street a certain way — that's the same thing these artists were chasing.",
+    ],
+    "tradition-vs-innovation": [
+      "Whatever you create next — a meal, a conversation, a decision — you're continuing what these artists started.",
+      "The next rule you break might be the one that mattered most.",
+    ],
+  };
+  const pool = TEMPLATES[theme.id] || [
+    "Take something with you. Not a souvenir — a question. Carry it lightly.",
+    "The museum ends here, but the conversation doesn't. Let it keep going, quietly, on your walk home.",
+  ];
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 
 // =============================================================================
 // PERSONAL TAKEAWAY TEMPLATES
@@ -5511,10 +5652,13 @@ export function planTour(
     stops: finalStops,
     
     closing: {
-      reflection: theme.closingReflection,
-      presentDayConnection: `What we've explored today isn't just history. It's a mirror for our own lives.`,
+      narrativeReturn: generateNarrativeReturn(theme),
+      modernConnection: generateModernConnection(theme),
+      lingeringThought: generateLingeringThought(theme),
       thankyou: `Thank you for walking with me today. Take your time leaving — there's no rush. And remember: these stories are now part of yours.`,
     },
+
+    afterYouLeave: generateAfterYouLeave(theme),
     
     // Personal takeaway - leaves the visitor changed, not just informed
     finalReflection: personalTakeaway,

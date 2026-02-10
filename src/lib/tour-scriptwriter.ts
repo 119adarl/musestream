@@ -181,6 +181,13 @@ export interface ScriptedTour extends Omit<PlannedTour, "stops"> {
   reflectiveConclusionSegments?: import("./reflective-conclusion").ReflectiveConclusion;
 
   /**
+   * "After you leave" — a soft, almost whispered parting thought.
+   * Spoken as the very last thing, after all other closing segments.
+   */
+  afterYouLeaveSSML: string;
+  afterYouLeavePlainText: string;
+
+  /**
    * Access policy: declares which features are free and which are premium.
    * Core narrative and guidance are always free.
    */
@@ -2246,19 +2253,22 @@ function generateOpeningScript(tour: PlannedTour, modeConfig: TourModeConfig): {
 /**
  * Generate closing script
  *
- * Structure:
- *   1. Reflection — very slow, soft, contemplative
- *   2. Present-day connection — measured, let the meaning sink in
- *   3. Thank you — warm, slow, strong emphasis to feel personal
+ * Structure (NO exhibit summaries):
+ *   1. Narrative return  — revisit the central question
+ *   2. Modern connection — link the themes to the visitor's life today
+ *   3. Lingering thought — one sentence that stays for days
+ *   4. Thank you         — warm, conversational goodbye
  */
 function generateClosingScript(tour: PlannedTour, modeConfig: TourModeConfig): { ssml: string; plainText: string } {
   const { closing } = tour;
 
-  // Quick mode: brief, warm goodbye — skip the reflection and connection
+  // Quick mode: narrative return + lingering thought + thank you
   if (tour.tourMode === "quick") {
-    const plainText = `${closing.reflection} ${closing.thankyou}`;
+    const plainText = `${closing.narrativeReturn} ${closing.lingeringThought} ${closing.thankyou}`;
     const ssmlParts = [
-      soft(enrichSSML(closing.reflection)),
+      measured(enrichSSML(closing.narrativeReturn)),
+      pause(600),
+      soft(emphasis(enrichSSML(closing.lingeringThought), "moderate")),
       pause(500),
       `<prosody rate="medium">${emphasis(enrichSSML(closing.thankyou), "moderate")}</prosody>`,
       pause(600),
@@ -2266,36 +2276,43 @@ function generateClosingScript(tour: PlannedTour, modeConfig: TourModeConfig): {
     return { ssml: wrapSSML(ssmlParts.join(" ")), plainText };
   }
 
-  // Standard / deep closing — weave in emotional arc resolution
+  // Standard / deep closing — full four-part ending
   const arcResolution = tour.emotionalArc?.resolution || "";
-  const plainText = [closing.reflection, arcResolution, closing.presentDayConnection, closing.thankyou]
-    .filter(Boolean)
-    .join(" ");
+  const plainParts = [
+    closing.narrativeReturn,
+    arcResolution,
+    closing.modernConnection,
+    closing.lingeringThought,
+    closing.thankyou,
+  ].filter(Boolean);
+  const plainText = plainParts.join(" ");
 
   const ssmlParts = [
-    // Reflection — hushed, contemplative
-    contemplative(enrichSSML(closing.reflection)),
-    pause(1000),
+    // 1. Narrative return — contemplative, revisiting the opening question
+    contemplative(enrichSSML(closing.narrativeReturn)),
+    pause(tour.tourMode === "deep" ? 1500 : 1000),
 
-    // Emotional arc resolution — deliver the payoff of the journey
+    // Emotional arc resolution (if available) — the payoff of the journey
     ...(arcResolution ? [
       soft(emphasis(enrichSSML(arcResolution), "moderate")),
       dramaticBeat(),
     ] : []),
 
-    // Present-day connection — measured, let it land
-    measured(enrichSSML(closing.presentDayConnection)),
+    // 2. Modern connection — measured, let the relevance land
+    measured(enrichSSML(closing.modernConnection)),
     dramaticBeat(),
 
-    // Thank you — warm, emphatic, the final human moment
-    `<prosody rate="slow">${emphasis(enrichSSML(closing.thankyou), "strong")}</prosody>`,
+    // 3. Lingering thought — slow, soft, the sentence that stays
+    `<prosody rate="slow" volume="soft">${emphasis(enrichSSML(closing.lingeringThought), "strong")}</prosody>`,
+    pause(tour.tourMode === "deep" ? 2000 : 1500),
+
+    // 4. Thank you — warm, emphatic, the final human moment
+    `<prosody rate="slow">${emphasis(enrichSSML(closing.thankyou), "moderate")}</prosody>`,
     pause(1500),
   ];
 
-  // Deep mode: longer pauses to let meaning resonate
   if (tour.tourMode === "deep") {
-    ssmlParts.splice(1, 1, pause(1500)); // longer reflection pause
-    ssmlParts.push(pause(1000));          // extra silence at the end
+    ssmlParts.push(pause(1000)); // extra silence at the end
   }
 
   const ssml = wrapSSML(ssmlParts.join(" "));
@@ -2580,6 +2597,23 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
     }
   }
 
+  // ── "After you leave" — whispered parting thought ────────────────────
+  const afterYouLeavePlainText = plannedTour.afterYouLeave || "";
+  const afterYouLeaveSSMLParts = afterYouLeavePlainText ? [
+    pause(plannedTour.tourMode === "deep" ? 3000 : 2000),
+    `<prosody rate="x-slow" volume="x-soft" pitch="-3st">${enrichSSML(afterYouLeavePlainText)}</prosody>`,
+    pause(plannedTour.tourMode === "deep" ? 4000 : 3000),
+  ] : [];
+  const afterYouLeaveSSML = afterYouLeaveSSMLParts.length > 0
+    ? wrapSSML(afterYouLeaveSSMLParts.join(" "))
+    : "";
+
+  if (afterYouLeavePlainText) {
+    console.log(
+      `[TourScriptwriter] After-you-leave: "${afterYouLeavePlainText.slice(0, 60)}…" (${afterYouLeavePlainText.split(/\s+/).length} words)`,
+    );
+  }
+
   return {
     ...plannedTour,
     stops: scriptedStops,
@@ -2592,6 +2626,8 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
     reflectiveConclusionSSML,
     reflectiveConclusionPlainText: reflectiveConclusion.plainText,
     reflectiveConclusionSegments: reflectiveConclusion,
+    afterYouLeaveSSML,
+    afterYouLeavePlainText,
     accessPolicy,
     narrativeContinuityScore,
   };

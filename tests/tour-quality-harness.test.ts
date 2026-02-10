@@ -580,10 +580,12 @@ function makeScriptedTour(
     },
     stops,
     closing: {
-      reflection: theme.closingReflection,
-      presentDayConnection: "What we've explored is a mirror for our lives.",
+      narrativeReturn: "We started with a question — and now it's deeper than before.",
+      modernConnection: "What we explored today isn't locked behind these walls. It's alive in your world.",
+      lingeringThought: "Every brushstroke was a heartbeat.",
       thankyou: "Thank you for walking with me today.",
     },
+    afterYouLeave: "When you step outside, look at the first face you see. Really look. That's what this was all about.",
     finalReflection: {
       universalTheme: "Art survives because humans need to be remembered.",
       momentOfReflection: "What stays with you from today?",
@@ -599,6 +601,8 @@ function makeScriptedTour(
     finalReflectionPlainText: "Art survives because humans need to be remembered. What stays with you?",
     reflectiveConclusionSSML: `<speak><prosody rate="slow">Now that we've walked through this together, take one moment.</prosody><break time="1000ms"/>These stories are now part of yours.</speak>`,
     reflectiveConclusionPlainText: "Now that we've walked through this together, take one moment. These stories are now part of yours.",
+    afterYouLeaveSSML: `<speak><break time="2000ms"/><prosody rate="x-slow" volume="x-soft" pitch="-3st">When you step outside, look at the first face you see. Really look.</prosody><break time="3000ms"/></speak>`,
+    afterYouLeavePlainText: "When you step outside, look at the first face you see. Really look. That's what this was all about.",
     accessPolicy: { core: "free", premiumFeatures: [] },
     ...tourOverrides,
   } as unknown as ScriptedTour;
