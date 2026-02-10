@@ -315,9 +315,9 @@ function measured(text: string): string {
 // =============================================================================
 
 /** Maximum preferred sentence length in words */
-const MAX_SENTENCE_WORDS = 12;
+const MAX_SENTENCE_WORDS = 14;
 /** Absolute hard cap before forced split */
-const HARD_SENTENCE_CAP = 15;
+const HARD_SENTENCE_CAP = 20;
 
 // ---------------------------------------------------------------------------
 // Colloquial colour — warm guide phrasing injected occasionally
@@ -907,10 +907,20 @@ export function naturalizeText(text: string, language: Language = "en"): string 
   // Step 3: shorten long sentences
   result = shortenSentences(result);
 
-  // Step 4: colloquial opener (only on first sentence, sometimes)
-  const opener = maybeColloquialOpener(language);
-  if (opener) {
-    result = opener + result.charAt(0).toLowerCase() + result.slice(1);
+  // Step 4: colloquial colour — inject mid-text (never at the start,
+  // because the scriptwriter's hook should be respected).
+  // Find the second sentence boundary and sometimes insert there.
+  const secondSentence = result.match(/[.!?]\s+/);
+  if (secondSentence && secondSentence.index != null) {
+    const opener = maybeColloquialOpener(language);
+    if (opener) {
+      const insertAt = secondSentence.index + secondSentence[0].length;
+      result =
+        result.slice(0, insertAt) +
+        opener +
+        result.charAt(insertAt).toLowerCase() +
+        result.slice(insertAt + 1);
+    }
   }
 
   return result.trim();
