@@ -1454,11 +1454,11 @@ const STORY_HOOK_TEMPLATES: Record<Language, {
       "Stand still. Let this find you.",
     ],
     humanMoment: [
-      "A human hand made every mark you see.",
-      "Someone poured their life into this.",
-      "There's a heartbeat behind these colors.",
-      "Every stroke was a choice. A risk.",
-      "This wasn't made by a machine. Feel that.",
+      "Look at the edges. See where the hand hesitated? That's real.",
+      "Someone sat with this for months. You can tell if you look closely.",
+      "There's a mistake in here — left on purpose. See if you find it.",
+      "This was made by hand. Every mark is a decision someone made alone.",
+      "Somewhere in here, the artist changed their mind. Look for it.",
     ],
   },
   es: {
@@ -1491,11 +1491,11 @@ const STORY_HOOK_TEMPLATES: Record<Language, {
       "Quédate quieto. Deja que esto te encuentre.",
     ],
     humanMoment: [
-      "Una mano humana hizo cada marca que ves.",
-      "Alguien vertió su vida en esto.",
-      "Hay un latido detrás de estos colores.",
-      "Cada trazo fue una elección. Un riesgo.",
-      "Esto no fue hecho por una máquina. Siéntelo.",
+      "Mira los bordes. ¿Ves dónde la mano dudó? Eso es real.",
+      "Alguien pasó meses con esto. Se nota si miras bien.",
+      "Hay un error aquí — dejado a propósito. A ver si lo encuentras.",
+      "Esto fue hecho a mano. Cada marca es una decisión.",
+      "En algún lugar, el artista cambió de opinión. Búscalo.",
     ],
   },
   he: {
@@ -1528,11 +1528,11 @@ const STORY_HOOK_TEMPLATES: Record<Language, {
       "עמוד במקום. תן לזה למצוא אותך.",
     ],
     humanMoment: [
-      "יד אנושית עשתה כל סימן שאתה רואה.",
-      "מישהו שפך את חייו לתוך זה.",
-      "יש פעימת לב מאחורי הצבעים האלה.",
-      "כל משיכה הייתה בחירה. סיכון.",
-      "זה לא נעשה על ידי מכונה. תרגיש את זה.",
+      "תסתכל על הקצוות. רואה איפה היד היססה? זה אמיתי.",
+      "מישהו ישב עם זה חודשים. אפשר לראות אם מסתכלים מקרוב.",
+      "יש כאן טעות — שנשארה בכוונה. תנסה למצוא.",
+      "זה נעשה ביד. כל סימן הוא החלטה שמישהו קיבל לבד.",
+      "איפשהו כאן, האמן שינה את דעתו. תחפש.",
     ],
   },
 };
@@ -1800,16 +1800,12 @@ function generateThinkingSection(stop: PlannedStop, language: Language): string 
     parts.push(phrase);
   }
   
-  // Add thinking aloud if present
-  if (thinking.thinkingAloud) {
-    const { phrase, reason } = thinking.thinkingAloud;
-    
-    if (reason) {
-      parts.push(`${phrase} ${reason}.`);
-    } else {
-      parts.push(phrase);
-    }
-  }
+  // "Thinking aloud" (e.g. "I brought you here because...") is the guide
+  // admiring their own tour design. A real guide doesn't explain why they
+  // chose a stop — the stop should justify itself. Keep back-references
+  // (they build continuity) but skip meta-commentary about the guide's
+  // own decision-making.
+  // if (thinking.thinkingAloud) { ... } — intentionally skipped
   
   if (parts.length === 0) return undefined;
   

@@ -1090,27 +1090,30 @@ function generateLingeringThought(theme: TourTheme): string {
  * Generate the afterYouLeave: a soft, private, almost whispered final thought.
  */
 function generateAfterYouLeave(theme: TourTheme): string {
+  // These must work regardless of whether the visitor was deeply moved
+  // or simply mildly interested. Never presume emotional impact —
+  // that's the visitor's to decide.
   const TEMPLATES: Record<string, string[]> = {
     "human-condition": [
-      "When you step outside, look at the first face you see. Really look. That's what this was all about.",
-      "Tonight, if something from today surfaces unbidden — let it. That's the museum still working.",
+      "When you step outside, see if the city looks any different. Sometimes it does.",
+      "Carry one thing from today. Not a fact — just a feeling, if you have one.",
     ],
     "power-and-resistance": [
-      "On your way out, notice who's in the portraits on the walls — and who isn't. The silence is the story too.",
-      "The next time someone tells you 'that's just how things are' — remember what you saw today.",
+      "On your way out, notice who gets a portrait on the wall. It's worth thinking about.",
+      "Keep an eye out. The same patterns are everywhere, once you start looking.",
     ],
     "beauty-and-truth": [
-      "Tomorrow, find one beautiful thing that isn't trying to sell you anything. That's enough.",
-      "When you walk outside and the light hits the street a certain way — that's the same thing these artists were chasing.",
+      "Tomorrow, find one thing worth looking at slowly. That's a good start.",
+      "The light outside is worth a look too.",
     ],
     "tradition-vs-innovation": [
-      "Whatever you create next — a meal, a conversation, a decision — you're continuing what these artists started.",
-      "The next rule you break might be the one that mattered most.",
+      "Whatever you make next — a meal, a choice — you get to decide which rules matter.",
+      "There's no wrong way to leave a museum. Just take your time.",
     ],
   };
   const pool = TEMPLATES[theme.id] || [
-    "Take something with you. Not a souvenir — a question. Carry it lightly.",
-    "The museum ends here, but the conversation doesn't. Let it keep going, quietly, on your walk home.",
+    "Take something with you. Not a souvenir — a question, if one came up.",
+    "The museum ends here. Whatever you carry out is yours.",
   ];
   return pool[Math.floor(Math.random() * pool.length)];
 }
@@ -10551,7 +10554,7 @@ export function planTour(
       narrativeReturn: generateNarrativeReturn(theme),
       modernConnection: generateModernConnection(theme),
       lingeringThought: generateLingeringThought(theme),
-      thankyou: `Thank you for walking with me today. Take your time leaving — there's no rush. And remember: these stories are now part of yours.`,
+      thankyou: `Thanks for walking with me. Take your time on the way out.`,
     },
 
     afterYouLeave: generateAfterYouLeave(theme),

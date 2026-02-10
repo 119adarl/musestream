@@ -168,38 +168,40 @@ import type { ExhibitData, TourTheme, NarrativePhase } from "./tour-planner";
  * Generate an emotional arc from a theme.
  */
 export function generateEmotionalArc(theme: TourTheme): EmotionalArc {
+  // Emotional arcs should sound like a guide briefing — warm and direct,
+  // not like a novel. Never tell the visitor what they'll feel.
   const ARCS: Record<string, EmotionalArc> = {
     "human-condition": {
-      startingPoint: "You walk in as a visitor, a stranger to these objects.",
-      trajectory: "Slowly, you start to recognise yourself in faces painted centuries ago.",
-      peak: "One piece will stop you — not because it's famous, but because it knows you.",
-      resolution: "You leave carrying something invisible. A feeling that these people were not so different from you.",
+      startingPoint: "We'll start with something unfamiliar. Give it a minute.",
+      trajectory: "As we go, you might start recognizing something in these faces.",
+      peak: "There's one piece here that tends to stop people. We'll see if it stops you.",
+      resolution: "By the end, you'll have a sense of how much hasn't changed in a few thousand years.",
     },
     "power-and-resistance": {
-      startingPoint: "You're surrounded by symbols of authority — crowns, thrones, proclamations.",
-      trajectory: "But look closer. Every grand gesture hides a crack, a whisper of dissent.",
-      peak: "There's a moment where the powerless speak louder than the powerful — and it changes everything.",
-      resolution: "You walk out asking a question you didn't expect: where does your own power come from?",
+      startingPoint: "We're starting with power — who had it, who displayed it.",
+      trajectory: "But keep an eye on the edges. The interesting stuff is in the cracks.",
+      peak: "There's a turning point in this tour. You'll feel the shift.",
+      resolution: "We end with a question about where power actually sits. No easy answers.",
     },
     "beauty-and-truth": {
-      startingPoint: "You enter expecting beauty. Something pleasant to look at.",
-      trajectory: "But beauty here isn't always comfortable. It challenges. It lies. It reveals.",
-      peak: "One piece will show you that truth and beauty can be the same thing — or mortal enemies.",
-      resolution: "You leave seeing the world a little differently. Not prettier. More honestly.",
+      startingPoint: "We start with something beautiful. Simple as that.",
+      trajectory: "But beauty gets complicated here. Not everything pretty is honest.",
+      peak: "There's one piece that puts beauty and truth in direct conflict.",
+      resolution: "By the end, you might look at beautiful things a little differently.",
     },
     "innovation-and-tradition": {
-      startingPoint: "Everything here once followed a rule. A tradition. An expectation.",
-      trajectory: "Watch what happens when someone decides the old way isn't enough.",
-      peak: "There's a piece here that broke everything. And from the wreckage, something extraordinary emerged.",
-      resolution: "You leave wondering: what rules in your own life are ready to be broken?",
+      startingPoint: "Everything here started by following a rule.",
+      trajectory: "Watch what happens when someone decides to break one.",
+      peak: "There's a piece here that changed the rules for everyone who came after.",
+      resolution: "We end with a question about which rules are worth keeping.",
     },
   };
 
   return ARCS[theme.id] ?? {
-    startingPoint: "You enter with curiosity — not knowing what to expect.",
-    trajectory: "Each piece adds a new layer to a question you didn't know you were asking.",
-    peak: "One moment will shift something inside you. You'll know it when it happens.",
-    resolution: "You leave not with answers, but with better questions. And that's the point.",
+    startingPoint: "We start with curiosity. That's enough.",
+    trajectory: "Each piece adds something. See if you notice the thread.",
+    peak: "There's a moment in this tour that tends to land. We'll get there.",
+    resolution: "By the end, you might have a question you didn't come in with.",
   };
 }
 
