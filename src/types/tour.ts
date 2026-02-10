@@ -989,6 +989,69 @@ export function validateAgencyMoments(
 }
 
 // =============================================================================
+// CONTRAST STOPS — Less-famous works intentionally paired with famous ones
+// =============================================================================
+
+/**
+ * A contrast stop is a less-famous piece intentionally placed alongside
+ * or near a famous one.  The guide explains why the famous piece gets
+ * attention — and what that fame hides.
+ *
+ * Rules:
+ *   - At least 1 contrast stop per tour
+ *   - The contrast stop is the LESS-famous piece
+ *   - The famous counterpart is referenced by title
+ */
+export interface ContrastStop {
+  /** Title of the famous piece this stop is contrasted with. */
+  famousCounterpart: string;
+  /** Why the famous piece gets all the attention. */
+  whyFamousGetsAttention: string;
+  /** What the fame of the counterpart hides or overshadows. */
+  whatFameHides: string;
+  /** Why this less-famous piece deserves the visitor's time. */
+  whyThisMatters: string;
+  /** Combined spoken narration for the contrast moment. */
+  spokenText: string;
+}
+
+/**
+ * Validate contrast stops across a tour.
+ *   - At least 1 stop must be a contrast stop
+ *   - All fields must be substantive (> 10 chars)
+ */
+export function validateContrastStops(
+  stops: (ContrastStop | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const present = stops.filter(Boolean) as ContrastStop[];
+
+  if (present.length < 1) {
+    errors.push("No contrast stops found. At least 1 required.");
+  }
+
+  for (let i = 0; i < stops.length; i++) {
+    const c = stops[i];
+    if (!c) continue;
+
+    if (!c.famousCounterpart || c.famousCounterpart.trim().length < 3) {
+      errors.push(`Stop ${i + 1} contrast: "famousCounterpart" is missing.`);
+    }
+    if (!c.whyFamousGetsAttention || c.whyFamousGetsAttention.trim().length < 10) {
+      errors.push(`Stop ${i + 1} contrast: "whyFamousGetsAttention" is too short.`);
+    }
+    if (!c.whatFameHides || c.whatFameHides.trim().length < 10) {
+      errors.push(`Stop ${i + 1} contrast: "whatFameHides" is too short.`);
+    }
+    if (!c.whyThisMatters || c.whyThisMatters.trim().length < 10) {
+      errors.push(`Stop ${i + 1} contrast: "whyThisMatters" is too short.`);
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // HIDDEN DETAIL MOMENTS — Things most visitors miss
 // =============================================================================
 
@@ -1305,6 +1368,13 @@ export interface VisitPlanStop {
    * why it's overlooked, and why it matters.  At least 2 per tour.
    */
   hiddenDetailMoment?: HiddenDetailMoment;
+
+  /**
+   * Optional contrast — this stop is a less-famous piece intentionally
+   * paired with a famous one.  The guide explains what fame hides.
+   * At least 1 per tour.
+   */
+  contrastStop?: ContrastStop;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care

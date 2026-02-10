@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -532,6 +532,12 @@ export interface PlannedStop {
    * why it's overlooked, and why it matters.  At least 2 per tour.
    */
   hiddenDetailMoment?: HiddenDetailMoment;
+
+  /**
+   * Optional contrast stop — this less-famous piece is paired with a
+   * famous counterpart.  At least 1 per tour.
+   */
+  contrastStop?: ContrastStop;
   
   // Timing
   durationMin: number;
@@ -1827,6 +1833,130 @@ function repairRhythmProfiles(stops: PlannedStop[]): void {
       if (alt) s.rhythmProfile = alt;
     }
   }
+}
+
+// =============================================================================
+// CONTRAST STOPS — Less-famous works paired with famous counterparts
+// =============================================================================
+
+/**
+ * Heuristic "fame score" for an exhibit.
+ * Higher = more likely to be famous.  Uses multiple signals.
+ */
+function estimateFameScore(exhibit: ExhibitData): number {
+  let score = 0;
+  const text = [exhibit.description, exhibit.significance, exhibit.title]
+    .filter(Boolean).join(" ").toLowerCase();
+
+  // Well-known artist names (incomplete but practical)
+  const FAMOUS_ARTISTS = /\b(rembrandt|vermeer|van gogh|monet|picasso|da vinci|michelangelo|raphael|caravaggio|renoir|cézanne|matisse|warhol|dalí|degas|rodin|turner|goya|velázquez|botticelli|titian|rubens|klimt|hokusai|dürer)\b/i;
+  if (FAMOUS_ARTISTS.test(exhibit.artist || "")) score += 40;
+
+  // Significance language that signals fame
+  if (/\b(masterpiece|iconic|renowned|celebrated|landmark|famous|world-famous|best.known)\b/i.test(text)) score += 30;
+  if (/\b(highlight|must.see|centerpiece|jewel|treasure)\b/i.test(text)) score += 20;
+
+  // High confidence from museum API usually means well-documented = well-known
+  if (exhibit.confidence >= 0.9) score += 10;
+
+  return score;
+}
+
+/**
+ * Why-famous templates (why the counterpart gets all the attention).
+ */
+const WHY_FAMOUS_TEMPLATES: string[] = [
+  "Everyone flocks to \"{famous}\" — and for good reason. It's breathtaking.",
+  "\"{famous}\" is the piece on every postcard, every guide book, every selfie.",
+  "You've probably seen \"{famous}\" a hundred times before you walked in today.",
+  "\"{famous}\" is the star of this gallery. It earns every bit of attention it gets.",
+];
+
+/**
+ * What-fame-hides templates (what the famous piece's fame obscures).
+ */
+const WHAT_FAME_HIDES_TEMPLATES: string[] = [
+  "But fame creates a blind spot. When everyone looks at \"{famous}\", nobody looks at what's beside it.",
+  "The problem with celebrity is it swallows everything nearby. \"{famous}\" is so bright that the things around it go dark.",
+  "Here's what fame hides: the conversation this piece is having with \"{famous}\" — a conversation most visitors never hear.",
+  "When a piece becomes iconic, it stops being part of a story. It becomes the whole story. And that's what \"{famous}\" does — it erases context.",
+];
+
+/**
+ * Why-this-matters templates (why the less-famous piece deserves attention).
+ */
+const WHY_THIS_MATTERS_TEMPLATES: string[] = [
+  "This piece, right here, answers a question that \"{famous}\" only asks. Stand with it for a moment.",
+  "What you're looking at was made in direct response to \"{famous}\". It's the reply nobody remembers.",
+  "This is the piece the artist's students studied. Not \"{famous}\" — this one. Because this is where the technique lives.",
+  "Without this work, \"{famous}\" wouldn't exist. It laid the groundwork that made the masterpiece possible.",
+  "This piece does something \"{famous}\" can't: it's honest. No patron to impress, no reputation to maintain.",
+];
+
+/**
+ * Identify which stops should be contrast stops (≥ 1 per tour).
+ * Strategy: find the least-famous exhibit that has a famous neighbour
+ * in the same tour.
+ */
+function identifyContrastStops(
+  exhibits: ExhibitData[],
+): { contrastIndex: number; famousIndex: number }[] {
+  if (exhibits.length < 2) return [];
+
+  // Score all exhibits
+  const scores = exhibits.map(e => estimateFameScore(e));
+  const maxScore = Math.max(...scores);
+  const minScore = Math.min(...scores);
+
+  // If all exhibits have similar fame, pick a sensible pair anyway
+  if (maxScore - minScore < 10) {
+    // Just pair the first and second
+    return [{ contrastIndex: 1, famousIndex: 0 }];
+  }
+
+  // Find the most-famous exhibit
+  const famousIndex = scores.indexOf(maxScore);
+
+  // Find the least-famous that isn't the famous one
+  let contrastIndex = -1;
+  let lowestScore = Infinity;
+  for (let i = 0; i < scores.length; i++) {
+    if (i === famousIndex) continue;
+    if (scores[i] < lowestScore) {
+      lowestScore = scores[i];
+      contrastIndex = i;
+    }
+  }
+
+  if (contrastIndex === -1) return [];
+
+  return [{ contrastIndex, famousIndex }];
+}
+
+/**
+ * Generate a ContrastStop for a given exhibit, contrasted with a famous one.
+ */
+function generateContrastStop(
+  lessFamousExhibit: ExhibitData,
+  famousExhibit: ExhibitData,
+  stopIndex: number,
+): ContrastStop {
+  const famous = famousExhibit.title || "the masterpiece nearby";
+  const pick = (arr: string[]) => arr[(stopIndex * 7 + 5) % arr.length];
+
+  const whyFamousGetsAttention = pick(WHY_FAMOUS_TEMPLATES).replace(/\{famous\}/g, famous);
+  const whatFameHides = pick(WHAT_FAME_HIDES_TEMPLATES).replace(/\{famous\}/g, famous);
+  const whyThisMatters = pick(WHY_THIS_MATTERS_TEMPLATES).replace(/\{famous\}/g, famous);
+
+  const spokenText = `${whyFamousGetsAttention} ${whatFameHides} ${whyThisMatters}`;
+
+  return {
+    famousCounterpart: famous,
+    whyFamousGetsAttention,
+    whatFameHides,
+    whyThisMatters,
+    spokenText,
+  };
 }
 
 // =============================================================================
@@ -5467,6 +5597,10 @@ export function planTour(
 
   // Pre-compute which stops get a hidden detail moment (≥ 2 per tour)
   const hiddenDetailSlots = selectHiddenDetailSlots(selectedExhibits.length);
+
+  // Identify contrast stop pairs (≥ 1 per tour)
+  const contrastPairs = identifyContrastStops(selectedExhibits);
+  const contrastIndices = new Set(contrastPairs.map(p => p.contrastIndex));
   
   for (let i = 0; i < selectedExhibits.length; i++) {
     const exhibit = selectedExhibits[i];
@@ -5658,6 +5792,20 @@ export function planTour(
       exhibit, i, hiddenDetailSlots[i],
     );
 
+    // ── Contrast stop (less-famous paired with famous) ───────────────
+    let contrastStop: ContrastStop | undefined;
+    if (contrastIndices.has(i)) {
+      const pair = contrastPairs.find(p => p.contrastIndex === i)!;
+      contrastStop = generateContrastStop(
+        exhibit,
+        selectedExhibits[pair.famousIndex],
+        i,
+      );
+      console.log(
+        `[TourPlanner] Contrast stop ${i + 1}: "${exhibit.title}" ↔ "${selectedExhibits[pair.famousIndex].title}"`,
+      );
+    }
+
     // ── Curiosity setup (mystery / question / tension) ────────────────
     let curiositySetup: CuriositySetup | undefined;
     const curiosityCount = plannedStops.filter(s => s.curiositySetup).length;
@@ -5698,6 +5846,7 @@ export function planTour(
       rhythmProfile,
       guidePresenceMoment,
       hiddenDetailMoment,
+      contrastStop,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -6017,6 +6166,28 @@ export function planTour(
     const detailCount = finalStops.filter(s => s.hiddenDetailMoment).length;
     console.log(
       `[TourPlanner] Hidden details: ${detailCount}/${finalStops.length} stops.`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // CONTRAST STOP VALIDATION — At least 1 per tour
+  // ═══════════════════════════════════════════════════════════════════════
+  const contrastValidation = validateContrastStops(
+    finalStops.map(s => s.contrastStop),
+  );
+  if (!contrastValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Contrast stop validation:\n` +
+      contrastValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const contrastCount = finalStops.filter(s => s.contrastStop).length;
+    const counterparts = finalStops
+      .filter(s => s.contrastStop)
+      .map(s => `"${s.exhibit.title}" ↔ "${s.contrastStop!.famousCounterpart}"`)
+      .join("; ");
+    console.log(
+      `[TourPlanner] Contrast stops: ${contrastCount}. Pairs: ${counterparts}`,
     );
   }
 

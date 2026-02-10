@@ -310,6 +310,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Hidden detail moment
       hiddenDetailMoment: stop.hiddenDetailMoment,
 
+      // Contrast stop
+      contrastStop: stop.contrastStop,
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",

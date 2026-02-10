@@ -982,6 +982,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           rhythmProfile: (narrativeStop as any).rhythmProfile || "standard",
           guidePresenceMoment: (narrativeStop as any).guidePresenceMoment,
           hiddenDetailMoment: (narrativeStop as any).hiddenDetailMoment,
+          contrastStop: (narrativeStop as any).contrastStop,
           shortSpokenText: spokenContent.shortSpoken,
           walkingInstruction: transitionText,
           arrivalSpoken: arrivalText,
