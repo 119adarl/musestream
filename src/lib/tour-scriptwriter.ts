@@ -1460,11 +1460,11 @@ const STORY_HOOK_TEMPLATES: Record<Language, {
       "Stand still. Let this find you.",
     ],
     humanMoment: [
-      "Look at the edges. See where the hand hesitated? That's real.",
-      "Someone sat with this for months. You can tell if you look closely.",
-      "There's a mistake in here — left on purpose. See if you find it.",
-      "This was made by hand. Every mark is a decision someone made alone.",
-      "Somewhere in here, the artist changed their mind. Look for it.",
+      "This was made by hand. Every mark was a choice.",
+      "Someone spent real time on this — and decided it was done.",
+      "A human being made this. That's always worth remembering.",
+      "Think about the person behind this. What were they trying to say?",
+      "Step closer. There's usually more here than you expect.",
     ],
   },
   es: {

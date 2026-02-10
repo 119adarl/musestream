@@ -229,6 +229,7 @@ function calculateProvenanceScore(stops: RichTourStop[]): number {
     switch (prov.provenance) {
       case "museum-verified": stopScore = 100; break;
       case "scholarly": stopScore = 90; break;
+      case "curated-verified": stopScore = 80; break;
       case "web-sourced": stopScore = 70; break;
       case "general-context": stopScore = 50; break;
       default: stopScore = 30;
@@ -614,7 +615,14 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   
   const provenanceScore = calculateProvenanceScore(stops);
   
-  if (provenanceScore < 50) {
+  if (provenanceScore < 30) {
+    reasons.push({
+      code: "MISSING_PROVENANCE",
+      message: `Tour data is poorly sourced (provenance score ${provenanceScore}/100). Most stops lack verified data. The tour cannot be trusted.`,
+      details: { expected: "30+", actual: `${provenanceScore}` },
+    });
+    score -= 20;
+  } else if (provenanceScore < 50) {
     warnings.push(`Low provenance score (${provenanceScore}/100). Consider adding more verified sources.`);
     score -= 5;
   }
@@ -687,6 +695,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     "NO_CONFLICTS",
     "NO_HUMAN_STORIES",
     "MISSING_ENDING",
+    "MISSING_PROVENANCE",
     "ROUTE_NOT_PERSONALIZED",
   ];
   
