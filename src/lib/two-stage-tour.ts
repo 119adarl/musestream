@@ -337,6 +337,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Visitor identity mirroring
       visitorMirroring: stop.visitorMirroring,
 
+      // Object-centered micro story
+      microStory: stop.microStory,
+
       // Intra-tour guide memory
       guideMemoryReference: stop.guideMemoryReference,
 

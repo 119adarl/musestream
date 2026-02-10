@@ -2035,6 +2035,143 @@ export function validatePostVisitContinuity(
 }
 
 // =============================================================================
+// MICRO STORIES — Short object-centered narratives with arc structure
+// =============================================================================
+
+/**
+ * The narrative subject of a micro story.
+ *
+ *   moment   — a specific instant in time (a glance, a decision, a revelation)
+ *   person   — a real human connected to the object (artist, patron, subject)
+ *   decision — a choice someone made that the object embodies or records
+ */
+export type MicroStorySubject = "moment" | "person" | "decision";
+
+export const MICRO_STORY_SUBJECTS: readonly MicroStorySubject[] = [
+  "moment", "person", "decision",
+] as const;
+
+/**
+ * A short narrative with a beginning, tension, and resolution, tied
+ * directly to the object at the current stop.
+ *
+ * Rules:
+ *   - 2–3 per tour (not every stop gets one — they're special).
+ *   - Must have all three beats: beginning, tension, resolution.
+ *   - Must connect to the specific object (objectConnection).
+ *   - Each beat is 1–2 sentences; the whole story ≤ 60 words.
+ *   - Subject types should vary across the tour.
+ */
+export interface MicroStory {
+  /** What kind of narrative this is. */
+  subject: MicroStorySubject;
+  /** The opening — sets the scene in 1–2 sentences. */
+  beginning: string;
+  /** The tension — introduces conflict, surprise, or stakes. */
+  tension: string;
+  /** The resolution — lands the story with meaning. */
+  resolution: string;
+  /** How this story connects to the physical object at this stop. */
+  objectConnection: string;
+}
+
+/**
+ * Validate micro stories across all stops.
+ *
+ * Checks:
+ *   1. 2–3 micro stories per tour (not more, not fewer).
+ *   2. Each micro story has all three beats (non-empty).
+ *   3. Each beat is ≤ 2 sentences.
+ *   4. Total word count per story ≤ 60 words.
+ *   5. objectConnection is non-empty (≥ 10 chars).
+ *   6. subject is a valid MicroStorySubject.
+ *   7. Subject types should include at least 2 distinct kinds when count ≥ 2.
+ */
+export function validateMicroStories(
+  stories: (MicroStory | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  const present = stories
+    .map((s, i) => s ? { story: s, index: i } : null)
+    .filter((x): x is { story: MicroStory; index: number } => x != null);
+
+  // 1. Count check
+  if (present.length < 2) {
+    errors.push(
+      `Tour has ${present.length} micro stories (need 2–3). ` +
+      `A few stops should feature a short object-centered narrative.`,
+    );
+  }
+  if (present.length > 3) {
+    errors.push(
+      `Tour has ${present.length} micro stories (max 3). ` +
+      `Micro stories lose impact if overused.`,
+    );
+  }
+
+  for (const { story, index } of present) {
+    const prefix = `Stop ${index + 1} microStory:`;
+
+    // 6. Valid subject
+    if (!MICRO_STORY_SUBJECTS.includes(story.subject)) {
+      errors.push(`${prefix} invalid subject "${story.subject}".`);
+    }
+
+    // 2. All three beats present
+    for (const beat of ["beginning", "tension", "resolution"] as const) {
+      if (!story[beat] || story[beat].trim().length === 0) {
+        errors.push(`${prefix} missing "${beat}" beat.`);
+      }
+    }
+
+    // 3. Each beat ≤ 2 sentences (rough: count periods, exclamation, question marks)
+    for (const beat of ["beginning", "tension", "resolution"] as const) {
+      const text = story[beat] || "";
+      const sentenceCount = text.split(/[.!?]+/).filter(s => s.trim().length > 0).length;
+      if (sentenceCount > 2) {
+        errors.push(
+          `${prefix} "${beat}" has ${sentenceCount} sentences (max 2). Keep beats tight.`,
+        );
+      }
+    }
+
+    // 4. Total word count ≤ 60
+    const totalWords = [story.beginning, story.tension, story.resolution]
+      .join(" ")
+      .trim()
+      .split(/\s+/)
+      .length;
+    if (totalWords > 60) {
+      errors.push(
+        `${prefix} total ${totalWords} words across beats (max 60). Micro stories must be concise.`,
+      );
+    }
+
+    // 5. objectConnection
+    if (!story.objectConnection || story.objectConnection.trim().length < 10) {
+      errors.push(
+        `${prefix} objectConnection is missing or too short (min 10 chars). ` +
+        `The story must tie to the physical object.`,
+      );
+    }
+  }
+
+  // 7. Subject variety
+  if (present.length >= 2) {
+    const distinctSubjects = new Set(present.map(p => p.story.subject));
+    if (distinctSubjects.size < 2) {
+      errors.push(
+        `All ${present.length} micro stories use subject "${[...distinctSubjects][0]}". ` +
+        `Use at least 2 distinct subject types for variety.`,
+      );
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // INTRA-TOUR GUIDE MEMORY — Subtle callbacks to earlier visitor moments
 // =============================================================================
 
@@ -2843,6 +2980,13 @@ export interface VisitPlanStop {
   visitorMirroring: VisitorMirroring;
 
   /**
+   * Optional object-centered micro story — a short narrative with
+   * beginning, tension, and resolution tied to this stop's object.
+   * 2–3 per tour.
+   */
+  microStory?: MicroStory;
+
+  /**
    * Optional intra-tour memory callback — the guide subtly references
    * an earlier reaction, question, or choice.  ≤ 3 per tour, never pushy.
    */
@@ -3357,6 +3501,16 @@ export function validateVisitPlan(plan: VisitPlan): TourValidation {
   
   const hasEmotionalRange = emotionalValidation.isValid;
   const emotionalTonesPresent = emotionalValidation.tonesPresent;
+
+  // Validate micro stories (2–3 per tour)
+  const microStoryValidation = validateMicroStories(
+    plan.stops.map(s => s.microStory),
+  );
+  if (!microStoryValidation.valid) {
+    tourLevelIssues.push(
+      ...microStoryValidation.errors.map(e => `[MicroStory] ${e}`),
+    );
+  }
 
   // Validate guide memory references
   const memRefValidation = validateGuideMemoryReferences(

@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -587,6 +587,12 @@ export interface PlannedStop {
    * situation (solo / group / rushed) without explicitly labelling it.
    */
   visitorMirroring: VisitorMirroring;
+
+  /**
+   * Optional object-centered micro story — a short narrative with
+   * beginning, tension, and resolution.  2–3 per tour, assigned post-loop.
+   */
+  microStory?: MicroStory;
 
   /**
    * Optional intra-tour memory callback — the guide subtly references
@@ -3745,6 +3751,250 @@ function generateGuideMemoryReference(
     referenceStopIndex: refIndex,
     spokenText,
     narrativeReason: reasons[reasonIdx],
+  };
+}
+
+// =============================================================================
+// MICRO STORIES — Short object-centered narratives with arc structure
+// =============================================================================
+
+/**
+ * Content-aware micro-story templates.
+ * Each entry matches exhibit text and produces a three-beat narrative.
+ * Placeholders:
+ *   {title}  — the exhibit title
+ *   {artist} — the artist name (or "its creator")
+ */
+const MICRO_STORY_TEMPLATES: {
+  pattern: RegExp;
+  subject: MicroStorySubject;
+  beginning: string;
+  tension: string;
+  resolution: string;
+  objectConnection: string;
+}[] = [
+  // Portrait / person-focused
+  {
+    pattern: /\b(portrait|self-portrait|likeness|sitter|face|gaze)\b/i,
+    subject: "person",
+    beginning: "The person in front of you once sat for hours, holding still, breathing shallow.",
+    tension: "But something went wrong — the sitter hated what they saw. They wanted the portrait destroyed.",
+    resolution: "It survived anyway. And now you're the one it's looking at.",
+    objectConnection: "The tension between subject and artist is frozen in the brushwork of \"{title}.\"",
+  },
+  {
+    pattern: /\b(commission|patron|court|king|queen|noble|duke|prince)\b/i,
+    subject: "decision",
+    beginning: "A patron stood where you are now, choosing which artist would immortalise them.",
+    tension: "The artist they picked was controversial — some called the choice reckless.",
+    resolution: "Centuries later, that gamble is the only reason we're standing here.",
+    objectConnection: "The commission behind \"{title}\" was itself an act of defiance.",
+  },
+  // Craft / technique
+  {
+    pattern: /\b(technique|brushstroke|chisel|carved|sculpted|cast|moulded|painted|pigment|colour|color|canvas)\b/i,
+    subject: "moment",
+    beginning: "{artist} picked up the tool and hesitated — this was the irreversible stroke.",
+    tension: "One wrong move and months of work would be lost. There was no going back.",
+    resolution: "The mark landed. And it's still here, exactly as it fell.",
+    objectConnection: "Look closely at \"{title}\" — that decisive mark is visible if you know where to look.",
+  },
+  // War / conflict
+  {
+    pattern: /\b(war|battle|soldier|conflict|siege|revolution|uprising|resistance)\b/i,
+    subject: "moment",
+    beginning: "The night before the battle, someone carried this into safety.",
+    tension: "The building burned. The collection was scattered. This piece was given up for lost.",
+    resolution: "Decades later, it surfaced in a market stall — recognised by a single detail.",
+    objectConnection: "\"{title}\" carries the scars of that journey if you look at the edges.",
+  },
+  // Sacred / religious
+  {
+    pattern: /\b(sacred|divine|prayer|altar|chapel|saint|madonna|christ|temple|worship|reliquary)\b/i,
+    subject: "person",
+    beginning: "A young craftsperson, barely out of apprenticeship, received the commission of a lifetime.",
+    tension: "The clergy demanded changes. The artist refused. The standoff lasted months.",
+    resolution: "The final piece was neither what was asked for nor what was refused — it was something new entirely.",
+    objectConnection: "That negotiation between faith and vision lives in every line of \"{title}.\"",
+  },
+  // Still life / everyday objects
+  {
+    pattern: /\b(still life|fruit|flower|table|domestic|everyday|kitchen|vase|bowl)\b/i,
+    subject: "decision",
+    beginning: "The artist looked at a table full of ordinary things and made an extraordinary choice.",
+    tension: "Critics laughed — why waste talent on perishable things nobody would remember?",
+    resolution: "The flowers wilted centuries ago. The painting outlasted empires.",
+    objectConnection: "\"{title}\" is proof that attention, not subject matter, creates lasting meaning.",
+  },
+  // Landscape / nature
+  {
+    pattern: /\b(landscape|mountain|river|sea|forest|sky|horizon|field|garden|nature)\b/i,
+    subject: "moment",
+    beginning: "The artist went to this exact place at dawn and waited for the light to shift.",
+    tension: "The window lasted minutes — the sky changed, shadows moved, the moment was slipping away.",
+    resolution: "What you see is that fleeting instant, held forever.",
+    objectConnection: "\"{title}\" captures a moment of light that no longer exists in the physical world.",
+  },
+];
+
+/**
+ * Fallback micro-story templates for exhibits that don't match any pattern.
+ */
+const MICRO_STORY_FALLBACKS: {
+  subject: MicroStorySubject;
+  beginning: string;
+  tension: string;
+  resolution: string;
+  objectConnection: string;
+}[] = [
+  {
+    subject: "person",
+    beginning: "Someone made this — a person with a name, a life, and a reason.",
+    tension: "At some point, they nearly abandoned the work. Something wasn't right.",
+    resolution: "They came back. Finished it. And now it outlives everything else they did.",
+    objectConnection: "The hand behind \"{title}\" made a choice to keep going — and that choice is what you're seeing.",
+  },
+  {
+    subject: "decision",
+    beginning: "There was a moment when this could have been different — a fork in the road.",
+    tension: "The easier path would have produced something forgettable.",
+    resolution: "The harder path produced this. And you're the proof it was worth it.",
+    objectConnection: "\"{title}\" exists because someone chose difficulty over comfort.",
+  },
+  {
+    subject: "moment",
+    beginning: "Before this was finished, there was a single instant where everything changed.",
+    tension: "A detail was added that transformed the whole meaning of the work.",
+    resolution: "That detail is still there — quiet, easy to miss, impossible to unsee once found.",
+    objectConnection: "The turning point lives somewhere in \"{title}\" — see if you can find it.",
+  },
+];
+
+/**
+ * Select which stops get a micro story (2–3).
+ *
+ * Strategy:
+ *   - Prefer stops with rich exhibit data (long descriptions, artist info).
+ *   - Prefer deep-dive, emotional-peak, or contrast roles.
+ *   - Spread across acts (no two in the same act when possible).
+ *   - Rotate subject types.
+ *   - No two consecutive stops.
+ */
+function selectMicroStorySlots(
+  stops: PlannedStop[],
+): Set<number> {
+  if (stops.length < 4) return new Set(); // too short
+
+  // Score each stop
+  const candidates: { index: number; score: number }[] = [];
+  const PREFERRED_ROLES: NarrativeRole[] = ["deep-dive", "emotional-peak", "contrast"];
+
+  for (let i = 0; i < stops.length; i++) {
+    const s = stops[i];
+    let score = 0;
+
+    // Rich exhibit data
+    const descLen = (s.exhibit.description || "").length;
+    if (descLen > 200) score += 3;
+    else if (descLen > 100) score += 1;
+
+    // Artist info
+    if (s.exhibit.artist && s.exhibit.artist.length > 3) score += 2;
+
+    // Preferred roles
+    if (PREFERRED_ROLES.includes(s.narrativeRole)) score += 3;
+
+    // Prefer Act II (dramatic core)
+    if (s.tourAct === 2) score += 2;
+    else if (s.tourAct === 3) score += 1;
+
+    // Emotional intensity helps
+    if (s.emotionalIntent === "awe" || s.emotionalIntent === "tension" || s.emotionalIntent === "intimacy") score += 1;
+
+    candidates.push({ index: i, score });
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+
+  const slots = new Set<number>();
+  const target = Math.min(3, Math.max(2, Math.floor(stops.length * 0.35)));
+  const actsUsed = new Set<TourActNumber>();
+  let lastIdx = -3;
+
+  for (const cand of candidates) {
+    if (slots.size >= target) break;
+    if (cand.index - lastIdx < 2) continue; // no consecutive
+
+    // Prefer spreading across acts
+    const act = stops[cand.index].tourAct;
+    if (actsUsed.has(act) && slots.size < target - 1) {
+      // Skip if this act already has one and we're not at the last slot
+      const remaining = candidates.filter(
+        c => !slots.has(c.index) && c.index - lastIdx >= 2 && !actsUsed.has(stops[c.index].tourAct),
+      );
+      if (remaining.length > 0) continue;
+    }
+
+    slots.add(cand.index);
+    actsUsed.add(act);
+    lastIdx = cand.index;
+  }
+
+  return slots;
+}
+
+/**
+ * Generate a MicroStory for a given stop.
+ */
+function generateMicroStory(
+  exhibit: ExhibitData,
+  stopIndex: number,
+  subjectsUsed: Set<MicroStorySubject>,
+): MicroStory {
+  const text = [exhibit.title, exhibit.description, exhibit.significance, exhibit.artist]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+  // Try content-aware templates first
+  let match = MICRO_STORY_TEMPLATES.find(t => t.pattern.test(text));
+
+  // If the matched subject was already used and we have alternatives, try another
+  if (match && subjectsUsed.has(match.subject) && subjectsUsed.size < 3) {
+    const alt = MICRO_STORY_TEMPLATES.find(
+      t => t.pattern.test(text) && !subjectsUsed.has(t.subject),
+    );
+    if (alt) match = alt;
+  }
+
+  let template: {
+    subject: MicroStorySubject;
+    beginning: string;
+    tension: string;
+    resolution: string;
+    objectConnection: string;
+  };
+
+  if (match) {
+    template = match;
+  } else {
+    // Fallback — pick one with an unused subject if possible
+    const unused = MICRO_STORY_FALLBACKS.find(f => !subjectsUsed.has(f.subject));
+    template = unused || MICRO_STORY_FALLBACKS[stopIndex % MICRO_STORY_FALLBACKS.length];
+  }
+
+  const artist = exhibit.artist || "its creator";
+  const fill = (s: string) =>
+    s.replace(/\{title\}/g, exhibit.title).replace(/\{artist\}/g, artist);
+
+  subjectsUsed.add(template.subject);
+
+  return {
+    subject: template.subject,
+    beginning: fill(template.beginning),
+    tension: fill(template.tension),
+    resolution: fill(template.resolution),
+    objectConnection: fill(template.objectConnection),
   };
 }
 
@@ -8414,6 +8664,38 @@ export function planTour(
     } else {
       console.log(`[TourPlanner] Guide memory: no callbacks (tour too short).`);
     }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP ASSIGNMENT + VALIDATION: Micro stories (2–3 per tour)
+  // ═══════════════════════════════════════════════════════════════════════
+  const microStorySlots = selectMicroStorySlots(finalStops);
+  const microSubjectsUsed = new Set<MicroStorySubject>();
+  for (const idx of microStorySlots) {
+    finalStops[idx].microStory = generateMicroStory(
+      finalStops[idx].exhibit, idx, microSubjectsUsed,
+    );
+  }
+
+  const microValidation = validateMicroStories(
+    finalStops.map(s => s.microStory),
+  );
+  if (!microValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Micro story validation:\n` +
+      microValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const msCount = finalStops.filter(s => s.microStory).length;
+    const msSummary = finalStops
+      .map((s, i) => s.microStory
+        ? `stop ${i + 1} (${s.microStory.subject})`
+        : null)
+      .filter(Boolean)
+      .join("; ");
+    console.log(
+      `[TourPlanner] Micro stories: ${msCount} assigned. ${msSummary}`,
+    );
   }
 
   // ── Generate the orientation step ────────────────────────────────────
