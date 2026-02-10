@@ -359,16 +359,30 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
 
     if (visitPlanId && currentStopId) {
       try {
-        // Fetch visit plan and stop from database
-        const dbPlan = await prisma.visitPlan.findUnique({
-          where: { id: visitPlanId },
-          include: {
-            stops: {
-              where: { id: currentStopId },
-              orderBy: { order: "asc" },
-            },
-          },
-        });
+        // ── SECURITY: Verify the caller owns this visit plan ──
+        // Without this, any user could access another's plan data via Q&A.
+        // Visit plans only contain public museum data, but the access pattern
+        // must enforce ownership to prevent information enumeration.
+        const visitorId = request.headers.get("x-visitor-id");
+        const ownershipOk = visitorId
+          ? await prisma.visitSession.findFirst({
+              where: { visitPlanId, visitorId },
+              select: { id: true },
+            })
+          : null;
+
+        // Fetch visit plan and stop from database (only if ownership verified)
+        const dbPlan = ownershipOk
+          ? await prisma.visitPlan.findUnique({
+              where: { id: visitPlanId },
+              include: {
+                stops: {
+                  where: { id: currentStopId },
+                  orderBy: { order: "asc" },
+                },
+              },
+            })
+          : null;
 
         if (dbPlan && dbPlan.stops.length > 0) {
           const dbStop = dbPlan.stops[0];

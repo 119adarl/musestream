@@ -54,15 +54,27 @@ function ensureCleanup(windowMs: number): void {
 
 /**
  * Extract a stable identifier from the request for rate limiting.
- * Priority: x-forwarded-for → x-real-ip → x-visitor-id → "anonymous"
+ *
+ * SECURITY: We ONLY use infrastructure-provided IP headers (x-forwarded-for,
+ * x-real-ip) which are set by the reverse proxy and cannot be spoofed by
+ * the client in a standard deployment. We NEVER use client-controlled
+ * headers (x-visitor-id) for rate limiting because attackers can rotate them.
+ *
+ * Fallback "anonymous" is intentionally shared — it means "no IP available"
+ * and gets a very strict implicit limit (all anonymous users share one bucket).
  */
 function getClientIdentifier(request: NextRequest): string {
-  return (
+  // Only trust infrastructure-provided IP headers
+  const ip =
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip") ||
-    request.headers.get("x-visitor-id") ||
-    "anonymous"
-  );
+    request.headers.get("x-real-ip");
+
+  if (ip) return ip;
+
+  // No IP available (e.g., local dev without proxy).
+  // Use "anonymous" — shared bucket with implicitly strict limits.
+  // Do NOT fall back to x-visitor-id (client-controlled, rotatable).
+  return "anonymous";
 }
 
 /**
