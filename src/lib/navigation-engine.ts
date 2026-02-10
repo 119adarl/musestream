@@ -543,17 +543,19 @@ export function generateFallbackGuidance(
 ): string {
   const templates: Record<Language, string[]> = {
     en: [
-      `We're heading to "${toTitle}" next, in ${toSection}. Follow the gallery numbers or ask any staff member for directions.`,
-      `Our next stop is "${toTitle}" in ${toSection}. Look for directional signs — most museums label their galleries clearly.`,
-      `Time to walk to "${toTitle}". It's in ${toSection}. If you're unsure, check the museum map near any elevator or staircase.`,
+      `Come with me — we're heading to ${toSection} to see "${toTitle}."`,
+      `Next up: "${toTitle}" in ${toSection}. Walk with me.`,
+      `Let's move to ${toSection}. "${toTitle}" is waiting.`,
     ],
     es: [
-      `Nos dirigimos a "${toTitle}", en ${toSection}. Sigue los números de las galerías o pregunta a cualquier miembro del personal.`,
-      `Nuestra próxima parada es "${toTitle}" en ${toSection}. Busca las señales de dirección.`,
+      `Ven conmigo — vamos a ${toSection} para ver "${toTitle}."`,
+      `Siguiente: "${toTitle}" en ${toSection}. Sígueme.`,
+      `Vamos a ${toSection}. "${toTitle}" nos espera.`,
     ],
     he: [
-      `אנחנו הולכים ל"${toTitle}", ב${toSection}. עקוב אחרי מספרי הגלריות או שאל איש צוות.`,
-      `התחנה הבאה שלנו היא "${toTitle}" ב${toSection}. חפש שלטי הכוונה.`,
+      `בוא איתי — אנחנו הולכים ל${toSection} לראות את "${toTitle}."`,
+      `הבא בתור: "${toTitle}" ב${toSection}. לך איתי.`,
+      `בוא נלך ל${toSection}. "${toTitle}" מחכה.`,
     ],
   };
 
