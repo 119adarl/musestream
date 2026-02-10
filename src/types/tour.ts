@@ -2035,6 +2035,152 @@ export function validatePostVisitContinuity(
 }
 
 // =============================================================================
+// INFLECTION MOMENTS — Stops that mark a turning point
+// =============================================================================
+
+/**
+ * The domain of the turning point.
+ *
+ *   art     — a stylistic, technical, or conceptual break in art history
+ *   history — a political, social, or economic pivot point
+ *   culture — a shift in values, beliefs, or collective consciousness
+ */
+export type InflectionDomain = "art" | "history" | "culture";
+
+export const INFLECTION_DOMAINS: readonly InflectionDomain[] = [
+  "art", "history", "culture",
+] as const;
+
+/**
+ * An inflection moment marks a stop as a historical turning point.
+ *
+ * Critical rule: the guide reveals the significance AFTER the visitor
+ * has already experienced the object, not before.  The narration starts
+ * with "what you just saw" language, not "you're about to see."
+ *
+ * Rules:
+ *   - At least 1 per tour (the tour must include a turning point).
+ *   - Max 2 per tour (too many dilutes the impact).
+ *   - Each must name its domain (art / history / culture).
+ *   - `beforeReveal` is what the guide says WHILE the visitor looks,
+ *     without telegraphing the significance.
+ *   - `afterReveal` is the explanation delivered AFTER the fact.
+ *   - `afterReveal` must contain backward-looking language.
+ *   - `whyItMattered` gives the broader consequence (1–2 sentences).
+ */
+export interface InflectionMoment {
+  /** The domain this turning point belongs to. */
+  domain: InflectionDomain;
+  /**
+   * What the guide says while the visitor looks at the object,
+   * deliberately withholding the significance.  Sets up the reveal.
+   */
+  beforeReveal: string;
+  /**
+   * The reveal — delivered after the visitor has taken in the object.
+   * Must use backward-looking language ("What you just saw…",
+   * "That piece you were looking at…", "Now that you've seen it…").
+   */
+  afterReveal: string;
+  /**
+   * The broader consequence — why this turning point mattered beyond
+   * this single object.  1–2 sentences.
+   */
+  whyItMattered: string;
+}
+
+/**
+ * Validate inflection moments across all stops.
+ *
+ * Checks:
+ *   1. At least 1 inflection moment per tour.
+ *   2. At most 2 per tour.
+ *   3. domain is a valid InflectionDomain.
+ *   4. beforeReveal is non-empty (≥ 15 chars).
+ *   5. afterReveal is non-empty (≥ 20 chars) and uses backward-looking language.
+ *   6. whyItMattered is non-empty (≥ 20 chars).
+ *   7. When count = 2, domains must differ.
+ */
+export function validateInflectionMoments(
+  moments: (InflectionMoment | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  const present = moments
+    .map((m, i) => m ? { moment: m, index: i } : null)
+    .filter((x): x is { moment: InflectionMoment; index: number } => x != null);
+
+  // 1. Min 1
+  if (present.length < 1) {
+    errors.push(
+      `Tour has no inflection moments (need at least 1). ` +
+      `Every tour must mark at least one historical turning point.`,
+    );
+  }
+
+  // 2. Max 2
+  if (present.length > 2) {
+    errors.push(
+      `Tour has ${present.length} inflection moments (max 2). ` +
+      `Too many turning points dilutes their impact.`,
+    );
+  }
+
+  const BACKWARD_PHRASES = /\b(what you just|now that you've|that piece you|looking back|you just saw|you've just|you were looking|having seen|after seeing|now you know|now you see)\b/i;
+
+  for (const { moment, index } of present) {
+    const prefix = `Stop ${index + 1} inflectionMoment:`;
+
+    // 3. Valid domain
+    if (!INFLECTION_DOMAINS.includes(moment.domain)) {
+      errors.push(`${prefix} invalid domain "${moment.domain}".`);
+    }
+
+    // 4. beforeReveal
+    if (!moment.beforeReveal || moment.beforeReveal.trim().length < 15) {
+      errors.push(
+        `${prefix} beforeReveal is missing or too short (min 15 chars). ` +
+        `The guide must say something while the visitor looks.`,
+      );
+    }
+
+    // 5. afterReveal + backward-looking language
+    if (!moment.afterReveal || moment.afterReveal.trim().length < 20) {
+      errors.push(
+        `${prefix} afterReveal is missing or too short (min 20 chars). ` +
+        `The reveal must explain the significance after the fact.`,
+      );
+    } else if (!BACKWARD_PHRASES.test(moment.afterReveal)) {
+      errors.push(
+        `${prefix} afterReveal must use backward-looking language ` +
+        `("What you just saw…", "Now that you've seen it…", etc.). ` +
+        `The reveal comes AFTER, not before.`,
+      );
+    }
+
+    // 6. whyItMattered
+    if (!moment.whyItMattered || moment.whyItMattered.trim().length < 20) {
+      errors.push(
+        `${prefix} whyItMattered is missing or too short (min 20 chars). ` +
+        `Explain the broader consequence.`,
+      );
+    }
+  }
+
+  // 7. Domain variety when count = 2
+  if (present.length === 2) {
+    if (present[0].moment.domain === present[1].moment.domain) {
+      errors.push(
+        `Both inflection moments use domain "${present[0].moment.domain}". ` +
+        `Use different domains for variety.`,
+      );
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // MICRO STORIES — Short object-centered narratives with arc structure
 // =============================================================================
 
@@ -2980,6 +3126,13 @@ export interface VisitPlanStop {
   visitorMirroring: VisitorMirroring;
 
   /**
+   * Optional inflection moment — marks this stop as a historical turning
+   * point in art, history, or culture.  The guide reveals significance
+   * AFTER the visitor has experienced the object.  1–2 per tour.
+   */
+  inflectionMoment?: InflectionMoment;
+
+  /**
    * Optional object-centered micro story — a short narrative with
    * beginning, tension, and resolution tied to this stop's object.
    * 2–3 per tour.
@@ -3501,6 +3654,16 @@ export function validateVisitPlan(plan: VisitPlan): TourValidation {
   
   const hasEmotionalRange = emotionalValidation.isValid;
   const emotionalTonesPresent = emotionalValidation.tonesPresent;
+
+  // Validate inflection moments (1–2 per tour)
+  const inflectionValidation = validateInflectionMoments(
+    plan.stops.map(s => s.inflectionMoment),
+  );
+  if (!inflectionValidation.valid) {
+    tourLevelIssues.push(
+      ...inflectionValidation.errors.map(e => `[InflectionMoment] ${e}`),
+    );
+  }
 
   // Validate micro stories (2–3 per tour)
   const microStoryValidation = validateMicroStories(

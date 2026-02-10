@@ -996,6 +996,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           negativeGuidance: (narrativeStop as any).negativeGuidance,
           guideVulnerability: (narrativeStop as any).guideVulnerability,
           visitorMirroring: (narrativeStop as any).visitorMirroring ?? { context: "solo" as const, spokenCue: "This moment is entirely yours — no one else sees it the same way.", framingStyle: "quiet second-person, introspective invitation" },
+          inflectionMoment: (narrativeStop as any).inflectionMoment,
           microStory: (narrativeStop as any).microStory,
           guideMemoryReference: (narrativeStop as any).guideMemoryReference,
           tourAct: (narrativeStop as any).tourAct ?? (1 as const),

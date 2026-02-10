@@ -21,7 +21,7 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside, AgencyMoment, RhythmProfile, GuidePresenceMoment, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, ExistentialContext, TemporalModulation, StopPersonalization, NegativeGuidance, GuideVulnerability, VisitorMirroring, TourActNumber, GuideMemoryReference, MicroStory } from "@/types/tour";
+import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside, AgencyMoment, RhythmProfile, GuidePresenceMoment, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, ExistentialContext, TemporalModulation, StopPersonalization, NegativeGuidance, GuideVulnerability, VisitorMirroring, TourActNumber, GuideMemoryReference, MicroStory, InflectionMoment } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { VisitorPathProfile } from "./path-personalization";
 import { scoreExhibitForProfile, compressPathForTimeBudget, isDeepStop } from "./path-personalization";
@@ -229,6 +229,11 @@ export interface NarrativeStop {
    * Subtle narration adaptation mirroring the visitor's situation.
    */
   visitorMirroring?: VisitorMirroring;
+
+  /**
+   * Optional inflection moment — a historical turning point revealed after the fact.
+   */
+  inflectionMoment?: InflectionMoment;
 
   /**
    * Optional object-centered micro story with beginning, tension, resolution.

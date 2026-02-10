@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -587,6 +587,12 @@ export interface PlannedStop {
    * situation (solo / group / rushed) without explicitly labelling it.
    */
   visitorMirroring: VisitorMirroring;
+
+  /**
+   * Optional inflection moment — marks this stop as a historical turning
+   * point in art, history, or culture.  1–2 per tour, assigned post-loop.
+   */
+  inflectionMoment?: InflectionMoment;
 
   /**
    * Optional object-centered micro story — a short narrative with
@@ -3751,6 +3757,229 @@ function generateGuideMemoryReference(
     referenceStopIndex: refIndex,
     spokenText,
     narrativeReason: reasons[reasonIdx],
+  };
+}
+
+// =============================================================================
+// INFLECTION MOMENTS — Stops that mark a turning point
+// =============================================================================
+
+/**
+ * Content-aware inflection detectors.
+ * Each entry maps a regex on exhibit text to a domain and template.
+ *
+ * Templates use backward-looking afterReveal language per the rules.
+ */
+const INFLECTION_TEMPLATES: {
+  pattern: RegExp;
+  domain: InflectionDomain;
+  beforeReveal: string;
+  afterReveal: string;
+  whyItMattered: string;
+}[] = [
+  // Art domain — stylistic / conceptual breaks
+  {
+    pattern: /\b(impressionist|impressionism|post-impressionist|cubis[mt]|abstract|expressionist|fauvism|futuris[mt]|dada|surrealis[mt]|minimalis[mt]|pop art|avant[- ]garde|modern(?:ist|ism))\b/i,
+    domain: "art",
+    beforeReveal: "Take your time with this. Notice how it feels different from what came before.",
+    afterReveal: "What you just saw broke every rule that existed when it was made. This wasn't evolution — it was rupture.",
+    whyItMattered: "Everything that came after had to define itself in relation to this moment. The old rules were gone, and nobody could pretend otherwise.",
+  },
+  {
+    pattern: /\b(first|earliest|pioneer|broke with|revolutioni[sz]e|radical departure|unprecedented|nothing like it)\b/i,
+    domain: "art",
+    beforeReveal: "Look at this for a moment before I say anything. Just look.",
+    afterReveal: "Now that you've seen it — this was the first time anyone did this. What feels normal to us was once unthinkable.",
+    whyItMattered: "This single work opened a door that an entire generation of artists walked through. Without it, the next century of art looks completely different.",
+  },
+  // History domain — political / social pivots
+  {
+    pattern: /\b(revolution|uprising|independence|emancipation|liberation|reform|abolition|suffrage|constitution|treaty|armistice|declaration)\b/i,
+    domain: "history",
+    beforeReveal: "Stand with this piece for a moment. It was made at a time when the world was about to change.",
+    afterReveal: "What you just saw was made on one side of a line that history drew right through this moment. The world before and after were not the same place.",
+    whyItMattered: "The political order that followed was built on the ashes of what came before. This object is a witness to that hinge.",
+  },
+  {
+    pattern: /\b(war|battle|siege|conflict|conquest|invasion|occupation|resistance|exile|refugee)\b/i,
+    domain: "history",
+    beforeReveal: "This was made during a time of conflict. Let it settle before I explain.",
+    afterReveal: "Now you know what this looked like in the middle of it — before anyone knew how it would end. That uncertainty is what you just felt.",
+    whyItMattered: "The outcome reshaped borders, languages, and identities. This object survived the very forces that were trying to destroy what it represented.",
+  },
+  // Culture domain — shifts in values, consciousness
+  {
+    pattern: /\b(sacred|secular|enlightenment|reformation|renaissance|counter[- ]reformation|colonial|post[- ]colonial|globaliz|identity|gender|race|class|democratiz)\b/i,
+    domain: "culture",
+    beforeReveal: "This piece carries more weight than it looks. Sit with it for a second.",
+    afterReveal: "What you just experienced was made at the exact moment a culture decided to believe something different about itself. That shift is in every detail.",
+    whyItMattered: "A whole society's understanding of the world pivoted here. The values we take for granted now were radical when this was made.",
+  },
+  {
+    pattern: /\b(taboo|censored|banned|controversial|scandal|shock|provocat|transgress|forbidden|outrage)\b/i,
+    domain: "culture",
+    beforeReveal: "This caused an uproar when it was first shown. See if you can tell why.",
+    afterReveal: "Now that you've seen it — this was the work that forced people to confront something they'd been avoiding. The controversy wasn't about art. It was about identity.",
+    whyItMattered: "The conversation this started never really ended. It's still shaping how we think about what art is allowed to do.",
+  },
+];
+
+/**
+ * Fallback inflection templates when no pattern matches.
+ */
+const INFLECTION_FALLBACKS: {
+  domain: InflectionDomain;
+  beforeReveal: string;
+  afterReveal: string;
+  whyItMattered: string;
+}[] = [
+  {
+    domain: "art",
+    beforeReveal: "There's something about this piece that's easy to miss. Don't rush — let it work.",
+    afterReveal: "What you just saw was a turning point, even if it didn't announce itself. After this, the conversation changed.",
+    whyItMattered: "Artists who came after couldn't unsee what this piece had shown. It redefined what was possible.",
+  },
+  {
+    domain: "history",
+    beforeReveal: "This was created at a moment when nothing was certain. That tension is in the work.",
+    afterReveal: "Now that you've seen it — this object sat at the centre of a historical pivot. The world it was made for was already disappearing.",
+    whyItMattered: "What replaced it was built partly in response to what you're looking at. History is full of these quiet hinges.",
+  },
+  {
+    domain: "culture",
+    beforeReveal: "This piece reflects a set of beliefs that were about to change forever.",
+    afterReveal: "Having seen it — you now understand the last moment before that change. The old world is right there in front of you.",
+    whyItMattered: "The cultural shift that followed reshaped how people saw themselves and each other. This object is the before photo.",
+  },
+];
+
+/**
+ * Select which stops get an inflection moment (1–2).
+ *
+ * Strategy:
+ *   - Score each stop by exhibit content matching inflection patterns.
+ *   - Prefer deep-dive, contrast, or emotional-peak roles.
+ *   - Prefer Act II or early Act III.
+ *   - When selecting 2, ensure different domains.
+ *   - Never the first or last stop.
+ */
+function selectInflectionSlots(
+  stops: PlannedStop[],
+): Map<number, InflectionDomain> {
+  const slots = new Map<number, InflectionDomain>();
+  if (stops.length < 4) return slots;
+
+  const PREFERRED_ROLES: NarrativeRole[] = ["deep-dive", "contrast", "emotional-peak"];
+  const candidates: { index: number; score: number; domain: InflectionDomain }[] = [];
+
+  for (let i = 1; i < stops.length - 1; i++) { // skip first and last
+    const s = stops[i];
+    const text = [s.exhibit.title, s.exhibit.description, s.exhibit.significance, s.exhibit.artist]
+      .filter(Boolean).join(" ");
+
+    // Check each template for a match
+    let bestScore = 0;
+    let bestDomain: InflectionDomain = "art";
+
+    for (const tmpl of INFLECTION_TEMPLATES) {
+      if (tmpl.pattern.test(text)) {
+        let score = 5; // base for pattern match
+        if (PREFERRED_ROLES.includes(s.narrativeRole)) score += 3;
+        if (s.tourAct === 2) score += 2;
+        if (s.tourAct === 3 && s.narrativeRole !== "cooldown") score += 1;
+        if (s.emotionalIntent === "awe" || s.emotionalIntent === "tension") score += 1;
+        // Rich description helps
+        if ((s.exhibit.description || "").length > 150) score += 1;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestDomain = tmpl.domain;
+        }
+      }
+    }
+
+    // Even without a pattern match, high-scoring stops can get a fallback
+    if (bestScore === 0) {
+      let score = 0;
+      if (PREFERRED_ROLES.includes(s.narrativeRole)) score += 3;
+      if (s.tourAct === 2) score += 2;
+      if (s.emotionalIntent === "awe" || s.emotionalIntent === "tension") score += 2;
+      if ((s.exhibit.significance || "").length > 50) score += 1;
+      bestScore = score;
+      // Pick fallback domain based on exhibit content heuristics
+      const lowerText = text.toLowerCase();
+      if (/\b(style|technique|movement|composition|palette)\b/.test(lowerText)) {
+        bestDomain = "art";
+      } else if (/\b(society|belief|value|identity|tradition)\b/.test(lowerText)) {
+        bestDomain = "culture";
+      } else {
+        bestDomain = "history";
+      }
+    }
+
+    if (bestScore > 0) {
+      candidates.push({ index: i, score: bestScore, domain: bestDomain });
+    }
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+
+  // Pick 1–2 with different domains when possible
+  for (const cand of candidates) {
+    if (slots.size >= 2) break;
+    // If we already have one, try for a different domain
+    if (slots.size === 1) {
+      const existingDomain = [...slots.values()][0];
+      if (cand.domain === existingDomain) {
+        // Try to find a different-domain candidate
+        const alt = candidates.find(
+          c => c.index !== cand.index && c.domain !== existingDomain && !slots.has(c.index),
+        );
+        if (alt) {
+          slots.set(alt.index, alt.domain);
+          break;
+        }
+      }
+    }
+    slots.set(cand.index, cand.domain);
+  }
+
+  return slots;
+}
+
+/**
+ * Generate an InflectionMoment for a stop.
+ */
+function generateInflectionMoment(
+  exhibit: ExhibitData,
+  domain: InflectionDomain,
+): InflectionMoment {
+  const text = [exhibit.title, exhibit.description, exhibit.significance, exhibit.artist]
+    .filter(Boolean).join(" ");
+
+  // Try content-aware template
+  const match = INFLECTION_TEMPLATES.find(
+    t => t.domain === domain && t.pattern.test(text),
+  );
+
+  if (match) {
+    return {
+      domain: match.domain,
+      beforeReveal: match.beforeReveal,
+      afterReveal: match.afterReveal,
+      whyItMattered: match.whyItMattered,
+    };
+  }
+
+  // Fallback for this domain
+  const fb = INFLECTION_FALLBACKS.find(f => f.domain === domain)
+    || INFLECTION_FALLBACKS[0];
+
+  return {
+    domain: fb.domain,
+    beforeReveal: fb.beforeReveal,
+    afterReveal: fb.afterReveal,
+    whyItMattered: fb.whyItMattered,
   };
 }
 
@@ -8664,6 +8893,37 @@ export function planTour(
     } else {
       console.log(`[TourPlanner] Guide memory: no callbacks (tour too short).`);
     }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP ASSIGNMENT + VALIDATION: Inflection moments (1–2 per tour)
+  // ═══════════════════════════════════════════════════════════════════════
+  const inflectionSlots = selectInflectionSlots(finalStops);
+  for (const [idx, domain] of inflectionSlots) {
+    finalStops[idx].inflectionMoment = generateInflectionMoment(
+      finalStops[idx].exhibit, domain,
+    );
+  }
+
+  const inflectionValidation = validateInflectionMoments(
+    finalStops.map(s => s.inflectionMoment),
+  );
+  if (!inflectionValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Inflection moment validation:\n` +
+      inflectionValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const infCount = finalStops.filter(s => s.inflectionMoment).length;
+    const infSummary = finalStops
+      .map((s, i) => s.inflectionMoment
+        ? `stop ${i + 1} (${s.inflectionMoment.domain})`
+        : null)
+      .filter(Boolean)
+      .join("; ");
+    console.log(
+      `[TourPlanner] Inflection moments: ${infCount} turning points. ${infSummary}`,
+    );
   }
 
   // ═══════════════════════════════════════════════════════════════════════
