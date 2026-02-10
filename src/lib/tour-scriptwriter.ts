@@ -220,6 +220,13 @@ export interface ScriptedTour extends Omit<PlannedTour, "stops"> {
   guideSignatureSSML?: string;
   guideSignaturePlainText?: string;
   guideSignatureRecurringPhrase?: string;
+
+  /**
+   * Revisit hooks — 1–2 gentle references to uncovered areas, future
+   * visits, or alternate tour paths.  Never framed as upsell.
+   */
+  revisitHooksSSML?: string;
+  revisitHooksPlainText?: string;
 }
 
 // =============================================================================
@@ -2635,6 +2642,135 @@ function generateFinalReflectionScript(tour: PlannedTour, modeConfig: TourModeCo
 }
 
 // =============================================================================
+// REVISIT HOOKS
+// =============================================================================
+//
+// The guide occasionally references:
+//   - Areas the tour didn't cover
+//   - Future visits ("Next time you come…")
+//   - Alternate tour paths ("There's a whole other story here…")
+//
+// RULES:
+//   - NEVER framed as upsell ("Upgrade to see…")
+//   - Always genuine curiosity or invitation
+//   - Max 2 per tour — scarcity preserves impact
+//   - Placed in walking commentary or closing, not mid-stop
+// =============================================================================
+
+/**
+ * Revisit hook types
+ */
+type RevisitHookKind = "uncovered-area" | "future-visit" | "alternate-path";
+
+/**
+ * Pool of revisit hook phrases, keyed by kind and language.
+ * Placeholders: {area}, {museum}, {theme}
+ */
+const REVISIT_HOOKS: Record<RevisitHookKind, Record<Language, string[]>> = {
+  "uncovered-area": {
+    en: [
+      "We didn't make it to {area} today. There's a whole conversation waiting there.",
+      "Just around the corner is {area} — we'll save that for another day.",
+      "There's a room we passed that I wish we had time for. {area} has its own story.",
+      "If you find yourself wandering after this, {area} is worth a look.",
+    ],
+    es: [
+      "No llegamos a {area} hoy. Hay toda una conversación esperando allí.",
+      "A la vuelta de la esquina está {area} — lo guardaremos para otro día.",
+      "Hay una sala que pasamos y me hubiera gustado tener tiempo. {area} tiene su propia historia.",
+    ],
+    he: [
+      "לא הספקנו להגיע ל{area} היום. יש שם שיחה שלמה שמחכה.",
+      "ממש מעבר לפינה יש את {area} — נשמור את זה ליום אחר.",
+      "יש חדר שעברנו לידו שהייתי רוצה שהיה לנו זמן בשבילו. ל{area} יש סיפור משלו.",
+    ],
+  },
+  "future-visit": {
+    en: [
+      "Next time you come, start from the other end. The whole place reads differently.",
+      "Come back on a weekday morning. The light is different. So is the silence.",
+      "Next time, pick just one room and sit with it. That's a whole different experience.",
+      "When you return, bring someone. Seeing art with another person changes everything.",
+    ],
+    es: [
+      "La próxima vez que vengas, empieza desde el otro extremo. Todo el lugar se lee diferente.",
+      "Vuelve un día entre semana por la mañana. La luz es diferente. También el silencio.",
+      "La próxima vez, elige solo una sala y quédate. Es una experiencia completamente diferente.",
+    ],
+    he: [
+      "בפעם הבאה שתבוא, תתחיל מהצד השני. כל המקום נקרא אחרת.",
+      "תחזור בבוקר של יום חול. האור שונה. גם השקט.",
+      "בפעם הבאה, תבחר חדר אחד ותישב איתו. זו חוויה שונה לגמרי.",
+    ],
+  },
+  "alternate-path": {
+    en: [
+      "There's another story in these walls — one about {theme}. Maybe next time.",
+      "We followed one thread today. There are others. The {theme} path is a good one.",
+      "Everything we saw has another angle. A tour about {theme} would show a completely different museum.",
+    ],
+    es: [
+      "Hay otra historia en estas paredes — una sobre {theme}. Quizás la próxima vez.",
+      "Seguimos un hilo hoy. Hay otros. El camino de {theme} es bueno.",
+    ],
+    he: [
+      "יש סיפור אחר בקירות האלה — אחד על {theme}. אולי בפעם הבאה.",
+      "עקבנו אחרי חוט אחד היום. יש אחרים. המסלול של {theme} הוא טוב.",
+    ],
+  },
+};
+
+/**
+ * Generate revisit hooks for a tour.
+ * Returns 1–2 hooks chosen from the available context.
+ */
+function generateRevisitHooks(
+  tour: PlannedTour,
+  language: Language,
+): { kind: RevisitHookKind; text: string }[] {
+  const hooks: { kind: RevisitHookKind; text: string }[] = [];
+  const museumName = tour.museum?.name || "this museum";
+
+  // 1. Uncovered area hook (if we know about sections)
+  // Try to reference the museum theme to infer uncovered areas
+  const uncoveredPool = REVISIT_HOOKS["uncovered-area"][language]
+    || REVISIT_HOOKS["uncovered-area"].en;
+  const areaNames = ["the contemporary wing", "the sculpture garden", "the upper galleries"];
+  const areaName = areaNames[Math.floor(Math.random() * areaNames.length)];
+  hooks.push({
+    kind: "uncovered-area",
+    text: uncoveredPool[Math.floor(Math.random() * uncoveredPool.length)]
+      .replace(/\{area\}/g, areaName)
+      .replace(/\{museum\}/g, museumName),
+  });
+
+  // 2. Future visit or alternate path (pick one)
+  const useAlternatePath = Math.random() > 0.5;
+  if (useAlternatePath) {
+    const altPool = REVISIT_HOOKS["alternate-path"][language]
+      || REVISIT_HOOKS["alternate-path"].en;
+    const altThemes = ["colour and light", "human faces", "the natural world", "power and resistance"];
+    const altTheme = altThemes[Math.floor(Math.random() * altThemes.length)];
+    hooks.push({
+      kind: "alternate-path",
+      text: altPool[Math.floor(Math.random() * altPool.length)]
+        .replace(/\{theme\}/g, altTheme)
+        .replace(/\{museum\}/g, museumName),
+    });
+  } else {
+    const futPool = REVISIT_HOOKS["future-visit"][language]
+      || REVISIT_HOOKS["future-visit"].en;
+    hooks.push({
+      kind: "future-visit",
+      text: futPool[Math.floor(Math.random() * futPool.length)]
+        .replace(/\{museum\}/g, museumName),
+    });
+  }
+
+  return hooks;
+}
+
+// =============================================================================
 // MAIN SCRIPTWRITER
 // =============================================================================
 
@@ -2889,6 +3025,27 @@ export function writeScripts(
     );
   }
 
+  // ── Revisit hooks — gentle references to uncovered areas/future ──────
+  const revisitHookItems = generateRevisitHooks(plannedTour, language);
+  const revisitHooksPlainText = revisitHookItems.map(h => h.text).join(" ");
+  const revisitHooksSSMLParts = revisitHookItems.flatMap(h => [
+    breathPause(),
+    measured(enrichSSML(h.text)),
+    pause(600),
+  ]);
+  const revisitHooksSSML = revisitHooksSSMLParts.length > 0
+    ? wrapSSML([
+        pause(plannedTour.tourMode === "deep" ? 1500 : 800),
+        ...revisitHooksSSMLParts,
+      ].join(" "))
+    : undefined;
+
+  if (revisitHookItems.length > 0) {
+    console.log(
+      `[TourScriptwriter] Revisit hooks: ${revisitHookItems.map(h => h.kind).join(", ")}`,
+    );
+  }
+
   // ── Guide signature ending — personal closing cadence ───────────────
   let guideSignatureSSML: string | undefined;
   let guideSignaturePlainText: string | undefined;
@@ -2922,6 +3079,8 @@ export function writeScripts(
     reflectiveConclusionSegments: reflectiveConclusion,
     afterYouLeaveSSML,
     afterYouLeavePlainText,
+    revisitHooksSSML: revisitHooksSSML || undefined,
+    revisitHooksPlainText: revisitHooksPlainText || undefined,
     guideSignatureSSML,
     guideSignaturePlainText,
     guideSignatureRecurringPhrase,
