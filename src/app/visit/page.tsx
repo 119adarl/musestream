@@ -1170,8 +1170,10 @@ function VisitContent() {
         )}
       </div>
 
-      {/* Live Captions — always visible in text-only mode, optional otherwise */}
-      {(a11ySettings.showCaptions || isTextOnlyMode) && (
+      {/* Live Captions — show if explicitly enabled in a11y settings.
+          In text-only mode, the narration panel already displays the text,
+          so captions only add value for transcript history. */}
+      {(a11ySettings.showCaptions) && (
         <LiveCaptions
           currentText={currentSpokenText}
           isPlaying={isPlaying || (isTextOnlyMode && !!currentSpokenText)}
