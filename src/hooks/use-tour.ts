@@ -619,24 +619,27 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   const resumeAfterQuestion = useCallback(async () => {
     setIsInterrupted(false);
 
-    // Local return phrases — no network call needed (museums have bad wifi).
-    // Varied to avoid sounding mechanical on repeated Q&A.
+    // Local return phrases that reference the CURRENT STOP — a human guide
+    // would say "So, back to those hands..." not just "Where were we?"
+    // This is a competitive advantage over both audio guides (no Q&A at all)
+    // and generic Q&A systems (which lose context after the answer).
+    const stopTitle = currentStop?.title || "";
     const RETURN_PHRASES: Record<string, string[]> = {
       en: [
-        "Good question. Anyway, where were we…",
-        "Right. Back to this piece…",
-        "Glad you asked. So, as I was saying…",
-        "Now, let's get back to it…",
+        `Good question. Now, back to ${stopTitle}…`,
+        `Right. So, about ${stopTitle}…`,
+        `Glad you asked. Anyway — ${stopTitle}…`,
+        `Now, where were we with ${stopTitle}…`,
       ],
       es: [
-        "Buena pregunta. ¿En qué estábamos?",
-        "Me alegra que preguntes. Como decía…",
-        "Bien. Volvamos a esto…",
+        `Buena pregunta. Volvamos a ${stopTitle}…`,
+        `Me alegra que preguntes. Bien, sobre ${stopTitle}…`,
+        `Bien. Volvamos a ${stopTitle}…`,
       ],
       he: [
-        "שאלה טובה. חזרה למה שאמרתי…",
-        "שמח ששאלת. אז, כמו שאמרתי…",
-        "בסדר. בוא נחזור לזה…",
+        `שאלה טובה. חזרה ל${stopTitle}…`,
+        `שמח ששאלת. אז, לגבי ${stopTitle}…`,
+        `בסדר. בוא נחזור ל${stopTitle}…`,
       ],
     };
     const phrases = RETURN_PHRASES[language as string] || RETURN_PHRASES.en;

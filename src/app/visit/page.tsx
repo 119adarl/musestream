@@ -653,8 +653,16 @@ function VisitContent() {
     setNavContext(nav);
     setWalkingTransition(spokenDirection);
 
-    // Speak the step-by-step summary via neural TTS
-    speakText(nav.sequence.spokenSummary);
+    // Speak the step-by-step summary via neural TTS, then walking commentary.
+    // A human guide fills the walk with context; audio guides play silence.
+    // We have walking commentary — USE it to make the walk feel like tour.
+    const walkingCommentary = (nextStopData as any)?.walkingCommentaryPlainText
+      || (nextStopData as any)?.narrative?.walkingCommentaryPlainText
+      || "";
+    const walkingSpeech = walkingCommentary
+      ? `${nav.sequence.spokenSummary}  ...  ${walkingCommentary}`
+      : nav.sequence.spokenSummary;
+    speakText(walkingSpeech);
 
     // Clear any previous timer
     if (walkingTimerRef.current) clearTimeout(walkingTimerRef.current);
