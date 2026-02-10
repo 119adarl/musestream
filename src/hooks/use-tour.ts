@@ -512,14 +512,13 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         lastUsed: new Date(),
       });
 
-      console.error(
-        "[Tour] Neural TTS returned no audio. " +
-        "Browser TTS is FORBIDDEN. Tour continues in text-only mode. " +
-        "Set ELEVENLABS_API_KEY for neural voice.",
+      console.warn(
+        "[Tour] No neural TTS audio available — running in text-only mode. " +
+        "To enable voice: add ELEVENLABS_API_KEY to your .env file.",
       );
       setState("ready");
     } catch (err) {
-      console.error("TTS error:", err);
+      console.warn("[Tour] TTS request failed — text-only mode:", err instanceof Error ? err.message : err);
       setState("ready");
     }
   }, [language, voiceStyle, pacing, guideCharacter, processChunkQueue, playAudioFromBase64]);
@@ -747,10 +746,10 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         return;
       }
 
-      // No premium audio returned — text-only mode (browser TTS is FORBIDDEN)
+      // No premium audio returned — text-only mode
       console.warn(
-        "[Tour] Neural TTS returned no audio for stop narration. " +
-        "Tour continues in text-only mode. Set ELEVENLABS_API_KEY for neural voice.",
+        "[Tour] No neural TTS audio for stop narration — text-only mode. " +
+        "To enable voice: add ELEVENLABS_API_KEY to your .env file.",
       );
       setTtsProviderInfo({
         provider: "browser",
@@ -948,7 +947,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   }, [visitPlan, currentStopIndex, stopSpeaking, speakText, speakCurrentStop, onStopIndexChange]);
 
   /**
-   * Go to previous stop
+   * Go to previous stop (auto-speaks, consistent with nextStop behavior)
    */
   const previousStop = useCallback(() => {
     if (!visitPlan) return;
@@ -959,8 +958,12 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     if (prevIndex >= 0) {
       setCurrentStopIndex(prevIndex);
       onStopIndexChange?.(prevIndex);
+      // Auto-speak the previous stop after a brief settle pause
+      setTimeout(() => {
+        speakCurrentStop();
+      }, 500);
     }
-  }, [visitPlan, currentStopIndex, stopSpeaking, onStopIndexChange]);
+  }, [visitPlan, currentStopIndex, stopSpeaking, onStopIndexChange, speakCurrentStop]);
 
   /**
    * Toggle play/pause — neural audio only (browser TTS forbidden)

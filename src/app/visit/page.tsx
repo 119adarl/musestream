@@ -30,6 +30,8 @@ import {
   Footprints,
   MapPin,
   Compass,
+  BookOpen,
+  ChevronDown as ChevronDownIcon,
 } from "lucide-react";
 import { useTour } from "@/hooks/use-tour";
 import { useSession } from "@/hooks/use-session";
@@ -273,6 +275,7 @@ function VisitContent() {
     isInterrupted,
     currentChunkIndex,
     totalChunks,
+    ttsProviderInfo,
   } = useTour({
     initialPlan,
     initialStopIndex,
@@ -298,6 +301,20 @@ function VisitContent() {
   const hasAutoStarted = useRef(false);
   const walkingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tourStartedAtRef = useRef<number>(Date.now());
+
+  // ── Text-only mode detection ─────────────────────────────────────────────
+  // When no premium TTS is available, narration text becomes the primary
+  // content — not an optional accessibility feature.
+  const isTextOnlyMode = ttsProviderInfo?.provider === "browser" || 
+    (ttsProviderInfo !== null && !ttsProviderInfo.isPremium);
+  const [showNarrationText, setShowNarrationText] = useState(false);
+  
+  // Auto-expand narration text in text-only mode
+  useEffect(() => {
+    if (isTextOnlyMode) {
+      setShowNarrationText(true);
+    }
+  }, [isTextOnlyMode]);
 
   // Tour heartbeat
   const heartbeat = useHeartbeat({
@@ -423,7 +440,11 @@ function VisitContent() {
     prevStateRef.current = state;
 
     if (wasSpeaking && state === "ready" && currentStop && hasUserStarted) {
-      // Slight delay so the UI settles before the strip appears
+      // In text-only mode, give the reader time to actually read before
+      // asking for feedback. Estimate ~200ms per word, minimum 8 seconds.
+      const delayMs = isTextOnlyMode
+        ? Math.max(8000, (currentSpokenText?.split(/\s+/).length ?? 40) * 200)
+        : 800;
       const timer = setTimeout(() => {
         feedback.onStopFinished(
           currentStopIndex,
@@ -435,7 +456,7 @@ function VisitContent() {
             // Add any other tag-like fields from the stop
           ].filter((t): t is string => !!t),
         );
-      }, 800);
+      }, delayMs);
       return () => clearTimeout(timer);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -608,15 +629,17 @@ function VisitContent() {
       ? "Walking"
       : isInterrupted
         ? "Listening"
-        : isPlaying
+        : isPlaying && !isTextOnlyMode
           ? "Speaking"
           : state === "paused"
             ? "Paused"
             : !visitPlan
               ? "Loading"
-              : hasNextStop
-                ? "Ready"
-                : "Complete";
+              : isTextOnlyMode && currentSpokenText
+                ? "Read"
+                : hasNextStop
+                  ? "Ready"
+                  : "Complete";
 
   // ── Error state ───────────────────────────────────────────────────────────
   if (state === "error") {
@@ -729,6 +752,19 @@ function VisitContent() {
         )}
       </AnimatePresence>
 
+      {/* ── Text-only mode banner ── */}
+      {isTextOnlyMode && hasUserStarted && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="px-4 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200/50 dark:border-amber-800/30"
+        >
+          <p className="text-xs text-amber-700 dark:text-amber-400 text-center">
+            Text-only mode — narration text shown below each stop
+          </p>
+        </motion.div>
+      )}
+
       {/* ── Minimal header with accessibility controls ── */}
       <header className="px-6 pt-10 safe-area-top flex items-center justify-between">
         <button
@@ -759,7 +795,9 @@ function VisitContent() {
       {/* ══════════════════════════════════════════════════════════════════════
            AUDIO-FIRST CENTER — the only thing that matters at a glance
          ══════════════════════════════════════════════════════════════════════ */}
-      <div className="flex-1 flex flex-col items-center justify-center px-6 -mt-8">
+      <div className={`flex-1 flex flex-col items-center px-6 overflow-y-auto ${
+        isTextOnlyMode ? "justify-start pt-6" : "justify-center -mt-8"
+      }`}>
         {/* Giant guide avatar */}
         <SpeakingAvatar
           isSpeaking={isPlaying}
@@ -830,6 +868,57 @@ function VisitContent() {
                 <p className="mt-1 text-sm text-muted-foreground">
                   {currentStop.sectionHint}
                 </p>
+              )}
+
+              {/* ── Narration text panel ─────────────────────────── */}
+              {/* Always visible in text-only mode, toggleable otherwise */}
+              {currentSpokenText && (showNarrationText || isTextOnlyMode) && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="mt-4 w-full max-w-sm mx-auto text-left"
+                >
+                  {isTextOnlyMode && (
+                    <div className="flex items-center gap-1.5 mb-2 justify-center">
+                      <BookOpen className="w-3.5 h-3.5 text-[var(--terracotta)]" />
+                      <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">
+                        Guide narration
+                      </span>
+                    </div>
+                  )}
+                  <div className="bg-muted/30 rounded-xl p-4 max-h-[35vh] overflow-y-auto">
+                    <p className={`leading-relaxed ${
+                      isTextOnlyMode 
+                        ? "text-base text-foreground" 
+                        : "text-sm text-muted-foreground"
+                    }`}>
+                      {currentSpokenText}
+                    </p>
+                  </div>
+                  {!isTextOnlyMode && (
+                    <button
+                      onClick={() => setShowNarrationText(false)}
+                      className="mt-1 text-xs text-muted-foreground hover:text-foreground transition-colors mx-auto block"
+                    >
+                      Hide transcript
+                    </button>
+                  )}
+                </motion.div>
+              )}
+
+              {/* Toggle to show transcript (when hidden and audio is playing) */}
+              {currentSpokenText && !showNarrationText && !isTextOnlyMode && isPlaying && (
+                <motion.button
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 1 }}
+                  onClick={() => setShowNarrationText(true)}
+                  className="mt-3 text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1 mx-auto"
+                >
+                  <BookOpen className="w-3 h-3" />
+                  Show transcript
+                </motion.button>
               )}
 
               {/* Subtle next-direction hint when guide is ready */}
@@ -921,15 +1010,15 @@ function VisitContent() {
         )}
       </div>
 
-      {/* Live Captions — accessibility */}
-      {a11ySettings.showCaptions && (
+      {/* Live Captions — always visible in text-only mode, optional otherwise */}
+      {(a11ySettings.showCaptions || isTextOnlyMode) && (
         <LiveCaptions
           currentText={currentSpokenText}
-          isPlaying={isPlaying}
+          isPlaying={isPlaying || (isTextOnlyMode && !!currentSpokenText)}
           history={transcriptEntries}
           defaultVisible={true}
-          showTranscriptToggle={a11ySettings.showTranscript}
-          fontSize={a11ySettings.captionFontSize}
+          showTranscriptToggle={a11ySettings.showTranscript || isTextOnlyMode}
+          fontSize={isTextOnlyMode ? "large" : a11ySettings.captionFontSize}
           highContrast={a11ySettings.highContrast}
           position="bottom"
           compact={true}
