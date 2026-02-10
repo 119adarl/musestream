@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTourEngine, type HeartbeatState, type PacingConfig } from "@/lib/tour-engine";
+import { checkRateLimit, RATE_LIMIT_GENERAL } from "@/lib/rate-limit";
 
 /**
  * POST /api/tour-engine/heartbeat
@@ -8,6 +9,9 @@ import { getTourEngine, type HeartbeatState, type PacingConfig } from "@/lib/tou
  * Called periodically by the frontend to get guide check-ins.
  */
 export async function POST(req: NextRequest) {
+  const rateLimited = checkRateLimit(req, RATE_LIMIT_GENERAL);
+  if (rateLimited) return rateLimited;
+
   try {
     const body = await req.json();
     

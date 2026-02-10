@@ -308,10 +308,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
       visitPlanId,
       currentStopId,
       currentStopTitle,
-      currentNarration,
       conversationHistory = [],
       language = "en",
     } = body;
+
+    // Cap client-provided narration context (only used for template selection, not content)
+    const currentNarration = typeof body.currentNarration === "string"
+      ? body.currentNarration.slice(0, 2000)
+      : undefined;
 
     // ── Input validation: length limits, type checks ──
     if (!question || !question.trim()) {
