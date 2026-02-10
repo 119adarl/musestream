@@ -316,6 +316,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Memory anchor
       memoryAnchor: stop.memoryAnchor,
 
+      // Intentional silence
+      silenceMoment: stop.silenceMoment,
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",

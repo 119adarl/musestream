@@ -21,7 +21,7 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside, AgencyMoment, RhythmProfile, GuidePresenceMoment, HiddenDetailMoment, ContrastStop, MemoryAnchor } from "@/types/tour";
+import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside, AgencyMoment, RhythmProfile, GuidePresenceMoment, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { VisitorPathProfile } from "./path-personalization";
 import { scoreExhibitForProfile, compressPathForTimeBudget, isDeepStop } from "./path-personalization";
@@ -192,6 +192,12 @@ export interface NarrativeStop {
    * REQUIRED: A vivid metaphor or image simple enough to recall days later.
    */
   memoryAnchor?: MemoryAnchor;
+
+  /**
+   * Optional intentional silence — a purposeful 1-2 s pause placed before
+   * emotional peaks or realizations.
+   */
+  silenceMoment?: SilenceMoment;
 
   /**
    * If true, this is a "deep" stop — full narration, extended time.

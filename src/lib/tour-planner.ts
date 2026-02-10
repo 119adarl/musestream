@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -543,6 +543,12 @@ export interface PlannedStop {
    * REQUIRED: A vivid metaphor or image simple enough to recall days later.
    */
   memoryAnchor: MemoryAnchor;
+
+  /**
+   * Optional intentional silence — a purposeful 1-2 s pause placed before
+   * emotional peaks or realizations.  At least 3 per tour, never back-to-back.
+   */
+  silenceMoment?: SilenceMoment;
   
   // Timing
   durationMin: number;
@@ -1958,6 +1964,141 @@ function generateMemoryAnchor(
     .replace(/\{artist\}/g, exhibit.artist || "the artist");
 
   return { anchor };
+}
+
+// =============================================================================
+// INTENTIONAL SILENCE — Purposeful pauses before emotional peaks
+// =============================================================================
+
+/**
+ * Narrative roles and emotional intents that benefit most from a preceding
+ * or succeeding silence moment.
+ */
+const SILENCE_AFFINITY_ROLES: Set<string> = new Set([
+  "emotional-peak",
+  "deep-dive",
+  "contrast",
+  "synthesis",
+]);
+
+const SILENCE_AFFINITY_INTENTS: Set<string> = new Set([
+  "awe",
+  "discomfort",
+  "reflection",
+  "tension",
+  "intimacy",
+]);
+
+/**
+ * Short framing whispers (≤ 5 words) that can optionally accompany
+ * the silence.  Grouped by emotional intent.
+ */
+const FRAMING_WHISPERS: Record<string, string[]> = {
+  awe:         ["Just look.", "Stay here a moment.", "Let it land."],
+  discomfort:  ["Sit with that.", "Don't look away.", "Feel that."],
+  reflection:  ["Think about that.", "Let it settle.", "Take a breath."],
+  tension:     ["Wait for it.", "Hold that thought.", "Not yet."],
+  intimacy:    ["Just you and this.", "Come closer.", "Listen."],
+  _default:    ["Take a moment.", "Breathe.", "Just look."],
+};
+
+/**
+ * Pick the best placement for the silence based on the stop's narrative role.
+ */
+function pickSilencePlacement(
+  narrativeRole: NarrativeRole | undefined,
+  emotionalIntent: EmotionalIntent | undefined,
+): SilencePlacement {
+  // Before a reveal for emotional peaks and tension
+  if (
+    narrativeRole === "emotional-peak" ||
+    emotionalIntent === "tension" ||
+    emotionalIntent === "awe"
+  ) {
+    return "before-reveal";
+  }
+  // After narration for reflective / synthesis moments
+  if (
+    narrativeRole === "synthesis" ||
+    emotionalIntent === "reflection" ||
+    emotionalIntent === "discomfort"
+  ) {
+    return "after-narration";
+  }
+  // Before narration as default — a centering breath
+  return "before-narration";
+}
+
+/**
+ * Select which stop indices should receive a silence moment.
+ *
+ * Strategy:
+ *   1. Score every stop by narrative role + emotional intent affinity.
+ *   2. Sort by score descending.
+ *   3. Greedily pick stops, skipping any that would be back-to-back.
+ *   4. Keep at least 3 (or as many as possible without back-to-back).
+ */
+function selectSilenceSlots(
+  stops: { narrativeRole?: NarrativeRole; emotionalIntent?: EmotionalIntent }[],
+  minCount: number = 3,
+): Set<number> {
+  const scored: { idx: number; score: number }[] = stops.map((s, idx) => {
+    let score = 0;
+    if (s.narrativeRole && SILENCE_AFFINITY_ROLES.has(s.narrativeRole)) score += 3;
+    if (s.emotionalIntent && SILENCE_AFFINITY_INTENTS.has(s.emotionalIntent)) score += 2;
+    // Slight preference for second half of tour (where peaks usually live)
+    if (idx >= stops.length / 2) score += 1;
+    return { idx, score };
+  });
+
+  // Sort descending by score, break ties by index (earlier first)
+  scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
+
+  const selected = new Set<number>();
+  for (const { idx } of scored) {
+    if (selected.has(idx - 1) || selected.has(idx + 1)) continue; // no back-to-back
+    selected.add(idx);
+    if (selected.size >= Math.max(minCount, 3)) break;
+  }
+
+  // If we still don't have enough, do a second pass with lower bar
+  if (selected.size < minCount) {
+    for (const { idx } of scored) {
+      if (selected.has(idx)) continue;
+      if (selected.has(idx - 1) || selected.has(idx + 1)) continue;
+      selected.add(idx);
+      if (selected.size >= minCount) break;
+    }
+  }
+
+  return selected;
+}
+
+/**
+ * Generate a silence moment for a stop.
+ */
+function generateSilenceMoment(
+  narrativeRole: NarrativeRole | undefined,
+  emotionalIntent: EmotionalIntent | undefined,
+  stopIndex: number,
+): SilenceMoment {
+  const placement = pickSilencePlacement(narrativeRole, emotionalIntent);
+
+  // Duration: 1.5s for before-reveal / after-narration, 1s for before-narration
+  const durationSec = placement === "before-narration" ? 1 : 1.5;
+
+  // Pick a framing whisper ~50% of the time
+  const useWhisper = (stopIndex * 13 + 5) % 2 === 0;
+  let framingWhisper: string | undefined;
+  if (useWhisper) {
+    const intentKey = emotionalIntent && FRAMING_WHISPERS[emotionalIntent]
+      ? emotionalIntent
+      : "_default";
+    const pool = FRAMING_WHISPERS[intentKey];
+    framingWhisper = pool[(stopIndex * 7 + 3) % pool.length];
+  }
+
+  return { durationSec, placement, framingWhisper };
 }
 
 // =============================================================================
@@ -6331,6 +6472,43 @@ export function planTour(
   } else {
     console.log(
       `[TourPlanner] Memory anchors: all ${finalStops.length} stops have vivid recall images.`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP ASSIGNMENT + VALIDATION: Intentional silence moments
+  // ═══════════════════════════════════════════════════════════════════════
+  const silenceSlots = selectSilenceSlots(
+    finalStops.map(s => ({
+      narrativeRole: s.narrativeRole,
+      emotionalIntent: s.emotionalIntent,
+    })),
+  );
+  for (const idx of silenceSlots) {
+    const stop = finalStops[idx];
+    stop.silenceMoment = generateSilenceMoment(
+      stop.narrativeRole,
+      stop.emotionalIntent,
+      idx,
+    );
+  }
+
+  const silenceValidation = validateSilenceMoments(
+    finalStops.map(s => s.silenceMoment),
+  );
+  if (!silenceValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Silence moment validation:\n` +
+      silenceValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const silenceCount = finalStops.filter(s => s.silenceMoment).length;
+    const placements = finalStops
+      .filter(s => s.silenceMoment)
+      .map((s, i) => `stop ${finalStops.indexOf(s) + 1}: ${s.silenceMoment!.placement} (${s.silenceMoment!.durationSec}s)`)
+      .join("; ");
+    console.log(
+      `[TourPlanner] Intentional silences: ${silenceCount}. ${placements}`,
     );
   }
 

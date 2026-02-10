@@ -1037,6 +1037,116 @@ export function validateMemoryAnchors(
 }
 
 // =============================================================================
+// INTENTIONAL SILENCE — Purposeful pauses before emotional peaks
+// =============================================================================
+
+/**
+ * Placement of the silence relative to the stop's spoken narration.
+ * - `before-narration`:  a breath before the guide begins speaking
+ * - `before-reveal`:     just before the emotional peak / key revelation
+ * - `after-narration`:   a beat after the guide finishes, letting it sink in
+ */
+export type SilencePlacement =
+  | "before-narration"
+  | "before-reveal"
+  | "after-narration";
+
+export const SILENCE_PLACEMENTS: readonly SilencePlacement[] = [
+  "before-narration",
+  "before-reveal",
+  "after-narration",
+] as const;
+
+/**
+ * An intentional silence moment — a purposeful 1-2 second pause that gives
+ * the visitor time to absorb what they've seen or heard, or to build
+ * anticipation before a revelation.
+ *
+ * Rules:
+ *   - At least 3 per tour
+ *   - Duration 1–2 seconds
+ *   - Placed before emotional peaks or realizations
+ *   - Never back-to-back (no two consecutive stops may both have a silence)
+ */
+export interface SilenceMoment {
+  /** Duration in seconds (1–2). */
+  durationSec: number;
+  /** Where in the stop the silence is placed. */
+  placement: SilencePlacement;
+  /**
+   * Optional brief whisper/instruction that frames the silence, e.g.
+   * "Just look." or "Take a breath."  Must be ≤ 5 words, or omitted.
+   */
+  framingWhisper?: string;
+}
+
+/**
+ * Validate silence moments across a tour.
+ *   - At least 3 per tour
+ *   - Duration 1–2 sec each
+ *   - Never back-to-back
+ *   - framingWhisper ≤ 5 words if present
+ */
+export function validateSilenceMoments(
+  moments: (SilenceMoment | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const total = moments.length;
+
+  // Count
+  const filled = moments.filter(Boolean) as SilenceMoment[];
+  if (filled.length < 3) {
+    errors.push(
+      `Tour has ${filled.length} silence moments (need ≥ 3).`,
+    );
+  }
+
+  let prevHadSilence = false;
+  for (let i = 0; i < total; i++) {
+    const m = moments[i];
+    if (!m) {
+      prevHadSilence = false;
+      continue;
+    }
+
+    // Duration 1-2 sec
+    if (m.durationSec < 1 || m.durationSec > 2) {
+      errors.push(
+        `Stop ${i + 1}: silence duration is ${m.durationSec}s (must be 1–2s).`,
+      );
+    }
+
+    // Valid placement
+    if (!SILENCE_PLACEMENTS.includes(m.placement)) {
+      errors.push(
+        `Stop ${i + 1}: invalid silence placement "${m.placement}".`,
+      );
+    }
+
+    // Never back-to-back
+    if (prevHadSilence) {
+      errors.push(
+        `Stop ${i + 1}: back-to-back silence moments (stops ${i} and ${i + 1}).`,
+      );
+    }
+
+    // framingWhisper ≤ 5 words
+    if (m.framingWhisper) {
+      const wordCount = m.framingWhisper.trim().split(/\s+/).length;
+      if (wordCount > 5) {
+        errors.push(
+          `Stop ${i + 1}: framingWhisper has ${wordCount} words (max 5).`,
+        );
+      }
+    }
+
+    prevHadSilence = true;
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // CONTRAST STOPS — Less-famous works intentionally paired with famous ones
 // =============================================================================
 
@@ -1428,6 +1538,12 @@ export interface VisitPlanStop {
    * REQUIRED: A vivid metaphor or image simple enough to recall days later.
    */
   memoryAnchor: MemoryAnchor;
+
+  /**
+   * Optional intentional silence — a purposeful 1-2 s pause placed before
+   * emotional peaks or realizations.  At least 3 per tour, never back-to-back.
+   */
+  silenceMoment?: SilenceMoment;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care
