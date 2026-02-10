@@ -989,6 +989,64 @@ export function validateAgencyMoments(
 }
 
 // =============================================================================
+// HIDDEN DETAIL MOMENTS — Things most visitors miss
+// =============================================================================
+
+/**
+ * A hidden detail the guide reveals at a stop.
+ *
+ * Rules:
+ *   - At least 2 stops per tour must include one
+ *   - Each moment has three parts: the detail, why it's overlooked, why it matters
+ *   - Language must feel like a secret being shared, not a lecture
+ */
+export interface HiddenDetailMoment {
+  /** The specific detail most visitors miss. */
+  detail: string;
+  /** Why it's easy to overlook (position, scale, context, etc.). */
+  whyOverlooked: string;
+  /** Why this detail changes the meaning of the work. */
+  whyItMatters: string;
+  /** Combined spoken text for TTS / narration. */
+  spokenText: string;
+}
+
+/**
+ * Validate hidden detail moments across a tour.
+ *   - At least 2 stops must have one
+ *   - Each field must be non-empty and substantive (> 10 chars)
+ */
+export function validateHiddenDetails(
+  moments: (HiddenDetailMoment | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const present = moments.filter(Boolean) as HiddenDetailMoment[];
+
+  if (present.length < 2) {
+    errors.push(
+      `Only ${present.length} hidden detail moment(s) found. Minimum 2 required.`
+    );
+  }
+
+  for (let i = 0; i < moments.length; i++) {
+    const m = moments[i];
+    if (!m) continue;
+
+    if (!m.detail || m.detail.trim().length < 10) {
+      errors.push(`Stop ${i + 1} hidden detail: "detail" is too short or missing.`);
+    }
+    if (!m.whyOverlooked || m.whyOverlooked.trim().length < 10) {
+      errors.push(`Stop ${i + 1} hidden detail: "whyOverlooked" is too short or missing.`);
+    }
+    if (!m.whyItMatters || m.whyItMatters.trim().length < 10) {
+      errors.push(`Stop ${i + 1} hidden detail: "whyItMatters" is too short or missing.`);
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // GUIDE PRESENCE MOMENTS — Embodied awareness of shared space
 // =============================================================================
 
@@ -1241,6 +1299,12 @@ export interface VisitPlanStop {
    * physical space (footsteps, silence, crowd noise, light changes).
    */
   guidePresenceMoment?: GuidePresenceMoment;
+
+  /**
+   * Optional hidden detail — something most visitors miss,
+   * why it's overlooked, and why it matters.  At least 2 per tour.
+   */
+  hiddenDetailMoment?: HiddenDetailMoment;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care

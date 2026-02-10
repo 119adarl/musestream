@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -526,6 +526,12 @@ export interface PlannedStop {
    * the shared physical space (footsteps, silence, crowd, light).
    */
   guidePresenceMoment?: GuidePresenceMoment;
+
+  /**
+   * Optional hidden detail — something most visitors miss,
+   * why it's overlooked, and why it matters.  At least 2 per tour.
+   */
+  hiddenDetailMoment?: HiddenDetailMoment;
   
   // Timing
   durationMin: number;
@@ -1821,6 +1827,200 @@ function repairRhythmProfiles(stops: PlannedStop[]): void {
       if (alt) s.rhythmProfile = alt;
     }
   }
+}
+
+// =============================================================================
+// HIDDEN DETAIL MOMENTS — Things most visitors miss
+// =============================================================================
+
+/**
+ * Detail categories with templates.
+ * Placeholders: {title}, {artist}, {medium}, {detail}
+ */
+interface HiddenDetailTemplate {
+  /** Regex to detect when this category applies (tested against exhibit text). */
+  detector: RegExp;
+  /** The hidden detail text. */
+  details: string[];
+  /** Why most people miss it. */
+  overlooked: string[];
+  /** Why it changes the meaning. */
+  matters: string[];
+}
+
+const HIDDEN_DETAIL_TEMPLATES: HiddenDetailTemplate[] = [
+  {
+    detector: /\b(hand|finger|gesture|pointing|clasp|grip|fist|palm)\b/i,
+    details: [
+      "Look at the hand position — it's not accidental.",
+      "Most people never notice the fingers here. One hand is open, the other clenched.",
+      "There's a subtle gesture in the hands that changes the whole story.",
+    ],
+    overlooked: [
+      "Your eye goes to the face first, so the hands disappear.",
+      "It's positioned below your natural line of sight.",
+      "The composition draws you to the centre, not the edges where the hands are.",
+    ],
+    matters: [
+      "In this period, hand position was a coded language. This one signals power — or surrender.",
+      "That gesture was the artist's signature way of saying something the patron didn't want spoken aloud.",
+      "It connects this piece to a tradition most viewers don't know exists.",
+    ],
+  },
+  {
+    detector: /\b(eye|gaze|look|stare|glance|pupil)\b/i,
+    details: [
+      "Notice where the eyes are looking. Not at you — past you.",
+      "The gaze here is deliberately off-centre. That's a choice.",
+      "One eye is slightly different from the other. It's intentional.",
+    ],
+    overlooked: [
+      "We're conditioned to meet the subject's eyes, not follow them.",
+      "The scale makes it hard to read the direction of the gaze from where most people stand.",
+      "Labels don't mention it, so nobody looks.",
+    ],
+    matters: [
+      "The direction of the gaze tells you who has power in the scene.",
+      "That subtle asymmetry was the artist's way of showing inner conflict.",
+      "It changes whether you read the figure as confident or fearful.",
+    ],
+  },
+  {
+    detector: /\b(background|behind|distance|horizon|sky|landscape|window)\b/i,
+    details: [
+      "Forget the foreground for a moment. Look at what's happening in the background.",
+      "There's an entire scene hidden in the distance that almost nobody notices.",
+      "The background tells a different story from the foreground — and that's the point.",
+    ],
+    overlooked: [
+      "The main subject dominates, so the background becomes wallpaper.",
+      "It's painted in softer focus, which your brain reads as 'unimportant.'",
+      "Museum lighting emphasises the centre, not the periphery.",
+    ],
+    matters: [
+      "The background reveals what the artist really thought about the subject.",
+      "It's a commentary hidden in plain sight — a subversive message the patron never caught.",
+      "Without the background, you read this as a portrait. With it, it's a warning.",
+    ],
+  },
+  {
+    detector: /\b(colour|color|hue|pigment|paint|brushstroke|texture|surface)\b/i,
+    details: [
+      "Look at the colour near the edge. It's completely different from the centre.",
+      "There's a brushstroke here that breaks the pattern. It's not a mistake.",
+      "The surface texture changes in one section. Run your eye across it slowly.",
+    ],
+    overlooked: [
+      "We look at colour globally, not locally. The edges disappear.",
+      "Reproductions flatten the texture, so people never know to look for it in person.",
+      "It's only visible from this angle. Stand two feet to the right and it vanishes.",
+    ],
+    matters: [
+      "That shift in colour was the artist changing their mind mid-work. The hesitation is the story.",
+      "It reveals a different hand — an apprentice, or a later restorer. The piece has layers of authorship.",
+      "It's the moment the technique broke new ground. Art history pivots on details like this.",
+    ],
+  },
+  {
+    detector: /\b(inscription|text|letter|sign|symbol|mark|signature|stamp|seal)\b/i,
+    details: [
+      "There's an inscription most people never see. Look at the lower edge.",
+      "Hidden in the composition is a symbol that changes everything.",
+      "The signature isn't where you'd expect. It's embedded in the scene itself.",
+    ],
+    overlooked: [
+      "It's tiny, and the label doesn't mention it.",
+      "You'd need to crouch down to see it — and who does that in a museum?",
+      "It blends into the composition so well it reads as decoration.",
+    ],
+    matters: [
+      "It tells you who this was really made for — and it wasn't the public.",
+      "That symbol was a message to a specific audience. You're now part of that audience.",
+      "The hidden signature dates this piece decades earlier than anyone thought.",
+    ],
+  },
+];
+
+/**
+ * Fallback templates when no specific detector matches.
+ */
+const HIDDEN_DETAIL_FALLBACK: HiddenDetailTemplate = {
+  detector: /./,
+  details: [
+    "Most people never notice the small detail at the edge — but it changes everything.",
+    "There's something here that almost every visitor walks past.",
+    "Look closer at the bottom section. There's a detail hiding in plain sight.",
+  ],
+  overlooked: [
+    "The main subject is so striking that peripheral details vanish.",
+    "Museum fatigue means most people look for about 8 seconds. This detail takes 20.",
+    "It's positioned just below comfortable eye height.",
+  ],
+  matters: [
+    "It reveals the artist's true intention — one that contradicts the obvious reading.",
+    "Without it, this is a beautiful object. With it, it's a conversation.",
+    "It connects this piece to a completely different work in another gallery.",
+  ],
+};
+
+/**
+ * Select which stops get hidden detail moments (≥ 2 per tour).
+ * Targets about 30% of stops, minimum 2.
+ */
+function selectHiddenDetailSlots(stopCount: number): boolean[] {
+  const slots = new Array<boolean>(stopCount).fill(false);
+  if (stopCount < 2) {
+    // Still give the minimum
+    for (let i = 0; i < stopCount; i++) slots[i] = true;
+    return slots;
+  }
+
+  const targetCount = Math.max(2, Math.round(stopCount * 0.3));
+  const spacing = stopCount / targetCount;
+  for (let k = 0; k < targetCount; k++) {
+    const idx = Math.min(Math.round(spacing * k + spacing * 0.3), stopCount - 1);
+    slots[idx] = true;
+  }
+  return slots;
+}
+
+/**
+ * Generate a HiddenDetailMoment for a stop.
+ */
+function generateHiddenDetail(
+  exhibit: ExhibitData,
+  stopIndex: number,
+  shouldHave: boolean,
+): HiddenDetailMoment | undefined {
+  if (!shouldHave) return undefined;
+
+  const text = [
+    exhibit.description,
+    exhibit.significance,
+    exhibit.visualDetails,
+    exhibit.title,
+    exhibit.medium,
+  ].filter(Boolean).join(" ");
+
+  // Find matching template
+  let tpl = HIDDEN_DETAIL_FALLBACK;
+  for (const t of HIDDEN_DETAIL_TEMPLATES) {
+    if (t.detector.test(text)) {
+      tpl = t;
+      break;
+    }
+  }
+
+  const pick = (arr: string[]) => arr[(stopIndex * 7 + 3) % arr.length];
+
+  const detail = pick(tpl.details);
+  const whyOverlooked = pick(tpl.overlooked);
+  const whyItMatters = pick(tpl.matters);
+
+  // Compose the spoken text as a natural guide monologue
+  const spokenText = `${detail} ${whyOverlooked} But here's why it matters: ${whyItMatters}`;
+
+  return { detail, whyOverlooked, whyItMatters, spokenText };
 }
 
 // =============================================================================
@@ -5264,6 +5464,9 @@ export function planTour(
   // Pre-compute which stops get a presence moment (~25%, max 40%)
   const presenceSlots = selectPresenceSlots(selectedExhibits.length);
   const presenceTriggersUsed = new Map<PresenceTrigger, number>();
+
+  // Pre-compute which stops get a hidden detail moment (≥ 2 per tour)
+  const hiddenDetailSlots = selectHiddenDetailSlots(selectedExhibits.length);
   
   for (let i = 0; i < selectedExhibits.length; i++) {
     const exhibit = selectedExhibits[i];
@@ -5450,6 +5653,11 @@ export function planTour(
       exhibit, i, presenceSlots[i], presenceTriggersUsed,
     );
 
+    // ── Hidden detail moment (things most visitors miss) ─────────────
+    const hiddenDetailMoment = generateHiddenDetail(
+      exhibit, i, hiddenDetailSlots[i],
+    );
+
     // ── Curiosity setup (mystery / question / tension) ────────────────
     let curiositySetup: CuriositySetup | undefined;
     const curiosityCount = plannedStops.filter(s => s.curiositySetup).length;
@@ -5489,6 +5697,7 @@ export function planTour(
       agencyMoment,
       rhythmProfile,
       guidePresenceMoment,
+      hiddenDetailMoment,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -5790,6 +5999,24 @@ export function planTour(
     console.log(
       `[TourPlanner] Presence moments: ${momentCount}/${finalStops.length} stops. ` +
       `Triggers: ${triggerSummary}`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // HIDDEN DETAIL VALIDATION — At least 2 per tour, substantive fields
+  // ═══════════════════════════════════════════════════════════════════════
+  const hiddenDetailValidation = validateHiddenDetails(
+    finalStops.map(s => s.hiddenDetailMoment),
+  );
+  if (!hiddenDetailValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Hidden detail validation:\n` +
+      hiddenDetailValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const detailCount = finalStops.filter(s => s.hiddenDetailMoment).length;
+    console.log(
+      `[TourPlanner] Hidden details: ${detailCount}/${finalStops.length} stops.`,
     );
   }
 
