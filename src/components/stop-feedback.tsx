@@ -61,7 +61,7 @@ const OPTIONS: RatingOption[] = [
   },
   {
     rating: "skip",
-    label: "Skip",
+    label: "Too long",
     Icon: SkipForward,
     idle: "text-muted-foreground hover:text-foreground hover:bg-muted/60",
     flash: "bg-slate-500 text-white scale-110",
