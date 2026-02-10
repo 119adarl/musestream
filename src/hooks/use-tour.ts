@@ -174,6 +174,10 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   // TTS provider info for dev banner
   const [ttsProviderInfo, setTtsProviderInfo] = useState<TTSProviderInfo | null>(null);
 
+  // Track replays per stop — a replay signals confusion. A human guide
+  // would rephrase; an audio guide replays the same track.
+  const replayCountRef = useRef<Record<number, number>>({});
+
   // Browser speechSynthesis ref removed — FORBIDDEN.  All audio goes through
   // the neural TTS pipeline and plays via the audioPlayerRef <audio> element.
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
@@ -677,9 +681,25 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     stopAudioPlayback();
     setState("speaking");
 
+    // Track replay count for this stop
+    const prevCount = replayCountRef.current[currentStopIndex] || 0;
+    replayCountRef.current[currentStopIndex] = prevCount + 1;
+    const isReplay = prevCount > 0;
+
     try {
       // Build the full embodied script sequence
       const segments: string[] = [];
+
+      // ── Replay prefix — a human guide rephrases; an audio guide replays ──
+      if (isReplay) {
+        const replayIntros: Record<string, string[]> = {
+          en: ["Let me put it another way.", "Here's the short version.", "Simply put —"],
+          es: ["Déjame decirlo de otra forma.", "La versión corta.", "En pocas palabras —"],
+          he: ["בוא ננסה מזווית אחרת.", "הגרסה הקצרה.", "בקיצור —"],
+        };
+        const pool = replayIntros[language as string] || replayIntros.en;
+        segments.push(pool[prevCount % pool.length]);
+      }
 
       // ── Orientation text (first stop only) ──
       // The scriptwriter generates an orientation script that grounds the
