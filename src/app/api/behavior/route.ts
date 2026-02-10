@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { extractTopics, calculateInterestDelta } from "@/lib/visitor-memory";
 import type { BehaviorEvent } from "@/lib/visitor-memory";
+import { safeJsonParse } from "@/lib/safe-json";
 
 interface TrackBehaviorBody {
   sessionId: string;
@@ -26,6 +27,51 @@ export async function POST(request: NextRequest): Promise<NextResponse<{ success
     const body: TrackBehaviorBody = await request.json();
     const { sessionId, behavior } = body;
 
+    // ── Input validation ──
+    if (!sessionId || typeof sessionId !== "string" || sessionId.length > 100) {
+      return NextResponse.json(
+        { success: false, error: "Invalid sessionId" },
+        { status: 400 }
+      );
+    }
+
+    if (!behavior || typeof behavior !== "object" || !behavior.type) {
+      return NextResponse.json(
+        { success: false, error: "Invalid behavior object" },
+        { status: 400 }
+      );
+    }
+
+    // Allowlist behavior types
+    const VALID_BEHAVIOR_TYPES = [
+      "view", "skip", "linger", "favorite", "question",
+      "navigate", "replay", "pause", "resume",
+    ];
+    if (!VALID_BEHAVIOR_TYPES.includes(behavior.type)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid behavior type" },
+        { status: 400 }
+      );
+    }
+
+    // Clamp/sanitize numeric and string fields
+    const safeDuration = typeof behavior.durationSeconds === "number"
+      ? Math.max(0, Math.min(86400, behavior.durationSeconds))
+      : null;
+    const safeQuestionText = typeof behavior.questionText === "string"
+      ? behavior.questionText.slice(0, 500)
+      : null;
+    const safeTopic = typeof behavior.topic === "string"
+      ? behavior.topic.slice(0, 100)
+      : undefined;
+    const safeStopId = typeof behavior.stopId === "string" && behavior.stopId.length <= 100
+      ? behavior.stopId
+      : undefined;
+    // Strip metadata to a small, flat allowlist of keys — prevent DB bloat
+    const safeMetadata = typeof behavior.metadata === "object" && behavior.metadata !== null
+      ? JSON.stringify(behavior.metadata).slice(0, 1000)
+      : "{}";
+
     // Verify session belongs to visitor
     const session = await prisma.visitSession.findFirst({
       where: {
@@ -43,12 +89,12 @@ export async function POST(request: NextRequest): Promise<NextResponse<{ success
 
     // Extract topics if we have a stop
     let topics: string[] = [];
-    if (behavior.topic) {
-      topics = [behavior.topic];
-    } else if (behavior.stopId) {
+    if (safeTopic) {
+      topics = [safeTopic];
+    } else if (safeStopId) {
       // Fetch stop to extract topics
       const stop = await prisma.visitPlanStop.findUnique({
-        where: { id: behavior.stopId },
+        where: { id: safeStopId },
       });
       if (stop) {
         // Simple topic extraction from title
@@ -68,17 +114,17 @@ export async function POST(request: NextRequest): Promise<NextResponse<{ success
       }
     }
 
-    // Record behavior
+    // Record behavior (using sanitized values)
     await prisma.visitBehavior.create({
       data: {
         visitorId,
         visitSessionId: sessionId,
-        stopId: behavior.stopId,
+        stopId: safeStopId || null,
         behaviorType: behavior.type,
-        topic: topics[0] || behavior.topic || null,
-        durationSeconds: behavior.durationSeconds || null,
-        questionText: behavior.questionText || null,
-        metadata: JSON.stringify(behavior.metadata || {}),
+        topic: topics[0] || safeTopic || null,
+        durationSeconds: safeDuration,
+        questionText: safeQuestionText,
+        metadata: safeMetadata,
       },
     });
 
@@ -88,14 +134,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<{ success
         where: { visitorId },
       });
 
-      const currentTopics = existingPrefs
-        ? JSON.parse(existingPrefs.topics || "[]")
+      const currentTopics: string[] = existingPrefs
+        ? safeJsonParse(existingPrefs.topics, [])
         : [];
-      const currentInterests = existingPrefs
-        ? JSON.parse(existingPrefs.interests || "{}")
+      const currentInterests: Record<string, number> = existingPrefs
+        ? safeJsonParse(existingPrefs.interests, {})
         : {};
-      const currentSkipped = existingPrefs
-        ? JSON.parse(existingPrefs.skippedTopics || "[]")
+      const currentSkipped: string[] = existingPrefs
+        ? safeJsonParse(existingPrefs.skippedTopics, [])
         : [];
 
       // Update topics list

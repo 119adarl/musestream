@@ -341,8 +341,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         });
         results.created++;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Unknown error";
-        results.errors.push(`Failed to create edge ${edge.fromAnchorCode} → ${edge.toAnchorCode}: ${msg}`);
+        console.error("[route-to-stop] edge creation error:", err instanceof Error ? err.message : err);
+        results.errors.push(`Failed to create edge ${edge.fromAnchorCode} → ${edge.toAnchorCode}`);
       }
     }
     

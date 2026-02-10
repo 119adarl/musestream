@@ -36,13 +36,11 @@ export async function POST(request: NextRequest) {
       meta: { query },
     });
   } catch (err) {
-    const reason = err instanceof Error
-      ? `Museum search failed: ${err.message}`
-      : "Museum search encountered an unexpected error. Please try again.";
-    console.error("[/api/museum/resolve]", reason, err);
-    const failure = pipelineFailure("museum_resolved", reason, { query: "unknown" });
+    console.error("[/api/museum/resolve]", err instanceof Error ? err.message : err);
+    const safeReason = "Museum search failed. Please try again.";
+    const failure = pipelineFailure("museum_resolved", safeReason, { query: "unknown" });
     return NextResponse.json(
-      { success: false, error: reason, pipelineFailure: failure },
+      { success: false, error: safeReason, pipelineFailure: failure },
       { status: 500 },
     );
   }
@@ -60,12 +58,9 @@ export async function GET() {
       museums,
     });
   } catch (err) {
-    const reason = err instanceof Error
-      ? `Could not load museum list: ${err.message}`
-      : "Could not load museum list. Please try again.";
-    console.error("[/api/museum/resolve]", reason, err);
+    console.error("[/api/museum/resolve]", err instanceof Error ? err.message : err);
     return NextResponse.json(
-      { success: false, error: reason },
+      { success: false, error: "Could not load museum list. Please try again." },
       { status: 500 },
     );
   }

@@ -201,7 +201,7 @@ export async function POST(req: NextRequest) {
       operation: "generate-tour",
     }, {
       details: {
-        message: error instanceof Error ? error.message : "Unknown error",
+        message: "Tour generation failed",
         stack: process.env.NODE_ENV === "development" && error instanceof Error 
           ? error.stack 
           : undefined,

@@ -153,7 +153,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<IngestRes
           reasons: ["Internal server error"],
           suggestions: [],
         },
-        error: err instanceof Error ? err.message : "Internal server error",
+        error: "Internal server error",
       },
       { status: 500 }
     );
@@ -193,7 +193,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json(
         {
           success: false,
-          error: err instanceof Error ? err.message : "Failed to check sufficiency",
+          error: "Failed to check data sufficiency",
         },
         { status: 500 }
       );

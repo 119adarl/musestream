@@ -93,13 +93,12 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (err) {
-    const reason = err instanceof Error
-      ? `Museum sync failed: ${err.message}`
-      : "Museum data sync encountered an unexpected error. Check your connection and try again.";
-    console.error("[/api/museum/sync]", reason, err);
-    const failure = pipelineFailure("museum_resolved", reason);
+    const internalReason = err instanceof Error ? err.message : "Unknown";
+    console.error("[/api/museum/sync]", internalReason, err);
+    const safeReason = "Museum data sync failed. Please try again.";
+    const failure = pipelineFailure("museum_resolved", safeReason);
     return NextResponse.json(
-      { success: false, error: reason, pipelineFailure: failure },
+      { success: false, error: safeReason, pipelineFailure: failure },
       { status: 500 },
     );
   }
@@ -146,12 +145,9 @@ export async function GET(request: NextRequest) {
       })),
     });
   } catch (err) {
-    const reason = err instanceof Error
-      ? `Could not check sync status: ${err.message}`
-      : "Could not check sync status.";
-    console.error("[/api/museum/sync]", reason, err);
+    console.error("[/api/museum/sync]", err instanceof Error ? err.message : err);
     return NextResponse.json(
-      { success: false, error: reason },
+      { success: false, error: "Could not check sync status." },
       { status: 500 },
     );
   }

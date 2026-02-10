@@ -1782,12 +1782,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       })),
     });
   } catch (err) {
-    const reason = err instanceof Error ? err.message : "An unexpected error occurred";
-    const failure = pipelineFailure(currentStep, reason);
-    logPipelineStep(currentStep, "failed", reason);
+    const internalReason = err instanceof Error ? err.message : "An unexpected error occurred";
+    console.error("[/api/tour/generate]", internalReason, err);
+    const safeReason = "Tour generation failed. Please try again.";
+    const failure = pipelineFailure(currentStep, safeReason);
+    logPipelineStep(currentStep, "failed", internalReason);
 
     return NextResponse.json(
-      { success: false, error: failure.reason, pipelineFailure: failure },
+      { success: false, error: safeReason, pipelineFailure: failure },
       { status: 500 },
     );
   }

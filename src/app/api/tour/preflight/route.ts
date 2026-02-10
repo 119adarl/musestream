@@ -167,12 +167,11 @@ export async function POST(
       requiredMinimum: MIN_OBJECTS_FOR_TOUR,
     });
   } catch (err) {
-    const reason =
-      err instanceof Error ? err.message : "Preflight check failed.";
+    console.error("[/api/tour/preflight]", err instanceof Error ? err.message : err);
     return NextResponse.json(
       {
         ready: false,
-        issues: [{ code: "PREFLIGHT_ERROR", message: reason }],
+        issues: [{ code: "PREFLIGHT_ERROR", message: "Preflight check failed." }],
       },
       { status: 500 },
     );

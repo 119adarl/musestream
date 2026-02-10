@@ -298,8 +298,8 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
           results.stopsUpdated++;
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : "Unknown error";
-        results.errors.push(`Failed to update pin: ${message}`);
+        console.error("[floorplan] pin update error:", err instanceof Error ? err.message : err);
+        results.errors.push("Failed to update pin");
       }
     }
     
