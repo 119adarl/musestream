@@ -8301,18 +8301,16 @@ function shouldHaveClosingLoop(
   totalStops: number,
   phase: NarrativePhase
 ): boolean {
-  // Not in orientation (too early)
+  // A real guide doesn't pause every 3 stops to summarize. The tour IS
+  // the summary. Only provide a single closing loop at the tour's
+  // midpoint for longer tours (6+ stops). Shorter tours don't need one.
+  if (totalStops < 6) return false;
   if (phase === "orientation") return false;
-  
-  // Not at the very end (final reflection handles that)
   if (stopIndex >= totalStops - 1) return false;
   
-  // Every 2-3 stops, starting after stop 2
-  // Stop 2-3: first loop, Stop 5-6: second loop, etc.
-  const loopInterval = 3;
-  const offset = 2; // Start after stop 2
-  
-  return (stopIndex + 1 - offset) % loopInterval === 0 && stopIndex >= offset;
+  // Single midpoint loop — only the stop closest to the halfway mark
+  const midpoint = Math.floor(totalStops / 2);
+  return stopIndex === midpoint;
 }
 
 // =============================================================================
@@ -8722,18 +8720,18 @@ function shouldHaveCheckIn(
  * Check-in question templates — warm, conversational, non-judgmental.
  */
 const CHECKIN_QUESTIONS: string[] = [
-  "Let me check in with you. Does this story fit with what you expected, or is it taking you somewhere new?",
-  "Quick pause. Is this tour giving you what you hoped for, or would you like me to shift gears?",
-  "I want to make sure this feels right. Are you enjoying the depth, or would you prefer I keep things lighter?",
-  "Before we move on — how are you feeling about the story so far? Is it landing?",
-  "Honest question: is this the kind of detail you came for, or would you rather I surprise you more?",
+  "What caught your eye first? Before I said anything — what did you notice?",
+  "If you had to describe this piece to someone who'd never see it, what would you say?",
+  "Does this remind you of anything? Not art — something from your own life.",
+  "What's the one detail here you'll remember tomorrow?",
+  "If the artist were standing here, what would you ask them?",
 ];
 
 const CHECKIN_FOLLOWUPS: string[] = [
-  "You can tell me: more context, less detail, or just keep going like this.",
-  "Say the word — go deeper, keep it light, or surprise me.",
-  "More background, less narration, or stay the course. It's your tour.",
-  "I can give you more story, less facts, or just keep this pace. What feels right?",
+  "Take your time. There's no wrong answer.",
+  "Just curious. We can keep moving whenever you're ready.",
+  "It's fine if nothing comes to mind. Sometimes a piece just needs to sit with you.",
+  "No pressure — I just like hearing what people notice.",
 ];
 
 /**

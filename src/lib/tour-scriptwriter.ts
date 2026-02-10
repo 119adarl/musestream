@@ -314,10 +314,13 @@ function measured(text: string): string {
 // passing it to `enrichSSML()` and then to a prosody wrapper.
 // =============================================================================
 
-/** Maximum preferred sentence length in words */
-const MAX_SENTENCE_WORDS = 14;
-/** Absolute hard cap before forced split */
-const HARD_SENTENCE_CAP = 20;
+/** Maximum preferred sentence length in words.
+ *  Raised from 14→18 — overly aggressive splitting produces choppy,
+ *  telegram-style prose that sounds MORE AI-generated than the original.
+ *  Good narration sometimes needs an 18-word sentence. */
+const MAX_SENTENCE_WORDS = 18;
+/** Absolute hard cap before forced split — only truly runaway sentences */
+const HARD_SENTENCE_CAP = 25;
 
 // ---------------------------------------------------------------------------
 // Colloquial colour — warm guide phrasing injected occasionally
@@ -929,17 +932,23 @@ export function naturalizeText(text: string, language: Language = "en"): string 
 
   // Step 4: colloquial colour — inject mid-text (never at the start,
   // because the scriptwriter's hook should be respected).
-  // Find the second sentence boundary and sometimes insert there.
+  // Only inject if the FOLLOWING text contains opinion or personal language
+  // (I, my, love, feel, think, believe, honestly) — otherwise it sounds
+  // forced to say "Here's the thing —" before a purely factual sentence.
   const secondSentence = result.match(/[.!?]\s+/);
   if (secondSentence && secondSentence.index != null) {
-    const opener = maybeColloquialOpener(language);
-    if (opener) {
-      const insertAt = secondSentence.index + secondSentence[0].length;
-      result =
-        result.slice(0, insertAt) +
-        opener +
-        result.charAt(insertAt).toLowerCase() +
-        result.slice(insertAt + 1);
+    const insertAt = secondSentence.index + secondSentence[0].length;
+    const following = result.slice(insertAt, insertAt + 80).toLowerCase();
+    const hasOpinion = /\b(i |my |love|feel|think|believe|honestly|favorite|favourite|beautiful|stunning|remarkable)\b/.test(following);
+    if (hasOpinion) {
+      const opener = maybeColloquialOpener(language);
+      if (opener) {
+        result =
+          result.slice(0, insertAt) +
+          opener +
+          result.charAt(insertAt).toLowerCase() +
+          result.slice(insertAt + 1);
+      }
     }
   }
 
@@ -2137,13 +2146,17 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // ACT 3 — VIVID DETAIL: The one thing to see + spatial language
-  // The guide directs the visitor's gaze to a specific detail.
-  // SSML: emphasis on the detail, then a pause for it to register.
+  // ACT 3 — VIVID DETAIL: The one thing to see
+  // Sometimes prefixed with "Notice this" spatial language, sometimes
+  // delivered directly. A real guide doesn't always say "look here" —
+  // sometimes they just describe and your eye follows.
   // ══════════════════════════════════════════════════════════════════════════
-  const spatialPhrase = getSpatialPhrase("noticeThis", language);
   const vividDetailShort = shortenToMaxWords(stop.vividDetail, 15);
-  const detailText = `${spatialPhrase} ${vividDetailShort}.`;
+  // 50% spatial prefix, 50% direct delivery for variety
+  const useSpatialPrefix = Math.random() > 0.5;
+  const detailText = useSpatialPrefix
+    ? `${getSpatialPhrase("noticeThis", language)} ${vividDetailShort}.`
+    : `${vividDetailShort}.`;
 
   acts.push(buildAct(
     detailText,
@@ -2445,42 +2458,39 @@ function generateWalkingCommentaryScript(
   commentary: import("./tour-planner").WalkingCommentary,
   isQuick: boolean,
 ): { ssml: string; plainText: string } {
-  // Build plain text from all available layers
-  const plainParts = [commentary.passingBy, commentary.narrativeBridge, commentary.lookFor];
-  if (commentary.previewNextIdea) plainParts.push(commentary.previewNextIdea);
-  if (commentary.contextualComparison) plainParts.push(commentary.contextualComparison);
-  const plainText = plainParts.join(" ");
+  // A real guide says at most ONE thought while walking. Not a lecture.
+  // Standard tours: passing-by + one of (narrativeBridge OR lookFor).
+  // Quick tours: just the passing-by.
+  // Only deep/full mode would include preview and comparison (handled by
+  // the caller via modeConfig, not here — we keep it lean).
 
-  const ssmlParts = [
-    // 1. Passing-by — conversational, friendly, with internal breaks
+  const plainParts: string[] = [commentary.passingBy];
+  const ssmlParts: string[] = [
+    // 1. Passing-by — conversational, friendly
     `<prosody rate="${isQuick ? "105%" : "98%"}">${enrichSSML(commentary.passingBy)}</prosody>`,
     breathPause(),
-
-    // 2. Narrative bridge — measured, thoughtful
-    measured(enrichSSML(commentary.narrativeBridge)),
-    pause(isQuick ? 300 : 500),
-
-    // 3. Look-for — lively, inviting curiosity
-    lively(emphasis(enrichSSML(commentary.lookFor), "moderate")),
-    pause(isQuick ? 300 : 600),
   ];
 
-  // 4. Preview of next idea — builds anticipation
-  if (commentary.previewNextIdea) {
-    ssmlParts.push(
-      `<prosody rate="${isQuick ? "102%" : "95%"}" pitch="+3%">${enrichSSML(commentary.previewNextIdea)}</prosody>`,
-      pause(isQuick ? 200 : 400),
-    );
+  if (!isQuick) {
+    // Pick ONE continuation — narrative bridge OR look-for, not both.
+    // Alternate to maintain variety across stops.
+    const useNarrativeBridge = Math.random() > 0.5;
+    if (useNarrativeBridge && commentary.narrativeBridge) {
+      plainParts.push(commentary.narrativeBridge);
+      ssmlParts.push(
+        measured(enrichSSML(commentary.narrativeBridge)),
+        pause(500),
+      );
+    } else if (commentary.lookFor) {
+      plainParts.push(commentary.lookFor);
+      ssmlParts.push(
+        lively(emphasis(enrichSSML(commentary.lookFor), "moderate")),
+        pause(600),
+      );
+    }
   }
 
-  // 5. Contextual comparison — reflective, connecting
-  if (commentary.contextualComparison) {
-    ssmlParts.push(
-      measured(enrichSSML(commentary.contextualComparison)),
-      pause(isQuick ? 200 : 500),
-    );
-  }
-
+  const plainText = plainParts.join(" ");
   return { ssml: wrapSSML(ssmlParts.join(" ")), plainText };
 }
 
