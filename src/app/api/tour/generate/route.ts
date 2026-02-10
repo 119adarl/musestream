@@ -552,6 +552,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             },
           })),
           postVisitContinuity: planData.postVisitContinuity,
+          actStructure: planData.actStructure,
         };
         
         return NextResponse.json({
@@ -995,6 +996,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           negativeGuidance: (narrativeStop as any).negativeGuidance,
           guideVulnerability: (narrativeStop as any).guideVulnerability,
           visitorMirroring: (narrativeStop as any).visitorMirroring ?? { context: "solo" as const, spokenCue: "This moment is entirely yours — no one else sees it the same way.", framingStyle: "quiet second-person, introspective invitation" },
+          tourAct: (narrativeStop as any).tourAct ?? (1 as const),
           shortSpokenText: spokenContent.shortSpoken,
           walkingInstruction: transitionText,
           arrivalSpoken: arrivalText,
@@ -1067,6 +1069,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             title: entranceHighlight.title,
             sectionHint: `${entranceSection.name} • ${entranceSection.floor}`,
             durationMin,
+            tourAct: 1 as const,
             shortSpokenText: spokenContent.shortSpoken,
             walkingInstruction: spokenContent.transitionSpoken,
             arrivalSpoken: spokenContent.arrivalSpoken,
@@ -1149,6 +1152,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
                 title: artwork.title,
                 sectionHint: `${section.name}${section.floor ? ` • ${section.floor}` : ""}`,
                 durationMin,
+                tourAct: 1 as const,
                 shortSpokenText: spokenContent.shortSpoken,
                 walkingInstruction: spokenContent.transitionSpoken,
                 arrivalSpoken: spokenContent.arrivalSpoken,
@@ -1216,6 +1220,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               title: section.name,
               sectionHint: section.floor || "Gallery",
               durationMin,
+              tourAct: 1 as const,
               shortSpokenText: spokenContent.shortSpoken,
               walkingInstruction: spokenContent.transitionSpoken,
               arrivalSpoken: spokenContent.arrivalSpoken,
@@ -1310,6 +1315,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               title: highlight.title,
               sectionHint: `${section.name} • ${section.floor}`,
               durationMin,
+              tourAct: 1 as const,
               shortSpokenText: spokenContent.shortSpoken,
               walkingInstruction: actualWalking,
               arrivalSpoken: spokenContent.arrivalSpoken,

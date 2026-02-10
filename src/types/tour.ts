@@ -2035,6 +2035,248 @@ export function validatePostVisitContinuity(
 }
 
 // =============================================================================
+// THREE-ACT TOUR STRUCTURE — Every tour is shaped as a three-act narrative
+// =============================================================================
+
+/**
+ * The three-act structure that shapes every tour.
+ *
+ *   Act I   — Invitation & orientation: welcomes the visitor, sets the theme,
+ *             plants the first seeds of curiosity.
+ *   Act II  — Tension, contrast, discovery: the tour's dramatic core, with
+ *             escalating stakes, surprises, and multiple perspectives.
+ *   Act III — Meaning, synthesis, release: ties threads together, delivers
+ *             the emotional peak, and releases the visitor with purpose.
+ *
+ * Rules:
+ *   - Every tour MUST have exactly 3 acts.
+ *   - Every stop MUST belong to exactly one act.
+ *   - Acts must be contiguous (no interleaving).
+ *   - Each act must contain at least 1 stop.
+ *   - Emotional intensity and narrative roles must align with the act:
+ *       Act I  → orientation, foreshadowing; lighter emotions (curiosity, humor)
+ *       Act II → deep-dive, contrast, foreshadowing; tension, discomfort, curiosity
+ *       Act III → emotional-peak, synthesis, cooldown; awe, reflection, intimacy
+ */
+export type TourActNumber = 1 | 2 | 3;
+
+export const TOUR_ACT_NUMBERS: readonly TourActNumber[] = [1, 2, 3] as const;
+
+/**
+ * Labels and creative descriptions for each act.
+ */
+export const TOUR_ACT_LABELS: Record<TourActNumber, { label: string; description: string }> = {
+  1: {
+    label: "Act I — Invitation & Orientation",
+    description: "Welcome the visitor, set the theme, plant seeds of curiosity.",
+  },
+  2: {
+    label: "Act II — Tension, Contrast, Discovery",
+    description: "The dramatic core — escalating stakes, surprises, multiple perspectives.",
+  },
+  3: {
+    label: "Act III — Meaning, Synthesis, Release",
+    description: "Tie threads together, deliver the emotional peak, release with purpose.",
+  },
+};
+
+/**
+ * Narrative roles that are allowed in each act.
+ * Stops with roles outside these sets are flagged.
+ */
+export const ACT_ALLOWED_ROLES: Record<TourActNumber, readonly NarrativeRole[]> = {
+  1: ["orientation", "foreshadowing", "deep-dive"],
+  2: ["foreshadowing", "deep-dive", "contrast", "emotional-peak"],
+  3: ["emotional-peak", "synthesis", "cooldown", "deep-dive"],
+};
+
+/**
+ * Emotional intents that are *preferred* in each act.
+ * Non-preferred intents produce warnings, not hard errors.
+ */
+export const ACT_PREFERRED_INTENTS: Record<TourActNumber, readonly EmotionalIntent[]> = {
+  1: ["curiosity", "humor", "awe"],
+  2: ["tension", "discomfort", "curiosity", "awe", "humor"],
+  3: ["awe", "reflection", "intimacy", "tension"],
+};
+
+/**
+ * A single act within the three-act tour structure.
+ */
+export interface TourAct {
+  /** Which act this is (1, 2, or 3). */
+  act: TourActNumber;
+  /** Human-readable label (e.g. "Act I — Invitation & Orientation"). */
+  label: string;
+  /** Creative description of the act's purpose. */
+  description: string;
+  /** Index of the first stop in this act (0-based, inclusive). */
+  startStopIndex: number;
+  /** Index of the last stop in this act (0-based, inclusive). */
+  endStopIndex: number;
+  /** Number of stops in this act. */
+  stopCount: number;
+  /**
+   * A short spoken transition line the guide delivers when crossing
+   * from the previous act into this one.  Undefined for Act I.
+   */
+  spokenTransition?: string;
+}
+
+/**
+ * The complete three-act structure of a tour.
+ */
+export interface TourActStructure {
+  /** The three acts — always length 3. */
+  acts: [TourAct, TourAct, TourAct];
+  /** Total number of stops across all acts. */
+  totalStops: number;
+}
+
+/**
+ * Validation result for the three-act structure.
+ */
+export interface TourActValidation {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+}
+
+/**
+ * Validate the three-act structure of a tour.
+ *
+ * Checks:
+ *   1. Exactly 3 acts present.
+ *   2. Acts are numbered 1, 2, 3 in order.
+ *   3. Act boundaries are contiguous (no gaps, no overlaps).
+ *   4. Each act has ≥ 1 stop.
+ *   5. The union of all acts covers all stops.
+ *   6. Narrative roles in each act belong to the allowed set.
+ *   7. Emotional intents in each act prefer the recommended set (warnings).
+ *   8. emotional-peak must appear in Act III (hard error).
+ *   9. orientation must be in Act I (hard error).
+ *  10. cooldown must be in Act III (hard error).
+ */
+export function validateTourActs(
+  actStructure: TourActStructure,
+  stopRoles: NarrativeRole[],
+  stopIntents: EmotionalIntent[],
+): TourActValidation {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  // 1. Exactly 3 acts
+  if (actStructure.acts.length !== 3) {
+    errors.push(`Expected exactly 3 acts, got ${actStructure.acts.length}.`);
+    return { valid: false, errors, warnings };
+  }
+
+  // 2. Numbered 1, 2, 3
+  for (let i = 0; i < 3; i++) {
+    if (actStructure.acts[i].act !== (i + 1) as TourActNumber) {
+      errors.push(
+        `Act at position ${i} has act number ${actStructure.acts[i].act}, expected ${i + 1}.`,
+      );
+    }
+  }
+
+  // 3. Contiguous boundaries + 4. ≥ 1 stop each + 5. Full coverage
+  let expectedStart = 0;
+  for (const act of actStructure.acts) {
+    if (act.startStopIndex !== expectedStart) {
+      errors.push(
+        `Act ${act.act}: expected startStopIndex ${expectedStart}, got ${act.startStopIndex}.`,
+      );
+    }
+    if (act.stopCount < 1) {
+      errors.push(`Act ${act.act} has 0 stops — every act must have at least 1.`);
+    }
+    if (act.endStopIndex - act.startStopIndex + 1 !== act.stopCount) {
+      errors.push(
+        `Act ${act.act}: stopCount ${act.stopCount} does not match index range ` +
+        `[${act.startStopIndex}, ${act.endStopIndex}].`,
+      );
+    }
+    expectedStart = act.endStopIndex + 1;
+  }
+  if (expectedStart !== actStructure.totalStops) {
+    errors.push(
+      `Acts cover ${expectedStart} stops but tour has ${actStructure.totalStops}.`,
+    );
+  }
+
+  // 6. Role alignment per act
+  for (const act of actStructure.acts) {
+    const allowed = ACT_ALLOWED_ROLES[act.act];
+    for (let i = act.startStopIndex; i <= act.endStopIndex; i++) {
+      const role = stopRoles[i];
+      if (role && !allowed.includes(role)) {
+        errors.push(
+          `Stop ${i + 1} has role "${role}" which is not allowed in ${TOUR_ACT_LABELS[act.act].label}. ` +
+          `Allowed: [${allowed.join(", ")}].`,
+        );
+      }
+    }
+  }
+
+  // 7. Emotional intent alignment (warnings only)
+  for (const act of actStructure.acts) {
+    const preferred = ACT_PREFERRED_INTENTS[act.act];
+    for (let i = act.startStopIndex; i <= act.endStopIndex; i++) {
+      const intent = stopIntents[i];
+      if (intent && !preferred.includes(intent)) {
+        warnings.push(
+          `Stop ${i + 1} has emotionalIntent "${intent}" which is unusual for ` +
+          `${TOUR_ACT_LABELS[act.act].label}. Preferred: [${preferred.join(", ")}].`,
+        );
+      }
+    }
+  }
+
+  // 8. emotional-peak must appear in Act III
+  const actIII = actStructure.acts[2];
+  const hasPeakInActIII = stopRoles
+    .slice(actIII.startStopIndex, actIII.endStopIndex + 1)
+    .includes("emotional-peak");
+  if (!hasPeakInActIII) {
+    // Check if it exists anywhere
+    const peakExists = stopRoles.includes("emotional-peak");
+    if (peakExists) {
+      errors.push(
+        `"emotional-peak" exists but not in Act III. ` +
+        `The emotional peak must be in the final act.`,
+      );
+    }
+    // Missing emotional-peak entirely is caught by validateNarrativeRoles
+  }
+
+  // 9. orientation must be in Act I
+  const actI = actStructure.acts[0];
+  const orientationIdx = stopRoles.indexOf("orientation");
+  if (orientationIdx >= 0 && (orientationIdx < actI.startStopIndex || orientationIdx > actI.endStopIndex)) {
+    errors.push(
+      `"orientation" is at stop ${orientationIdx + 1} but must be in Act I ` +
+      `(stops ${actI.startStopIndex + 1}–${actI.endStopIndex + 1}).`,
+    );
+  }
+
+  // 10. cooldown must be in Act III
+  const cooldownIdx = stopRoles.lastIndexOf("cooldown");
+  if (cooldownIdx >= 0 && (cooldownIdx < actIII.startStopIndex || cooldownIdx > actIII.endStopIndex)) {
+    errors.push(
+      `"cooldown" is at stop ${cooldownIdx + 1} but must be in Act III ` +
+      `(stops ${actIII.startStopIndex + 1}–${actIII.endStopIndex + 1}).`,
+    );
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    warnings,
+  };
+}
+
+// =============================================================================
 // CONTRAST STOPS — Less-famous works intentionally paired with famous ones
 // =============================================================================
 
@@ -2473,6 +2715,13 @@ export interface VisitPlanStop {
    */
   visitorMirroring: VisitorMirroring;
 
+  /**
+   * REQUIRED: Which act of the three-act structure this stop belongs to.
+   * Act 1 = Invitation & Orientation, Act 2 = Tension/Contrast/Discovery,
+   * Act 3 = Meaning/Synthesis/Release.
+   */
+  tourAct: TourActNumber;
+
   /** 
    * REQUIRED: Rich narrative content that makes visitors care
    * If any field is missing or generic, the stop is invalid
@@ -2682,6 +2931,12 @@ export interface VisitPlan {
    * Extends the tour's narrative impact beyond the museum walls.
    */
   postVisitContinuity?: PostVisitContinuity;
+
+  /**
+   * Three-act structure — the macro-level dramatic shape of the tour.
+   * Contains act boundaries, labels, and spoken transitions.
+   */
+  actStructure?: TourActStructure;
 }
 
 // =============================================================================
@@ -2969,6 +3224,20 @@ export function validateVisitPlan(plan: VisitPlan): TourValidation {
   
   const hasEmotionalRange = emotionalValidation.isValid;
   const emotionalTonesPresent = emotionalValidation.tonesPresent;
+
+  // Validate three-act structure if present
+  if (plan.actStructure) {
+    const actValidation = validateTourActs(
+      plan.actStructure,
+      plan.stops.map(s => s.narrativeRole),
+      plan.stops.map(s => s.emotionalIntent),
+    );
+    if (!actValidation.valid) {
+      tourLevelIssues.push(
+        ...actValidation.errors.map(e => `[Three-Act] ${e}`),
+      );
+    }
+  }
   
   return {
     isValid: invalidStops.length === 0 && tourLevelIssues.length === 0 && hasConflict && hasEmotionalRange,

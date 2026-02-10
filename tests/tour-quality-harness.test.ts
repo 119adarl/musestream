@@ -510,6 +510,7 @@ function makeScriptedStop(
     temporalModulation: { scale: "compress" as any, spokenCue: "Five hundred years collapse into this one look." },
     personalization: { adaptations: [{ dimension: "depthAppetite" as any, trigger: "low" as any, action: { durationFactor: 0.65, description: "Brevity mode." } }], allowExplicitQuestion: false },
     visitorMirroring: { context: "solo" as any, spokenCue: "This moment is entirely yours — no one else sees it the same way.", framingStyle: "quiet second-person, introspective invitation" },
+    tourAct: 1 as any,
     transitionFromPrevious: order > 1
       ? "The thread from what we just saw continues here, but with a twist."
       : undefined,

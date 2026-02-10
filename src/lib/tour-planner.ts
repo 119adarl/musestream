@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -587,6 +587,12 @@ export interface PlannedStop {
    * situation (solo / group / rushed) without explicitly labelling it.
    */
   visitorMirroring: VisitorMirroring;
+
+  /**
+   * REQUIRED: Which act of the three-act structure this stop belongs to.
+   * Assigned post-loop based on position and narrative role.
+   */
+  tourAct: TourActNumber;
   
   // Timing
   durationMin: number;
@@ -879,6 +885,12 @@ export interface PlannedTour {
    * Extends the narrative beyond the museum walls.
    */
   postVisitContinuity: PostVisitContinuity;
+
+  /**
+   * Three-act structure — the macro-level dramatic shape of the tour.
+   * Contains act boundaries, labels, and spoken transitions between acts.
+   */
+  actStructure: TourActStructure;
 }
 
 // =============================================================================
@@ -3396,6 +3408,181 @@ function generatePostVisitContinuity(
     subject: action.subject,
     narrativeConnection: action.narrativeConnection,
   };
+}
+
+// =============================================================================
+// THREE-ACT STRUCTURE — Assign every stop to an act and build act boundaries
+// =============================================================================
+
+/**
+ * Determine the ideal act-boundary split for a list of stops.
+ *
+ * Strategy:
+ *   - Act I  gets ~20-25% of stops (minimum 1): orientation + first seeds.
+ *   - Act II gets ~45-55% of stops (minimum 1): the dramatic core.
+ *   - Act III gets the remainder (minimum 1): meaning, climax, cooldown.
+ *
+ * We also consult narrative roles to nudge boundaries:
+ *   - orientation/foreshadowing prefer Act I.
+ *   - contrast/deep-dive prefer Act II.
+ *   - emotional-peak/synthesis/cooldown prefer Act III.
+ *
+ * Returns [endOfActI, endOfActII] where the indices are the last stop
+ * index (0-based, inclusive) of each act.  Act III runs from endOfActII+1
+ * to the last stop.
+ */
+function computeActBoundaries(
+  roles: NarrativeRole[],
+  totalStops: number,
+): [number, number] {
+  if (totalStops <= 2) {
+    // Degenerate: 1 stop per act is impossible.  Best effort.
+    if (totalStops === 1) return [0, 0]; // all in act 1 (validation will flag)
+    return [0, 0]; // act I = stop 0, act II = nothing useful, act III = stop 1
+  }
+  if (totalStops === 3) return [0, 1, 2] as unknown as [number, number]; // 1 each
+
+  // Rough proportional split
+  const rawAct1End = Math.max(0, Math.round(totalStops * 0.22) - 1);
+  const rawAct2End = Math.max(rawAct1End + 1, Math.round(totalStops * 0.7) - 1);
+
+  // Nudge act 1 boundary: extend if the next stop is still foreshadowing
+  let act1End = rawAct1End;
+  while (
+    act1End + 1 < totalStops - 2 &&
+    (roles[act1End + 1] === "foreshadowing" || roles[act1End + 1] === "orientation")
+  ) {
+    act1End++;
+  }
+
+  // Nudge act 2 boundary: pull back if the next stop is emotional-peak/synthesis/cooldown
+  let act2End = Math.max(act1End + 1, rawAct2End);
+  while (
+    act2End > act1End + 1 &&
+    (roles[act2End] === "emotional-peak" || roles[act2End] === "synthesis" || roles[act2End] === "cooldown")
+  ) {
+    act2End--;
+  }
+
+  // Ensure Act III has at least 1 stop
+  if (act2End >= totalStops - 1) {
+    act2End = totalStops - 2;
+  }
+  // Ensure Act II has at least 1 stop
+  if (act1End >= act2End) {
+    act1End = Math.max(0, act2End - 1);
+  }
+
+  return [act1End, act2End];
+}
+
+/**
+ * Spoken transitions between acts.
+ * These are delivered when crossing from one act to the next.
+ */
+const ACT_TRANSITION_TEMPLATES: Record<string, string[]> = {
+  "1→2": [
+    "Now that you know where we are — and why — let's go deeper.",
+    "You have the map. Now let's explore the territory.",
+    "That was our invitation. What follows is the real story.",
+    "Good — you're oriented. Now the tour begins in earnest.",
+  ],
+  "2→3": [
+    "We've seen the contrasts and the tensions. Now it's time to ask what it all means.",
+    "The pieces are on the table. Let's see what picture they form.",
+    "We've challenged assumptions. Now let's find meaning.",
+    "That was the tension. What comes next is the release.",
+  ],
+};
+
+/**
+ * Build the complete three-act structure for a list of stops.
+ * Assigns tourAct to each stop and returns the TourActStructure.
+ */
+function buildActStructure(
+  stops: PlannedStop[],
+): TourActStructure {
+  const roles = stops.map(s => s.narrativeRole);
+  const totalStops = stops.length;
+
+  const [act1End, act2End] = computeActBoundaries(roles, totalStops);
+
+  // Assign tourAct to each stop
+  for (let i = 0; i < totalStops; i++) {
+    if (i <= act1End) {
+      stops[i].tourAct = 1;
+    } else if (i <= act2End) {
+      stops[i].tourAct = 2;
+    } else {
+      stops[i].tourAct = 3;
+    }
+  }
+
+  // Pick spoken transitions (deterministic via stop count hash)
+  const hashSeed = totalStops * 7 + roles.length;
+  const trans12 = ACT_TRANSITION_TEMPLATES["1→2"];
+  const trans23 = ACT_TRANSITION_TEMPLATES["2→3"];
+
+  const acts: [TourAct, TourAct, TourAct] = [
+    {
+      act: 1,
+      label: TOUR_ACT_LABELS[1].label,
+      description: TOUR_ACT_LABELS[1].description,
+      startStopIndex: 0,
+      endStopIndex: act1End,
+      stopCount: act1End + 1,
+      spokenTransition: undefined, // Act I has no preceding transition
+    },
+    {
+      act: 2,
+      label: TOUR_ACT_LABELS[2].label,
+      description: TOUR_ACT_LABELS[2].description,
+      startStopIndex: act1End + 1,
+      endStopIndex: act2End,
+      stopCount: act2End - act1End,
+      spokenTransition: trans12[hashSeed % trans12.length],
+    },
+    {
+      act: 3,
+      label: TOUR_ACT_LABELS[3].label,
+      description: TOUR_ACT_LABELS[3].description,
+      startStopIndex: act2End + 1,
+      endStopIndex: totalStops - 1,
+      stopCount: totalStops - act2End - 1,
+      spokenTransition: trans23[(hashSeed + 3) % trans23.length],
+    },
+  ];
+
+  return { acts, totalStops };
+}
+
+/**
+ * After act assignment, repair any narrative-role / act misalignment.
+ * Strategy: if a stop's role isn't allowed in its act, swap it with
+ * the most suitable allowed role that preserves meaning.
+ */
+function repairActRoleAlignment(stops: PlannedStop[]): void {
+  for (const stop of stops) {
+    const allowed = ACT_ALLOWED_ROLES[stop.tourAct];
+    if (!allowed.includes(stop.narrativeRole)) {
+      // Pick the best replacement from allowed roles
+      const preferred: Record<NarrativeRole, NarrativeRole[]> = {
+        "orientation": ["orientation", "foreshadowing", "deep-dive"],
+        "foreshadowing": ["foreshadowing", "deep-dive", "contrast"],
+        "deep-dive": ["deep-dive", "contrast", "foreshadowing"],
+        "contrast": ["contrast", "deep-dive", "foreshadowing"],
+        "emotional-peak": ["emotional-peak", "synthesis", "deep-dive"],
+        "synthesis": ["synthesis", "emotional-peak", "deep-dive"],
+        "cooldown": ["cooldown", "synthesis", "deep-dive"],
+      };
+      const candidates = preferred[stop.narrativeRole] || [];
+      const replacement = candidates.find(r => allowed.includes(r)) || allowed[0];
+      stop.narrativeRoleExplanation =
+        `[Repaired: "${stop.narrativeRole}" → "${replacement}" for Act ${stop.tourAct} alignment] ` +
+        stop.narrativeRoleExplanation;
+      stop.narrativeRole = replacement;
+    }
+  }
 }
 
 // =============================================================================
@@ -7443,6 +7630,7 @@ export function planTour(
         ? generateNegativeGuidance(exhibit, i)
         : undefined,
       visitorMirroring: generateVisitorMirroring(visitorContext, emotionalIntent, i),
+      tourAct: 1 as TourActNumber, // placeholder — reassigned by buildActStructure post-loop
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -7998,6 +8186,38 @@ export function planTour(
     );
   }
 
+  // ═══════════════════════════════════════════════════════════════════════
+  // THREE-ACT STRUCTURE — Assign every stop to an act, repair alignment
+  // ═══════════════════════════════════════════════════════════════════════
+  const actStructure = buildActStructure(finalStops);
+
+  // Repair any role/act misalignment caused by act boundaries falling
+  // on stops whose role doesn't match the act's allowed set.
+  repairActRoleAlignment(finalStops);
+
+  const actValidation = validateTourActs(
+    actStructure,
+    finalStops.map(s => s.narrativeRole),
+    finalStops.map(s => s.emotionalIntent),
+  );
+  if (!actValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Three-act structure validation:\n` +
+      actValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const actSummary = actStructure.acts
+      .map(a => `Act ${a.act}: stops ${a.startStopIndex + 1}–${a.endStopIndex + 1} (${a.stopCount})`)
+      .join("; ");
+    console.log(`[TourPlanner] Three-act structure: ${actSummary}`);
+  }
+  if (actValidation.warnings.length > 0) {
+    console.log(
+      `[TourPlanner] Act emotional-intent notes:\n` +
+      actValidation.warnings.map(w => `  ℹ ${w}`).join("\n"),
+    );
+  }
+
   // ── Generate the orientation step ────────────────────────────────────
   // This is spoken BEFORE the first object.  It grounds the visitor in
   // the museum and previews the story ahead.
@@ -8060,6 +8280,9 @@ export function planTour(
 
     // Post-visit continuity — one small action after leaving
     postVisitContinuity: generatePostVisitContinuity(theme),
+
+    // Three-act dramatic structure
+    actStructure,
   };
   
   // Validate post-visit continuity

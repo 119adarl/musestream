@@ -257,7 +257,7 @@ export async function generateTwoStageTour(
 // CONVERSION TO VISIT PLAN FORMAT
 // =============================================================================
 
-import type { VisitPlan, VisitPlanStop, DataProvenance, NarrativeRole, StopThreadLink } from "@/types/tour";
+import type { VisitPlan, VisitPlanStop, DataProvenance, NarrativeRole, StopThreadLink, TourActNumber } from "@/types/tour";
 import { guardFreeAccess, buildAccessPolicy, NARRATIVE_ROLE_LABELS } from "@/types/tour";
 
 /**
@@ -337,6 +337,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Visitor identity mirroring
       visitorMirroring: stop.visitorMirroring,
 
+      // Three-act structure
+      tourAct: (stop as any).tourAct ?? (1 as TourActNumber),
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",
@@ -379,6 +382,7 @@ export function convertToVisitPlan(tour: ScriptedTour): {
     conflicts: tour.stops.filter(s => s.conflict).map(s => s.conflict!),
     accessPolicy: tour.accessPolicy,
     postVisitContinuity: tour.postVisitContinuity,
+    actStructure: (tour as any).actStructure,
   };
   
   return { visitPlan, stops };
