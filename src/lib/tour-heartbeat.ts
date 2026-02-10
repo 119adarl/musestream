@@ -344,10 +344,26 @@ export class TourHeartbeat {
   }
   
   /**
-   * Call when user skips to next without listening
+   * Call when user skips to next without listening.
+   * Human guides notice skips: "Not your thing? No worries."
+   * Audio guides don't know. We acknowledge occasionally.
    */
   onSkip(): void {
     this.state.skippedStops++;
+    // Acknowledge every 2nd skip (not every time — that would be nagging)
+    if (this.state.skippedStops >= 2 && this.state.skippedStops % 2 === 0) {
+      const phrases = [
+        "No worries — I'll pick up the pace.",
+        "That one not for you? Totally fine. Let's keep going.",
+        "Noted. I'll keep the next ones tighter.",
+      ];
+      const phrase = phrases[this.state.skippedStops % phrases.length];
+      this.onHeartbeat({
+        type: "pace_faster",
+        phrase,
+        adjustments: { paceMultiplier: 1.1, depthLevel: "surface" },
+      });
+    }
   }
   
   /**
