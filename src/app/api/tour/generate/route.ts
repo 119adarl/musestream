@@ -993,6 +993,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           },
           negativeGuidance: (narrativeStop as any).negativeGuidance,
           guideVulnerability: (narrativeStop as any).guideVulnerability,
+          visitorMirroring: (narrativeStop as any).visitorMirroring ?? { context: "solo" as const, spokenCue: "This moment is entirely yours — no one else sees it the same way.", framingStyle: "quiet second-person, introspective invitation" },
           shortSpokenText: spokenContent.shortSpoken,
           walkingInstruction: transitionText,
           arrivalSpoken: arrivalText,

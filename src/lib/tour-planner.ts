@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -581,6 +581,12 @@ export interface PlannedStop {
    * Humanizes without breaking authority.
    */
   guideVulnerability?: GuideVulnerability;
+
+  /**
+   * REQUIRED: Subtle narration adaptation that mirrors the visitor's
+   * situation (solo / group / rushed) without explicitly labelling it.
+   */
+  visitorMirroring: VisitorMirroring;
   
   // Timing
   durationMin: number;
@@ -3078,6 +3084,173 @@ function generateGuideVulnerability(
     subject: tpl.subject,
     spokenText: tpl.spokenText,
   };
+}
+
+// =============================================================================
+// VISITOR IDENTITY MIRRORING — Subtly reflect the visitor's situation
+// =============================================================================
+
+/**
+ * Framing style per visitor context — how pronouns, pacing language,
+ * and spatial references shift.
+ */
+const FRAMING_STYLES: Record<VisitorContext, string> = {
+  solo:   "quiet second-person, introspective invitation",
+  group:  "inclusive plural, shared discovery language",
+  rushed: "direct, present-tense, no-filler momentum",
+};
+
+/**
+ * Spoken cue pools per visitor context, keyed by emotional intent for
+ * tighter fit.  Each cue subtly mirrors the visitor's situation without
+ * naming it.  {title} and {artist} placeholders are filled at runtime.
+ */
+const MIRRORING_CUES: Record<VisitorContext, Record<string, string[]>> = {
+  solo: {
+    awe:        [
+      "It's just you and this piece right now — let that register.",
+      "No one is watching you look. Take the time this deserves.",
+    ],
+    curiosity:  [
+      "Follow your own eye here — where does it land first?",
+      "There's nobody to agree with. Your reading is the only one that matters right now.",
+    ],
+    discomfort: [
+      "Sit with this feeling for a moment — it's yours alone to sort through.",
+      "You don't have to explain your reaction to anyone. Just notice it.",
+    ],
+    intimacy:   [
+      "This is a private conversation between you and {artist}.",
+      "Imagine the artist made this knowing only one person would be standing here.",
+    ],
+    humor:      [
+      "Smile if you want to — nobody's checking.",
+      "This is the kind of thing you'll laugh about later, on the walk home.",
+    ],
+    reflection: [
+      "Take a breath. This room has nowhere to be either.",
+      "There's no one waiting for your verdict. Just let it settle.",
+    ],
+    tension:    [
+      "Feel that tightness? That's just you and the work, in disagreement.",
+      "Hold the discomfort. You don't owe anyone a resolved opinion.",
+    ],
+    _default:   [
+      "This moment is entirely yours — no one else sees it the same way.",
+      "Let your attention wander. There's no wrong way to look when it's just you.",
+    ],
+  },
+  group: {
+    awe:        [
+      "Look at each other for a second — you're all seeing this for the first time together.",
+      "There's something about standing in front of this with other people that changes it.",
+    ],
+    curiosity:  [
+      "See if someone next to you noticed something different — they probably did.",
+      "Point something out to each other. Two pairs of eyes always find more.",
+    ],
+    discomfort: [
+      "Glance at the people around you — you're all feeling something right now.",
+      "There's comfort in knowing you're not the only one unsettled by this.",
+    ],
+    intimacy:   [
+      "This is the kind of thing you'll talk about over dinner tonight.",
+      "Lean in together — {artist} made this for exactly this kind of closeness.",
+    ],
+    humor:      [
+      "You can laugh — that's half the point of seeing this together.",
+      "Catch someone's eye. If they're smiling too, you've found your person.",
+    ],
+    reflection: [
+      "Take a quiet moment together. Not everything needs words right away.",
+      "Stand here a little longer — this is the kind of stop you'll remember as a group.",
+    ],
+    tension:    [
+      "You might disagree about this — and that's exactly what makes it worth seeing together.",
+      "Notice how different people react differently. That gap is the conversation.",
+    ],
+    _default:   [
+      "This is better together — each of you is bringing something to it.",
+      "Share a look. Sometimes the best part of a museum is who you're with.",
+    ],
+  },
+  rushed: {
+    awe:        [
+      "Ten seconds is enough — this one hits fast.",
+      "You don't need long. One good look and this stays with you.",
+    ],
+    curiosity:  [
+      "Quick scan — what's the first thing that doesn't make sense? That's the interesting part.",
+      "Trust your first impression here. It's usually right when you're moving fast.",
+    ],
+    discomfort: [
+      "This one lands quick. Don't overthink it — just let it register.",
+      "You felt that? Good. Keep moving, but carry it with you.",
+    ],
+    intimacy:   [
+      "A glance is enough. Some things don't need time to connect.",
+      "Even at this pace, this one reaches you. Notice that.",
+    ],
+    humor:      [
+      "Quick win — this one's fun. Take it and go.",
+      "Fastest smile in the gallery. You're welcome.",
+    ],
+    reflection: [
+      "One deep breath, one look. That's all this needs.",
+      "Even in a rush, some things make you pause. This is one.",
+    ],
+    tension:    [
+      "This is uncomfortable and you're moving fast. Perfect — it sticks better that way.",
+      "No time to resolve this. Carry the question with you.",
+    ],
+    _default:   [
+      "You're moving fast, and that's fine — this piece meets you at your speed.",
+      "Quick doesn't mean shallow. You're seeing exactly what you need to see.",
+    ],
+  },
+};
+
+/**
+ * Generate visitor mirroring for a stop.
+ *
+ * The visitor context is determined once per tour (passed in).
+ * Each stop gets a spoken cue matched to its emotional intent.
+ */
+function generateVisitorMirroring(
+  visitorContext: VisitorContext,
+  emotionalIntent: EmotionalIntent | undefined,
+  stopIndex: number,
+): VisitorMirroring {
+  const intentKey = emotionalIntent && MIRRORING_CUES[visitorContext][emotionalIntent]
+    ? emotionalIntent
+    : "_default";
+  const pool = MIRRORING_CUES[visitorContext][intentKey];
+  const spokenCue = pool[(stopIndex * 11 + 5) % pool.length];
+
+  return {
+    context: visitorContext,
+    spokenCue,
+    framingStyle: FRAMING_STYLES[visitorContext],
+  };
+}
+
+/**
+ * Infer the visitor context from tour mode configuration.
+ *
+ * This is a heuristic — the real signal comes from the client at
+ * tour start time.  The planner uses mode duration as a proxy:
+ *   - Quick mode (≤ 30 min) → rushed
+ *   - Standard / deep mode  → solo (default, most common)
+ *
+ * The client can override this via the tour request payload.
+ */
+function inferVisitorContext(
+  tourDurationMin: number,
+  explicitContext?: VisitorContext,
+): VisitorContext {
+  if (explicitContext) return explicitContext;
+  if (tourDurationMin <= 30) return "rushed";
+  return "solo";  // conservative default
 }
 
 // =============================================================================
@@ -6853,6 +7026,9 @@ export function planTour(
 
   // Pre-compute which stops get negative guidance (20–40%, no back-to-back)
   const negativeGuidanceSlots = selectNegativeGuidanceSlots(selectedExhibits.length);
+
+  // Infer visitor context for identity mirroring
+  const visitorContext = inferVisitorContext(durationMinutes);
   
   for (let i = 0; i < selectedExhibits.length; i++) {
     const exhibit = selectedExhibits[i];
@@ -7121,6 +7297,7 @@ export function planTour(
       negativeGuidance: negativeGuidanceSlots.has(i)
         ? generateNegativeGuidance(exhibit, i)
         : undefined,
+      visitorMirroring: generateVisitorMirroring(visitorContext, emotionalIntent, i),
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -7612,6 +7789,23 @@ export function planTour(
     const ngCount = finalStops.filter(s => s.negativeGuidance).length;
     console.log(
       `[TourPlanner] Negative guidance: ${ngCount}/${finalStops.length} stops have counterintuitive viewing directions.`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP VALIDATION: Visitor identity mirroring
+  // ═══════════════════════════════════════════════════════════════════════
+  const mirroringValidation = validateVisitorMirroring(
+    finalStops.map(s => s.visitorMirroring),
+  );
+  if (!mirroringValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Visitor mirroring validation:\n` +
+      mirroringValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    console.log(
+      `[TourPlanner] Visitor mirroring: all ${finalStops.length} stops adapted for "${visitorContext}" context.`,
     );
   }
 

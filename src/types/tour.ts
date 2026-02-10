@@ -1846,6 +1846,102 @@ export function validateGuideVulnerability(
 }
 
 // =============================================================================
+// VISITOR IDENTITY MIRRORING — Subtly reflect the visitor's situation
+// =============================================================================
+
+/**
+ * The inferred visitor context.  Determined at tour start and never
+ * explicitly labelled in narration.
+ *   - `solo`:   visiting alone → narration reflects introspection
+ *   - `group`:  visiting with others → narration reflects shared experience
+ *   - `rushed`: limited time → narration reflects urgency without pressure
+ */
+export type VisitorContext = "solo" | "group" | "rushed";
+
+export const VISITOR_CONTEXTS: readonly VisitorContext[] = [
+  "solo",
+  "group",
+  "rushed",
+] as const;
+
+/**
+ * A subtle narration adaptation that mirrors the visitor's identity
+ * without ever naming it.  The guide's word choice, pronouns, and
+ * framing shift to match.
+ *
+ * Rules:
+ *   - Every stop MUST have a visitorMirroring
+ *   - spokenCue ≥ 20 chars (the actual narration fragment)
+ *   - The spoken cue must NOT explicitly label the visitor's situation
+ *     (no "since you're alone…" or "because you're in a hurry…")
+ *   - All stops in a tour must target the same VisitorContext
+ */
+export interface VisitorMirroring {
+  /** The visitor context this stop is adapted for. */
+  context: VisitorContext;
+  /**
+   * A narration fragment that subtly reflects the visitor's situation.
+   * Woven into the stop's spoken content.
+   */
+  spokenCue: string;
+  /**
+   * The pronoun / framing style used.
+   * e.g. "you" for solo, "you all / notice together" for group,
+   * "quick glance" for rushed.
+   */
+  framingStyle: string;
+}
+
+/**
+ * Validate visitor mirroring across a tour.
+ *   - Every stop must have one
+ *   - spokenCue ≥ 20 chars
+ *   - All must target the same context
+ *   - framingStyle ≥ 5 chars
+ */
+export function validateVisitorMirroring(
+  mirrorings: (VisitorMirroring | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  const contexts = new Set<VisitorContext>();
+
+  for (let i = 0; i < mirrorings.length; i++) {
+    const m = mirrorings[i];
+    if (!m) {
+      errors.push(`Stop ${i + 1}: visitorMirroring is missing.`);
+      continue;
+    }
+
+    if (!VISITOR_CONTEXTS.includes(m.context)) {
+      errors.push(`Stop ${i + 1}: invalid visitor context "${m.context}".`);
+    } else {
+      contexts.add(m.context);
+    }
+
+    if (!m.spokenCue || m.spokenCue.trim().length < 20) {
+      errors.push(
+        `Stop ${i + 1}: spokenCue too short (need ≥ 20 chars).`,
+      );
+    }
+
+    if (!m.framingStyle || m.framingStyle.trim().length < 5) {
+      errors.push(
+        `Stop ${i + 1}: framingStyle too short (need ≥ 5 chars).`,
+      );
+    }
+  }
+
+  if (contexts.size > 1) {
+    errors.push(
+      `Tour mixes visitor contexts: [${[...contexts].join(", ")}]. All stops must target the same context.`,
+    );
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // CONTRAST STOPS — Less-famous works intentionally paired with famous ones
 // =============================================================================
 
@@ -2277,6 +2373,12 @@ export interface VisitPlanStop {
    * debate.  Humanizes without breaking authority.
    */
   guideVulnerability?: GuideVulnerability;
+
+  /**
+   * REQUIRED: Subtle narration adaptation that mirrors the visitor's
+   * situation (solo / group / rushed) without explicitly labelling it.
+   */
+  visitorMirroring: VisitorMirroring;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care
