@@ -84,6 +84,10 @@ import {
   generateShortReflectiveConclusion,
   type ReflectiveConclusionContext,
 } from "./reflective-conclusion";
+import {
+  type GuideCharacter,
+  getGuideSignatureEnding,
+} from "./tts/guide-characters";
 
 // =============================================================================
 // TYPES
@@ -207,6 +211,15 @@ export interface ScriptedTour extends Omit<PlannedTour, "stops"> {
    * replanned or rejected.
    */
   narrativeContinuityScore?: import("./narrative-engine").NarrativeContinuityScore;
+
+  /**
+   * Guide signature ending — a personal closing cadence unique to the
+   * guide personality.  Includes a subtle recurring phrase that becomes
+   * the guide's verbal fingerprint across tours.
+   */
+  guideSignatureSSML?: string;
+  guideSignaturePlainText?: string;
+  guideSignatureRecurringPhrase?: string;
 }
 
 // =============================================================================
@@ -2633,7 +2646,10 @@ function generateFinalReflectionScript(tour: PlannedTour, modeConfig: TourModeCo
  * - Writes guideScriptSSML for each stop
  * - Follows the scriptwriter rules strictly
  */
-export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
+export function writeScripts(
+  plannedTour: PlannedTour,
+  guideCharacter?: GuideCharacter,
+): ScriptedTour {
   const language = plannedTour.language;
   const modeConfig = resolveModeConfig(plannedTour.tourMode);
 
@@ -2873,6 +2889,25 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
     );
   }
 
+  // ── Guide signature ending — personal closing cadence ───────────────
+  let guideSignatureSSML: string | undefined;
+  let guideSignaturePlainText: string | undefined;
+  let guideSignatureRecurringPhrase: string | undefined;
+
+  if (guideCharacter) {
+    const sig = getGuideSignatureEnding(guideCharacter, language);
+    guideSignaturePlainText = sig.cadence;
+    guideSignatureRecurringPhrase = sig.recurringPhrase;
+    guideSignatureSSML = wrapSSML([
+      pause(plannedTour.tourMode === "deep" ? 2000 : 1200),
+      soft(enrichSSML(sig.cadence)),
+      pause(plannedTour.tourMode === "deep" ? 3000 : 2000),
+    ].join(" "));
+    console.log(
+      `[TourScriptwriter] Guide signature (${guideCharacter}): "${sig.recurringPhrase}"`,
+    );
+  }
+
   return {
     ...plannedTour,
     stops: scriptedStops,
@@ -2887,6 +2922,9 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
     reflectiveConclusionSegments: reflectiveConclusion,
     afterYouLeaveSSML,
     afterYouLeavePlainText,
+    guideSignatureSSML,
+    guideSignaturePlainText,
+    guideSignatureRecurringPhrase,
     accessPolicy,
     narrativeContinuityScore,
   };

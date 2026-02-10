@@ -503,3 +503,172 @@ export function getExpressiveSettings(
   const delta = getPhaseVoiceModulation(character, phase);
   return applyPhaseModulation(info.voiceSettings, info.ssmlStyle, delta);
 }
+
+// =============================================================================
+// GUIDE SIGNATURE ENDINGS
+// =============================================================================
+//
+// Each guide personality has:
+//   1. A consistent closing cadence — a rhythmic pattern for final words
+//   2. A subtle recurring phrase — a personal verbal signature
+//
+// These must feel PERSONAL, not branded.  The visitor should feel like
+// they're hearing a real person's habitual way of saying goodbye, not a
+// corporate sign-off.
+//
+// RULES:
+//   - Each guide has 3–5 cadence variations so it doesn't repeat verbatim
+//   - The recurring phrase appears in every variation (the "signature")
+//   - The signature is ≤ 6 words — short enough to be unconscious
+//   - Delivery is slow, warm, and final
+// =============================================================================
+
+/**
+ * Guide signature ending — a personal closing moment per personality.
+ */
+export interface GuideSignatureEnding {
+  /** The full closing cadence (includes the recurring phrase) */
+  cadence: string;
+  /** The recurring phrase embedded in this cadence (for consistency tracking) */
+  recurringPhrase: string;
+}
+
+/**
+ * Per-character signature endings.  The recurring phrase is consistent
+ * within a character — the cadence varies slightly for naturalness.
+ */
+const GUIDE_SIGNATURE_ENDINGS: Record<GuideCharacter, Record<Language, {
+  recurringPhrase: string;
+  cadences: string[];
+}>> = {
+  warm: {
+    en: {
+      recurringPhrase: "until the next quiet moment",
+      cadences: [
+        "So, until the next quiet moment… take care of yourself.",
+        "Until the next quiet moment, walk slowly.",
+        "I'll be here, until the next quiet moment you need.",
+        "Go gently. Until the next quiet moment.",
+      ],
+    },
+    es: {
+      recurringPhrase: "hasta el próximo momento de calma",
+      cadences: [
+        "Hasta el próximo momento de calma… cuídate.",
+        "Hasta el próximo momento de calma, camina despacio.",
+        "Estaré aquí, hasta el próximo momento de calma que necesites.",
+      ],
+    },
+    he: {
+      recurringPhrase: "עד הרגע השקט הבא",
+      cadences: [
+        "אז, עד הרגע השקט הבא… תשמור על עצמך.",
+        "עד הרגע השקט הבא, לך לאט.",
+        "אני אהיה כאן, עד הרגע השקט הבא שתצטרך.",
+      ],
+    },
+  },
+
+  professional: {
+    en: {
+      recurringPhrase: "the looking never ends",
+      cadences: [
+        "Remember — the looking never ends. There's always more to see.",
+        "The looking never ends. Come back when you're ready.",
+        "As always, the looking never ends. Safe travels.",
+        "Keep looking. The looking never ends.",
+      ],
+    },
+    es: {
+      recurringPhrase: "mirar nunca termina",
+      cadences: [
+        "Recuerda — mirar nunca termina. Siempre hay más que ver.",
+        "Mirar nunca termina. Vuelve cuando estés listo.",
+        "Como siempre, mirar nunca termina. Buen viaje.",
+      ],
+    },
+    he: {
+      recurringPhrase: "ההסתכלות לא נגמרת לעולם",
+      cadences: [
+        "זכור — ההסתכלות לא נגמרת לעולם. תמיד יש עוד מה לראות.",
+        "ההסתכלות לא נגמרת לעולם. תחזור כשתהיה מוכן.",
+        "כמו תמיד, ההסתכלות לא נגמרת לעולם. נסיעה בטוחה.",
+      ],
+    },
+  },
+
+  storyteller: {
+    en: {
+      recurringPhrase: "every story leaves a door open",
+      cadences: [
+        "And remember — every story leaves a door open. Walk through it whenever you're ready.",
+        "Every story leaves a door open. This one's yours now.",
+        "That's the thing about stories — every story leaves a door open. I hope you'll step through again.",
+        "Every story leaves a door open. See you on the other side.",
+      ],
+    },
+    es: {
+      recurringPhrase: "cada historia deja una puerta abierta",
+      cadences: [
+        "Y recuerda — cada historia deja una puerta abierta. Cruza cuando estés listo.",
+        "Cada historia deja una puerta abierta. Esta ahora es tuya.",
+        "Eso tienen las historias — cada historia deja una puerta abierta. Espero que pases de nuevo.",
+      ],
+    },
+    he: {
+      recurringPhrase: "כל סיפור משאיר דלת פתוחה",
+      cadences: [
+        "ותזכור — כל סיפור משאיר דלת פתוחה. תעבור דרכה כשתהיה מוכן.",
+        "כל סיפור משאיר דלת פתוחה. זה שלך עכשיו.",
+        "ככה זה עם סיפורים — כל סיפור משאיר דלת פתוחה. אני מקווה שתחזור.",
+      ],
+    },
+  },
+
+  enthusiastic: {
+    en: {
+      recurringPhrase: "stay curious out there",
+      cadences: [
+        "Alright — stay curious out there. The world's full of things worth seeing.",
+        "You did great today. Stay curious out there.",
+        "That was awesome. Stay curious out there — and come back soon!",
+        "Stay curious out there. I mean it.",
+      ],
+    },
+    es: {
+      recurringPhrase: "sigue siendo curioso",
+      cadences: [
+        "Muy bien — sigue siendo curioso. El mundo está lleno de cosas que vale la pena ver.",
+        "Lo hiciste genial hoy. Sigue siendo curioso.",
+        "Eso fue increíble. Sigue siendo curioso — ¡y vuelve pronto!",
+      ],
+    },
+    he: {
+      recurringPhrase: "תישאר סקרן שם בחוץ",
+      cadences: [
+        "יאללה — תישאר סקרן שם בחוץ. העולם מלא בדברים ששווה לראות.",
+        "היית מעולה היום. תישאר סקרן שם בחוץ.",
+        "זה היה מדהים. תישאר סקרן שם בחוץ — ותחזור בקרוב!",
+      ],
+    },
+  },
+};
+
+/**
+ * Get a signature ending for a guide character.
+ * Returns a random cadence variation that includes the recurring phrase.
+ */
+export function getGuideSignatureEnding(
+  character: GuideCharacter,
+  language: Language = "en",
+): GuideSignatureEnding {
+  const data = GUIDE_SIGNATURE_ENDINGS[character]?.[language]
+    || GUIDE_SIGNATURE_ENDINGS[character]?.en
+    || GUIDE_SIGNATURE_ENDINGS.warm.en;
+
+  const cadence = data.cadences[Math.floor(Math.random() * data.cadences.length)];
+  return {
+    cadence,
+    recurringPhrase: data.recurringPhrase,
+  };
+}
