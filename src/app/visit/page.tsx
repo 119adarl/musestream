@@ -947,10 +947,18 @@ function VisitContent() {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
+            aria-live="polite"
+            aria-atomic="true"
+            role="status"
             className="mt-6 text-sm font-medium uppercase tracking-widest text-muted-foreground"
           >
             {guideStateLabel}
           </motion.p>
+
+          {/* Screen reader tour progress announcement */}
+          <span className="sr-only" aria-live="polite" aria-atomic="true">
+            {currentStop ? `Stop ${currentStopIndex + 1} of ${visitPlan?.stops.length ?? 0}: ${currentStop.title}` : ""}
+          </span>
         </AnimatePresence>
 
         {/* ── Walking direction card (shown between stops) ── */}
@@ -1115,6 +1123,7 @@ function VisitContent() {
           <Button
             onClick={primaryAction.action}
             disabled={!currentStop}
+            aria-label={primaryAction.label}
             className={`flex-1 h-16 text-lg font-bold rounded-2xl shadow-lg transition-all ${primaryAction.color}`}
           >
             <primaryAction.Icon className="w-6 h-6 mr-2" />
