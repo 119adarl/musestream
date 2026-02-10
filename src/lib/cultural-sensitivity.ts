@@ -17,7 +17,8 @@ export type CulturalContextType =
   | "representation"    // Who is depicted and how
   | "colonial"          // Colonial history context
   | "repatriation"      // Ongoing debates about return
-  | "living-culture";   // Still practiced today
+  | "living-culture"    // Still practiced today
+  | "contested-name";   // The object's name itself is politically charged
 
 /**
  * Sensitivity level for content
@@ -448,6 +449,7 @@ export function detectSensitivityNeeds(
   needsSacredContext: boolean;
   needsRepresentationNote: boolean;
   needsLivingCultureNote: boolean;
+  needsContestedNameNote: boolean;
   suggestedLevel: SensitivityLevel;
 } {
   const combined = `${title} ${description} ${origin || ""}`.toLowerCase();
@@ -475,18 +477,25 @@ export function detectSensitivityNeeds(
     "might", "could be", "believed to", "thought to",
   ];
   
+  // Contested names — objects whose very naming is politically charged
+  const contestedNameIndicators = [
+    "elgin", "parthenon marbles", "benin bronzes", "indian gallery",
+    "oriental", "primitive art", "tribal art",
+  ];
+  
   const needsOriginAcknowledgment = indigenousCultures.some(k => combined.includes(k));
   const needsAcquisitionContext = colonialIndicators.some(k => combined.includes(k));
   const needsSacredContext = sacredKeywords.some(k => combined.includes(k));
   const needsInterpretationCaveat = interpretationIndicators.some(k => combined.includes(k));
   const needsRepresentationNote = needsOriginAcknowledgment && !needsSacredContext;
   const needsLivingCultureNote = indigenousCultures.some(k => combined.includes(k));
+  const needsContestedNameNote = contestedNameIndicators.some(k => combined.includes(k));
   
   // Determine sensitivity level
   let suggestedLevel: SensitivityLevel = "standard";
   if (needsSacredContext) {
     suggestedLevel = "high";
-  } else if (needsAcquisitionContext || needsOriginAcknowledgment) {
+  } else if (needsAcquisitionContext || needsOriginAcknowledgment || needsContestedNameNote) {
     suggestedLevel = "elevated";
   }
   
@@ -497,6 +506,7 @@ export function detectSensitivityNeeds(
     needsSacredContext,
     needsRepresentationNote,
     needsLivingCultureNote,
+    needsContestedNameNote,
     suggestedLevel,
   };
 }

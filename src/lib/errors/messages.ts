@@ -29,46 +29,49 @@ interface ErrorMessage {
 
 const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>> = {
   // Tour generation errors
+  // GROUNDING NOTE: The actual minimum threshold is defined in museum-refresh.ts
+  // (minExhibitsForTour = 5) and live-museum-data.ts (isSnapshotSufficient default = 5).
+  // The user-facing message must NOT claim a different threshold.
   TOUR_INSUFFICIENT_DATA: {
     en: {
       userMessage: "This museum doesn't have enough verified artwork data to create a meaningful tour yet.",
       suggestedAction: "Try a different museum, or check back later as we add more content.",
-      fallbackContent: "We need at least 30 verified artworks to build a tour that's worth your time. This museum currently has fewer.",
+      fallbackContent: "We need a minimum number of verified artworks with descriptions and gallery locations to build a tour. This museum doesn't have enough data yet.",
     },
     es: {
       userMessage: "Este museo aún no tiene suficientes datos de obras verificados para crear un tour significativo.",
       suggestedAction: "Prueba otro museo, o vuelve más tarde mientras añadimos más contenido.",
-      fallbackContent: "Necesitamos al menos 30 obras verificadas para crear un tour que valga la pena. Este museo actualmente tiene menos.",
+      fallbackContent: "Necesitamos un número mínimo de obras verificadas con descripciones y ubicaciones para crear un tour. Este museo aún no tiene suficientes datos.",
     },
     he: {
       userMessage: "למוזיאון זה עדיין אין מספיק נתונים מאומתים של יצירות אמנות כדי ליצור סיור משמעותי.",
       suggestedAction: "נסה מוזיאון אחר, או חזור מאוחר יותר כשנוסיף עוד תוכן.",
-      fallbackContent: "אנחנו צריכים לפחות 30 יצירות מאומתות כדי לבנות סיור ששווה את הזמן שלך. למוזיאון הזה יש כרגע פחות.",
+      fallbackContent: "אנחנו צריכים מספר מינימלי של יצירות מאומתות עם תיאורים ומיקומי גלריה כדי לבנות סיור. למוזיאון הזה עדיין אין מספיק נתונים.",
     },
     fr: {
       userMessage: "Ce musée n'a pas encore assez de données vérifiées pour créer une visite significative.",
       suggestedAction: "Essayez un autre musée, ou revenez plus tard.",
-      fallbackContent: "Nous avons besoin d'au moins 30 œuvres vérifiées pour créer une visite digne de ce nom.",
+      fallbackContent: "Nous avons besoin d'un minimum d'œuvres vérifiées avec descriptions et emplacements. Ce musée n'a pas encore assez de données.",
     },
     de: {
       userMessage: "Dieses Museum hat noch nicht genug verifizierte Daten für eine sinnvolle Tour.",
       suggestedAction: "Versuchen Sie ein anderes Museum oder kommen Sie später wieder.",
-      fallbackContent: "Wir brauchen mindestens 30 verifizierte Kunstwerke für eine lohnende Tour.",
+      fallbackContent: "Wir benötigen eine Mindestanzahl verifizierter Kunstwerke mit Beschreibungen und Standorten. Dieses Museum hat noch nicht genug Daten.",
     },
     zh: {
       userMessage: "这个博物馆还没有足够的验证数据来创建有意义的游览。",
       suggestedAction: "尝试其他博物馆，或稍后再来。",
-      fallbackContent: "我们需要至少30件经过验证的艺术品才能创建值得的游览。",
+      fallbackContent: "我们需要一定数量的经过验证的艺术品及其描述和位置信息。这个博物馆的数据还不够。",
     },
     ja: {
       userMessage: "この美術館にはまだ意味のあるツアーを作成するのに十分な検証データがありません。",
       suggestedAction: "別の美術館を試すか、後で戻ってきてください。",
-      fallbackContent: "価値のあるツアーを作成するには、少なくとも30点の検証済み作品が必要です。",
+      fallbackContent: "説明と場所情報を含む検証済み作品が一定数必要です。この美術館にはまだ十分なデータがありません。",
     },
     ar: {
       userMessage: "هذا المتحف لا يملك بيانات كافية موثقة لإنشاء جولة ذات معنى بعد.",
       suggestedAction: "جرب متحفًا آخر، أو عد لاحقًا.",
-      fallbackContent: "نحتاج إلى 30 عملًا فنيًا موثقًا على الأقل لبناء جولة تستحق وقتك.",
+      fallbackContent: "نحتاج إلى حد أدنى من الأعمال الفنية الموثقة مع أوصاف ومواقع. هذا المتحف ليس لديه بيانات كافية بعد.",
     },
   },
   

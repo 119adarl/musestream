@@ -172,6 +172,32 @@ function TicketsCard({ plan, lang }: { plan: PreVisitPlan; lang: Language }) {
   );
 }
 
+function FreshnessDisclaimer({ plan, lang }: { plan: PreVisitPlan; lang: Language }) {
+  const disclaimer = plan.freshnessDisclaimer[lang] || plan.freshnessDisclaimer.en;
+  if (!disclaimer) return null;
+
+  return (
+    <div className="flex items-start gap-2 p-2.5 bg-amber-500/10 rounded-lg border border-amber-500/20">
+      <Info className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+      <div className="space-y-1">
+        <span className="text-xs text-amber-800 dark:text-amber-200 leading-relaxed block">
+          {disclaimer}
+        </span>
+        {plan.officialWebsite && (
+          <a
+            href={plan.officialWebsite}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-amber-700 dark:text-amber-300 underline underline-offset-2 hover:text-amber-900 dark:hover:text-amber-100 transition-colors"
+          >
+            {lang === "es" ? "Sitio web oficial" : lang === "he" ? "אתר רשמי" : "Official website"}
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function AmenitiesGrid({ amenities, lang }: { amenities: Amenity[]; lang: Language }) {
   return (
     <div className="grid grid-cols-2 gap-2">
@@ -503,6 +529,11 @@ export function PreVisitPlanner({
             </AnimatePresence>
           </div>
 
+          {/* Freshness disclaimer for hours & prices */}
+          <div className="py-2">
+            <FreshnessDisclaimer plan={plan} lang={lang} />
+          </div>
+
           {/* Amenities */}
           <div>
             <SectionHeader
@@ -738,6 +769,11 @@ function PlannerPanel({
                 </motion.div>
               )}
             </AnimatePresence>
+          </div>
+
+          {/* Freshness disclaimer for hours & prices */}
+          <div className="py-2">
+            <FreshnessDisclaimer plan={plan} lang={lang} />
           </div>
 
           {/* Amenities */}

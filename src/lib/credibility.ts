@@ -1,6 +1,23 @@
 /**
  * Credibility and Authority System
  * Establishes trust by explaining sources and verification
+ *
+ * ============================================================================
+ * CRITICAL RULE: NO IMPERSONATION OF INSTITUTIONAL AUTHORITY
+ * ============================================================================
+ * This system MUST NOT:
+ *   - Claim to speak FOR curators, directors, or museum staff
+ *   - Use phrases like "Curators believe that" (implies we relay their opinion)
+ *   - Omit that this is an AI-assisted guide, not a museum-sanctioned docent
+ *   - Present AI-generated interpretation as museum-endorsed content
+ *
+ * The guide MUST clearly position itself as:
+ *   - An AI-assisted companion, not a museum employee
+ *   - A supplement to museum resources, not a replacement
+ *   - Honest about its data sources and limitations
+ *
+ * Violation = reputational and legal risk for the museum and the product.
+ * ============================================================================
  */
 
 import type { Language } from "./i18n/languages";
@@ -9,38 +26,104 @@ export interface CredibilityIntro {
   howWeKnow: string;
   sources: string;
   updates: string;
+  /** AI-assisted disclaimer — MUST be spoken/displayed at tour start */
+  aiDisclaimer: string;
 }
 
 /**
- * Generate credibility introduction for tour start
+ * Data tier for credibility intro — determines what we honestly tell the user
+ * about how we know this museum.
+ * 
+ * CRITICAL: The credibility intro MUST match the actual data provenance.
+ * Claiming "I have access to the official database" when we only have
+ * curated knowledge is a Hard Fail (fabricated authority).
+ */
+export type CredibilityTier = "api-verified" | "curated" | "general";
+
+/**
+ * Generate credibility introduction for tour start.
+ * 
+ * The intro MUST honestly reflect the actual data sources available.
+ * - "api-verified": We have live API access to the museum's collection database
+ * - "curated": We have hand-curated gallery/exhibit profiles (static data)
+ * - "general": We only have general knowledge (should not normally reach tours)
  */
 export function generateCredibilityIntro(
   museumName: string,
-  language: Language = "en"
+  language: Language = "en",
+  tier: CredibilityTier = "curated"
 ): CredibilityIntro {
-  const intros: Record<Language, CredibilityIntro> = {
-    en: {
-      howWeKnow: `I have access to ${museumName}'s official collection database, which includes detailed information about each piece, its history, and the curators' notes.`,
-      sources: `My information comes from multiple trusted sources: the museum's own records, verified art historical databases, and insights from the curatorial team. When I'm not certain about something, I'll let you know.`,
-      updates: `I stay current by regularly syncing with ${museumName}'s latest collection updates and exhibition changes. This ensures the information I share reflects the most current state of the museum.`,
+  const intros: Record<CredibilityTier, Record<Language, CredibilityIntro>> = {
+    "api-verified": {
+      en: {
+        howWeKnow: `I have access to ${museumName}'s official collection database, which includes detailed information about each piece, its history, and curatorial notes.`,
+        sources: `My information comes from the museum's own records and verified art historical databases. When I'm not certain about something, I'll let you know.`,
+        updates: `I stay current by regularly syncing with ${museumName}'s latest collection updates and exhibition changes.`,
+        aiDisclaimer: `Just so you know — I'm an AI-assisted guide, not a museum employee. I'm here to supplement your visit, not replace the museum's own guides or labels. For the most authoritative information, the museum's staff and signage are always the definitive source.`,
+      },
+      es: {
+        howWeKnow: `Tengo acceso a la base de datos oficial de la colección de ${museumName}, que incluye información detallada sobre cada pieza, su historia y notas curatoriales.`,
+        sources: `Mi información proviene de los registros propios del museo y bases de datos de historia del arte verificadas. Cuando no estoy seguro de algo, te lo haré saber.`,
+        updates: `Me mantengo actualizado sincronizando regularmente con las últimas actualizaciones de la colección de ${museumName}.`,
+        aiDisclaimer: `Para que lo sepas — soy un guía asistido por inteligencia artificial, no un empleado del museo. Estoy aquí para complementar tu visita, no para reemplazar a los guías o señalización del museo. Para la información más autorizada, el personal y la señalización del museo son siempre la fuente definitiva.`,
+      },
+      he: {
+        howWeKnow: `יש לי גישה למאגר האוסף הרשמי של ${museumName}, הכולל מידע מפורט על כל יצירה, ההיסטוריה שלה והערות אוצרות.`,
+        sources: `המידע שלי מגיע מהרשומות של המוזיאון עצמו וממאגרי היסטוריית אמנות מאומתים. כשאני לא בטוח במשהו, אודיע לך.`,
+        updates: `אני מתעדכן באופן קבוע עם העדכונים האחרונים של אוסף ${museumName}.`,
+        aiDisclaimer: `רק שתדעו — אני מדריך המונע על ידי בינה מלאכותית, לא עובד מוזיאון. אני כאן כדי להשלים את הביקור שלכם, לא להחליף את המדריכים או השילוט של המוזיאון. למידע הסמכותי ביותר, צוות המוזיאון והשילוט הם תמיד המקור המוסמך.`,
+      },
     },
-    es: {
-      howWeKnow: `Tengo acceso a la base de datos oficial de la colección de ${museumName}, que incluye información detallada sobre cada pieza, su historia y las notas de los curadores.`,
-      sources: `Mi información proviene de múltiples fuentes confiables: los registros propios del museo, bases de datos de historia del arte verificadas e información del equipo curatorial. Cuando no estoy seguro de algo, te lo haré saber.`,
-      updates: `Me mantengo actualizado sincronizando regularmente con las últimas actualizaciones de la colección y cambios de exposiciones de ${museumName}. Esto asegura que la información que comparto refleje el estado más actual del museo.`,
+    curated: {
+      en: {
+        howWeKnow: `My knowledge of ${museumName}'s permanent collection and gallery layout is based on published information and verified art historical sources.`,
+        sources: `My information comes from curated profiles of the museum's key works — not a live database. I may not know about very recent exhibition changes. I'll be honest when I'm working from general knowledge rather than confirmed facts.`,
+        updates: `This profile reflects the museum's well-known permanent collection. Temporary exhibitions or recent changes may not be reflected.`,
+        aiDisclaimer: `Just so you know — I'm an AI-assisted guide, not a museum employee. I'm here to supplement your visit, not replace the museum's own guides or labels. For the most authoritative information, the museum's staff and signage are always the definitive source.`,
+      },
+      es: {
+        howWeKnow: `Mi conocimiento de la colección permanente y la disposición de las galerías de ${museumName} se basa en información publicada y fuentes verificadas de historia del arte.`,
+        sources: `Mi información proviene de perfiles curados de las obras clave del museo — no de una base de datos en tiempo real. Es posible que no conozca cambios recientes en las exposiciones. Seré honesto cuando trabaje con conocimiento general en lugar de hechos confirmados.`,
+        updates: `Este perfil refleja la colección permanente conocida del museo. Las exposiciones temporales o los cambios recientes pueden no estar reflejados.`,
+        aiDisclaimer: `Para que lo sepas — soy un guía asistido por inteligencia artificial, no un empleado del museo. Estoy aquí para complementar tu visita, no para reemplazar a los guías o señalización del museo. Para la información más autorizada, el personal y la señalización del museo son siempre la fuente definitiva.`,
+      },
+      he: {
+        howWeKnow: `הידע שלי על האוסף הקבוע ואת סידור הגלריות של ${museumName} מבוסס על מידע שפורסם ומקורות מאומתים של היסטוריית אמנות.`,
+        sources: `המידע שלי מגיע מפרופילים אצורים של היצירות המרכזיות של המוזיאון — לא ממאגר נתונים חי. ייתכן שלא אדע על שינויים אחרונים בתערוכות. אהיה כנה כשאני עובד מידע כללי במקום עובדות מאושרות.`,
+        updates: `פרופיל זה משקף את האוסף הקבוע הידוע של המוזיאון. תערוכות זמניות או שינויים אחרונים עשויים שלא להיות משתקפים.`,
+        aiDisclaimer: `רק שתדעו — אני מדריך המונע על ידי בינה מלאכותית, לא עובד מוזיאון. אני כאן כדי להשלים את הביקור שלכם, לא להחליף את המדריכים או השילוט של המוזיאון. למידע הסמכותי ביותר, צוות המוזיאון והשילוט הם תמיד המקור המוסמך.`,
+      },
     },
-    he: {
-      howWeKnow: `יש לי גישה למאגר האוסף הרשמי של ${museumName}, הכולל מידע מפורט על כל יצירה, ההיסטוריה שלה והערות האוצרים.`,
-      sources: `המידע שלי מגיע ממספר מקורות אמינים: הרשומות של המוזיאון עצמו, מאגרי היסטוריית אמנות מאומתים ותובנות מצוות האוצרות. כשאני לא בטוח במשהו, אודיע לך.`,
-      updates: `אני מתעדכן באופן קבוע עם העדכונים האחרונים של אוסף ${museumName} ושינויי התערוכות. כך המידע שאני משתף משקף את המצב העדכני ביותר של המוזיאון.`,
+    general: {
+      en: {
+        howWeKnow: `I know about ${museumName} from published sources and general art historical knowledge.`,
+        sources: `I should be upfront: I don't have direct access to this museum's collection data. What I share is based on well-known information about the museum, but I can't verify specific details like which exhibits are currently on display.`,
+        updates: `I can't guarantee this information is current. Please check the museum's official website for the latest details.`,
+        aiDisclaimer: `Just so you know — I'm an AI-assisted guide, not a museum employee. I'm here to supplement your visit, not replace the museum's own guides or labels. For the most authoritative information, the museum's staff and signage are always the definitive source.`,
+      },
+      es: {
+        howWeKnow: `Conozco ${museumName} por fuentes publicadas y conocimiento general de historia del arte.`,
+        sources: `Debo ser directo: no tengo acceso directo a los datos de la colección de este museo. Lo que comparto se basa en información bien conocida sobre el museo, pero no puedo verificar detalles específicos como qué exhibiciones están actualmente en exhibición.`,
+        updates: `No puedo garantizar que esta información esté actualizada. Por favor consulta el sitio web oficial del museo para los detalles más recientes.`,
+        aiDisclaimer: `Para que lo sepas — soy un guía asistido por inteligencia artificial, no un empleado del museo. Estoy aquí para complementar tu visita, no para reemplazar a los guías o señalización del museo. Para la información más autorizada, el personal y la señalización del museo son siempre la fuente definitiva.`,
+      },
+      he: {
+        howWeKnow: `אני מכיר את ${museumName} ממקורות שפורסמו וידע כללי בהיסטוריית האמנות.`,
+        sources: `אני צריך להיות כנה: אין לי גישה ישירה לנתוני האוסף של מוזיאון זה. מה שאני משתף מבוסס על מידע ידוע על המוזיאון, אבל אני לא יכול לאמת פרטים ספציפיים כמו אילו תערוכות מוצגות כעת.`,
+        updates: `אני לא יכול להבטיח שמידע זה עדכני. אנא בדוק את האתר הרשמי של המוזיאון לפרטים האחרונים.`,
+        aiDisclaimer: `רק שתדעו — אני מדריך המונע על ידי בינה מלאכותית, לא עובד מוזיאון. אני כאן כדי להשלים את הביקור שלכם, לא להחליף את המדריכים או השילוט של המוזיאון. למידע הסמכותי ביותר, צוות המוזיאון והשילוט הם תמיד המקור המוסמך.`,
+      },
     },
   };
 
-  return intros[language];
+  return intros[tier][language];
 }
 
 /**
- * Format credibility introduction as spoken script
+ * Format credibility introduction as spoken script.
+ * 
+ * CRITICAL: The AI disclaimer MUST be included in the spoken intro.
+ * Omitting the disclaimer is a Hard Fail (impersonation of museum authority).
  */
 export function formatCredibilityIntro(
   intro: CredibilityIntro,
@@ -52,7 +135,7 @@ export function formatCredibilityIntro(
     he: "לפני שנתחיל, הרשה לי לספר לך איך אני מכיר את המוזיאון הזה.",
   };
 
-  return `${openers[language]} ${intro.howWeKnow} ${intro.sources} ${intro.updates}`;
+  return `${intro.aiDisclaimer} ${openers[language]} ${intro.howWeKnow} ${intro.sources} ${intro.updates}`;
 }
 
 /**
@@ -83,27 +166,27 @@ export function getAuthoritativePhrase(
         "על סמך מה שאנחנו יודעים על יצירה זו,",
       ],
     },
+    // IMPORTANT: We MUST NOT claim to speak FOR curators or museum staff.
+    // Use "the museum's records show" — factual, attributive.
+    // NEVER "Curators believe" — that impersonates their professional opinion.
     "museum-verified": {
       en: [
         "According to the museum's own records,",
-        "The museum's curators note that",
-        "Based on the museum's documentation,",
+        "The museum's documentation indicates that",
+        "Based on the museum's collection records,",
         "The museum's collection database shows that",
-        "Curators believe that",
       ],
       es: [
         "Según los registros propios del museo,",
-        "Los curadores del museo señalan que",
-        "Basado en la documentación del museo,",
+        "La documentación del museo indica que",
+        "Basado en los registros de la colección del museo,",
         "La base de datos de la colección del museo muestra que",
-        "Los curadores creen que",
       ],
       he: [
         "לפי הרשומות של המוזיאון עצמו,",
-        "אוצרי המוזיאון מציינים ש",
-        "על סמך התיעוד של המוזיאון,",
+        "התיעוד של המוזיאון מצביע על כך ש",
+        "על סמך רשומות האוסף של המוזיאון,",
         "מאגר האוסף של המוזיאון מראה ש",
-        "האוצרים מאמינים ש",
       ],
     },
     "web-sourced": {

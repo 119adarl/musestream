@@ -701,15 +701,6 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         segments.push(pool[prevCount % pool.length]);
       }
 
-      // ── Orientation text (first stop only) ──
-      // The scriptwriter generates an orientation script that grounds the
-      // visitor in the museum before any object commentary.
-      if (currentStopIndex === 0 && visitPlan?.orientationText) {
-        segments.push(visitPlan.orientationText);
-        // Brief pause between orientation and first stop
-        segments.push("...");
-      }
-
       // ── Choose the richest narration source ──
       // Priority: 
       //   1. narrative.spokenNarration (full composed script from scriptwriter)
@@ -719,6 +710,17 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       const fullNarration = (currentStop as any).narrative?.spokenNarration
         || currentStop.shortSpokenText
         || "";
+
+      // ── Orientation text (first stop only) ──
+      // The scriptwriter's full narration for stop 1 already includes
+      // the orientation/opening content. Only prepend the separate
+      // orientationText when there is NO full narration (individual
+      // fields fallback), to avoid saying the introduction twice.
+      const hasFullNarration = fullNarration.trim().length > 0;
+      if (currentStopIndex === 0 && visitPlan?.orientationText && !hasFullNarration) {
+        segments.push(visitPlan.orientationText);
+        segments.push("...");
+      }
       const individualFields = [
         currentStop.arrivalSpoken,
         currentStop.lookAtSpoken,
@@ -833,14 +835,17 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       setTotalChunks(data.chunks.length);
       setCurrentChunkIndex(0);
 
-      // If we got premium audio (ElevenLabs), play it directly
+      // If we got neural audio (ElevenLabs or Edge TTS), play it directly
       if (data.audio && data.audioFormat) {
-        console.log("[Tour] ✓ Playing premium TTS audio for stop narration");
+        const providerName = data.ttsProvider === "edge-neural"
+          ? "Edge Neural TTS"
+          : "ElevenLabs Neural TTS";
+        console.log(`[Tour] ✓ Playing ${providerName} audio for stop narration`);
         premiumAudioRef.current = data.audio;
 
         setTtsProviderInfo({
-          provider: "elevenlabs",
-          providerName: "ElevenLabs Neural TTS",
+          provider: data.ttsProvider || "elevenlabs",
+          providerName,
           format: data.audioFormat,
           sampleRate: data.audioFormat === "mp3" ? 44100 : 22050,
           isNeural: true,

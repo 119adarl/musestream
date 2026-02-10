@@ -37,7 +37,7 @@ export interface MuseumProfile {
   /** Top highlights/must-see items */
   highlights: string[];
   /** Museum type/category */
-  category: "art" | "history" | "science" | "natural-history" | "contemporary" | "specialized";
+  category: "art" | "history" | "science" | "natural-history" | "contemporary" | "specialized" | "memorial";
   /** Size indicator */
   size: "small" | "medium" | "large" | "massive";
   /** Average visit duration in hours */
@@ -74,8 +74,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
       he: "אחד ממוזיאוני האמנות הגדולים והמקיפים בעולם, המשתרע על פני 5,000 שנות תרבות עולמית.",
     },
     importance: {
-      en: "Houses over 2 million works of art, including masterpieces from every civilization. The Temple of Dendur is the only complete Egyptian temple in the Western Hemisphere.",
-      es: "Alberga más de 2 millones de obras de arte, incluyendo obras maestras de todas las civilizaciones.",
+      en: "One of the largest art collections in the world, with masterpieces from cultures spanning 5,000 years. The Temple of Dendur is the only complete Egyptian temple in the Western Hemisphere.",
+      es: "Alberga más de 2 millones de obras de arte, incluyendo obras maestras de culturas que abarcan 5.000 años.",
       he: "מאכלס למעלה מ-2 מיליון יצירות אמנות, כולל יצירות מופת מכל הציביליזציות.",
     },
     highlights: ["Temple of Dendur", "Washington Crossing the Delaware", "Van Gogh's Self-Portrait", "Egyptian Mummies"],
@@ -102,13 +102,13 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     annualVisitors: 9600000,
     founded: 1793,
     description: {
-      en: "The world's most visited museum and historic monument, housed in a 12th-century fortress turned royal palace.",
+      en: "One of the world's most visited museums and a historic monument, housed in a 12th-century fortress turned royal palace.",
       es: "El museo y monumento histórico más visitado del mundo, ubicado en una fortaleza del siglo XII convertida en palacio real.",
       he: "המוזיאון והאתר ההיסטורי המבוקר ביותר בעולם, השוכן במבצר מהמאה ה-12 שהפך לארמון מלכותי.",
     },
     importance: {
-      en: "Home to the Mona Lisa and 380,000 objects spanning 11,000 years of human civilization. The glass pyramid entrance is an architectural icon.",
-      es: "Hogar de la Mona Lisa y 380.000 objetos que abarcan 11.000 años de civilización humana.",
+      en: "Home to the Mona Lisa and hundreds of thousands of objects spanning 11,000 years of human history. The glass pyramid entrance is an architectural icon.",
+      es: "Hogar de la Mona Lisa y 380.000 objetos que abarcan 11.000 años de historia humana.",
       he: "בית למונה ליזה ול-380,000 פריטים המשתרעים על פני 11,000 שנות ציביליזציה אנושית.",
     },
     highlights: ["Mona Lisa", "Venus de Milo", "Winged Victory of Samothrace", "Code of Hammurabi"],
@@ -131,7 +131,7 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
       address: "Great Russell St, London WC1B 3DG",
       coordinates: { lat: 51.5194, lng: -0.1269 },
     },
-    famousFor: ["Rosetta Stone", "Elgin Marbles", "Egyptian Mummies", "Sutton Hoo"],
+    famousFor: ["Rosetta Stone", "Parthenon Sculptures", "Egyptian Mummies", "Sutton Hoo"],
     annualVisitors: 5800000,
     founded: 1753,
     description: {
@@ -140,9 +140,9 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
       he: "המוזיאון הלאומי הציבורי הראשון בעולם, המוקדש להיסטוריה האנושית, אמנות ותרבות עם למעלה מ-8 מיליון יצירות.",
     },
     importance: {
-      en: "The Rosetta Stone unlocked the secrets of Egyptian hieroglyphics. Free admission makes world culture accessible to all.",
-      es: "La Piedra de Rosetta descifró los secretos de los jeroglíficos egipcios. La entrada gratuita hace que la cultura mundial sea accesible para todos.",
-      he: "אבן הרוזטה פתחה את סודות ההירוגליפים המצריים. כניסה חינם מנגישה את התרבות העולמית לכולם.",
+      en: "The Rosetta Stone enabled modern scholars to decipher Egyptian hieroglyphics. The permanent collection has historically been free to visit — though many of its objects have complex histories of acquisition. Check the museum's website for current admission details.",
+      es: "La Piedra de Rosetta permitió a los estudiosos modernos descifrar los jeroglíficos egipcios. La colección permanente ha sido históricamente gratuita — aunque muchos de sus objetos tienen historias de adquisición complejas. Consulta el sitio web del museo para detalles de admisión actuales.",
+      he: "אבן הרוזטה אפשרה לחוקרים מודרניים לפענח את ההירוגליפים המצריים. האוסף הקבוע היה היסטורית חינמי — אם כי לרבים מהחפצים שלו יש היסטוריות רכישה מורכבות. בדקו באתר המוזיאון לפרטי כניסה עדכניים.",
     },
     highlights: ["Rosetta Stone", "Parthenon Sculptures", "Egyptian Mummies", "Lewis Chessmen"],
     category: "history",
@@ -272,11 +272,13 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
       he: "המוזיאון הלאומי של הולנד, המוקדש לאמנויות והיסטוריה עם אוסף הציורים הגדול בעולם מתור הזהב ההולנדי.",
     },
     importance: {
-      en: "Rembrandt's 'The Night Watch' is the crown jewel. The museum underwent a decade-long renovation to become a 21st-century treasure house.",
-      es: "La 'Ronda de noche' de Rembrandt es la joya de la corona. El museo se sometió a una renovación de una década.",
-      he: "'משמר הלילה' של רמברנדט הוא פנינת הכתר. המוזיאון עבר שיפוץ של עשור להפוך לאוצר המאה ה-21.",
+      en: "Rembrandt's 'The Night Watch' is the crown jewel. The museum underwent a decade-long renovation, reopening in 2013 as a 21st-century treasure house.",
+      es: "La 'Ronda de noche' de Rembrandt es la joya de la corona. El museo se sometió a una renovación de una década, reabriendo en 2013.",
+      he: "'משמר הלילה' של רמברנדט הוא פנינת הכתר. המוזיאון עבר שיפוץ של עשור ונפתח מחדש ב-2013.",
     },
-    highlights: ["The Night Watch", "The Milkmaid", "The Jewish Bride", "Girl with a Pearl Earring (on loan)"],
+    // NOTE: "Girl with a Pearl Earring" is owned by the Mauritshuis, not the Rijksmuseum.
+    // It is occasionally loaned for special exhibitions. Do NOT list it as a permanent highlight.
+    highlights: ["The Night Watch", "The Milkmaid", "The Jewish Bride", "Self-Portrait (Rembrandt)"],
     category: "art",
     size: "large",
     avgVisitHours: 3,
@@ -404,9 +406,9 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
       he: "בית לאחד מאוספי האמנות האמריקאית הגדולים והמכלילים ביותר בעולם, מתקופת הקולוניות ועד היום.",
     },
     importance: {
-      en: "Free admission embodies the Smithsonian mission of 'the increase and diffusion of knowledge.' Part of the world's largest museum complex.",
-      es: "La entrada gratuita encarna la misión del Smithsonian de 'el aumento y difusión del conocimiento'.",
-      he: "כניסה חינם מגלמת את המשימה של סמית'סוניאן של 'הגדלה והפצת הידע'. חלק ממתחם המוזיאונים הגדול בעולם.",
+      en: "Admission has historically been free, embodying the Smithsonian mission of 'the increase and diffusion of knowledge.' Part of the world's largest museum complex. Verify current admission at the museum's website.",
+      es: "La entrada ha sido históricamente gratuita, encarnando la misión del Smithsonian de 'el aumento y difusión del conocimiento'. Verifica la admisión actual en el sitio web del museo.",
+      he: "הכניסה הייתה היסטורית חינמית, בהתאם למשימת סמית'סוניאן של 'הגדלה והפצת הידע'. חלק ממתחם המוזיאונים הגדול בעולם. אמתו כניסה עדכנית באתר המוזיאון.",
     },
     highlights: ["Electronic Superhighway", "Throne of the Third Heaven", "American West Art", "Contemporary Crafts"],
     category: "art",
@@ -470,9 +472,9 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
       he: "קמפוס מדהים על גבעה המאכלס ציורים אירופיים, רישומים ואמנות דקורטיבית עם נוף עוצר נשימה של לוס אנג'לס.",
     },
     importance: {
-      en: "Free admission and free parking make world-class art accessible to all. The Richard Meier-designed buildings are architectural masterpieces.",
-      es: "La entrada y el estacionamiento gratuitos hacen que el arte de clase mundial sea accesible para todos.",
-      he: "כניסה חינם וחניה חינם מנגישים אמנות ברמה עולמית לכולם. הבניינים שתוכננו על ידי ריצ'רד מאייר הם יצירות מופת אדריכליות.",
+      en: "Admission has historically been free, with parking available — making world-class art accessible to all. The Richard Meier-designed buildings are architectural masterpieces. Verify current visitor information at the museum's website.",
+      es: "La entrada ha sido históricamente gratuita, con estacionamiento disponible — haciendo que el arte de clase mundial sea accesible para todos. Verifica la información actual en el sitio web del museo.",
+      he: "הכניסה הייתה היסטורית חינמית, עם חניה זמינה — מה שמנגיש אמנות ברמה עולמית לכולם. הבניינים שתוכננו על ידי ריצ'רד מאייר הם יצירות מופת אדריכליות. אמתו מידע עדכני באתר המוזיאון.",
     },
     highlights: ["Irises", "The Central Garden", "Manuscripts Collection", "Photography Collection"],
     category: "art",
@@ -504,9 +506,9 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
       he: "הגלריה הלאומית הבריטית לאמנות מודרנית ועכשווית בינלאומית, השוכנת בתחנת הכוח לשעבר של בנקסייד.",
     },
     importance: {
-      en: "Free admission and stunning Turbine Hall installations make modern art accessible to millions. Iconic Thames-side location with views to St. Paul's.",
-      es: "La entrada gratuita y las impresionantes instalaciones del Turbine Hall hacen que el arte moderno sea accesible para millones.",
-      he: "כניסה חינם והתקנות מרהיבות באולם הטורבינה מנגישים אמנות מודרנית למיליונים.",
+      en: "The permanent collection has historically been free to visit, and the stunning Turbine Hall installations make modern art accessible to millions. Iconic Thames-side location with views to St. Paul's. Check the museum's website for current admission details.",
+      es: "La colección permanente ha sido históricamente gratuita, y las impresionantes instalaciones del Turbine Hall hacen que el arte moderno sea accesible para millones. Consulta el sitio web del museo para detalles actuales.",
+      he: "האוסף הקבוע היה היסטורית חינמי, והתקנות המרהיבות באולם הטורבינה מנגישים אמנות מודרנית למיליונים. בדקו באתר המוזיאון לפרטים עדכניים.",
     },
     highlights: ["Turbine Hall Installations", "Rothko Room", "Picasso Collection", "Warhol Works"],
     category: "contemporary",
@@ -570,9 +572,9 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
       he: "בית ליותר מ-2,300 ציורים מהמאה ה-13 עד ה-19, כולל יצירות של דה וינצ'י, רמברנדט וואן גוך.",
     },
     importance: {
-      en: "Free admission and central Trafalgar Square location make this one of the world's most visited art museums. Van Gogh's Sunflowers is an icon.",
-      es: "La entrada gratuita y la ubicación central en Trafalgar Square lo convierten en uno de los museos de arte más visitados del mundo.",
-      he: "כניסה חינם ומיקום מרכזי בכיכר טרפלגר הופכים זאת לאחד ממוזיאוני האמנות המבוקרים בעולם.",
+      en: "The permanent collection has historically been free to visit, and the central Trafalgar Square location makes this one of the world's most visited art museums. Van Gogh's Sunflowers is an icon. Check the museum's website for current admission details.",
+      es: "La colección permanente ha sido históricamente gratuita, y la ubicación central en Trafalgar Square lo convierte en uno de los museos más visitados del mundo. Consulta el sitio web para detalles actuales.",
+      he: "האוסף הקבוע היה היסטורית חינמי, והמיקום המרכזי בכיכר טרפלגר הופכים זאת לאחד המוזיאונים המבוקרים בעולם. בדקו באתר לפרטים עדכניים.",
     },
     highlights: ["Sunflowers", "The Arnolfini Portrait", "The Fighting Temeraire", "Virgin of the Rocks"],
     category: "art",
@@ -700,6 +702,7 @@ export function getCategoryLabel(category: MuseumProfile["category"], language: 
     "natural-history": { en: "Natural History", es: "Historia Natural", he: "היסטוריה טבעית" },
     contemporary: { en: "Contemporary Art", es: "Arte Contemporáneo", he: "אמנות עכשווית" },
     specialized: { en: "Specialized", es: "Especializado", he: "מתמחה" },
+    memorial: { en: "Memorial", es: "Memorial", he: "אנדרטה" },
   };
   return labels[category][language];
 }

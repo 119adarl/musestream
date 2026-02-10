@@ -20,9 +20,13 @@
     "test:constraints": "tsx tests/tour-constraints.test.ts",
     "test:harness": "tsx tests/tour-quality-harness.test.ts",
     "test:arc": "tsx tests/emotional-arc.test.ts",
+    "test:invariants": "tsx tests/invariants.test.ts",
+    "test:regressions": "tsx tests/regressions.test.ts",
     "qa:tour": "tsx scripts/tour-qa-agent.ts",
     "tts:quality-gate": "tsx scripts/tts-quality-gate.ts && tsx tests/tts-quality-gate.test.ts",
-    "prebuild": "npm run tts:quality-gate"
+    "invariant-gate": "tsx tests/invariants.test.ts",
+    "regression-gate": "tsx tests/regressions.test.ts",
+    "prebuild": "npm run tts:quality-gate && npm run invariant-gate && npm run regression-gate"
   },
   "dependencies": {
     "@libsql/client": "^0.17.0",
@@ -36,6 +40,7 @@
     "html2canvas": "^1.4.1",
     "libsql": "^0.5.22",
     "lucide-react": "^0.562.0",
+    "msedge-tts": "^2.0.4",
     "next": "16.1.4",
     "prisma": "^7.2.0",
     "react": "19.2.3",

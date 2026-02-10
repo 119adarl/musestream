@@ -132,9 +132,9 @@ export function checkRateLimit(
 // PRE-CONFIGURED LIMITERS FOR EACH API TIER
 // =============================================================================
 
-/** Tour generation — expensive (LLM + DB writes). 5 per 10 minutes per IP. */
+/** Tour generation — expensive (LLM + DB writes). 10 per 10 minutes per IP. */
 export const RATE_LIMIT_TOUR_GENERATE: RateLimitConfig = {
-  maxRequests: 5,
+  maxRequests: 10,
   windowMs: 10 * 60 * 1000,
   prefix: "tour-gen",
 };

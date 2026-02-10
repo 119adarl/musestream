@@ -80,7 +80,7 @@ const THEME_NARRATIVES: Record<Language, Record<NarrativeTheme, {
     "human-journey": {
       opening: "Every piece here tells a story of what it means to be human — across centuries, across cultures. Today, we're not just looking at art. We're meeting people who lived, loved, struggled, and created — just like us.",
       bigIdea: "We're all part of the same human story.",
-      resolution: "From ancient hands to modern brushstrokes, we've seen the same dreams, the same fears, the same hopes. Art reminds us: we're never really alone in the human experience.",
+      resolution: "From the oldest surviving marks to the newest creations, we've seen the same dreams, the same fears, the same hopes — expressed in ways as different as the cultures that created them. Art reminds us: we're never really alone in the human experience.",
     },
     "innovation": {
       opening: "Every masterpiece here started as a risk. An artist looked at what everyone was doing... and did something different. Today, we're following the rebels, the pioneers, the ones who changed everything.",
@@ -90,7 +90,7 @@ const THEME_NARRATIVES: Record<Language, Record<NarrativeTheme, {
     "power-beauty": {
       opening: "Art has always been about power — who has it, who wants it, who uses beauty to claim it. Today, we're going behind the beauty to see the ambition, the politics, the ego.",
       bigIdea: "Beauty is rarely innocent.",
-      resolution: "We've seen kings and merchants, popes and revolutionaries — all using art to shape how the world saw them. The beauty remains. The power... well, that's another story.",
+      resolution: "We've seen emperors and scholars, patrons and revolutionaries — across cultures, all using art to shape how the world saw them. The beauty remains. The power... well, that's another story.",
     },
     "hidden-stories": {
       opening: "There's the art you see at first glance — and then there's what's hiding beneath. Today, we're going deeper. Looking at the details others miss. Finding the stories that don't make it onto the little plaques.",
@@ -105,7 +105,7 @@ const THEME_NARRATIVES: Record<Language, Record<NarrativeTheme, {
     "revolution": {
       opening: "Some moments change everything. A single painting. A new technique. An idea so radical it splits history into before and after. Today, we're finding those moments.",
       bigIdea: "Art is full of quiet revolutions.",
-      resolution: "We've stood where history turned. These weren't just artists — they were revolutionaries with brushes instead of swords. The world looks different because they dared.",
+      resolution: "We've stood where history turned. These weren't just artists — they were people who saw the world as it was and imagined it as it could be. The world looks different because they dared.",
     },
     "identity": {
       opening: "Who are we? It's the oldest question. Artists have been trying to answer it for millennia — through portraits, symbols, stories. Today, we're exploring identity through their eyes.",
@@ -431,6 +431,16 @@ export function selectThemeForMuseum(
   tourVibe?: "highlights" | "deep" | "chill"
 ): NarrativeTheme {
   const name = museumName.toLowerCase();
+  
+  // Memorial/sensitive museums — always use human-journey theme
+  // These sites demand gravity and respect, not "innovation" or "revolution" framing
+  if (museumType === "memorial" || 
+      name.includes("memorial") || name.includes("holocaust") || 
+      name.includes("genocide") || name.includes("slavery") ||
+      name.includes("apartheid") || name.includes("hiroshima") ||
+      name.includes("peace museum") || name.includes("war museum")) {
+    return "human-journey";
+  }
   
   // Art museums
   if (name.includes("art") || name.includes("gallery") || name.includes("moderna")) {

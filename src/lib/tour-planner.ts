@@ -4524,12 +4524,15 @@ const IMMEDIACY_SPOKEN_TEMPLATES: { pattern: RegExp; anchor: ImmediacyAnchor; li
     ],
   },
   {
+    // NOTE: Do NOT assume the current season matches the painting's season.
+    // A winter visitor seeing a summer landscape would find "the light outside
+    // is doing something similar" to be false.  Keep the framing season-neutral.
     pattern: /nature|landscape|garden|tree|water|sky|season/i,
     anchor: "seasonal",
     lines: [
-      "You're seeing this landscape at a moment when the light outside is doing something similar — and that's not an accident.",
-      "Today, standing here, the season outside and the season in this painting are in conversation.",
-      "Right now the world outside this museum is doing exactly what this artist tried to freeze. You're living in both moments at once.",
+      "You're seeing this landscape in a controlled gallery — but its power comes from the fact that the world outside still looks like this somewhere, right now.",
+      "Standing here, think about the last time you noticed light like this in real life. That connection between your experience and the artist's eye — that's the whole point.",
+      "This artist froze a moment of nature. But nature keeps going. Whatever's happening outside right now is its own version of this painting.",
     ],
   },
   {
@@ -5562,71 +5565,90 @@ const MICRO_STORY_TEMPLATES: {
   objectConnection: string;
 }[] = [
   // Portrait / person-focused
+  // NOTE: These are GENERAL reflections about portrait-making, NOT claims about
+  // the specific artwork. They must use language like "imagine", "often", "sometimes"
+  // to avoid presenting fabricated drama as historical fact about THIS painting.
   {
     pattern: /\b(portrait|self-portrait|likeness|sitter|face|gaze)\b/i,
     subject: "person",
-    beginning: "The person in front of you once sat for hours, holding still, breathing shallow.",
-    tension: "But something went wrong — the sitter hated what they saw. They wanted the portrait destroyed.",
-    resolution: "It survived anyway. And now you're the one it's looking at.",
-    objectConnection: "The tension between subject and artist is frozen in the brushwork of \"{title}.\"",
+    beginning: "Imagine sitting for a portrait — holding still for hours, barely breathing.",
+    tension: "Portrait sittings were often fraught. Subjects sometimes hated what the artist revealed about them.",
+    resolution: "But the portraits that survived are the honest ones. And now it's looking at you.",
+    objectConnection: "There's a silent negotiation between subject and artist in \"{title}\" — see if you can feel it.",
   },
   {
     pattern: /\b(commission|patron|court|king|queen|noble|duke|prince)\b/i,
     subject: "decision",
-    beginning: "A patron stood where you are now, choosing which artist would immortalise them.",
-    tension: "The artist they picked was controversial — some called the choice reckless.",
-    resolution: "Centuries later, that gamble is the only reason we're standing here.",
-    objectConnection: "The commission behind \"{title}\" was itself an act of defiance.",
+    beginning: "Commissioning art was a gamble — patrons chose artists the way we choose investments.",
+    tension: "Sometimes the choice was controversial. Sometimes the artist delivered something the patron never expected.",
+    resolution: "The commissions that survived are the ones where the gamble paid off.",
+    objectConnection: "Think about the decision behind \"{title}\" — someone chose to make this happen.",
   },
   // Craft / technique
+  // NOTE: "picked up the tool and hesitated" fabricates a specific moment.
+  // Use reflective language about the general nature of irreversible craft decisions.
   {
     pattern: /\b(technique|brushstroke|chisel|carved|sculpted|cast|moulded|painted|pigment|colour|color|canvas)\b/i,
     subject: "moment",
-    beginning: "{artist} picked up the tool and hesitated — this was the irreversible stroke.",
-    tension: "One wrong move and months of work would be lost. There was no going back.",
-    resolution: "The mark landed. And it's still here, exactly as it fell.",
-    objectConnection: "Look closely at \"{title}\" — that decisive mark is visible if you know where to look.",
+    beginning: "Every mark in a work like this was irreversible — especially before modern materials.",
+    tension: "One wrong stroke, one slip of the chisel, and months of work could be lost. There was no undo.",
+    resolution: "What you see survived that process. Every visible mark was a commitment.",
+    objectConnection: "Look closely at \"{title}\" — the confidence of those marks tells you something about the artist's skill.",
   },
   // War / conflict
+  // NOTE: This template MUST NOT claim specific survival narratives for the artwork.
+  // Many artworks did survive wars, but the specific story (burned building, market stall)
+  // is FABRICATED unless verified. Use general reflection instead.
   {
     pattern: /\b(war|battle|soldier|conflict|siege|revolution|uprising|resistance)\b/i,
     subject: "moment",
-    beginning: "The night before the battle, someone carried this into safety.",
-    tension: "The building burned. The collection was scattered. This piece was given up for lost.",
-    resolution: "Decades later, it surfaced in a market stall — recognised by a single detail.",
-    objectConnection: "\"{title}\" carries the scars of that journey if you look at the edges.",
+    beginning: "Art made during conflict carries something extra — urgency, defiance, grief.",
+    tension: "Many works from turbulent periods were lost, scattered, or hidden. Survival was never guaranteed.",
+    resolution: "The ones that made it to museum walls did so through a chain of unlikely decisions.",
+    objectConnection: "\"{title}\" exists in part because someone, at some point, decided it was worth saving.",
   },
   // Sacred / religious
+  // NOTE: Do NOT fabricate specific apprentice/clergy conflict stories.
+  // These are general reflections about the tension between religious commission and artistic vision.
   {
     pattern: /\b(sacred|divine|prayer|altar|chapel|saint|madonna|christ|temple|worship|reliquary)\b/i,
     subject: "person",
-    beginning: "A young craftsperson, barely out of apprenticeship, received the commission of a lifetime.",
-    tension: "The clergy demanded changes. The artist refused. The standoff lasted months.",
-    resolution: "The final piece was neither what was asked for nor what was refused — it was something new entirely.",
-    objectConnection: "That negotiation between faith and vision lives in every line of \"{title}.\"",
+    beginning: "Sacred art was rarely free expression — it was made under rules, for a purpose.",
+    tension: "But artists often pushed boundaries. The tension between what was asked for and what was created is part of what makes religious art alive.",
+    resolution: "What you see is usually a negotiation — between faith and vision, tradition and individuality.",
+    objectConnection: "Look at \"{title}\" and ask: where does the commission end and the artist begin?",
   },
   // Still life / everyday objects
+  // NOTE: "Critics laughed" is a generalization. Some still life painters were highly respected.
+  // Keep this as a reflective observation, not a specific historical claim.
   {
     pattern: /\b(still life|fruit|flower|table|domestic|everyday|kitchen|vase|bowl)\b/i,
     subject: "decision",
-    beginning: "The artist looked at a table full of ordinary things and made an extraordinary choice.",
-    tension: "Critics laughed — why waste talent on perishable things nobody would remember?",
-    resolution: "The flowers wilted centuries ago. The painting outlasted empires.",
+    beginning: "Painting ordinary things was itself a bold choice — a statement that everyday life deserved attention.",
+    tension: "Still life was often dismissed as a lesser genre. Why paint fruit when you could paint gods?",
+    resolution: "And yet — the fruit is gone, the table is dust, but the painting endures.",
     objectConnection: "\"{title}\" is proof that attention, not subject matter, creates lasting meaning.",
   },
   // Landscape / nature
+  // NOTE: "went to this exact place" is fabricated for unknown artworks.
+  // Use language that reflects the general practice of plein-air painting without
+  // claiming specific actions about THIS artist and THIS painting.
   {
     pattern: /\b(landscape|mountain|river|sea|forest|sky|horizon|field|garden|nature)\b/i,
     subject: "moment",
-    beginning: "The artist went to this exact place at dawn and waited for the light to shift.",
-    tension: "The window lasted minutes — the sky changed, shadows moved, the moment was slipping away.",
-    resolution: "What you see is that fleeting instant, held forever.",
-    objectConnection: "\"{title}\" captures a moment of light that no longer exists in the physical world.",
+    beginning: "Landscape painters often worked against the clock — natural light doesn't wait.",
+    tension: "The moment they were trying to capture was always slipping away. The sky changed, the shadows moved.",
+    resolution: "What you see is the artist's attempt to hold a fleeting instant still.",
+    objectConnection: "\"{title}\" captures something that no longer exists — a specific quality of light, frozen in time.",
   },
 ];
 
 /**
  * Fallback micro-story templates for exhibits that don't match any pattern.
+ *
+ * GROUNDING RULE: These fallbacks fire for ANY artwork, so they MUST NOT
+ * assert specific biographical or historical facts.  They should invite
+ * reflection and observation, not fabricate drama.
  */
 const MICRO_STORY_FALLBACKS: {
   subject: MicroStorySubject;
@@ -5637,24 +5659,24 @@ const MICRO_STORY_FALLBACKS: {
 }[] = [
   {
     subject: "person",
-    beginning: "Someone made this — a person with a name, a life, and a reason.",
-    tension: "At some point, they nearly abandoned the work. Something wasn't right.",
-    resolution: "They came back. Finished it. And now it outlives everything else they did.",
-    objectConnection: "The hand behind \"{title}\" made a choice to keep going — and that choice is what you're seeing.",
+    beginning: "Someone made this — a real person, with a life beyond this object.",
+    tension: "We don't always know their full story. But we know they chose to make something that would outlast them.",
+    resolution: "And here it is, still speaking — long after everything else about that life has faded.",
+    objectConnection: "The hand behind \"{title}\" left something permanent. That's worth a moment of your attention.",
   },
   {
     subject: "decision",
-    beginning: "There was a moment when this could have been different — a fork in the road.",
-    tension: "The easier path would have produced something forgettable.",
-    resolution: "The harder path produced this. And you're the proof it was worth it.",
-    objectConnection: "\"{title}\" exists because someone chose difficulty over comfort.",
+    beginning: "Every work of art is the result of thousands of small decisions — and a few big ones.",
+    tension: "At some point, a choice was made that could have gone differently.",
+    resolution: "The version you're seeing is the one that survived. Other possibilities disappeared the moment the work was finished.",
+    objectConnection: "\"{title}\" is one outcome among many that could have existed. This is the one we got.",
   },
   {
     subject: "moment",
-    beginning: "Before this was finished, there was a single instant where everything changed.",
-    tension: "A detail was added that transformed the whole meaning of the work.",
-    resolution: "That detail is still there — quiet, easy to miss, impossible to unsee once found.",
-    objectConnection: "The turning point lives somewhere in \"{title}\" — see if you can find it.",
+    beginning: "There's usually a detail people miss — something small that changes how you see the whole work.",
+    tension: "It's not always obvious. Sometimes you have to look past the main subject.",
+    resolution: "When you find it, the piece shifts. It's like hearing a song you know and suddenly catching a lyric you missed.",
+    objectConnection: "Spend an extra moment with \"{title}\" — see if something catches your eye that you didn't notice at first.",
   },
 ];
 
@@ -7170,23 +7192,28 @@ const OPTIONAL_DEPTH_PHRASES = {
 /**
  * Skip suggestion phrases - used when the guide allows skipping
  */
-const SKIP_SUGGESTIONS = {
+/**
+ * Pacing suggestions — respectful language for lighter stops.
+ * INVARIANT: Never use "skip", "optional", or "you don't have to" about
+ * museum-selected exhibits. Frame as pacing choices, not quality judgments.
+ */
+const PACING_SUGGESTIONS = {
   en: [
-    "If you're running low on energy, you could skip this one.",
-    "Honestly? This is optional. The next one is more essential.",
-    "Feel free to breeze past this if you're tired.",
-    "We could skip this and circle back later if you want.",
-    "If you need a break, this is a safe one to pass.",
+    "This is a quieter moment in the tour — a good chance to catch your breath.",
+    "We can take this one at a lighter pace before the next highlight.",
+    "Think of this as a palate cleanser — something to settle into before what's ahead.",
+    "This stop is a brief pause in the arc. Let it wash over you.",
+    "We're pacing ourselves here — the next section rewards fresh attention.",
   ],
   es: [
-    "Si te estás quedando sin energía, podrías saltarte este.",
-    "¿Honestamente? Este es opcional. El siguiente es más esencial.",
-    "Siéntete libre de pasar rápido si estás cansado.",
+    "Este es un momento más tranquilo del tour — una buena oportunidad para respirar.",
+    "Podemos tomar este a un ritmo más ligero antes del siguiente punto destacado.",
+    "Piensa en esto como un respiro — algo para asentarte antes de lo que viene.",
   ],
   he: [
-    "אם נגמר לך הכוח, אפשר לדלג על זה.",
-    "בכנות? זה אופציונלי. הבא יותר חשוב.",
-    "תרגיש חופשי לעבור מהר אם אתה עייף.",
+    "זה רגע שקט יותר בסיור — הזדמנות טובה לנשום.",
+    "נוכל לקחת את זה בקצב קליל יותר לפני הדגשה הבאה.",
+    "חשוב על זה כהפסקה קצרה — משהו להירגע לפני מה שלפנינו.",
   ],
 };
 
@@ -10545,7 +10572,7 @@ export function planTour(
     opening: {
       hook: theme.openingHook,
       themeIntro: `Today's theme: ${theme.name}. ${theme.centralQuestion}`,
-      promise: `Over the next ${durationMinutes} minutes, I'll show you ${finalStops.length} remarkable pieces that explore this question.`,
+      promise: `Over the next ${durationMinutes} minutes, I'll show you ${finalStops.length} remarkable pieces that explore this question. If you want to change direction or skip ahead at any point, just ask — this is your tour.`,
       arcIntro: `${emotionalArc.startingPoint} ${emotionalArc.trajectory}`,
     },
     

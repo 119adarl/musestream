@@ -329,14 +329,10 @@ function VisitContent() {
   const lastQAAnswer = conversationHistory
     ?.filter(m => m.role === "assistant")
     .at(-1)?.content;
-  const [showNarrationText, setShowNarrationText] = useState(false);
-  
-  // Auto-expand narration text in text-only mode
-  useEffect(() => {
-    if (isTextOnlyMode) {
-      setShowNarrationText(true);
-    }
-  }, [isTextOnlyMode]);
+  // Transcript is always visible — the guide speaks AND shows the text.
+  // Visitors benefit from reading along, and it's essential for
+  // noisy museum environments and accessibility.
+  const [showNarrationText, setShowNarrationText] = useState(true);
 
   // Tour heartbeat
   const heartbeat = useHeartbeat({

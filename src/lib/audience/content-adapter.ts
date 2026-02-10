@@ -247,6 +247,15 @@ const INTERACTIVE_QUESTIONS: Record<Language, {
 
 /**
  * Academic references templates
+ *
+ * IMPORTANT: These templates provide scholarly FRAMING, not specific CITATIONS.
+ * The system does NOT have access to specific journal articles, DOIs, or page
+ * numbers. Templates MUST NOT imply they cite a specific named scholar (the
+ * {scholar} placeholder was removed — it would be filled with an invented name).
+ *
+ * Art History Professors flagged the previous "{scholar}" template as
+ * intellectually dishonest: it created the appearance of citing a real
+ * publication when no specific publication was actually referenced.
  */
 const ACADEMIC_TEMPLATES: Record<Language, {
   attribution: string[];
@@ -256,10 +265,10 @@ const ACADEMIC_TEMPLATES: Record<Language, {
 }> = {
   en: {
     attribution: [
-      "According to the museum's curatorial notes,",
-      "The attribution was confirmed by",
-      "Scholarly research by {scholar} suggests",
+      "According to the museum's collection records,",
+      "Attribution research for this piece indicates",
       "The provenance documentation indicates",
+      "Based on catalogued records,",
     ],
     technique: [
       "The artist employed a technique known as",
@@ -270,14 +279,14 @@ const ACADEMIC_TEMPLATES: Record<Language, {
     historical: [
       "In the context of the {period} period,",
       "This work was created during a pivotal moment when",
-      "Contemporary accounts from {year} describe",
+      "Contemporary accounts from the era describe",
       "The historical significance lies in",
     ],
     comparative: [
       "Compare this with the artist's earlier work",
       "In contrast to the {school} tradition,",
       "This represents a departure from",
-      "Notice the influence of {influence}",
+      "Notice the stylistic influence of {influence}",
     ],
   },
   es: {

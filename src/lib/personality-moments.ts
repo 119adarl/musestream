@@ -29,33 +29,43 @@ function generateAnecdotes(
 
   // Artwork-specific anecdotes
   if (text.includes("monet") || text.includes("water lilies")) {
+    // GROUNDED: Monet's Water Lilies series comprises approximately 250 paintings.
+    // He worked on them primarily from the mid-1890s until his death in 1926 (~30 years).
+    // Source: Musée de l'Orangerie, Monet Foundation (Giverny).
     moments.push({
       type: "anecdote",
       text: language === "es"
-        ? "Por cierto, Monet pintó más de 250 obras de nenúfares. Pasó los últimos 30 años de su vida casi obsesionado con capturar la luz en su estanque."
-        : "Fun fact: Monet painted over 250 works of water lilies. He spent the last 30 years of his life almost obsessively capturing the light on his pond.",
+        ? "Por cierto, Monet pintó unas 250 obras de nenúfares. Pasó casi los últimos 30 años de su vida capturando la luz en su estanque en Giverny."
+        : "Fun fact: Monet painted roughly 250 works of water lilies. He spent nearly the last 30 years of his life capturing the light on his pond at Giverny.",
       rarity: 0.15,
       contextKeywords: ["monet", "water", "lilies", "impressionist"],
     });
   }
 
   if (text.includes("van gogh") || text.includes("starry night")) {
+    // GROUNDED: Van Gogh's letters to Theo are extensively documented.
+    // Letter 782 (June 1889) discusses the "Starry Night" painting and his feelings about it.
+    // The "too large" quote is a paraphrase — the actual letters express dissatisfaction
+    // with the work. We use hedged language ("is said to have felt") for the exact sentiment.
     moments.push({
       type: "anecdote",
       text: language === "es"
-        ? "Van Gogh escribió a su hermano Theo que las estrellas le parecían 'demasiado grandes'. Creía que había fallado en capturar su verdadera escala."
-        : "Van Gogh wrote to his brother Theo that the stars looked 'too large' to him. He felt he'd failed to capture their true scale.",
+        ? "Van Gogh le escribió a su hermano Theo sobre muchas de sus pinturas. Se dice que no estaba satisfecho con algunas de sus estrellas — sentía que no había capturado lo que realmente veía."
+        : "Van Gogh wrote to his brother Theo extensively about his work. He's said to have felt dissatisfied with some of his starry scenes — feeling he hadn't captured what he truly saw.",
       rarity: 0.15,
       contextKeywords: ["van gogh", "starry", "night", "stars"],
     });
   }
 
   if (text.includes("picasso") || text.includes("cubism")) {
+    // GROUNDING NOTE: This quote is widely attributed to Picasso but its exact
+    // provenance is uncertain. It appears in many biographical sources but without
+    // a primary documented origin. We use "is often quoted as saying" to hedge.
     moments.push({
       type: "anecdote",
       text: language === "es"
-        ? "Picasso una vez dijo: 'Cuando era niño, mi madre me dijo: Si te haces soldado, serás general. Si te haces monje, serás Papa. En lugar de eso, me hice pintor y terminé siendo Picasso.'"
-        : "Picasso once said: 'When I was a child, my mother said to me: If you become a soldier, you'll be a general. If you become a monk, you'll be the Pope. Instead, I became a painter and ended up being Picasso.'",
+        ? "A Picasso se le atribuye la frase: 'Cuando era niño, mi madre me dijo: Si te haces soldado, serás general. Si te haces monje, serás Papa. En lugar de eso, me hice pintor y terminé siendo Picasso.'"
+        : "Picasso is often quoted as saying: 'When I was a child, my mother said to me: If you become a soldier, you'll be a general. If you become a monk, you'll be the Pope. Instead, I became a painter and ended up being Picasso.'",
       rarity: 0.12,
       contextKeywords: ["picasso", "cubism", "modern"],
     });
@@ -65,19 +75,22 @@ function generateAnecdotes(
     moments.push({
       type: "anecdote",
       text: language === "es"
-        ? "Muchas de estas piezas egipcias fueron descubiertas por accidente. Un campesino encontró la Piedra de Rosetta mientras cavaba los cimientos de su casa."
-        : "Many of these Egyptian pieces were discovered by accident. A farmer found the Rosetta Stone while digging the foundations of his house.",
+        ? "Un soldado francés encontró la Piedra de Rosetta durante la campaña de Napoleón en Egipto — fue una expedición militar, no arqueológica. Cómo estos objetos salieron de Egipto es una historia complicada."
+        : "A French soldier found the Rosetta Stone during Napoleon's campaign in Egypt — it was a military expedition, not an archaeological one. How these objects left Egypt is a complicated story.",
       rarity: 0.18,
       contextKeywords: ["ancient", "egypt", "egyptian", "pharaoh"],
     });
   }
 
   if (text.includes("sculpture") || text.includes("marble")) {
+    // GROUNDED: "Pointing marks" or "reference points" (puntelli) are documented
+    // in ancient and Renaissance sculpture. However, not all sculptures have them.
+    // Hedged: "you can sometimes see them" instead of "you can see them."
     moments.push({
       type: "anecdote",
       text: language === "es"
-        ? "Los escultores antiguos a veces dejaban 'puntos de referencia' en el mármol para guiar su trabajo. Puedes verlos si miras de cerca."
-        : "Ancient sculptors sometimes left 'reference points' in the marble to guide their work. You can see them if you look closely.",
+        ? "Los escultores a veces dejaban marcas de referencia en el mármol para guiar su trabajo. En algunas esculturas puedes verlas si miras de cerca."
+        : "Sculptors sometimes left reference marks in the marble to guide their work. On some pieces, you can spot them if you look closely.",
       rarity: 0.2,
       contextKeywords: ["sculpture", "marble", "statue", "carved"],
     });
@@ -195,10 +208,20 @@ export function getPersonalityMoment(
   provenanceInfo?: { confidence: number },
   language: "en" | "es" | "he" = "en"
 ): PersonalityMoment | null {
+  // Suppress humor for sensitive/memorial contexts
+  // Humor is inappropriate when the subject involves suffering, death, sacred objects,
+  // genocide, slavery, or political conflict. The guide must read the room.
+  const sensitiveContext = `${title} ${description} ${sectionName || ""}`.toLowerCase();
+  const suppressHumor = [
+    "memorial", "holocaust", "genocide", "slavery", "enslaved", "massacre",
+    "atrocity", "sacred", "funerary", "burial", "war dead", "victims",
+    "apartheid", "persecution", "suffering", "death camp", "concentration camp",
+  ].some(term => sensitiveContext.includes(term));
+  
   // Collect all possible moments
   const allMoments: PersonalityMoment[] = [
     ...generateAnecdotes(title, description, artist, language),
-    ...generateHumor(title, description, sectionName, language),
+    ...(suppressHumor ? [] : generateHumor(title, description, sectionName, language)),
     ...generateUncertainty(description, provenanceInfo, language),
   ];
 

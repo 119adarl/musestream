@@ -9,6 +9,7 @@ import {
   type VoiceStyle,
 } from "@/lib/voice-config";
 import { ttsService, chunkForLongform, huggingFaceProvider, getHFQualityMetrics } from "@/lib/tts";
+import { synthesizeWithEdge, isEdgeTTSAvailable, getPacingRate, getPacingPitch } from "@/lib/tts/edge-provider";
 import type { Language } from "@/lib/i18n/languages";
 import type { VoicePersonality, VoiceGender, TTSPacing, VoiceProfile, GuideCharacterType } from "@/lib/tts/types";
 
@@ -298,23 +299,68 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
         });
       }
 
-      console.warn(`[TTS] ElevenLabs failed, falling back to browser TTS:`, result.error);
+      console.warn(`[TTS] ElevenLabs failed, falling back:`, result.error);
     }
 
-    // Fallback: Return chunks for browser TTS
-    console.log("[TTS] Using browser TTS fallback");
+    // ══════════════════════════════════════════════════════════════════════
+    // EDGE TTS FALLBACK: Free Azure-quality neural voices (no API key)
+    // ══════════════════════════════════════════════════════════════════════
+    if (isEdgeTTSAvailable()) {
+      console.log(`[TTS] Using Edge TTS (free neural voices) for: "${text.substring(0, 50)}..."`);
+      try {
+        const edgeResult = await synthesizeWithEdge(text, language as Language, {
+          rate: getPacingRate(pacing),
+          pitch: getPacingPitch(pacing),
+        });
 
-    // Use SHORT chunking for browser TTS (technical limitation)
-    // Browser TTS can't handle 45-90 second chunks reliably
+        const audioBase64 = edgeResult.audioBuffer.toString("base64");
+
+        const textChunks = useLongform
+          ? chunkForLongform(text, pacing as VoicePacing)
+          : null;
+
+        console.log(`[TTS] ✓ Edge TTS success: ${edgeResult.durationSec.toFixed(1)}s, voice=${edgeResult.voiceName}`);
+
+        return NextResponse.json({
+          success: true,
+          audio: audioBase64,
+          audioFormat: "mp3",
+          isAudioUrl: false,
+          chunks: textChunks
+            ? textChunks.chunks.map((chunk) => ({
+                text: chunk.text,
+                durationSec: chunk.estimatedDurationSec,
+                index: chunk.index,
+                isFirst: chunk.isFirst,
+                isLast: chunk.isLast,
+              }))
+            : chunkText(text, pacing as VoicePacing).map((ct, i) => ({
+                text: ct,
+                durationSec: estimateDuration(ct, pacing as VoicePacing),
+                index: i,
+              })),
+          totalDurationSec: edgeResult.durationSec,
+          cached: false,
+          pacing: pacing as VoicePacing,
+          voiceStyle: voiceStyle as VoiceStyle,
+          isPremiumVoice: true,
+          ttsProvider: "edge-neural",
+          chunkingMode: useLongform ? "longform" : "short",
+        });
+      } catch (edgeError) {
+        console.error(`[TTS] Edge TTS failed:`, edgeError instanceof Error ? edgeError.message : edgeError);
+      }
+    }
+
+    // Last resort: text-only (no audio)
+    console.log("[TTS] No TTS provider available — text-only mode");
+
     const textChunks = chunkText(text, pacing as VoicePacing);
-
-    // Build response chunks with duration estimates
     const chunks = textChunks.map((chunkText, index) => ({
       text: chunkText,
       durationSec: estimateDuration(chunkText, pacing as VoicePacing),
       index,
     }));
-
     const totalDurationSec = chunks.reduce((sum, c) => sum + c.durationSec, 0);
 
     return NextResponse.json({
@@ -325,7 +371,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
       pacing: pacing as VoicePacing,
       voiceStyle: voiceStyle as VoiceStyle,
       isPremiumVoice: false,
-      // Always use short chunking for browser TTS (technical limit)
       chunkingMode: "short",
     });
   } catch (error) {

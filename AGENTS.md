@@ -5,7 +5,7 @@ Non-negotiables:
 1) Voice-first tours (auto speak)
 2) Tour must be actually generated (real VisitPlan object)
 3) Tour must auto-start after generation (≤5 seconds)
-4) No hallucinations: cite sources + label confidence
+4) Every claim grounded: cite sources + label confidence
 5) UX must be simple: start a tour in <30 seconds
 
 You are Cursor’s autonomous coding agent. Build a production-ready mobile-first web app from scratch named “MuseStream.”
@@ -17,7 +17,7 @@ NON-NEGOTIABLES
 1) Voice-first: the guide speaks by default; text is captions/support only.
 2) Tour must be truly generated: a real route object with ordered stops, time estimates, and audio scripts.
 3) Tour must auto-start: after generation finishes, the guide begins speaking within 5 seconds.
-4) Accuracy: never hallucinate. Every answer m grounded with sources and confidence labels.
+4) Accuracy: every claim grounded with sources and confidence labels.
 5) Simple UX: user can start a spoken tour in under 30 seconds.
 6) GALLERY NARRATION POLICY: Gallery numbers must NEVER be the focus of narration.
    - ALLOWED (navigation only): "We're heading to Gallery 3", "Follow me to the next gallery"
@@ -239,7 +239,7 @@ Implement “Live Sync”:
 Respect robots.txt and avoid overloading sites (rate limit, caching). 
 (robots.txt explains what crawlers can access; build a respectful crawler policy.) 
 
-ACCURACY & SAFETY (no hallucinations)
+ACCURACY & SAFETY (grounded claims only)
 Implement RAG:
 - Every answer must cite which stored records were used.
 - If data is missing, say so and offer alternatives.

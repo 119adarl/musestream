@@ -27,12 +27,12 @@ function generateCurationInsights(
   const text = `${title} ${description} ${sectionName || ""}`.toLowerCase();
   const insights: BehindScenesInsight[] = [];
 
-  // General curation insights
+  // General curation insights — hedged to avoid unverified specifics
   insights.push({
     type: "curation",
     text: language === "es"
-      ? "Detrás de escena, los curadores pasan meses decidiendo qué piezas mostrar juntas. Esta selección fue elegida específicamente para crear una narrativa visual."
-      : "Behind the scenes, curators spend months deciding which pieces to show together. This selection was specifically chosen to create a visual narrative.",
+      ? "En muchos museos, los curadores pasan meses decidiendo qué piezas mostrar juntas. Las selecciones como esta a menudo se eligen para crear una narrativa visual."
+      : "In many museums, curators spend months deciding which pieces to show together. Selections like this are often chosen to create a visual narrative.",
     rarity: 0.12,
     contextKeywords: [],
   });
@@ -65,7 +65,7 @@ function generateCurationInsights(
       type: "curation",
       text: language === "es"
         ? "Los curadores a menudo eligen obras modernas que dialogan entre sí. Esta pieza fue seleccionada porque responde visualmente a las que la rodean."
-        : "Curators often choose modern works that speak to each other. This piece was selected because it visually responds to the ones around it.",
+        : "Curators often choose modern works that speak to each other. Pieces like this are typically selected because they visually respond to the ones around them.",
       rarity: 0.12,
       contextKeywords: ["modern", "contemporary", "abstract"],
     });
@@ -85,11 +85,13 @@ function generatePlacementInsights(
   const insights: BehindScenesInsight[] = [];
 
   // General placement insights
+  // NOTE: We say "galleries like this" rather than "this gallery" because
+  // we have no verified data about the specific gallery's design intentions.
   insights.push({
     type: "placement",
     text: language === "es"
-      ? "Detrás de escena, la ubicación de cada pieza es cuidadosamente considerada. Esta galería fue diseñada para que la luz natural complemente estas obras."
-      : "Behind the scenes, the placement of each piece is carefully considered. This gallery was designed so natural light complements these works.",
+      ? "Detrás de escena, la ubicación de cada pieza es cuidadosamente considerada. En la mayoría de los museos, la iluminación, la temperatura y la disposición están diseñadas para complementar las obras."
+      : "Behind the scenes, the placement of each piece is carefully considered. In most museums, lighting, temperature, and layout are all designed to complement the works on display.",
     rarity: 0.1,
     contextKeywords: [],
   });
@@ -106,11 +108,13 @@ function generatePlacementInsights(
   }
 
   if (sectionName && sectionName.toLowerCase().includes("gallery")) {
+    // NOTE: We cannot confirm whether a specific gallery was purpose-built for its
+    // current contents. Use "typically" to avoid asserting unverified design claims.
     insights.push({
       type: "placement",
       text: language === "es"
-        ? "Esta galería fue diseñada específicamente para estas piezas. El tamaño de la sala, la altura de las paredes, todo fue pensado para crear la experiencia que estás teniendo ahora."
-        : "This gallery was designed specifically for these pieces. The room size, wall height—everything was thought through to create the experience you're having right now.",
+        ? "Las galerías de museo suelen estar diseñadas con obras específicas en mente. El tamaño de la sala, la altura de las paredes, la iluminación — todo suele ser intencional."
+        : "Museum galleries are typically designed with specific works in mind. The room size, wall height, the lighting — it's usually all intentional.",
       rarity: 0.1,
       contextKeywords: ["gallery", "room", "space"],
     });
@@ -355,6 +359,11 @@ export function formatBehindScenesInsight(
   const transitionOptions = transitions[insight.type][language];
   const transition = transitionOptions[Math.floor(Math.random() * transitionOptions.length)];
 
-  // Add the "Behind the scenes" label naturally
+  // Add the "Behind the scenes" label naturally.
+  // NOTE: These are general curatorial practices, not verified facts about
+  // this specific museum or artwork. The phrasing uses hedging language
+  // ("often", "typically", "in many museums") to avoid asserting unverified
+  // specifics. If a specific museum's curation practices are known from
+  // verified sources, those should replace these generic insights.
   return `${transition} ${labels[language]}, ${insight.text}`;
 }

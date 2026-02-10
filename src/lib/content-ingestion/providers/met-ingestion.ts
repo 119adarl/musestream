@@ -196,12 +196,13 @@ export const metIngestionProvider: ContentIngestionProvider = {
         apiEndpoint: MET_BASE_URL,
         openingHours: {
           monday: "Closed",
-          tuesday: "Closed",
+          tuesday: "10:00 AM - 5:00 PM",
           wednesday: "10:00 AM - 5:00 PM",
           thursday: "10:00 AM - 5:00 PM",
           friday: "10:00 AM - 9:00 PM",
-          saturday: "10:00 AM - 5:00 PM",
+          saturday: "10:00 AM - 9:00 PM",
           sunday: "10:00 AM - 5:00 PM",
+          // Last verified: 2026-02-09 — https://www.metmuseum.org/visit/plan-your-visit
         },
         layoutNotes: "Main building on 5th Avenue. Three floors of galleries. Egyptian Art on first floor, European Paintings on second floor.",
         floorCount: 3,

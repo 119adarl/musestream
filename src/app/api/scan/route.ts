@@ -29,6 +29,27 @@ interface ScanResponse {
 }
 
 /**
+ * Minimum similarity score to include a match in results.
+ * 
+ * RATIONALE: Jaccard similarity of 0.3 means only 30% word overlap,
+ * which produces frequent false positives (e.g., "Self-Portrait" matching
+ * ANY work with "Portrait" in the title). A threshold of 0.5 significantly
+ * reduces false matches while still catching partial label reads.
+ * 
+ * This was raised from 0.3 to 0.5 after QA audit found the lower
+ * threshold produced embarrassing misidentifications.
+ */
+const SCAN_MATCH_MIN_CONFIDENCE = 0.5;
+
+/**
+ * Minimum confidence for auto-narration (no user confirmation).
+ * At 0.8, we require very strong text overlap before speaking automatically.
+ * This was raised from 0.7 to 0.8 after QA audit to reduce overconfident
+ * auto-identifications (e.g., multiple "Untitled" works, "Self-Portrait" variants).
+ */
+const SCAN_AUTO_NARRATE_CONFIDENCE = 0.8;
+
+/**
  * Calculate text similarity using simple word overlap
  * Returns a score between 0 and 1
  */
@@ -65,7 +86,7 @@ function matchAgainstStops(
     // Use the higher score
     const confidence = Math.max(titleScore, sectionScore * 0.8);
     
-    if (confidence > 0.3) {
+    if (confidence > SCAN_MATCH_MIN_CONFIDENCE) {
       matches.push({
         type: "stop",
         id: stop.id,
@@ -95,7 +116,7 @@ function matchAgainstMuseum(
   // Match against sections
   for (const section of museum.sections) {
     const sectionScore = calculateSimilarity(ocrText, section.name);
-    if (sectionScore > 0.3) {
+    if (sectionScore > SCAN_MATCH_MIN_CONFIDENCE) {
       matches.push({
         type: "section",
         id: section.id,
@@ -113,7 +134,7 @@ function matchAgainstMuseum(
         const artistScore = artwork.artist ? calculateSimilarity(ocrText, artwork.artist) : 0;
         const confidence = Math.max(titleScore, artistScore * 0.7);
         
-        if (confidence > 0.3) {
+        if (confidence > SCAN_MATCH_MIN_CONFIDENCE) {
           matches.push({
             type: "exhibit",
             id: artwork.id,
@@ -193,7 +214,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<ScanRespo
     
     // Run OCR with tesseract.js
     // Note: For production, consider using a cloud OCR service for better performance
-    const worker = await createWorker("eng", 1, {
+    // Use English + common museum label languages for better recognition
+    const ocrLang = request.nextUrl.searchParams.get("ocrLang") || "eng";
+    const worker = await createWorker(ocrLang, 1, {
       logger: (m) => {
         // Suppress verbose logging in production
         if (process.env.NODE_ENV === "development") {

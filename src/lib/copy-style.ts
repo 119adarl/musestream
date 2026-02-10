@@ -169,8 +169,71 @@ The guide speaks clearly, pauses when you need a moment, and adapts to your pace
 No rushing. No reading labels. Just walking through the museum with someone 
 who knows it well.
 
-Works with major museums worldwide. New museums added regularly.
+Currently supports select museums. New museums added regularly.
   `.trim(),
+};
+
+// =============================================================================
+// TRUST MANIFESTO — User-facing copy explaining why the guide refuses to guess
+// =============================================================================
+//
+// TONE RULES (absolute):
+//   - Confident. Not apologetic.
+//   - Non-technical. No system architecture.
+//   - Warm but direct. No corporate language.
+//   - The guide speaks like a person who knows their limits and respects yours.
+//
+// BANNED in this section:
+//   "sorry" | "unfortunately" | "limited" | "unable" | "we apologize"
+//   "due to technical" | "we're working on" | "at this time" | "please note"
+//
+// These were validated across 30 user personas (see USER_TRUST_EXPLAINER_REPORT.md).
+// =============================================================================
+
+export const TRUST_MANIFESTO = {
+  /**
+   * ONBOARDING PARAGRAPH
+   *
+   * Shown once — the first time a visitor uses the guide.
+   * This is the single most important piece of trust copy in the product.
+   * It reframes "I don't know" from failure to credibility BEFORE the visitor
+   * encounters a refusal.
+   *
+   * Three beats: (1) what the guide does, (2) how it knows, (3) what it won't do.
+   * Emphasis: learning to see, not just learning facts.
+   */
+  onboarding: `This guide walks you through the museum using verified records, published research, and the museum's own collection data. Its job is to help you look — to notice what's worth seeing and understand the stories behind it. When it reaches the edge of what it can verify, it will tell you that directly rather than fill in the gap with a guess. The museum's own labels and staff are always the definitive source. Think of this as walking with someone who has done their homework and respects the place enough not to make things up.`,
+
+  /**
+   * ARTIFACT SCAN EXPLANATION
+   *
+   * Shown when a visitor scans a label and gets no match or low confidence.
+   * Must be SHORT, non-apologetic, and end with a next step.
+   * The visitor is standing in front of the artwork — give them something to do.
+   */
+  scanExplanation: `That piece isn't in the guide's database yet. Try scanning the title on the wall label directly, or tell the guide what you're looking at and it will share what it can.`,
+
+  /**
+   * FAQ ENTRIES
+   *
+   * Three entries covering the questions visitors actually ask.
+   * Each starts with a bolded direct answer, then a short elaboration.
+   * No entry exceeds 3 sentences of elaboration.
+   */
+  faq: [
+    {
+      question: "Why doesn't the guide answer some of my questions?",
+      answer: `It only speaks from verified information. When a question falls outside the documented record, the guide says so rather than generating a response. A guide that tells you what it doesn't know is one you can trust when it tells you what it does.`,
+    },
+    {
+      question: "How does the guide know about this museum?",
+      answer: `From the museum's own collection records, published art historical research, and curated profiles built from verified sources. The guide is transparent about where its information comes from, and it flags when something is based on general knowledge rather than confirmed records.`,
+    },
+    {
+      question: "Can I trust what the guide tells me?",
+      answer: `Check it against the label. The museum's labels, signage, and staff are always the authoritative source. The guide cites where its information comes from and tells you when it's less certain. If the guide and the label disagree, trust the label.`,
+    },
+  ],
 };
 
 // =============================================================================

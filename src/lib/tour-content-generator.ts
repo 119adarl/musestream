@@ -423,7 +423,7 @@ export const EMOTIONAL_EXPRESSIONS: Record<EmotionalTone, { en: string[]; es: st
     en: [
       "Stand quietly here for a moment...",
       "This is sacred ground...",
-      "Take a moment to feel the weight of this...",
+      "Let yourself feel the weight of this...",
       "Some things deserve silence before words...",
       "Let this wash over you before I speak...",
       "There's a presence here that demands respect...",
@@ -1178,7 +1178,7 @@ function applyEarlyPacing(content: GeneratedContent, language: Language): Genera
   const earlyHooks: Record<Language, string[]> = {
     en: [
       "Let me start by showing you one of my favorites.",
-      "Here's a great place to begin. Come look at this with me.",
+      "Here's where we start. Come stand here with me — you'll see what I mean.",
       "Welcome. Let's ease into this — I think you'll like what I have to show you.",
       "Before we dive in too deep, let me show you something beautiful.",
     ],
@@ -1994,7 +1994,7 @@ function generateHook(input: ContentGenerationInput): string {
     `I want you to see this the way I see it. Stay with me here.`,
     `This is one I always stop at. Let me show you why.`,
     `Okay, this is the good stuff. Let me tell you what's really going on here.`,
-    `Most people walk right past this. But not us. Come look at this with me.`,
+    `Most people walk right past this. But not us. Come stand here with me for a second.`,
     `I've been waiting to show you this. There's something here you won't expect.`,
     `Right here. This is one of my favorites. Let me share it with you.`,
   ];
@@ -2108,7 +2108,7 @@ function generateDetails(input: ContentGenerationInput): string {
   const detailsEn = {
     brief: [
       `Notice this part right here. See how the light catches it? That's not an accident.`,
-      `Look at this detail with me. Most people miss it completely.`,
+      `Come closer and see this detail with me. Most people miss it completely.`,
       `See that texture? Come closer if you can. It tells you everything about how this was made.`,
     ],
     moderate: [
@@ -2171,26 +2171,31 @@ function generateStory(input: ContentGenerationInput): string {
   // Only include story for stops 3+ minutes
   if (durationMin < 3) return "";
   
+  // GROUNDING RULE: These stories fire for ANY artwork. They MUST NOT assert
+  // specific biographical, provenance, or reception claims about the piece.
+  // Instead, they should invite reflection and observation.
   const storiesEn = [
-    `Here's what I love about this one. When it first went on display, people didn't know what to think. Some hated it. It broke all the rules. But look at us now - we're standing here admiring it together. That's what I find fascinating.`,
-    `Let me tell you something about how this got made. It wasn't easy. There were failures, there were setbacks. The person who made this almost gave up more than once. But they didn't. That's part of what you're looking at.`,
-    `You know what's incredible? The journey this took to get here. It's been bought and sold, hidden during wars, almost lost forever. And here we are, you and me, looking at it. Think about that for a second.`,
-    `I want to share something with you. When this was being created, everything was falling apart in the artist's life. You can feel that when you really look at it. It's not just art - it's someone's whole heart, right there.`,
-    `Here's a story I always tell. When this first went public, the critics absolutely destroyed it. Called it everything you can imagine. Now it's considered one of the greats. Makes you think about what we might be missing today, right?`,
+    `Here's what I find fascinating about standing in front of something like this. It was made by a real person — someone who had good days and bad days, doubts and breakthroughs. That human layer is always there underneath, even in the most polished work.`,
+    `Something I always think about: every piece in a museum survived a chain of decisions. Someone made it, someone kept it, someone brought it here. We don't always know that story, but the fact that it's in front of us means something went right.`,
+    `I love moments like this — when you can just stand with a piece and let it work on you. You don't need the whole backstory to appreciate what's in front of you. Sometimes the work speaks for itself.`,
+    `Here's what I'd encourage: see this not as a museum object, but as something someone poured time and attention into. The skill, the choices, the effort — that's all real, regardless of what we know or don't know about the story behind it.`,
+    `One thing I've learned from spending time in museums: the pieces that stick with you aren't always the famous ones. Sometimes it's something unexpected. Let's see if this one surprises you.`,
   ];
   
+  // GROUNDING RULE: Same as English — no fabricated claims about the specific artwork.
   const storiesEs = [
-    `Esto es lo que me encanta de esta pieza. Cuando se exhibió por primera vez, la gente no sabía qué pensar. Algunos la odiaron. Rompía todas las reglas. Pero míranos ahora - estamos aquí admirándola juntos. Eso me fascina.`,
-    `Déjame contarte cómo se hizo esto. No fue fácil. Hubo fracasos, hubo contratiempos. La persona que hizo esto casi se rindió más de una vez. Pero no lo hizo. Eso es parte de lo que estás viendo.`,
-    `¿Sabes qué es increíble? El viaje que esto hizo para llegar aquí. Ha sido comprado y vendido, escondido durante guerras, casi perdido para siempre. Y aquí estamos, tú y yo, mirándolo. Piensa en eso un segundo.`,
-    `Quiero compartir algo contigo. Cuando esto se estaba creando, todo se derrumbaba en la vida del artista. Puedes sentir eso cuando realmente lo miras. No es solo arte - es el corazón de alguien, ahí mismo.`,
+    `Esto es lo que me fascina de estar frente a algo así. Lo hizo una persona real — alguien que tenía días buenos y días malos, dudas y avances. Esa capa humana siempre está ahí debajo, incluso en el trabajo más pulido.`,
+    `Algo en lo que siempre pienso: cada pieza en un museo sobrevivió una cadena de decisiones. Alguien la hizo, alguien la conservó, alguien la trajo aquí. No siempre conocemos esa historia, pero el hecho de que esté frente a nosotros significa que algo salió bien.`,
+    `Me encantan momentos como este — cuando puedes simplemente estar frente a una pieza y dejar que te hable. No necesitas toda la historia para apreciar lo que tienes enfrente. A veces la obra habla por sí misma.`,
+    `Esto es lo que te diría: mira esto no como un objeto de museo, sino como algo en lo que alguien invirtió tiempo y atención. La habilidad, las decisiones, el esfuerzo — todo eso es real.`,
   ];
   
+  // GROUNDING RULE: Same as English — no fabricated claims about the specific artwork.
   const storiesHe = [
-    `הנה מה שאני אוהב בזה. כשזה הוצג לראשונה, אנשים לא ידעו מה לחשוב. חלקם שנאו את זה. זה שבר את כל הכללים. אבל תסתכלו עלינו עכשיו - אנחנו עומדים כאן ומעריצים את זה ביחד. זה מה שמרתק אותי.`,
-    `תנו לי לספר לכם משהו על איך זה נוצר. זה לא היה קל. היו כישלונות, היו מכשולים. האדם שיצר את זה כמעט ויתר יותר מפעם אחת. אבל הוא לא ויתר. זה חלק ממה שאתם רואים.`,
-    `אתם יודעים מה מדהים? המסע שזה עבר כדי להגיע לכאן. זה נקנה ונמכר, הוסתר במהלך מלחמות, כמעט אבד לנצח. והנה אנחנו, אתם ואני, מסתכלים על זה. תחשבו על זה רגע.`,
-    `אני רוצה לחלוק איתכם משהו. כשזה נוצר, הכל התפורר בחיי האמן. אתם יכולים להרגיש את זה כשאתם באמת מסתכלים. זו לא רק אמנות - זה הלב של מישהו, ממש שם.`,
+    `הנה מה שמרתק אותי כשאני עומד מול משהו כזה. זה נוצר על ידי אדם אמיתי — מישהו שהיו לו ימים טובים וימים רעים, ספקות ופריצות דרך. השכבה האנושית הזו תמיד שם מתחת, גם ביצירה הכי מלוטשת.`,
+    `משהו שאני תמיד חושב עליו: כל יצירה במוזיאון שרדה שרשרת של החלטות. מישהו יצר אותה, מישהו שמר אותה, מישהו הביא אותה לכאן. אנחנו לא תמיד מכירים את הסיפור הזה, אבל העובדה שהיא מולנו אומרת שמשהו הלך נכון.`,
+    `אני אוהב רגעים כאלה — כשאפשר פשוט לעמוד מול יצירה ולתת לה לדבר. לא צריך את כל הסיפור כדי להעריך מה שמולכם. לפעמים היצירה מדברת בעד עצמה.`,
+    `הנה מה שהייתי אומר: תסתכלו על זה לא כאובייקט מוזיאוני, אלא כמשהו שמישהו השקיע בו זמן ותשומת לב. המיומנות, הבחירות, המאמץ — כל זה אמיתי.`,
   ];
   
   const stories = language === "he" ? storiesHe : language === "es" ? storiesEs : storiesEn;
@@ -2206,11 +2211,11 @@ function generateObservation(input: ContentGenerationInput): string {
   if (durationMin < 2) return "";
   
   const observationsEn = [
-    `Take a moment to really look. What draws your eye first? And then, where does your gaze wander? The artist designed this journey for you.`,
-    `I encourage you to step a bit closer if you can. The details at close range tell a different story than what you see from here.`,
-    `Notice how this piece changes depending on where you stand. Try moving slightly to either side and watch how the perspective shifts.`,
-    `Look at the edges and corners - artists often hide interesting details there that most people miss.`,
-    `Pay attention to how this makes you feel. Art isn't just about what you see, but what you experience emotionally.`,
+    `Let your eyes wander across the surface. What pulls your gaze first? And then — where does it drift? The artist orchestrated that journey for you.`,
+    `I encourage you to step a bit closer if you can. The textures and brushwork at close range tell a completely different story.`,
+    `Try shifting your position slightly — even a step to one side changes how the light falls across the surface. That's not accidental.`,
+    `The edges and corners often hold surprises — artists tend to hide their boldest experiments where most people never look.`,
+    `Pay attention to how this makes you feel. Art isn't just about what you see, but what it stirs in you — curiosity, unease, recognition.`,
   ];
   
   const observationsEs = [
@@ -2250,7 +2255,7 @@ function generateQuestionPrompt(input: ContentGenerationInput): string {
   }
   
   const promptsEn = [
-    `Take a moment if you need it. I'm right here. When you're ready, we'll keep going.`,
+    `Pause here if you need to. I'm right here. When you're ready, we'll keep going.`,
     `Anything jumping out at you? Questions? I love talking about this stuff.`,
     `No rush. Soak it in. Let me know when you want to see what's next.`,
     `What do you think? I'm curious what's catching your attention.`,
@@ -3179,18 +3184,18 @@ function generateMakerStory(input: ContentGenerationInput): HumanStory {
   
   const experiences: Record<Language, string[]> = {
     en: [
-      `${makerName} put their hands on this exact surface${yearContext}. The marks you see are where their tools touched.`,
+      `${makerName} made this${yearContext}. Someone's hands shaped what you're looking at — that physical connection across time is real.`,
       `Someone sat down, probably alone, and decided this needed to exist. ${makerName} made that choice${yearContext}.`,
       `${makerName} couldn't have known you'd be standing here looking at this. They made it anyway${yearContext}.`,
       `Every brush stroke, every chisel mark—${makerName} made each decision deliberately${yearContext}.`,
     ],
     es: [
-      `${makerName} puso sus manos en esta superficie exacta${yearContext}. Las marcas que ves son donde sus herramientas tocaron.`,
+      `${makerName} hizo esto${yearContext}. Las manos de alguien dieron forma a lo que estás viendo — esa conexión física a través del tiempo es real.`,
       `Alguien se sentó, probablemente solo, y decidió que esto necesitaba existir. ${makerName} tomó esa decisión${yearContext}.`,
       `${makerName} no podía saber que estarías aquí mirando esto. Lo hicieron de todos modos${yearContext}.`,
     ],
     he: [
-      `${makerName} שם את ידיו על המשטח הזה בדיוק${yearContext}. הסימנים שאתה רואה הם מקום שבו הכלים שלו נגעו.`,
+      `${makerName} יצר את זה${yearContext}. ידיים של מישהו עיצבו את מה שאתה רואה — החיבור הפיזי הזה לאורך הזמן הוא אמיתי.`,
       `מישהו ישב, כנראה לבד, והחליט שזה צריך להתקיים. ${makerName} קיבל את ההחלטה הזו${yearContext}.`,
       `${makerName} לא יכול היה לדעת שתעמוד כאן ותסתכל על זה. הם עשו את זה בכל זאת${yearContext}.`,
     ],
@@ -3619,7 +3624,7 @@ function generateWhyThisStopMatters(input: ContentGenerationInput): string {
   
   // Fallback — honest about not having specific significance data
   if (aspects.length === 0) {
-    aspects.push(`There's a reason curators chose to display ${objectName || "this"} here. Take a moment with it before we move on.`);
+    aspects.push(`There's a reason curators chose to display ${objectName || "this"} here. Let it settle before we move on.`);
   }
   
   // Combine 2-3 aspects
@@ -4632,9 +4637,9 @@ function formatMeaning(motivation: string, displayName: string, language: Langua
       "he": `זה קיים כי מישהו פחד להישכח. הם רצו שהפנים שלהם, הסיפור שלהם, הקיום שלהם ישרוד אחרי גופם.`,
     },
     "desire_for_power": {
-      "en": `This exists because power needs to be seen to be believed. Someone wanted everyone who saw this to feel small by comparison.`,
-      "es": `Esto existe porque el poder necesita ser visto para ser creído. Alguien quería que todos los que vieran esto se sintieran pequeños en comparación.`,
-      "he": `זה קיים כי כוח צריך להיראות כדי שיאמינו בו. מישהו רצה שכל מי שיראה את זה ירגיש קטן בהשוואה.`,
+      "en": `This exists because power needs to be seen to be believed. Objects like this were made to project authority — to communicate status and control without saying a word.`,
+      "es": `Esto existe porque el poder necesita ser visto para ser creído. Objetos como este fueron hechos para proyectar autoridad — para comunicar estatus y control sin decir una palabra.`,
+      "he": `זה קיים כי כוח צריך להיראות כדי שיאמינו בו. חפצים כאלה נוצרו כדי להקרין סמכות — לתקשר מעמד ושליטה בלי לומר מילה.`,
     },
     "spiritual_need": {
       "en": `This exists because people needed a way to touch the divine. Words weren't enough — they needed something they could see, something physical to anchor their faith.`,
@@ -4678,32 +4683,32 @@ function formatMeaning(motivation: string, displayName: string, language: Langua
 function generateArtistMeaning(artist: string, lowerDesc: string, displayName: string, language: Language): string {
   if (language === "he") {
     if (lowerDesc.includes("commission")) {
-      return `${artist} יצר את זה כי מישהו שילם להם — אבל הם הכניסו לזה משהו משלהם, משהו שחרג ממה שהוזמן.`;
+      return `${artist} יצר את זה כהזמנה — מישהו שילם עבור זה. אבל יצירות מוזמנות לרוב נושאות גם את הקול האישי של האמן לצד רצון המזמין.`;
     }
     if (lowerDesc.includes("personal") || lowerDesc.includes("private")) {
-      return `${artist} יצר את זה לא בשביל הכסף, לא בשביל התהילה, אלא כי הם היו חייבים. זה היה משהו שהיו צריכים לומר.`;
+      return `${artist} יצר את זה — אולי כיצירה אישית, לא כהזמנה. מה שהניע אותם ליצור את זה הוא חלק מהמסתורין.`;
     }
-    return `${artist} השקיע בזה חודשים מחייו — כל יום, כל שעה, כל החלטה — כי הם האמינו שזה חשוב.`;
+    return `${artist} עבד על זה — אנחנו לא יודעים בדיוק כמה זמן, אבל הקפידנות ניכרת. הם האמינו שזה שווה לסיים.`;
   }
   
   if (language === "es") {
     if (lowerDesc.includes("commission")) {
-      return `${artist} creó esto porque alguien les pagó — pero pusieron algo propio en ello, algo más allá de lo que se encargó.`;
+      return `${artist} creó esto como un encargo — alguien pagó por ello. Pero las obras por encargo a menudo llevan la voz propia del artista junto a los deseos del mecenas.`;
     }
     if (lowerDesc.includes("personal") || lowerDesc.includes("private")) {
-      return `${artist} creó esto no por dinero, no por fama, sino porque tenían que hacerlo. Era algo que necesitaban decir.`;
+      return `${artist} creó esto — posiblemente como una obra personal, no un encargo. Lo que los impulsó a hacerlo es parte del misterio.`;
     }
-    return `${artist} invirtió meses de su vida en esto — cada día, cada hora, cada decisión — porque creían que importaba.`;
+    return `${artist} trabajó en esto — no sabemos exactamente cuánto tiempo, pero el cuidado se nota. Creían que valía la pena terminarlo.`;
   }
   
   // English
   if (lowerDesc.includes("commission")) {
-    return `${artist} created this because someone paid them to — but they put something of themselves into it, something beyond what was ordered.`;
+    return `${artist} created this as a commission — someone paid for it. But commissioned works often carry the artist's own voice alongside the patron's wishes.`;
   }
   if (lowerDesc.includes("personal") || lowerDesc.includes("private")) {
-    return `${artist} created this not for money, not for fame, but because they had to. It was something they needed to say.`;
+    return `${artist} created this — possibly as a personal work, not a commission. What drove them to make it is part of the mystery.`;
   }
-  return `${artist} poured months of their life into this — every day, every hour, every decision — because they believed it mattered.`;
+  return `${artist} worked on this — we don't know exactly how long, but the care shows. They believed it mattered enough to finish.`;
 }
 
 /**
@@ -5796,7 +5801,7 @@ export const NARRATIVE_TRANSITION_REQUIREMENTS = {
   },
   nextStop: {
     description: "Information about the next stop for foreshadowing",
-    example: { objectName: "The Elgin Marbles", title: "...", description: "..." },
+    example: { objectName: "The Parthenon Sculptures", title: "...", description: "..." },
     requiredFor: "all stops except last",
   },
   narrativeConnectionType: {

@@ -84,10 +84,17 @@ export function ScanButton({
         matches: data.matches || [],
       });
 
-      // Auto-select if high confidence match exists
+      // Auto-select if very high confidence match exists.
+      // Threshold set at 0.8 to avoid overconfident auto-identification.
+      // At 0.7, too many partial-overlap matches were auto-narrated incorrectly
+      // (e.g., "Portrait of a Lady" matching "Portrait of a Man").
       if (data.matches && data.matches.length > 0) {
         const topMatch = data.matches[0];
-        if (topMatch.confidence >= 0.7) {
+        const secondMatch = data.matches[1];
+        // Only auto-narrate if: (1) confidence is very high AND
+        // (2) there's clear separation from the second match (no ambiguity)
+        const hasAmbiguity = secondMatch && (topMatch.confidence - secondMatch.confidence) < 0.15;
+        if (topMatch.confidence >= 0.8 && !hasAmbiguity) {
           // Auto-narrate high confidence match
           setTimeout(() => {
             onMatchSelect(topMatch);
@@ -248,9 +255,14 @@ function ScanResultsModal({
           {/* Matches */}
           {matches.length > 0 ? (
             <div>
-              <p className="text-sm font-medium text-foreground mb-3">
-                Found {matches.length} match{matches.length !== 1 ? "es" : ""}
+              <p className="text-sm font-medium text-foreground mb-1">
+                Found {matches.length} possible match{matches.length !== 1 ? "es" : ""}
               </p>
+              {matches[0].confidence < 0.7 && (
+                <p className="text-xs text-muted-foreground mb-3">
+                  These are our best guesses based on the label text. Please confirm which one you&apos;re looking at.
+                </p>
+              )}
               <div className="space-y-2">
                 {matches.map((match, i) => (
                   <motion.button
@@ -286,8 +298,14 @@ function ScanResultsModal({
             </div>
           ) : (
             <div className="text-center py-8">
-              <p className="text-sm text-muted-foreground">
-                No matches found. Try scanning a clearer image or a different exhibit label.
+              <p className="text-sm font-medium text-foreground mb-2">
+                No matches found
+              </p>
+              <p className="text-xs text-muted-foreground mb-1">
+                This could happen if the label text wasn&apos;t readable, or if this artwork isn&apos;t in our database yet.
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Try scanning the artwork&apos;s title label directly, or ask your guide a question about what you&apos;re looking at.
               </p>
             </div>
           )}

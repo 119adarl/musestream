@@ -19,6 +19,18 @@ import type {
 // SOURCE WEIGHTS
 // =============================================================================
 
+/**
+ * Source reliability scores.
+ *
+ * CRITICAL: ai_inference is capped at 25 (was 40). At 40, an AI-inferred
+ * claim could combine with supporting sources to cross the "medium" confidence
+ * threshold (50) — allowing it to be spoken WITHOUT a disclaimer. This was
+ * flagged by the Expert Panel QA as a reputational risk (a museum director
+ * would reject any system that speaks AI-inferred content as fact).
+ *
+ * At 25, ai_inference alone can never exceed "low" confidence even with
+ * multiple supporting sources, ensuring a spoken disclaimer is always added.
+ */
 const SOURCE_RELIABILITY: Record<SourceType, number> = {
   museum_official: 95,
   museum_label: 90,
@@ -30,7 +42,7 @@ const SOURCE_RELIABILITY: Record<SourceType, number> = {
   encyclopedia: 65,
   public_api: 80,
   general_knowledge: 50,
-  ai_inference: 40,
+  ai_inference: 25,
   user_contributed: 30,
   unknown: 10,
 };

@@ -112,7 +112,7 @@ The app uses a museum-inspired color palette:
 1. Voice-first: the guide speaks by default
 2. Tour must be truly generated (real VisitPlan object)
 3. Tour must auto-start within 5 seconds of generation
-4. Accuracy: never hallucinate, cite sources
+4. Accuracy: every claim grounded with sources and confidence labels
 5. Simple UX: start a tour in under 30 seconds
 
 ## License

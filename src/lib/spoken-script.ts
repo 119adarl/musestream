@@ -1496,7 +1496,12 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
       // No entrance context — fall back to narrative opening + credibility
       const narrativeOpening = generateNarrativeOpening(narrative, museumNameForIntro, language);
       
-      const credibilityIntro = generateCredibilityIntro(museumNameForIntro, language);
+      // Determine credibility tier based on actual data provenance
+      // CRITICAL: Never claim "official database access" when we only have curated data
+      const credibilityTier = provenanceInfo?.source === "museum-verified" ? "api-verified" as const
+        : provenanceInfo?.source === "curated-verified" ? "curated" as const
+        : "curated" as const; // Default to curated (honest middle ground)
+      const credibilityIntro = generateCredibilityIntro(museumNameForIntro, language, credibilityTier);
       const credibilityScript = formatCredibilityIntro(credibilityIntro, language);
       
       arrivalSpoken = `${narrativeOpening}... ${credibilityScript}`;
@@ -2361,7 +2366,7 @@ function generateDeeperContent(
   if (sentences.length <= 2) {
     // If description is short, add some context
     const shortContexts: Record<Language, { created: string; is: string; notice: string }> = {
-      en: { created: "was created", is: "is", notice: "Take your time to notice the details that catch your eye." },
+      en: { created: "was created", is: "is", notice: "Let your eyes trace the surface slowly — there are stories in the smallest choices." },
       es: { created: "fue creado", is: "es", notice: "Tómate tu tiempo para notar los detalles que llamen tu atención." },
       he: { created: "נוצר", is: "הוא", notice: "קח את הזמן שלך לשים לב לפרטים שמושכים את עינך." },
     };

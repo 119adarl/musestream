@@ -78,7 +78,7 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         highlights: [
           {
             title: "The Great Hall",
-            description: "The magnificent entrance hall with its grand columns and domed ceiling, welcoming millions of visitors each year.",
+            description: "The magnificent entrance hall with its grand columns and domed ceiling — one of the most recognized museum entrances in the world.",
           },
         ],
       },
@@ -192,7 +192,7 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
           "*": "Continue through to the Modern and Contemporary Art wing on the 2nd Floor.",
         },
         passByNarration: {
-          impressionist: "Glance to your right as we pass — that room of small Degas bronzes? Those ballerinas were never meant to be exhibited. He made them privately, almost obsessively. They were found in his studio after he died. Keep walking, but remember them.",
+          impressionist: "Glance to your right as we pass — that room of small Degas bronzes? Those ballerinas were originally wax figures, made privately — only one was ever shown in his lifetime. The bronzes were cast after his death, from sculptures found in his studio. Keep walking, but remember them.",
         },
         highlights: [
           {
@@ -217,7 +217,7 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         highlights: [
           {
             title: "Astor Court",
-            description: "A serene Ming-dynasty style scholar's garden, the first permanent cultural exchange between the US and China.",
+            description: "A serene Ming-dynasty style scholar's garden, described by the Met as the first permanent cultural exchange between the United States and the People's Republic of China (installed 1981).",
           },
         ],
       },
@@ -322,7 +322,7 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         walkingOrder: 4,
         adjacentTo: ["american-art", "modern"],
         walkingDirections: {
-          "american-art": "From the American paintings, follow the corridor east. The walls transition from oil canvases to silver-gelatin prints — painting gives way to photography, another American invention.",
+          "american-art": "From the American paintings, follow the corridor east. The walls transition from oil canvases to silver-gelatin prints — painting gives way to photography, a medium that changed how we see the world.",
           "*": "Continue along Level 2 to the Photography galleries.",
         },
         passByNarration: {
@@ -331,7 +331,7 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         highlights: [
           {
             title: "Photography Collection",
-            description: "Over 20,000 photographs spanning the history of the medium from its invention to today.",
+            description: "One of the finest photography collections in the country, spanning the history of the medium from its earliest days to the present.",
           },
         ],
       },
@@ -394,7 +394,7 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         highlights: [
           {
             title: "George Catlin's Indian Gallery",
-            description: "Portraits and scenes documenting Native American cultures of the 1830s.",
+            description: "Paintings of Native American peoples from the 1830s, created by a white American artist. Catlin saw himself as preserving cultures he believed were vanishing — a perspective shaped by his own era's assumptions. These are an outsider's portraits, valuable but incomplete.",
           },
         ],
       },
@@ -474,7 +474,7 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         highlights: [
           {
             title: "Visible Storage",
-            description: "Over 3,300 artworks displayed in open storage, offering a behind-the-scenes museum experience.",
+            description: "Thousands of artworks displayed in open storage, offering a behind-the-scenes museum experience.",
           },
         ],
       },
@@ -484,7 +484,7 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
     id: "louvre",
     name: "Musée du Louvre",
     city: "Paris",
-    character: "is the world's largest and most visited museum — a former royal palace holding 35,000 works spanning from ancient Mesopotamia to 19th-century France.",
+    character: "is the world's largest and most visited art museum — a former royal palace displaying roughly 35,000 works spanning from ancient Mesopotamia to 19th-century France.",
     sections: [
       {
         id: "entrance-pyramid",
@@ -545,8 +545,8 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
           "*": "Make your way to the Sully Wing Ground Floor for the Egyptian Antiquities.",
         },
         passByNarration: {
-          "entrance-pyramid": "On the way in, you'll pass through the medieval Louvre foundations — the actual stone walls of the fortress that Philippe Auguste built in 1190. You're walking through 800-year-old architecture to reach 4,000-year-old art. Let that sink in.",
-          "denon-sculpture": "In the connecting corridor, look down — the mosaic floor beneath your feet is a Roman original, reassembled here tile by tile. Most people step on it without noticing. Now you won't.",
+          "entrance-pyramid": "On the way in, you may pass through the medieval Louvre foundations — remnants of the fortress begun under Philippe Auguste around 1190. You're walking through layers of history just to reach the galleries. Let that sink in.",
+          "denon-sculpture": "In the connecting corridors, keep an eye out for ancient mosaic fragments — the Louvre preserves some Roman originals in this area. Most people walk right past them without noticing.",
         },
         highlights: [
           {
@@ -555,7 +555,7 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
           },
           {
             title: "Seated Scribe",
-            description: "A remarkably lifelike painted limestone statue from the 4th Dynasty, with inlaid crystal eyes that seem to follow you.",
+            description: "A remarkably lifelike painted limestone statue, generally dated to the 4th or 5th Dynasty (c. 2500 BCE), with inlaid crystal eyes that seem to follow you.",
           },
         ],
       },
@@ -572,7 +572,7 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
         },
         passByNarration: {
           "sully-egyptian": "As we cross through Napoleon Hall, look up at the bookshop level — see those Mesopotamian reliefs on the wall? Winged bulls with human faces, from the palace of an Assyrian king. They guarded a throne room 2,700 years ago. Now they guard a gift shop.",
-          "entrance-pyramid": "On the way to Richelieu, we pass through a gallery of Islamic art — gorgeous geometric tilework and calligraphy. The patterns are mathematical, infinitely repeating. It's a completely different philosophy of beauty. We'll save it for another visit.",
+          "entrance-pyramid": "On the way to Richelieu, we pass through a gallery of Islamic art — geometric tilework and calligraphy spanning centuries and many cultures. The patterns are mathematical, infinitely repeating. Worth a dedicated visit of its own.",
         },
         highlights: [
           {
@@ -627,7 +627,7 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
           "*": "Walk through to the Grande Galerie in the Denon Wing, Level 1, for Italian Paintings.",
         },
         passByNarration: {
-          "denon-french": "As we enter the Grande Galerie, look at the ceiling — that's not painted plaster, it's gilded woodwork from the original palace. And the paintings on either side aren't arranged by date but by dialogue. The curators placed them so they'd talk to each other across the corridor.",
+          "denon-french": "As we enter the Grande Galerie, look up at the ceiling — the elaborate decoration is part of the Louvre's palace history, layer upon layer of restoration and ornamentation. And notice how the paintings on either side seem to be in conversation — the arrangement invites comparisons across the corridor.",
         },
         highlights: [
           {
@@ -658,6 +658,174 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
           {
             title: "The Regent Diamond",
             description: "A 140-carat diamond discovered in India in 1698, once worn by Louis XV and Napoleon. One of the most famous diamonds in the world.",
+          },
+        ],
+      },
+    ],
+  },
+  rijksmuseum: {
+    id: "rijksmuseum",
+    name: "Rijksmuseum",
+    city: "Amsterdam",
+    character: "is the national museum of the Netherlands — eight centuries of Dutch art and history, anchored by the world's greatest collection of Golden Age paintings, with Rembrandt's monumental Night Watch at its heart.",
+    sections: [
+      {
+        id: "entrance-atrium",
+        name: "The Great Hall & Entrance Passage",
+        floor: "Ground Floor",
+        isEntrance: true,
+        walkingOrder: 0,
+        adjacentTo: ["gallery-of-honour-approach"],
+        walkingDirections: { "*": "You're in the Great Hall under the soaring arched ceiling. The main galleries are straight ahead and above you." },
+        highlights: [
+          {
+            title: "The Great Hall",
+            description: "Pierre Cuypers' cathedral-like entrance hall, restored to its 1885 grandeur during the decade-long renovation completed in 2013. The stained-glass windows and painted vaults set the tone for what's ahead.",
+          },
+        ],
+      },
+      {
+        id: "special-collections",
+        name: "Special Collections — Asiatic Art & Maritime",
+        floor: "Ground Floor",
+        walkingOrder: 1,
+        adjacentTo: ["entrance-atrium", "gallery-of-honour-approach"],
+        walkingDirections: {
+          "entrance-atrium": "From the Great Hall, take the ground-floor galleries to the left. The space shifts from European grandeur to objects from across the Dutch trading world — porcelain, ship models, and souvenirs of a seafaring empire.",
+          "*": "Head to the ground floor galleries for Special Collections.",
+        },
+        passByNarration: {
+          "entrance-atrium": "On the way, you'll pass the Rijksmuseum Library — look through the glass at one of the most beautiful reading rooms in Europe. Keep walking, but it's worth a moment.",
+        },
+        highlights: [
+          {
+            title: "Ship Models Collection",
+            description: "Intricately detailed scale models of Dutch East India Company vessels, some over three hundred years old — built by the same craftsmen who designed the real ships.",
+          },
+          {
+            title: "Delftware Collection",
+            description: "Blue and white pottery that defined Dutch decorative arts. These pieces traveled the world as luxury goods during the Golden Age.",
+          },
+        ],
+      },
+      {
+        id: "gallery-of-honour-approach",
+        name: "Dutch Golden Age — Early Rooms",
+        floor: "Floor 2",
+        walkingOrder: 2,
+        adjacentTo: ["special-collections", "gallery-of-honour"],
+        walkingDirections: {
+          "special-collections": "Take the staircase up to Floor 2 and enter the Eregalerij approach rooms. The walls fill with seventeenth-century faces — guild portraits, merchants, scholars. The Golden Age begins here.",
+          "entrance-atrium": "Head upstairs to Floor 2. The Dutch Golden Age galleries are the heart of the museum — follow the signs to the Gallery of Honour.",
+          "*": "Make your way to Floor 2 for the Dutch Golden Age galleries.",
+        },
+        passByNarration: {
+          "special-collections": "On the stairs, look at the decorative tile panels along the walls — they tell stories from Dutch history, designed by Cuypers as part of the original building. The museum itself is an exhibit.",
+        },
+        highlights: [
+          {
+            title: "The Merry Drinker",
+            description: "Frans Hals captured this figure mid-laugh with loose, almost modern brushstrokes. His technique was centuries ahead of its time — the Impressionists studied him closely.",
+          },
+          {
+            title: "The Threatened Swan",
+            description: "Jan Asselijn's large, dramatic painting of a swan defending its nest. Popularly interpreted as an allegory of Dutch resistance, it has hung in the Rijksmuseum since 1800.",
+          },
+        ],
+      },
+      {
+        id: "gallery-of-honour",
+        name: "Gallery of Honour",
+        floor: "Floor 2",
+        walkingOrder: 3,
+        adjacentTo: ["gallery-of-honour-approach", "night-watch-gallery", "vermeer-rooms"],
+        walkingDirections: {
+          "gallery-of-honour-approach": "Continue straight through the double doors into the Gallery of Honour — the long central axis of the museum. The floor stretches ahead of you, lined on both sides with masterworks. At the far end, through the final archway, the Night Watch waits.",
+          "*": "Walk the length of the Gallery of Honour on Floor 2.",
+        },
+        passByNarration: {
+          "gallery-of-honour-approach": "As we enter, notice the symmetry — Cuypers designed this gallery as a processional route leading to a climax. The paintings get larger and more dramatic as you approach the end. The architecture tells a story.",
+        },
+        highlights: [
+          {
+            title: "The Jewish Bride",
+            description: "Rembrandt's late masterpiece — a tender portrait of a couple whose identity remains debated. Van Gogh stood before it and said he would give ten years of his life to sit in front of it for a fortnight.",
+            isFamous: true,
+          },
+          {
+            title: "Self-Portrait as the Apostle Paul",
+            description: "One of Rembrandt's final self-portraits, painted in 1661. He gazes directly at you — aging, unflinching, still working. The honesty is extraordinary.",
+          },
+        ],
+      },
+      {
+        id: "vermeer-rooms",
+        name: "Vermeer & Intimate Genre Scenes",
+        floor: "Floor 2",
+        walkingOrder: 4,
+        adjacentTo: ["gallery-of-honour", "night-watch-gallery"],
+        walkingDirections: {
+          "gallery-of-honour": "Turn into the side galleries off the Gallery of Honour. The scale changes immediately — from Rembrandt's grand canvases to Vermeer's small, luminous worlds. These rooms are quieter. Step closer.",
+          "*": "Find the Vermeer rooms off the Gallery of Honour on Floor 2.",
+        },
+        passByNarration: {
+          "gallery-of-honour": "As we step aside from the main axis, the crowd thins. Vermeer's paintings demand closeness — they're small, and the light only reveals itself when you're inches away. Slow down here.",
+        },
+        highlights: [
+          {
+            title: "The Milkmaid",
+            description: "Vermeer's iconic painting of a kitchen maid pouring milk — a scene of quiet concentration rendered with extraordinary light. The bread, the basket, the blue apron — every detail is a meditation on the beauty of ordinary life.",
+            isFamous: true,
+          },
+          {
+            title: "Woman Reading a Letter",
+            description: "A woman in blue stands absorbed in a letter by a window. The light falls on her face, the map behind her hints at distance and longing. Vermeer tells an entire story without a single word.",
+          },
+        ],
+      },
+      {
+        id: "night-watch-gallery",
+        name: "The Night Watch Gallery",
+        floor: "Floor 2",
+        walkingOrder: 5,
+        adjacentTo: ["gallery-of-honour", "vermeer-rooms", "nineteenth-century"],
+        walkingDirections: {
+          "vermeer-rooms": "Return to the Gallery of Honour and continue to the far end. The final archway frames the painting before you enter the room. This is the moment the museum was designed for.",
+          "gallery-of-honour": "Walk to the end of the Gallery of Honour. Through the last archway, in its own dedicated space, is the painting this building was designed around.",
+          "*": "Head to the Night Watch Gallery at the end of the Gallery of Honour, Floor 2.",
+        },
+        passByNarration: {
+          "vermeer-rooms": "Coming back to the main gallery, notice how the scale ramps up again. The Rijksmuseum is orchestrated like a symphony — the Vermeer rooms were a quiet interlude, and now the volume rises for the finale.",
+        },
+        highlights: [
+          {
+            title: "The Night Watch",
+            description: "Rembrandt van Rijn's enormous 1642 militia painting — not actually a night scene at all, but darkened by centuries of varnish. Captain Frans Banning Cocq leads his men into light and motion. It is the most important painting in the Netherlands and the reason this museum exists in its current form.",
+            isFamous: true,
+          },
+        ],
+      },
+      {
+        id: "nineteenth-century",
+        name: "19th Century — Van Gogh to Breitner",
+        floor: "Floor 1",
+        walkingOrder: 6,
+        adjacentTo: ["night-watch-gallery"],
+        walkingDirections: {
+          "night-watch-gallery": "From the Night Watch, take the staircase down one level to Floor 1. The world shifts forward two centuries — from Rembrandt's Amsterdam to the age of photography, Impressionism, and early modern life.",
+          "*": "Descend to Floor 1 for the 19th Century galleries.",
+        },
+        passByNarration: {
+          "night-watch-gallery": "On the way down, the transition is deliberate — you're leaving the Golden Age behind and entering a Netherlands shaped by revolution, industrialization, and new ways of seeing. The paintings get brighter, looser, more restless.",
+        },
+        highlights: [
+          {
+            title: "Self-Portrait (Van Gogh)",
+            description: "Vincent van Gogh painted this in Paris in 1887, using the Pointillist technique he was experimenting with. The swirling brushstrokes around his face would become his signature style.",
+          },
+          {
+            title: "Girl in a White Kimono",
+            description: "George Hendrik Breitner's striking portrait of a woman in Japanese dress — part of a series reflecting Amsterdam's fascination with Japanese art and culture in the late nineteenth century.",
           },
         ],
       },
@@ -701,7 +869,8 @@ const FAMOUS_ARTWORK_TITLES: string[] = [
   "the garden of earthly delights",
   // British Museum
   "rosetta stone",
-  "elgin marbles",
+  "parthenon sculptures", // Known historically as "Elgin Marbles" — use the neutral name
+  "elgin marbles", // Keep for backward compat matching
   // Rijksmuseum
   "the night watch",
   "the milkmaid",

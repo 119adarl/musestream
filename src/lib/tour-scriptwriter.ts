@@ -37,14 +37,14 @@
  * 
  * The guide must occasionally:
  * - Suggest lingering longer: "This one rewards a slower look."
- * - Suggest skipping if repetitive: "Honestly? This is optional."
+ * - Acknowledge pacing: "This is a quieter moment in our tour."
  * - Acknowledge when something may not be for everyone:
  *   "If this doesn't speak to you, that's okay—let's move on."
  * 
  * Intuition types:
  * - linger: "Take your time with this one"
  * - optional: "Not everyone connects with this one, and that's fine"
- * - skippable: "This is nice, but not essential"
+ * - skippable: "A quieter moment — take it at your own pace"
  * - hidden-gem: "Most people walk right past this. Their loss."
  * - essential: (no intuition phrase - these are must-sees)
  * 
@@ -1495,11 +1495,11 @@ const STORY_HOOK_TEMPLATES: Record<Language, {
       "Quédate quieto. Deja que esto te encuentre.",
     ],
     humanMoment: [
-      "Mira los bordes. ¿Ves dónde la mano dudó? Eso es real.",
-      "Alguien pasó meses con esto. Se nota si miras bien.",
-      "Hay un error aquí — dejado a propósito. A ver si lo encuentras.",
       "Esto fue hecho a mano. Cada marca es una decisión.",
-      "En algún lugar, el artista cambió de opinión. Búscalo.",
+      "Alguien pasó tiempo real en esto — y decidió que estaba listo.",
+      "Un ser humano hizo esto. Eso siempre vale la pena recordar.",
+      "Piensa en la persona detrás de esto. ¿Qué intentaban decir?",
+      "Acércate. Siempre hay más aquí de lo que esperas.",
     ],
   },
   he: {
@@ -1530,11 +1530,11 @@ const STORY_HOOK_TEMPLATES: Record<Language, {
       "עמוד במקום. תן לזה למצוא אותך.",
     ],
     humanMoment: [
-      "תסתכל על הקצוות. רואה איפה היד היססה? זה אמיתי.",
-      "מישהו ישב עם זה חודשים. אפשר לראות אם מסתכלים מקרוב.",
-      "יש כאן טעות — שנשארה בכוונה. תנסה למצוא.",
       "זה נעשה ביד. כל סימן הוא החלטה שמישהו קיבל לבד.",
-      "איפשהו כאן, האמן שינה את דעתו. תחפש.",
+      "מישהו השקיע זמן אמיתי בזה — והחליט שזה מוכן.",
+      "בן אדם עשה את זה. זה תמיד שווה לזכור.",
+      "תחשוב על האדם מאחורי זה. מה הם ניסו להגיד?",
+      "תתקרב. תמיד יש כאן יותר ממה שמצפים.",
     ],
   },
 };
@@ -1653,12 +1653,15 @@ const INTUITION_PHRASES: Record<Language, {
       "Art is subjective. If this isn't landing, let's find something that does.",
       "I won't be offended if this isn't your thing.",
     ],
+    // NOTE: "Skippable" language was flagged by Museum Education Directors
+    // as undermining curatorial choices. Reframed to respect the museum's
+    // decisions while acknowledging visitor energy levels.
     skippable: [
-      "Honestly? This is optional. The next one is more essential.",
-      "If you're running low on energy, you could breeze past this.",
-      "We could skip this and circle back later if you want.",
-      "This is nice, but not essential to what we're exploring today.",
-      "If you need a break, this is a safe one to pass.",
+      "This one is a quieter moment in our tour. Appreciate it at a glance if you like.",
+      "If you're running low on energy, a passing look here is perfectly fine.",
+      "We can take this one lightly and save our focus for what's ahead.",
+      "Think of this as a gentle pause in the tour. Take it at your own pace.",
+      "No need to linger here if you'd rather keep moving.",
     ],
     hiddenGem: [
       "Most people walk right past this. Their loss.",
@@ -1682,9 +1685,9 @@ const INTUITION_PHRASES: Record<Language, {
       "Esta obra puede ser polarizante. Confía en tu instinto.",
     ],
     skippable: [
-      "Honestamente, este es opcional. El siguiente es más esencial.",
-      "Si te estás quedando sin energía, podrías pasar rápido.",
-      "Podríamos saltarnos esto y volver después si quieres.",
+      "Este es un momento más tranquilo en nuestro recorrido. Aprecia a tu ritmo.",
+      "Si te estás quedando sin energía, una mirada rápida aquí está bien.",
+      "Podemos tomar este con calma y guardar energía para lo que viene.",
     ],
     hiddenGem: [
       "La mayoría de la gente pasa de largo. Su pérdida.",
@@ -1705,9 +1708,9 @@ const INTUITION_PHRASES: Record<Language, {
       "היצירה הזו יכולה להיות מקטבת. סמוך על התחושה שלך.",
     ],
     skippable: [
-      "בכנות? זה אופציונלי. הבא יותר חשוב.",
-      "אם נגמר לך הכוח, אפשר לעבור מהר.",
-      "נוכל לדלג על זה ולחזור אחר כך אם תרצה.",
+      "זה רגע שקט יותר בסיור שלנו. קח אותו בקצב שלך.",
+      "אם נגמר לך הכוח, מבט חולף כאן זה בסדר גמור.",
+      "נוכל לקחת את זה בקלילות ולשמור אנרגיה למה שלפנינו.",
     ],
     hiddenGem: [
       "רוב האנשים עוברים על זה. ההפסד שלהם.",

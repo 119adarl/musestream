@@ -2350,9 +2350,9 @@ function generateForwardTransition(
 
 function generatePromise(theme: TourTheme, stopCount: number, language: Language): string {
   const templates: Record<Language, string> = {
-    en: `Over the next ${stopCount} stops, we'll explore ${theme.name.en} — and by the end, you'll see this museum in a whole new way.`,
-    es: `Durante las próximas ${stopCount} paradas, exploraremos ${theme.name.es} — y al final, verás este museo de una manera completamente nueva.`,
-    he: `במהלך ${stopCount} התחנות הבאות, נחקור את ${theme.name.he} — ובסוף, תראה את המוזיאון הזה באופן חדש לגמרי.`,
+    en: `Over the next ${stopCount} stops, we'll explore ${theme.name.en} — and by the end, you'll see this museum in a whole new way. If at any point you want to change direction, skip ahead, or dive deeper into something, just ask. This is your tour — I'm here to follow your lead.`,
+    es: `Durante las próximas ${stopCount} paradas, exploraremos ${theme.name.es} — y al final, verás este museo de una manera completamente nueva. Si en algún momento quieres cambiar de dirección, adelantarte o profundizar en algo, solo pregunta. Este es tu tour — estoy aquí para seguir tu ritmo.`,
+    he: `במהלך ${stopCount} התחנות הבאות, נחקור את ${theme.name.he} — ובסוף, תראה את המוזיאון הזה באופן חדש לגמרי. אם בכל שלב תרצה לשנות כיוון, לדלג קדימה, או להתעמק במשהו, פשוט תשאל. זה הסיור שלך — אני כאן ללכת איתך.`,
   };
   
   return templates[language];

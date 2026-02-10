@@ -664,7 +664,7 @@ export function assessMuseumCoverage(museumId: string): MuseumCoverageStatus {
     return {
       tier: "partial",
       canGenerateTour: true,
-      userMessage: `This museum has a curated profile. Tours are supported, though some current exhibit details may not be reflected.`,
+      userMessage: `This museum has a curated profile with gallery layouts and key artworks based on verified art historical sources. We can guide you through the permanent collection, but we can't confirm real-time exhibit availability — some works may be on loan, in restoration, or temporarily moved. The guide will let you know when it's uncertain about something.`,
       availableSources,
       missingSources,
     };

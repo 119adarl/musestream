@@ -25,6 +25,10 @@ export interface VisitHours {
   closedDays: string[];
   /** Holiday or special-schedule notes */
   notes?: string;
+  /** ISO date when this data was last verified against the official source */
+  lastVerified?: string;
+  /** URL of the official source for these hours */
+  sourceUrl?: string;
 }
 
 export interface TicketInfo {
@@ -38,6 +42,10 @@ export interface TicketInfo {
   purchaseMethod: string;
   /** Practical tip (e.g. "Buy online to skip the line") */
   tip?: string;
+  /** ISO date when this pricing was last verified against the official source */
+  lastVerified?: string;
+  /** URL of the official source for pricing */
+  sourceUrl?: string;
 }
 
 export interface Amenity {
@@ -109,6 +117,13 @@ export interface PreVisitPlan {
   timeRoutes: TimeBasedRoute[];
   /** Quick practical tips */
   tips: Record<Language, string[]>;
+  /** URL to the museum's official website for verification */
+  officialWebsite?: string;
+  /**
+   * Freshness disclaimer — MUST be displayed alongside hours/prices.
+   * Format: "Hours and prices last verified {date}. Always confirm at the museum's official website."
+   */
+  freshnessDisclaimer: Record<Language, string>;
 }
 
 // ─── Museum-specific data ────────────────────────────────────────────────────
@@ -117,64 +132,86 @@ const MUSEUM_HOURS: Record<string, VisitHours> = {
   met: {
     standard: "10:00 AM – 5:00 PM",
     lateNight: "Fridays & Saturdays: 10:00 AM – 9:00 PM",
-    closedDays: ["Wednesdays"],
+    closedDays: ["Mondays"],
     notes: "Recommended-admission pricing for NY residents",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.metmuseum.org/visit/plan-your-visit",
   },
   louvre: {
     standard: "9:00 AM – 6:00 PM",
     lateNight: "Wednesdays & Fridays: 9:00 AM – 9:45 PM",
     closedDays: ["Tuesdays"],
     notes: "Last entry 1 hour before closing",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.louvre.fr/en/visit",
   },
   "british-museum": {
     standard: "10:00 AM – 5:00 PM",
     lateNight: "Fridays: 10:00 AM – 8:30 PM",
     closedDays: [],
     notes: "Free admission to the permanent collection",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.britishmuseum.org/visit",
   },
   aic: {
     standard: "11:00 AM – 5:00 PM",
     lateNight: "Thursdays: 11:00 AM – 8:00 PM",
     closedDays: ["Tuesdays", "Wednesdays"],
     notes: "Illinois residents: free select evenings",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.artic.edu/visit",
   },
   moma: {
     standard: "10:30 AM – 5:30 PM",
     closedDays: ["Tuesdays"],
     notes: "Free for NYC residents via IDNYC program",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.moma.org/visit",
   },
   uffizi: {
     standard: "8:15 AM – 6:50 PM",
     closedDays: ["Mondays"],
     notes: "Last entry 1 hour before closing. Book in advance — lines can exceed 2 hours.",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.uffizi.it/en/tickets",
   },
   rijksmuseum: {
     standard: "9:00 AM – 5:00 PM",
     closedDays: [],
     notes: "Open 365 days a year",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.rijksmuseum.nl/en/tickets",
   },
   prado: {
     standard: "10:00 AM – 8:00 PM",
     closedDays: [],
     notes: "Free entry Mon–Sat 6:00–8:00 PM and Sun 5:00–7:00 PM",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.museodelprado.es/en/visit-the-museum",
   },
   "national-gallery": {
     standard: "10:00 AM – 6:00 PM",
     lateNight: "Fridays: 10:00 AM – 9:00 PM",
     closedDays: [],
     notes: "Free admission to the permanent collection",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.nationalgallery.org.uk/visiting",
   },
   "tokyo-national-museum": {
     standard: "9:30 AM – 5:00 PM",
     lateNight: "Fridays & Saturdays: 9:30 AM – 9:00 PM",
     closedDays: ["Mondays"],
     notes: "If Monday is a national holiday, open Monday, closed Tuesday instead",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.tnm.jp/en",
   },
   "israel-museum": {
     standard: "10:00 AM – 5:00 PM",
     lateNight: "Tuesdays: 4:00 PM – 9:00 PM",
     closedDays: ["Saturdays"],
     notes: "Free for children under 17",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.imj.org.il/en",
   },
 };
 
@@ -185,6 +222,8 @@ const MUSEUM_TICKETS: Record<string, TicketInfo> = {
     freeWindows: ["NY/NJ/CT residents: pay what you wish"],
     purchaseMethod: "Both",
     tip: "Buy online to skip the ticket desk — go directly to security.",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.metmuseum.org/visit/plan-your-visit",
   },
   louvre: {
     adultPrice: "€22",
@@ -192,12 +231,16 @@ const MUSEUM_TICKETS: Record<string, TicketInfo> = {
     freeWindows: ["July 14 (Bastille Day): Free"],
     purchaseMethod: "Online recommended",
     tip: "Book a timed-entry ticket online — the Pyramid line can exceed 90 minutes.",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.louvre.fr/en/visit",
   },
   "british-museum": {
     adultPrice: "Free",
     discounts: ["Free for everyone — donations appreciated"],
     purchaseMethod: "No ticket needed",
     tip: "Special exhibitions may require a separate ticket. Book ahead for popular ones.",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.britishmuseum.org/visit",
   },
   aic: {
     adultPrice: "$35",
@@ -205,6 +248,8 @@ const MUSEUM_TICKETS: Record<string, TicketInfo> = {
     freeWindows: ["Illinois residents: Free on select Thursdays"],
     purchaseMethod: "Both",
     tip: "The second floor has the greatest density of masterpieces — plan your energy.",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.artic.edu/visit",
   },
   moma: {
     adultPrice: "$25",
@@ -212,6 +257,8 @@ const MUSEUM_TICKETS: Record<string, TicketInfo> = {
     freeWindows: ["First Friday 4–8 PM: Free", "IDNYC: Free anytime"],
     purchaseMethod: "Both",
     tip: "UNIQLO Free Friday Nights are crowded but energetic — arrive early.",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.moma.org/visit",
   },
   uffizi: {
     adultPrice: "€25",
@@ -219,12 +266,16 @@ const MUSEUM_TICKETS: Record<string, TicketInfo> = {
     freeWindows: ["1st Sunday of month: Free (Oct–Mar)"],
     purchaseMethod: "Online strongly recommended",
     tip: "Skip-the-line tickets are essential in high season. Visit after 3 PM for smaller crowds.",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.uffizi.it/en/tickets",
   },
   rijksmuseum: {
     adultPrice: "€22.50",
     discounts: ["Under 18: Free", "Museumkaart holders: Free"],
     purchaseMethod: "Online recommended",
     tip: "Arrive before 10 AM or after 3 PM for a calmer experience at The Night Watch.",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.rijksmuseum.nl/en/tickets",
   },
   prado: {
     adultPrice: "€15",
@@ -232,18 +283,24 @@ const MUSEUM_TICKETS: Record<string, TicketInfo> = {
     freeWindows: ["Mon–Sat 6:00–8:00 PM: Free", "Sundays 5:00–7:00 PM: Free"],
     purchaseMethod: "Both",
     tip: "The free evening hours are wonderful but crowded. Morning is best for Las Meninas.",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.museodelprado.es/en/visit-the-museum",
   },
   "national-gallery": {
     adultPrice: "Free",
     discounts: ["Free for everyone"],
     purchaseMethod: "No ticket needed",
     tip: "Pick up a free map at the entrance and start in the Sainsbury Wing for chronological flow.",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.nationalgallery.org.uk/visiting",
   },
   "tokyo-national-museum": {
     adultPrice: "¥1,000",
     discounts: ["University students: ¥500", "Under 18: Free", "Over 70: Free"],
     purchaseMethod: "Both",
     tip: "The Honkan (main building) has the best overview of Japanese art history.",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.tnm.jp/en",
   },
   "israel-museum": {
     adultPrice: "₪54",
@@ -251,6 +308,8 @@ const MUSEUM_TICKETS: Record<string, TicketInfo> = {
     freeWindows: ["Tuesdays 4–9 PM: Discounted"],
     purchaseMethod: "Both",
     tip: "Start at the Shrine of the Book — it's the most iconic experience and sets the tone.",
+    lastVerified: "2026-02-09",
+    sourceUrl: "https://www.imj.org.il/en",
   },
 };
 
@@ -592,23 +651,55 @@ export function buildPreVisitPlan(museumId: string): PreVisitPlan | null {
   const profile = MUSEUM_PROFILES[museumId];
   if (!profile) return null;
 
+  const hours = MUSEUM_HOURS[museumId] || {
+    standard: "Check museum website",
+    closedDays: [],
+    notes: "Hours may vary — verify before your visit",
+  };
+  const tickets = MUSEUM_TICKETS[museumId] || {
+    adultPrice: "Check museum website",
+    discounts: [],
+    purchaseMethod: "Check museum website",
+  };
+
+  // Build freshness disclaimer from verification dates
+  const verifiedDate = hours.lastVerified || tickets.lastVerified;
+  const websiteUrl = profile.website || hours.sourceUrl || tickets.sourceUrl || "";
+  const websiteDomain = websiteUrl ? new URL(websiteUrl).hostname.replace(/^www\./, "") : "the museum's website";
+  const freshnessDisclaimer = buildFreshnessDisclaimer(verifiedDate, websiteDomain);
+
   return {
     museumId,
     museumName: profile.shortName || profile.name,
-    hours: MUSEUM_HOURS[museumId] || {
-      standard: "Check museum website",
-      closedDays: [],
-      notes: "Hours may vary — verify before your visit",
-    },
-    tickets: MUSEUM_TICKETS[museumId] || {
-      adultPrice: "Check museum website",
-      discounts: [],
-      purchaseMethod: "Check museum website",
-    },
+    hours,
+    tickets,
     amenities: MUSEUM_AMENITIES[museumId] || getDefaultAmenities(),
     themeSuggestions: buildThemeSuggestions(museumId),
     timeRoutes: buildTimeRoutes(museumId),
     tips: MUSEUM_TIPS[museumId] || getDefaultTips(),
+    officialWebsite: websiteUrl || undefined,
+    freshnessDisclaimer,
+  };
+}
+
+/**
+ * Build a localized freshness disclaimer for hours and prices.
+ */
+function buildFreshnessDisclaimer(
+  verifiedDate: string | undefined,
+  websiteDomain: string,
+): Record<Language, string> {
+  if (verifiedDate) {
+    return {
+      en: `Hours and prices last verified ${verifiedDate}. Always confirm at ${websiteDomain} before your visit.`,
+      es: `Horarios y precios verificados por última vez el ${verifiedDate}. Confirma siempre en ${websiteDomain} antes de tu visita.`,
+      he: `שעות ומחירים אומתו לאחרונה ב-${verifiedDate}. תמיד אשרו ב-${websiteDomain} לפני הביקור.`,
+    };
+  }
+  return {
+    en: `Hours and prices may change. Always verify at ${websiteDomain} before your visit.`,
+    es: `Los horarios y precios pueden cambiar. Verifica siempre en ${websiteDomain} antes de tu visita.`,
+    he: `שעות ומחירים עשויים להשתנות. בדקו תמיד ב-${websiteDomain} לפני הביקור.`,
   };
 }
 
