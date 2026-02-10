@@ -634,6 +634,131 @@ export function detectTextbookStyle(text: string): TextbookDetection {
 }
 
 // ---------------------------------------------------------------------------
+// Cognitive load regulation
+// ---------------------------------------------------------------------------
+//
+// When a stop's concept density is high (≥ 3), the narration adapts:
+//   1. REDUCE TERMINOLOGY — replace domain jargon with everyday words
+//   2. INCREASE METAPHOR  — inject the planner's metaphor suggestion
+//   3. SHORTEN SENTENCES  — break complex syntax even further
+//   4. ADD VISUAL ANCHOR  — point the visitor's eyes at something concrete
+//   5. SLOW PACING        — insert extra pauses between ideas
+//
+// These adjustments are driven by the CognitiveLoadProfile attached to
+// each PlannedStop.  The scriptwriter consults the profile during text
+// generation and applies the prescribed adjustments automatically.
+// ---------------------------------------------------------------------------
+
+import type { CognitiveAdjustment, CognitiveLoadProfile } from "@/types/tour";
+
+/**
+ * Domain-specific terminology → everyday language.
+ * Applied when "reduce-terminology" is in the adjustment list.
+ */
+const TERMINOLOGY_SIMPLIFICATIONS: [RegExp, string][] = [
+  [/\bchiaroscuro\b/gi,         "the play of light and shadow"],
+  [/\btrompe[\s-]l['']oeil\b/gi, "a trick of the eye"],
+  [/\bimpasto\b/gi,             "thick, textured paint"],
+  [/\bsfumato\b/gi,             "soft, smoky shading"],
+  [/\bgouache\b/gi,             "opaque watercolour"],
+  [/\btempera\b/gi,             "egg-based paint"],
+  [/\bfresco\b/gi,              "painting done on fresh plaster"],
+  [/\bpointillism\b/gi,         "tiny dots of colour"],
+  [/\bfauvism\b/gi,             "bold, wild colour"],
+  [/\bcubism\b/gi,              "fractured shapes and angles"],
+  [/\bsurrealism\b/gi,          "dreamlike imagery"],
+  [/\bbaroque\b/gi,             "dramatic, ornate style"],
+  [/\bneoclassical\b/gi,        "the revival of classical ideals"],
+  [/\bmannerism\b/gi,           "elegant exaggeration"],
+  [/\bcaravaggio-?esque\b/gi,   "dramatically lit"],
+  [/\btenebrism\b/gi,           "deep, dramatic darkness"],
+  [/\bprovenance\b/gi,          "ownership history"],
+  [/\biconography\b/gi,         "symbolic meaning"],
+  [/\bperipatetic\b/gi,         "wandering"],
+  [/\bpolyptych\b/gi,           "multi-panel work"],
+  [/\bdiptych\b/gi,             "two-panel piece"],
+  [/\btriptych\b/gi,            "three-panel piece"],
+  [/\bpentimento\b/gi,          "traces of earlier painting beneath"],
+  [/\bglaze\b/gi,               "a thin, translucent layer of paint"],
+  [/\bcomposition\b(?!\s+of)/gi,"the arrangement"],
+  [/\bcontrapposto\b/gi,        "a relaxed, weight-shifted pose"],
+  [/\btondo\b/gi,               "circular painting"],
+  [/\bpredella\b/gi,            "the small panel at the bottom"],
+];
+
+/**
+ * Replace domain jargon with everyday language.
+ */
+function reduceTerminology(text: string): string {
+  let result = text;
+  for (const [pattern, replacement] of TERMINOLOGY_SIMPLIFICATIONS) {
+    result = result.replace(pattern, replacement);
+  }
+  return result;
+}
+
+/**
+ * Inject a metaphor suggestion into narration text.
+ * Placed after the first sentence to ground abstract concepts early.
+ */
+function injectMetaphor(text: string, metaphor: string): string {
+  if (!metaphor || metaphor.length < 5) return text;
+
+  // Insert after the first sentence boundary
+  const firstEnd = text.search(/[.!?]\s/);
+  if (firstEnd === -1) return `${text} ${metaphor}`;
+
+  const insertAt = firstEnd + 1;
+  return `${text.slice(0, insertAt)} ${metaphor}${text.slice(insertAt)}`;
+}
+
+/**
+ * Apply cognitive load adjustments to a text block.
+ *
+ * Called by the scriptwriter when generating narration for concept-heavy
+ * stops (conceptDensity ≥ 3).  The adjustments list comes from the
+ * CognitiveLoadProfile assigned during planning.
+ */
+export function applyCognitiveLoadAdjustments(
+  text: string,
+  profile: CognitiveLoadProfile,
+): string {
+  if (!profile || profile.conceptDensity < 3) return text;
+
+  let result = text;
+
+  for (const adj of profile.adjustments) {
+    switch (adj) {
+      case "reduce-terminology":
+        result = reduceTerminology(result);
+        break;
+
+      case "increase-metaphor":
+        if (profile.metaphorSuggestion) {
+          result = injectMetaphor(result, profile.metaphorSuggestion);
+        }
+        break;
+
+      case "shorten-sentences":
+        // Tighten the cap further for heavy stops
+        result = shortenSentences(result);
+        break;
+
+      case "add-visual-anchor":
+        // Visual anchoring is handled at the SSML level (spatial phrases)
+        // — no text change needed here.
+        break;
+
+      case "slow-pacing":
+        // Pacing is handled at the SSML prosody level.
+        break;
+    }
+  }
+
+  return result;
+}
+
+// ---------------------------------------------------------------------------
 // Master naturalizer
 // ---------------------------------------------------------------------------
 
@@ -1795,13 +1920,27 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   // ══════════════════════════════════════════════════════════════════════════
   const layeredContent = generateLayeredContent(stop, language);
   const { surface, human } = stop.meaningLayers;
-  const surfaceText = layeredContent.mainScript.split(human.text)[0]?.trim() || surface.text;
-  const humanText = human.text;
+  let surfaceText = layeredContent.mainScript.split(human.text)[0]?.trim() || surface.text;
+  let humanText = human.text;
+
+  // ── Cognitive load regulation ──────────────────────────────────────────
+  // If the stop is concept-heavy, simplify terminology and inject metaphors
+  // BEFORE the text enters the SSML enrichment pipeline.
+  const cogProfile = stop.cognitiveLoadProfile;
+  const isConceptHeavy = cogProfile && cogProfile.conceptDensity >= 3;
+  if (isConceptHeavy) {
+    surfaceText = applyCognitiveLoadAdjustments(surfaceText, cogProfile);
+    humanText = applyCognitiveLoadAdjustments(humanText, cogProfile);
+  }
 
   // Surface layer — measured delivery with a breathing pause before the turn
+  // Concept-heavy stops get slower pacing to let ideas land.
+  const surfaceRate = isConceptHeavy && cogProfile.adjustments.includes("slow-pacing")
+    ? "92%"
+    : "98%";
   acts.push(buildAct(
     surfaceText,
-    `<prosody rate="98%">${enrichSSML(surfaceText)}</prosody>` + breathPause(),
+    `<prosody rate="${surfaceRate}">${enrichSSML(surfaceText)}</prosody>` + breathPause(),
   ));
 
   // Human layer — slower, emotion-coloured, with a dramatic beat after
