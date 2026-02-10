@@ -9319,7 +9319,7 @@ function generateOrientation(
   const teaser1 = buildTeaser(teaserSources[0]);
   const teaser2 = teaserSources.length >= 2
     ? buildTeaser(teaserSources[1])
-    : "And there's something here most visitors walk right past. I'll make sure you don't.";
+    : "There's also something here that's easy to walk past. I'll point it out when we get there.";
 
   return { museumPosition, storyPreview, teaser1, teaser2 };
 }
@@ -9330,21 +9330,22 @@ function generateOrientation(
  * falls back to vivid detail + human connection.
  */
 function buildTeaser(stop: PlannedStop): string {
-  // Best source: the conflict/twist (the most surprising element)
+  // Teasers should be understated, not clickbait. A real guide doesn't
+  // promise revelations — they just start walking and let the art speak.
   if (stop.narrativeBeats?.conflict?.text) {
     const conflict = stop.narrativeBeats.conflict;
     switch (conflict.type) {
       case "contradiction":
       case "irony":
-        return `Watch for a moment of irony that will make you rethink everything you assumed.`;
+        return `There's an interesting contradiction in one of the pieces. I'll point it out.`;
       case "debate":
-        return `There's a debate that scholars still haven't settled — and you'll see why.`;
+        return `One of these has a story that people still disagree about.`;
       case "surprise":
-        return `One piece has a hidden detail that changes how you read everything around it.`;
+        return `There's a detail in one piece that's easy to miss. I'll make sure you see it.`;
       case "unresolved-mystery":
-        return `We'll encounter a mystery that no one has been able to solve.`;
+        return `One of these still has an open question. Nobody's sure of the answer.`;
       case "personal-cost":
-        return `You'll hear about a sacrifice that makes this piece mean something very different.`;
+        return `There's a personal story behind one of these that changes how you see it.`;
       default:
         break;
     }
@@ -9352,7 +9353,7 @@ function buildTeaser(stop: PlannedStop): string {
 
   // Fallback: hook type
   if (stop.narrativeBeats?.hook) {
-    return `Keep your eyes open — there's a story here that starts before you even see the object.`;
+    return `There's a good story waiting at the first stop. Let's go see it.`;
   }
 
   // Last resort: vivid detail

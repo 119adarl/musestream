@@ -426,14 +426,24 @@ function generateConnection(
   stopIndex: number,
 ): NarrativeBeats["connection"] {
   const qShort = question.shortForm;
-  const templates = [
+  // Only quote the central question explicitly on the first and last references.
+  // For middle stops, allude to "our thread" or "the question" without repeating
+  // the exact wording — the visitor remembers it, and over-quoting is patronizing.
+  const explicitTemplates = [
     `This is where our question — "${qShort}" — takes on a new shade. Here, it's about ${facet}.`,
-    `Remember what we're asking: "${qShort}" This piece answers through ${facet}.`,
-    `Our thread continues. The question "${qShort}" finds a new voice here — one of ${facet}.`,
-    `Here's another angle on "${qShort}": what if the answer lies in ${facet}?`,
+    `Here's another angle on "${qShort}": what if it's really about ${facet}?`,
   ];
+  const implicitTemplates = [
+    `The thread we've been following? It shows up here as ${facet}.`,
+    `Same question, different angle. Here it's about ${facet}.`,
+    `This connects. Not obviously — but it's about ${facet}.`,
+    `Another piece of the puzzle. This one is about ${facet}.`,
+  ];
+  // Stops 0 and last: explicit. Middle stops: implicit.
+  const isExplicit = stopIndex === 0 || stopIndex >= 4;
+  const pool = isExplicit ? explicitTemplates : implicitTemplates;
   return {
-    text: templates[stopIndex % templates.length],
+    text: pool[stopIndex % pool.length],
     facet,
   };
 }
