@@ -433,6 +433,9 @@ function makeWalkingCommentary(overrides: Partial<WalkingCommentary> = {}): Walk
     passingBy: overrides.passingBy || "As we leave the gallery and walk through the corridor, notice the changing light.",
     narrativeBridge: overrides.narrativeBridge || "What we just saw raised a question. What we're walking toward might sharpen it.",
     lookFor: overrides.lookFor || "On your left, there's a small bronze that most people miss. Give it a glance.",
+    previewNextIdea: overrides.previewNextIdea || "What's waiting for us next turns the story on its head.",
+    contextualComparison: overrides.contextualComparison || "We're moving from marble to oil — a different material, a different way of thinking.",
+    layers: overrides.layers || ["spatial-orientation", "narrative-bridge", "preview-next-idea", "contextual-comparison"] as any[],
   };
 }
 
@@ -712,6 +715,7 @@ section("Walking directions without spatial terms — fails");
         passingBy: "Think about what you just experienced.",  // no spatial term!
         narrativeBridge: "The theme continues in a new direction here.",
         lookFor: "Something interesting awaits.",
+        layers: ["spatial-orientation", "narrative-bridge"] as any[],
       },
       walkingCommentarySSML: undefined,
       walkingCommentaryPlainText: undefined,

@@ -2087,7 +2087,11 @@ function generateWalkingCommentaryScript(
   commentary: import("./tour-planner").WalkingCommentary,
   isQuick: boolean,
 ): { ssml: string; plainText: string } {
-  const plainText = `${commentary.passingBy} ${commentary.narrativeBridge} ${commentary.lookFor}`;
+  // Build plain text from all available layers
+  const plainParts = [commentary.passingBy, commentary.narrativeBridge, commentary.lookFor];
+  if (commentary.previewNextIdea) plainParts.push(commentary.previewNextIdea);
+  if (commentary.contextualComparison) plainParts.push(commentary.contextualComparison);
+  const plainText = plainParts.join(" ");
 
   const ssmlParts = [
     // 1. Passing-by — conversational, friendly, with internal breaks
@@ -2102,6 +2106,22 @@ function generateWalkingCommentaryScript(
     lively(emphasis(enrichSSML(commentary.lookFor), "moderate")),
     pause(isQuick ? 300 : 600),
   ];
+
+  // 4. Preview of next idea — builds anticipation
+  if (commentary.previewNextIdea) {
+    ssmlParts.push(
+      `<prosody rate="${isQuick ? "102%" : "95%"}" pitch="+3%">${enrichSSML(commentary.previewNextIdea)}</prosody>`,
+      pause(isQuick ? 200 : 400),
+    );
+  }
+
+  // 5. Contextual comparison — reflective, connecting
+  if (commentary.contextualComparison) {
+    ssmlParts.push(
+      measured(enrichSSML(commentary.contextualComparison)),
+      pause(isQuick ? 200 : 500),
+    );
+  }
 
   return { ssml: wrapSSML(ssmlParts.join(" ")), plainText };
 }

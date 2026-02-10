@@ -311,6 +311,21 @@ export interface EngagementPrompt {
  * walk *toward* it).  The first stop has no walking commentary (the
  * orientation handles that role).
  */
+/**
+ * The four possible PURPOSE LAYERS a walking segment can carry.
+ * Each segment must include at least TWO of these layers.
+ * Direction-only commentary (no layers) is rejected.
+ */
+export type WalkingLayer =
+  | "spatial-orientation"     // Where the visitor is, where they're heading, what they pass
+  | "narrative-bridge"        // How the previous stop connects to the next
+  | "preview-next-idea"       // A teaser / setup for what's coming next
+  | "contextual-comparison";  // Comparing what was just seen with what's ahead
+
+export const WALKING_LAYERS: readonly WalkingLayer[] = [
+  "spatial-orientation", "narrative-bridge", "preview-next-idea", "contextual-comparison",
+] as const;
+
 export interface WalkingCommentary {
   /** What the visitor passes through on the walk (galleries, corridors, etc.) */
   passingBy: string;
@@ -318,6 +333,61 @@ export interface WalkingCommentary {
   narrativeBridge: string;
   /** A specific, interesting detail to look for while walking */
   lookFor: string;
+  /** A teaser / setup of the idea waiting at the next stop */
+  previewNextIdea?: string;
+  /** A comparison between the previous and next exhibits (medium, era, intent, style) */
+  contextualComparison?: string;
+  /**
+   * Which purpose layers are present in this segment.
+   * Must contain at least 2 distinct layers.
+   */
+  layers: WalkingLayer[];
+}
+
+/**
+ * Validate that every walking commentary segment is layered, not direction-only.
+ * Returns errors for segments with < 2 layers.
+ */
+export function validateWalkingLayers(
+  stops: { walkingCommentary?: WalkingCommentary }[],
+): { valid: boolean; errors: string[]; layerCounts: Record<WalkingLayer, number> } {
+  const errors: string[] = [];
+  const layerCounts: Record<WalkingLayer, number> = {
+    "spatial-orientation": 0,
+    "narrative-bridge": 0,
+    "preview-next-idea": 0,
+    "contextual-comparison": 0,
+  };
+
+  for (let i = 0; i < stops.length; i++) {
+    const wc = stops[i].walkingCommentary;
+    if (!wc) continue; // First stop has no walking commentary
+
+    for (const layer of wc.layers) {
+      layerCounts[layer]++;
+    }
+
+    if (wc.layers.length < 2) {
+      errors.push(
+        `Stop ${i + 1} walking commentary has only ${wc.layers.length} layer(s) ` +
+        `[${wc.layers.join(", ")}]. Minimum 2 required.`
+      );
+    }
+
+    // Reject direction-only: if passingBy is present but narrativeBridge,
+    // previewNextIdea, and contextualComparison are all missing/empty
+    const hasNarrative = wc.narrativeBridge && wc.narrativeBridge.trim().length > 10;
+    const hasPreview = wc.previewNextIdea && wc.previewNextIdea.trim().length > 10;
+    const hasComparison = wc.contextualComparison && wc.contextualComparison.trim().length > 10;
+    if (!hasNarrative && !hasPreview && !hasComparison) {
+      errors.push(
+        `Stop ${i + 1} walking commentary is direction-only (no narrative bridge, ` +
+        `preview, or comparison). This is not allowed.`
+      );
+    }
+  }
+
+  return { valid: errors.length === 0, errors, layerCounts };
 }
 
 /**
@@ -4197,7 +4267,9 @@ function generateWalkingCommentary(
   currentPhase: NarrativePhase,
   theme: TourTheme,
 ): WalkingCommentary {
-  // ── 1. Passing by ──────────────────────────────────────────────────
+  const layers: WalkingLayer[] = [];
+
+  // ── 1. Spatial orientation (passingBy) ─────────────────────────────
   const prevGallery = previousStop.exhibit.galleryLocation
     || previousStop.exhibit.department || "";
   const nextGallery = currentExhibit.galleryLocation
@@ -4214,6 +4286,7 @@ function generateWalkingCommentary(
   } else {
     passingBy = "As we walk, let your eyes wander. Museums hide stories in the spaces between the highlights.";
   }
+  layers.push("spatial-orientation");
 
   // ── 2. Narrative bridge ────────────────────────────────────────────
   const prevTitle = previousStop.exhibit.title;
@@ -4240,12 +4313,85 @@ function generateWalkingCommentary(
 
   const pool = BRIDGE_TEMPLATES[currentPhase] || BRIDGE_TEMPLATES.rising;
   const narrativeBridge = pool[Math.floor(Math.random() * pool.length)];
+  layers.push("narrative-bridge");
 
   // ── 3. Look-for detail ─────────────────────────────────────────────
   const lookForOptions = buildLookForOptions(previousStop, currentExhibit, sameGallery);
   const lookFor = lookForOptions[Math.floor(Math.random() * lookForOptions.length)];
 
-  return { passingBy, narrativeBridge, lookFor };
+  // ── 4. Preview of next idea ────────────────────────────────────────
+  let previewNextIdea: string | undefined;
+  const nextTitle = currentExhibit.title;
+  const nextSignificance = currentExhibit.significance || "";
+
+  const PREVIEW_TEMPLATES: string[][] = [
+    // Phase-generic previews using exhibit data
+    [`What's waiting for us next turns ${theme.name || "our story"} on its head.`],
+    [`In a moment you'll see "${nextTitle}" — and it'll reframe everything we just discussed.`],
+    [`The next piece asks a question the last one didn't dare to.`],
+  ];
+  if (nextSignificance) {
+    PREVIEW_TEMPLATES.push([
+      `Here's a hint about what's ahead: ${nextSignificance.split(/[.!?]/)[0].trim()}.`,
+    ]);
+  }
+  if (currentPhase === "climax") {
+    PREVIEW_TEMPLATES.push([
+      `What's ahead is arguably the most important thing we'll see today. Let that sink in as we walk.`,
+    ]);
+  }
+  if (currentPhase === "reflection") {
+    PREVIEW_TEMPLATES.push([
+      `Our last stop won't give you answers — it'll give you a better question.`,
+    ]);
+  }
+  const previewPool = PREVIEW_TEMPLATES.flat();
+  previewNextIdea = previewPool[Math.floor(Math.random() * previewPool.length)];
+  layers.push("preview-next-idea");
+
+  // ── 5. Contextual comparison ───────────────────────────────────────
+  let contextualComparison: string | undefined;
+  const prevMedium = previousStop.exhibit.medium || "";
+  const nextMedium = currentExhibit.medium || "";
+  const prevPeriod = previousStop.exhibit.period || previousStop.exhibit.year?.toString() || "";
+  const nextPeriod = currentExhibit.period || currentExhibit.year?.toString() || "";
+  const prevArtist = previousStop.exhibit.artist || previousStop.exhibit.creator || "";
+  const nextArtist = currentExhibit.artist || currentExhibit.creator || "";
+  const prevCulture = previousStop.exhibit.culture || "";
+  const nextCulture = currentExhibit.culture || "";
+
+  const comparisonOptions: string[] = [];
+
+  if (prevMedium && nextMedium && prevMedium !== nextMedium) {
+    comparisonOptions.push(
+      `We're moving from ${prevMedium} to ${nextMedium} — a different material, a different way of thinking.`,
+    );
+  }
+  if (prevPeriod && nextPeriod && prevPeriod !== nextPeriod) {
+    comparisonOptions.push(
+      `We're jumping from ${prevPeriod} to ${nextPeriod}. Watch how intent shifts even when the subject doesn't.`,
+    );
+  }
+  if (prevArtist && nextArtist && prevArtist !== nextArtist) {
+    comparisonOptions.push(
+      `${prevArtist} and ${nextArtist} — two minds, same impulse. See if you agree.`,
+    );
+  }
+  if (prevCulture && nextCulture && prevCulture !== nextCulture) {
+    comparisonOptions.push(
+      `From ${prevCulture} to ${nextCulture}. Different traditions, but the human need behind them? Identical.`,
+    );
+  }
+  // Generic comparison fallbacks
+  comparisonOptions.push(
+    `"${prevTitle}" and what's next share more than you'd expect. Keep that in the back of your mind.`,
+    `The contrast between what we just left and what's ahead is the whole point.`,
+  );
+
+  contextualComparison = comparisonOptions[Math.floor(Math.random() * comparisonOptions.length)];
+  layers.push("contextual-comparison");
+
+  return { passingBy, narrativeBridge, lookFor, previewNextIdea, contextualComparison, layers };
 }
 
 /**
@@ -4979,6 +5125,23 @@ export function planTour(
       `[TourPlanner] Guide asides: ${asideCount}/${finalStops.length} stops ` +
       `(${(asideValidation.asideRate * 100).toFixed(0)}%). Types: ${typeSummary}`,
     );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // WALKING LAYER VALIDATION — Every walking segment must have ≥ 2 layers
+  // ═══════════════════════════════════════════════════════════════════════
+  const walkingValidation = validateWalkingLayers(finalStops);
+  if (!walkingValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Walking layer validation failed:\n` +
+      walkingValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const layerSummary = Object.entries(walkingValidation.layerCounts)
+      .filter(([, n]) => n > 0)
+      .map(([l, n]) => `${l}: ${n}`)
+      .join(", ");
+    console.log(`[TourPlanner] Walking layers: ${layerSummary}`);
   }
 
   // ── Generate the orientation step ────────────────────────────────────
