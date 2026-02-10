@@ -673,30 +673,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       // Join segments with natural pauses (ellipses create pauses in TTS)
       const fullText = segments.join("... ");
 
-      // Call TTS API to get chunks
-      const response = await fetch("/api/voice/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: fullText,
-          voiceStyle,
-          pacing,
-          stopId: currentStop.id,
-        }),
-      });
-
-      const data: TTSResponse = await response.json();
-
-      if (!data.success) {
-        throw new Error(data.error || "TTS failed");
-      }
-
-      // Set up chunk queue
-      chunkQueueRef.current = data.chunks;
-      setTotalChunks(data.chunks.length);
-      setCurrentChunkIndex(0);
-
-      // Check if we should offer an emotional prompt
+      // Check if we should offer an emotional prompt BEFORE the stop content
       if (emotionalState && shouldOfferEmotionalPrompt(
         {
           state: emotionalState,
@@ -722,8 +699,68 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         }
       }
 
-      // Process chunks sequentially (start from beginning)
-      await processChunkQueue(0);
+      // Call TTS API — request premium neural audio (ElevenLabs)
+      const response = await fetch("/api/voice/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: fullText,
+          language,
+          voiceStyle,
+          pacing,
+          stopId: currentStop.id,
+          usePremium: true,
+          previousRequestId: lastRequestIdRef.current,
+          guideCharacter: guideCharacter || undefined,
+        }),
+      });
+
+      const data: ExtendedTTSResponse = await response.json();
+
+      if (!data.success) {
+        throw new Error(data.error || "TTS failed");
+      }
+
+      // Set up chunk queue (for progress tracking even with premium audio)
+      chunkQueueRef.current = data.chunks;
+      setTotalChunks(data.chunks.length);
+      setCurrentChunkIndex(0);
+
+      // If we got premium audio (ElevenLabs), play it directly
+      if (data.audio && data.audioFormat) {
+        console.log("[Tour] ✓ Playing premium TTS audio for stop narration");
+        premiumAudioRef.current = data.audio;
+
+        setTtsProviderInfo({
+          provider: "elevenlabs",
+          providerName: "ElevenLabs Neural TTS",
+          format: data.audioFormat,
+          sampleRate: data.audioFormat === "mp3" ? 44100 : 22050,
+          isNeural: true,
+          isForbidden: false,
+          isPremium: true,
+          lastUsed: new Date(),
+        });
+
+        await playAudioFromBase64(data.audio, data.audioFormat);
+        setState("ready");
+        return;
+      }
+
+      // No premium audio returned — text-only mode (browser TTS is FORBIDDEN)
+      console.warn(
+        "[Tour] Neural TTS returned no audio for stop narration. " +
+        "Tour continues in text-only mode. Set ELEVENLABS_API_KEY for neural voice.",
+      );
+      setTtsProviderInfo({
+        provider: "browser",
+        providerName: "NONE — Text-only mode",
+        isNeural: false,
+        isForbidden: true,
+        isPremium: false,
+        lastUsed: new Date(),
+      });
+      setState("ready");
     } catch (err) {
       // FREE-ACCESS GUARANTEE: TTS failure never blocks the tour.
       // The visitor still has full access to text transcripts, navigation,
@@ -731,7 +768,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       console.error("[Tour] TTS error (tour remains accessible via text):", err);
       setState("ready");
     }
-  }, [currentStop, visitPlan, currentStopIndex, language, voiceStyle, pacing, processChunkQueue]);
+  }, [currentStop, visitPlan, currentStopIndex, language, voiceStyle, pacing, guideCharacter, speakText, playAudioFromBase64]);
 
   /**
    * Auto-start speaking when plan is loaded (embodied arrival)

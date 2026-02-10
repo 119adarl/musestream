@@ -154,14 +154,17 @@ export function VoicePreview({ character, language, className }: VoicePreviewPro
   const { Icon, label, color } = stateConfig[previewState];
 
   return (
-    <button
+    <span
+      role="button"
+      tabIndex={previewState === "error" ? -1 : 0}
       onClick={(e) => { e.stopPropagation(); playPreview(); }}
-      disabled={previewState === "error"}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); e.preventDefault(); playPreview(); } }}
+      aria-disabled={previewState === "error"}
       aria-label={`Preview ${character} voice`}
       className={`
         inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg
         text-xs font-medium transition-all duration-200
-        min-h-[32px] min-w-[32px]
+        min-h-[32px] min-w-[32px] select-none
         ${color}
         ${className ?? ""}
       `}
@@ -179,7 +182,7 @@ export function VoicePreview({ character, language, className }: VoicePreviewPro
           <span>{label}</span>
         </motion.span>
       </AnimatePresence>
-    </button>
+    </span>
   );
 }
 

@@ -78,18 +78,9 @@ function ErrorState({
   );
 }
 
-// ── Browser TTS helper ───────────────────────────────────────────────────────
-// BROWSER TTS IS FORBIDDEN — all voice output must use the neural TTS pipeline.
-// This stub keeps call-sites compiling.  It is intentionally silent.
-
-function speakBrowserTTS(_text: string, _lang: string) {
-  if (process.env.NODE_ENV === "development") {
-    console.warn(
-      "[TTS] Browser speechSynthesis is FORBIDDEN. " +
-      "Use the neural TTS pipeline instead. Falling back to silent / text-only.",
-    );
-  }
-}
+// Browser TTS is FORBIDDEN — all voice output uses the neural TTS pipeline
+// (speakText from useTour → /api/voice/tts → ElevenLabs).
+// The speakBrowserTTS stub has been removed; all call-sites now use speakText.
 
 // ── Reorientation sheet ("I'm lost") ─────────────────────────────────────────
 
@@ -101,6 +92,7 @@ function ReorientationSheet({
   nextWalkingInstruction,
   language,
   onClose,
+  onSpeak,
 }: {
   sectionHint?: string;
   walkingInstruction?: string;
@@ -109,6 +101,7 @@ function ReorientationSheet({
   nextWalkingInstruction?: string;
   language: string;
   onClose: () => void;
+  onSpeak?: (text: string) => void;
 }) {
   const currentDirection =
     walkingInstruction ||
@@ -116,7 +109,9 @@ function ReorientationSheet({
 
   const handleSpeak = () => {
     const text = `You should be near ${sectionHint || "the current gallery"}. ${walkingInstruction || ""} Look for gallery numbers on the walls or ask any museum staff.`;
-    speakBrowserTTS(text, language);
+    if (onSpeak) {
+      onSpeak(text);
+    }
   };
 
   return (
@@ -380,9 +375,9 @@ function VisitContent() {
           isCurrent: false,
           type: "description" as const,
         }]);
-        // Speak the audio description after a brief delay
+        // Speak the audio description after a brief delay via neural TTS
         setTimeout(() => {
-          speakBrowserTTS(audioDesc, language);
+          speakText(audioDesc);
         }, 500);
       }
     }
@@ -525,8 +520,8 @@ function VisitContent() {
     setNavContext(nav);
     setWalkingTransition(spokenDirection);
 
-    // Speak the step-by-step summary
-    speakBrowserTTS(nav.sequence.spokenSummary, language);
+    // Speak the step-by-step summary via neural TTS
+    speakText(nav.sequence.spokenSummary);
 
     // Clear any previous timer
     if (walkingTimerRef.current) clearTimeout(walkingTimerRef.current);
@@ -538,7 +533,7 @@ function VisitContent() {
       setNavContext(null);
       nextStop();
     }, autoAdvanceMs);
-  }, [hasNextStop, nextStopData, currentStop, museumId, visitPlan, language, nextStop]);
+  }, [hasNextStop, nextStopData, currentStop, museumId, visitPlan, language, nextStop, speakText]);
 
   // Allow user to skip walking transition early ("I'm there")
   const skipWalkingTransition = useCallback(() => {
@@ -713,7 +708,7 @@ function VisitContent() {
             language={language as "en" | "es" | "he"}
             onDone={handleBack}
             onNewTour={() => router.push("/")}
-            speakText={(text) => speakBrowserTTS(text, language)}
+            speakText={(text) => speakText(text)}
           />
         )}
       </AnimatePresence>
@@ -729,6 +724,7 @@ function VisitContent() {
             nextWalkingInstruction={nextStopData?.walkingInstruction}
             language={language}
             onClose={() => setShowHelp(false)}
+            onSpeak={(text) => speakText(text)}
           />
         )}
       </AnimatePresence>

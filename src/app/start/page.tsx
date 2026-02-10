@@ -113,23 +113,10 @@ function StepIndicator({ currentStep }: { currentStep: Step }) {
 /**
  * BROWSER TTS IS FORBIDDEN.
  *
- * All voice output MUST go through the approved neural TTS pipeline
- * (ElevenLabs or other approved provider).  This stub exists only so
- * call-sites compile — it intentionally does nothing.
- *
- * If a neural voice is unavailable, the UI falls back to text-only
- * display.  Silent is better than robotic.
+ * Browser TTS is FORBIDDEN — all voice output uses the neural TTS pipeline.
+ * The start page uses visual-only feedback during tour building; neural TTS
+ * kicks in once the visitor arrives at /visit.
  */
-function speakBrowserTTS(_text: string, _lang: string) {
-  if (process.env.NODE_ENV === "development") {
-    console.warn(
-      "[TTS] Browser speechSynthesis is FORBIDDEN. " +
-      "Use the neural TTS pipeline via /api/voice/* endpoints instead. " +
-      "Falling back to silent / text-only mode.",
-    );
-  }
-  // Intentionally empty — never call window.speechSynthesis
-}
 
 const LAUNCH_GREETINGS: Record<string, Record<string, string>> = {
   warm: {
@@ -241,12 +228,10 @@ function TourLaunchOverlay({
     };
   }, []);
 
-  // Phase 1 — speak greeting immediately
+  // Phase 1 — show greeting visually (browser TTS is forbidden; neural TTS
+  // isn't available on the start page since the tour isn't active yet)
   useEffect(() => {
-    if (!hasSpokenGreeting.current) {
-      hasSpokenGreeting.current = true;
-      speakBrowserTTS(greetingText, language);
-    }
+    hasSpokenGreeting.current = true;
     const timer = setTimeout(() => {
       setPhase((p) => (p === "greeting" ? "building" : p));
     }, 1400);
@@ -274,14 +259,8 @@ function TourLaunchOverlay({
 
       if (!hasSpokenConfirmation.current) {
         hasSpokenConfirmation.current = true;
-        const firstStop = buildState.visitPlan.stops[0];
-        const confirmFn =
-          LAUNCH_CONFIRMATIONS[guideCharacter]?.[language] ||
-          LAUNCH_CONFIRMATIONS.warm.en;
-        speakBrowserTTS(
-          confirmFn(firstStop?.title || "the first stop"),
-          language,
-        );
+        // Confirmation is visual-only on the start page. The neural TTS
+        // pipeline kicks in once the visitor arrives at /visit with autoplay.
       }
     }
   }, [buildState.visitPlan, phase, guideCharacter, language]);

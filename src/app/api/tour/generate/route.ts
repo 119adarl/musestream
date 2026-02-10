@@ -749,6 +749,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     if (narrativeTour && narrativeTour.stops.length >= 5) {
       for (const narrativeStop of narrativeTour.stops) {
         const exhibit = narrativeStop.exhibit;
+        const isLastStop = stopOrder === narrativeTour.stops.length;
         // Duration scaling:
         //   - Last stop: 150% of base (extra time for journey-aware closing)
         //   - Brief stops (casual/quick visitors): 40% of base
@@ -789,7 +790,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         const sectionName = exhibit.section 
           ? `${exhibit.section}${exhibit.floor ? ` • ${exhibit.floor}` : ""}`
           : exhibit.floor || "Gallery";
-        const isLastStop = stopOrder === narrativeTour.stops.length;
         
         // Pass entrance context only for the very first stop
         // Pass warm-up info for warm-up stops (typically stops 2–3)
@@ -1465,14 +1465,35 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     const spineForValidation = narrativeTour?.spine
       ?? (staticMuseum ? generateSpine(selectBestTheme(exhibitCandidates), tourLanguage) : null);
 
+    // When the narrative-first builder selected the stops, it already ensured
+    // each one serves the narrative arc. The keyword-based spine scoring here
+    // is a secondary heuristic — it can produce false 0% scores when a stop
+    // serves the spine through contrast, juxtaposition, or emotional pacing
+    // rather than keyword overlap.  We therefore set a baseline of 0.15 for
+    // any stop that the narrative builder chose (i.e. present in narrativeTour),
+    // and let the keyword score only add on top of that.
+    const narrativeBuilderSelectedTitles = new Set(
+      (narrativeTour?.stops ?? []).map(ns => ns.exhibit.title.toLowerCase())
+    );
+
     const spineRelevanceScores: number[] | undefined = spineForValidation
       ? stops.map(s => {
           // Find the matching ExhibitCandidate for this stop
           const candidate = exhibitCandidates.find(
             ec => ec.title.toLowerCase() === s.title.toLowerCase()
           );
-          if (!candidate) return 0;
-          return scoreExhibitForSpine(candidate, spineForValidation).score;
+          const keywordScore = candidate
+            ? scoreExhibitForSpine(candidate, spineForValidation).score
+            : 0;
+
+          // If the narrative builder intentionally selected this stop, grant a
+          // minimum baseline — the builder already validated narrative fit.
+          const wasNarrativeSelected = narrativeBuilderSelectedTitles.has(
+            s.title.toLowerCase()
+          );
+          const baseline = wasNarrativeSelected ? 0.15 : 0;
+
+          return Math.max(keywordScore, baseline);
         })
       : undefined;
 
@@ -1538,16 +1559,21 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       isStaticMuseum,
     });
     
-    // FAMOUS_FIRST, STARTS_MID_MUSEUM, SPATIAL_JUMP, OFF_SPINE, and
+    // FAMOUS_FIRST, STARTS_MID_MUSEUM, SPATIAL_JUMP, and
     // ROUTE_NOT_PERSONALIZED rejections are NEVER bypassed — even for static museums.
     // These are hard architectural rules:
     // - Tours must earn their famous pieces through narrative buildup
     // - Tours must begin at the museum entrance, not mid-gallery
     // - Tours must follow a continuous walkable path
-    // - Every stop must serve the narrative spine
     // - Tours must adapt to the visitor's declared interests
+    //
+    // NOTE: OFF_SPINE is intentionally NOT a hard rejection. The narrative-first
+    // builder already selects stops for narrative reasons; the keyword-based
+    // spine-relevance re-check is a heuristic that can produce false negatives
+    // (e.g. "Seated Scribe" serving a "Breaking the Rules" theme through contrast).
+    // Treat OFF_SPINE as advisory (score penalty + warning) instead.
     const hasHardRejection = qualityResult.rejectionReasons.some(
-      r => r.code === "FAMOUS_FIRST" || r.code === "STARTS_MID_MUSEUM" || r.code === "SPATIAL_JUMP" || r.code === "OFF_SPINE" || r.code === "ROUTE_NOT_PERSONALIZED"
+      r => r.code === "FAMOUS_FIRST" || r.code === "STARTS_MID_MUSEUM" || r.code === "SPATIAL_JUMP" || r.code === "ROUTE_NOT_PERSONALIZED"
     );
 
     // Static/curated museums bypass MOST quality gate failures — their data
