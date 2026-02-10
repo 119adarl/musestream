@@ -100,6 +100,14 @@ interface UseTourOptions {
   onStopIndexChange?: (index: number) => void;
   /** Current emotional state for adaptive behavior */
   emotionalState?: EmotionalState | null;
+  /**
+   * Live depth hint from the heartbeat/feedback system.
+   * - "surface": visitor is rushing/skipping — trim narration
+   * - "normal": standard narration
+   * - "deep": visitor is lingering/asking questions — append deeper layer
+   * This makes us adaptive in a way audio guides cannot be.
+   */
+  getDepthHint?: () => "surface" | "normal" | "deep";
 }
 
 interface ConversationMessage {
@@ -145,7 +153,7 @@ interface UseTourReturn {
 }
 
 export function useTour(options: UseTourOptions = {}): UseTourReturn {
-  const { initialPlan, initialStopIndex = 0, autoStart = true, sessionId: initialSessionId, onStopIndexChange, emotionalState } = options;
+  const { initialPlan, initialStopIndex = 0, autoStart = true, sessionId: initialSessionId, onStopIndexChange, emotionalState, getDepthHint } = options;
   const { language } = useI18n();
 
   const [state, setState] = useState<TourState>(initialPlan ? "ready" : "idle");
@@ -703,6 +711,19 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       if (fullNarration.trim() && fullWords > individualWords * 1.5) {
         // Full composed narration already has its own hook — no presence intro needed
         segments.push(fullNarration);
+
+        // ── Adaptive depth: audio guides play one fixed track; we adapt ──
+        const depthHint = getDepthHint?.() ?? "normal";
+        const deeperLayer = (currentStop as any).narrative?.deeperLayerPlainText
+          || (currentStop as any).deeperLayerPlainText;
+        if (depthHint === "deep" && deeperLayer) {
+          // Visitor is lingering / asking questions → give them more
+          segments.push(deeperLayer);
+        }
+        // "surface" depth: the full narration already plays; trimming would
+        // require re-generating. Instead, surface-mode visitors benefit from
+        // faster pacing (handled by heartbeat → TTS rate) rather than
+        // content removal.
       } else if (currentStop.contextSpoken) {
         // Individual fields need a warm-up presence intro
         const totalStops = visitPlan?.stops.length ?? 1;

@@ -232,6 +232,14 @@ function VisitContent() {
 
   const { trackBehavior } = useVisitorMemory();
 
+  // ── Depth hint ref: bridges heartbeat → tour hook for adaptive narration ──
+  // A traditional audio guide plays the same track for everyone.
+  // This ref lets the tour hook read the heartbeat's current depth signal
+  // so it can append deeper layers for curious visitors or keep it light
+  // for those who are rushing.
+  const depthHintRef = useRef<"surface" | "normal" | "deep">("normal");
+  const getDepthHint = useCallback(() => depthHintRef.current, []);
+
   useEffect(() => {
     if (sessionLoading) return;
     if (session && session.visitPlan.museumId === museumId) {
@@ -287,6 +295,7 @@ function VisitContent() {
     initialStopIndex,
     sessionId: initialSessionId,
     onStopIndexChange: handleStopIndexChange,
+    getDepthHint,
   } as Parameters<typeof useTour>[0]);
 
   // ── Computed values (derived from tour state) ─────────────────────────────
@@ -348,6 +357,11 @@ function VisitContent() {
         paceMultiplier: adj.paceMultiplier,
         depthLevel: adj.depthLevel,
       });
+      // Update depth hint for adaptive narration (competitive advantage
+      // over fixed audio guides)
+      if (adj.depthLevel) {
+        depthHintRef.current = adj.depthLevel;
+      }
     },
   });
 
