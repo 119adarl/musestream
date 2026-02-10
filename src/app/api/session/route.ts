@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { safeJsonParse } from "@/lib/safe-json";
 import type { VisitPlan, VisitPlanStop, DataProvenance } from "@/types/tour";
 
 interface SessionResponse {
@@ -73,7 +74,7 @@ function mapSessionToResponse(session: DbSession): SessionResponse["session"] {
       dataProvenance: s.dataProvenance as DataProvenance,
       provenanceInfo: {
         provenance: s.dataProvenance as DataProvenance,
-        sources: JSON.parse(s.provenanceSources || "[]"),
+        sources: safeJsonParse(s.provenanceSources, []),
         confidence: s.provenanceConfidence,
         note: s.provenanceNote || undefined,
       },

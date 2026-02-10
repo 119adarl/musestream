@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { safeJsonParse } from "@/lib/safe-json";
 import type { VisitorPreferences } from "@/lib/visitor-memory";
 
 interface PreferencesResponse {
@@ -41,11 +42,11 @@ export async function GET(request: NextRequest): Promise<NextResponse<Preference
       }
 
       const preferences: VisitorPreferences = {
-        topics: JSON.parse(dbPrefs.topics || "[]"),
-        interests: JSON.parse(dbPrefs.interests || "{}"),
+        topics: safeJsonParse(dbPrefs.topics, []),
+        interests: safeJsonParse(dbPrefs.interests, {}),
         preferredDuration: dbPrefs.preferredDuration || undefined,
         preferredPacing: (dbPrefs.preferredPacing as "slow" | "normal" | "fast") || undefined,
-        skippedTopics: JSON.parse(dbPrefs.skippedTopics || "[]"),
+        skippedTopics: safeJsonParse(dbPrefs.skippedTopics, []),
       };
 
       return NextResponse.json({

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createWorker } from "tesseract.js";
 import { prisma } from "@/lib/db";
 import { getSyncedMuseum } from "@/lib/providers";
+import { checkRateLimit, RATE_LIMIT_SCAN } from "@/lib/rate-limit";
 
 interface ScanMatch {
   /** Match type */
@@ -142,6 +143,10 @@ function matchAgainstMuseum(
  * - matches: Top 3 matches with confidence scores
  */
 export async function POST(request: NextRequest): Promise<NextResponse<ScanResponse>> {
+  // ── Rate limiting ──
+  const rateLimited = checkRateLimit(request, RATE_LIMIT_SCAN);
+  if (rateLimited) return rateLimited as NextResponse<ScanResponse>;
+
   try {
     const formData = await request.formData();
     const imageFile = formData.get("image") as File | null;
@@ -152,13 +157,32 @@ export async function POST(request: NextRequest): Promise<NextResponse<ScanRespo
         { status: 400 }
       );
     }
+
+    // ── SECURITY: File size limit (10MB) — prevent memory exhaustion ──
+    const MAX_FILE_SIZE = 10 * 1024 * 1024;
+    if (imageFile.size > MAX_FILE_SIZE) {
+      return NextResponse.json(
+        { success: false, error: "Image too large. Maximum 10MB." },
+        { status: 400 }
+      );
+    }
+
+    // ── SECURITY: Validate MIME type — only images ──
+    const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    if (!ALLOWED_TYPES.includes(imageFile.type)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid file type. Accepted: JPEG, PNG, WebP, GIF." },
+        { status: 400 }
+      );
+    }
     
     const museumId = request.nextUrl.searchParams.get("museumId");
     const visitPlanId = request.nextUrl.searchParams.get("visitPlanId");
     
-    if (!museumId) {
+    // ── SECURITY: Validate museumId format ──
+    if (!museumId || !/^[a-zA-Z0-9_-]{1,100}$/.test(museumId)) {
       return NextResponse.json(
-        { success: false, error: "museumId is required" },
+        { success: false, error: "Valid museumId is required" },
         { status: 400 }
       );
     }
