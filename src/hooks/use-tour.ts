@@ -700,13 +700,27 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       } else if (fullNarration.trim()) {
         segments.push(fullNarration);
       } else {
-        // Fallback: generate a basic introduction
-        const fallbackText = language === "he" 
-          ? `עכשיו אנחנו מסתכלים על ${currentStop.title}. קחו רגע להתבונן ביצירה.`
-          : language === "es"
-          ? `Ahora estamos viendo ${currentStop.title}. Tómese un momento para observar esta pieza.`
-          : `Now we're looking at ${currentStop.title}. Take a moment to observe this piece.`;
-        segments.push(fallbackText);
+        // Fallback: a warm, observational invite — not a generic label.
+        // A real guide without notes would still invite you to look.
+        const fallbacks: Record<string, string[]> = {
+          en: [
+            `This is ${currentStop.title}. Let it sit with you for a moment before I say anything.`,
+            `Here — ${currentStop.title}. Just look for a bit. See what catches your eye first.`,
+            `${currentStop.title}. Take a breath and really look. What do you notice?`,
+          ],
+          es: [
+            `Esto es ${currentStop.title}. Déjalo reposar un momento antes de que diga nada.`,
+            `Aquí — ${currentStop.title}. Solo mira un momento. ¿Qué te llama la atención?`,
+            `${currentStop.title}. Respira y observa. ¿Qué notas primero?`,
+          ],
+          he: [
+            `זה ${currentStop.title}. תן לזה לשקוע רגע לפני שאני אומר משהו.`,
+            `הנה — ${currentStop.title}. פשוט תסתכל. מה תופס את העין שלך?`,
+            `${currentStop.title}. קח נשימה ותסתכל באמת. מה אתה שם לב אליו?`,
+          ],
+        };
+        const pool = fallbacks[language as string] || fallbacks.en;
+        segments.push(pool[currentStopIndex % pool.length]);
       }
 
       // Join segments with natural pauses.
