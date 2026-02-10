@@ -313,6 +313,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Contrast stop
       contrastStop: stop.contrastStop,
 
+      // Memory anchor
+      memoryAnchor: stop.memoryAnchor,
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",

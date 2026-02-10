@@ -21,7 +21,7 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside, AgencyMoment, RhythmProfile, GuidePresenceMoment, HiddenDetailMoment, ContrastStop } from "@/types/tour";
+import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside, AgencyMoment, RhythmProfile, GuidePresenceMoment, HiddenDetailMoment, ContrastStop, MemoryAnchor } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { VisitorPathProfile } from "./path-personalization";
 import { scoreExhibitForProfile, compressPathForTimeBudget, isDeepStop } from "./path-personalization";
@@ -187,6 +187,11 @@ export interface NarrativeStop {
    * Optional contrast stop — less-famous piece paired with a famous one.
    */
   contrastStop?: ContrastStop;
+
+  /**
+   * REQUIRED: A vivid metaphor or image simple enough to recall days later.
+   */
+  memoryAnchor?: MemoryAnchor;
 
   /**
    * If true, this is a "deep" stop — full narration, extended time.

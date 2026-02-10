@@ -989,6 +989,54 @@ export function validateAgencyMoments(
 }
 
 // =============================================================================
+// MEMORY ANCHORS — Vivid metaphors visitors recall days later
+// =============================================================================
+
+/**
+ * A memory anchor is a single vivid metaphor or image the guide plants
+ * at a stop.  It must be simple enough for the visitor to recall days later.
+ *
+ * Rules:
+ *   - Every stop MUST have one
+ *   - Must be ≤ 1 sentence
+ *   - Must use concrete, everyday imagery (not abstract art-speak)
+ */
+export interface MemoryAnchor {
+  /** The vivid metaphor / image (≤ 1 sentence). */
+  anchor: string;
+}
+
+/**
+ * Validate memory anchors across a tour.
+ *   - Every stop must have one
+ *   - Each anchor must be ≤ 1 sentence and ≥ 15 chars
+ */
+export function validateMemoryAnchors(
+  anchors: (MemoryAnchor | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  for (let i = 0; i < anchors.length; i++) {
+    const a = anchors[i];
+    if (!a || !a.anchor || a.anchor.trim().length < 15) {
+      errors.push(
+        `Stop ${i + 1}: memoryAnchor is missing or too short (need ≥ 15 chars).`
+      );
+      continue;
+    }
+    // ≤ 1 sentence check
+    const sentences = a.anchor.split(/[.!?]+\s*/).filter(s => s.trim().length > 0);
+    if (sentences.length > 1) {
+      errors.push(
+        `Stop ${i + 1}: memoryAnchor has ${sentences.length} sentences (max 1).`
+      );
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // CONTRAST STOPS — Less-famous works intentionally paired with famous ones
 // =============================================================================
 
@@ -1375,6 +1423,11 @@ export interface VisitPlanStop {
    * At least 1 per tour.
    */
   contrastStop?: ContrastStop;
+
+  /**
+   * REQUIRED: A vivid metaphor or image simple enough to recall days later.
+   */
+  memoryAnchor: MemoryAnchor;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care

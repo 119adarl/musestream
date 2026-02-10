@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -538,6 +538,11 @@ export interface PlannedStop {
    * famous counterpart.  At least 1 per tour.
    */
   contrastStop?: ContrastStop;
+
+  /**
+   * REQUIRED: A vivid metaphor or image simple enough to recall days later.
+   */
+  memoryAnchor: MemoryAnchor;
   
   // Timing
   durationMin: number;
@@ -1833,6 +1838,126 @@ function repairRhythmProfiles(stops: PlannedStop[]): void {
       if (alt) s.rhythmProfile = alt;
     }
   }
+}
+
+// =============================================================================
+// MEMORY ANCHORS — Vivid metaphors visitors recall days later
+// =============================================================================
+
+/**
+ * Content-driven anchor templates.  Each entry has a detector regex
+ * and a pool of vivid, single-sentence metaphors using {title} and
+ * {artist} placeholders.
+ */
+const MEMORY_ANCHOR_TEMPLATES: { detector: RegExp; anchors: string[] }[] = [
+  {
+    detector: /\b(portrait|face|gaze|eyes|self-portrait)\b/i,
+    anchors: [
+      "Think of this face as a voicemail from someone who died centuries ago — still waiting to be heard.",
+      "This portrait is a mirror that only reflects one person, frozen in the moment they wanted to be remembered.",
+      "Imagine this as the last photo someone ever took — except it took six months to make.",
+    ],
+  },
+  {
+    detector: /\b(landscape|sky|horizon|field|mountain|sea|river)\b/i,
+    anchors: [
+      "This isn't a landscape — it's a window someone built because the real one wasn't beautiful enough.",
+      "Think of this scene as a breath the artist held and never let go.",
+      "Imagine this as the view from a house that no longer exists.",
+    ],
+  },
+  {
+    detector: /\b(battle|war|soldier|sword|armour|shield|conflict)\b/i,
+    anchors: [
+      "This isn't a painting of a battle — it's the sound of metal on metal, frozen in oil.",
+      "Think of this room as the moment right before the shouting starts.",
+      "Imagine holding this scene in your hand like a grenade with the pin still in.",
+    ],
+  },
+  {
+    detector: /\b(sacred|religious|prayer|altar|madonna|christ|saint|angel)\b/i,
+    anchors: [
+      "This piece is a prayer someone made with their hands instead of their voice.",
+      "Think of this as a letter to God that was never meant to be read by anyone else.",
+      "Imagine this room as a whisper that's been echoing for five hundred years.",
+    ],
+  },
+  {
+    detector: /\b(abstract|modern|geometric|colour|shape|form|composition)\b/i,
+    anchors: [
+      "Think of this as a sentence in a language you almost understand.",
+      "This is what music would look like if you could pin it to a wall.",
+      "Imagine this as the inside of a feeling that doesn't have a name yet.",
+    ],
+  },
+  {
+    detector: /\b(sculpture|marble|bronze|stone|carved|figure|statue)\b/i,
+    anchors: [
+      "This figure is a shout that someone trapped inside a block of stone.",
+      "Think of this as a person holding their breath for three hundred years.",
+      "Imagine the marble remembers being a mountain — and this shape is what it became instead.",
+    ],
+  },
+  {
+    detector: /\b(textile|tapestry|weav|fabric|silk|thread|loom)\b/i,
+    anchors: [
+      "Think of this as a novel written in thread instead of ink.",
+      "Every knot here is a decision someone made with their fingers — thousands of tiny choices.",
+      "Imagine unravelling this and finding a whole life tangled inside.",
+    ],
+  },
+  {
+    detector: /\b(ceramic|pottery|vessel|vase|bowl|clay|porcelain)\b/i,
+    anchors: [
+      "This vessel held something once — and the shape still remembers what.",
+      "Think of this as a container for silence.",
+      "Imagine the hands that made this — they knew the clay better than their own face.",
+    ],
+  },
+];
+
+/**
+ * Generic fallback anchors when no content detector matches.
+ */
+const MEMORY_ANCHOR_FALLBACK: string[] = [
+  "Think of this room as a conversation frozen mid-sentence.",
+  "Imagine carrying this piece in your pocket — what would it weigh?",
+  "This is the kind of thing you'll remember at 2 AM for no reason.",
+  "Think of this as a question the artist asked and never answered.",
+  "Imagine showing this to someone you love. What would you say about it?",
+  "This piece is a door left slightly open — you decide whether to walk through.",
+];
+
+/**
+ * Generate a memory anchor for an exhibit.
+ */
+function generateMemoryAnchor(
+  exhibit: ExhibitData,
+  stopIndex: number,
+): MemoryAnchor {
+  const text = [
+    exhibit.description,
+    exhibit.significance,
+    exhibit.visualDetails,
+    exhibit.title,
+    exhibit.medium,
+    exhibit.objectType,
+  ].filter(Boolean).join(" ");
+
+  // Find matching template pool
+  let pool: string[] = MEMORY_ANCHOR_FALLBACK;
+  for (const tpl of MEMORY_ANCHOR_TEMPLATES) {
+    if (tpl.detector.test(text)) {
+      pool = tpl.anchors;
+      break;
+    }
+  }
+
+  const anchor = pool[(stopIndex * 11 + 7) % pool.length]
+    .replace(/\{title\}/g, exhibit.title || "this piece")
+    .replace(/\{artist\}/g, exhibit.artist || "the artist");
+
+  return { anchor };
 }
 
 // =============================================================================
@@ -5847,6 +5972,7 @@ export function planTour(
       guidePresenceMoment,
       hiddenDetailMoment,
       contrastStop,
+      memoryAnchor: generateMemoryAnchor(exhibit, i),
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -6188,6 +6314,23 @@ export function planTour(
       .join("; ");
     console.log(
       `[TourPlanner] Contrast stops: ${contrastCount}. Pairs: ${counterparts}`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP VALIDATION: Memory anchors
+  // ═══════════════════════════════════════════════════════════════════════
+  const memoryAnchorValidation = validateMemoryAnchors(
+    finalStops.map(s => s.memoryAnchor),
+  );
+  if (!memoryAnchorValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Memory anchor validation:\n` +
+      memoryAnchorValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    console.log(
+      `[TourPlanner] Memory anchors: all ${finalStops.length} stops have vivid recall images.`,
     );
   }
 
