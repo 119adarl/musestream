@@ -480,7 +480,9 @@ function VisitContent() {
       hasAutoStarted.current = true;
       setHasUserStarted(true);
       tourStartedAtRef.current = Date.now();
-      setTimeout(() => speakCurrentStop(), 100);
+      // Brief settling pause — let the visitor orient to the screen
+      // before the guide begins. Mirrors a real guide making eye contact.
+      setTimeout(() => speakCurrentStop(), 1200);
     }
   }, [autoplay, visitPlan, state, isLoading, speakCurrentStop]);
 
