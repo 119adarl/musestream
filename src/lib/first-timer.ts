@@ -244,29 +244,28 @@ export const JARGON_REPLACEMENTS: Record<Language, Record<string, string>> = {
  */
 export const ENCOURAGEMENT_MESSAGES: Record<Language, string[]> = {
   en: [
-    "You're doing great!",
-    "See? You're already an art appreciator.",
-    "Trust your instincts — if you like it, that's valid.",
-    "Remember: even the experts disagree about art.",
-    "Your reaction is just as valid as any critic's.",
+    "Trust your instincts — if you like it, that's enough.",
+    "Experts disagree about this stuff all the time.",
     "There's no 'correct' feeling to have here.",
-    "The fact that you're here means you're curious. That's the best qualification.",
+    "If something catches your eye, stay with it. That's how this works.",
+    "Nobody gets all of it on the first visit. Nobody.",
+    "The best reaction is an honest one.",
   ],
   es: [
-    "¡Lo estás haciendo genial!",
-    "¿Ves? Ya eres un apreciador del arte.",
-    "Confía en tus instintos — si te gusta, es válido.",
-    "Recuerda: incluso los expertos no están de acuerdo sobre el arte.",
-    "Tu reacción es tan válida como la de cualquier crítico.",
+    "Confía en tus instintos — si te gusta, es suficiente.",
+    "Los expertos no se ponen de acuerdo sobre esto todo el tiempo.",
     "No hay un sentimiento 'correcto' aquí.",
+    "Si algo te llama la atención, quédate con eso. Así funciona.",
+    "Nadie lo capta todo en la primera visita. Nadie.",
+    "La mejor reacción es una honesta.",
   ],
   he: [
-    "אתם עושים עבודה מעולה!",
-    "רואים? אתם כבר מעריכי אמנות.",
-    "סמכו על האינסטינקטים שלכם — אם אתם אוהבים את זה, זה לגיטימי.",
-    "זכרו: גם המומחים לא מסכימים על אמנות.",
-    "התגובה שלכם לגיטימית בדיוק כמו של כל מבקר.",
+    "סמכו על האינסטינקטים שלכם — אם זה מוצא חן בעיניכם, זה מספיק.",
+    "מומחים חולקים על הדברים האלה כל הזמן.",
     "אין פה הרגשה 'נכונה'.",
+    "אם משהו תופס את העין, תישארו איתו. ככה זה עובד.",
+    "אף אחד לא קולט הכל בביקור הראשון. אף אחד.",
+    "התגובה הכי טובה היא כנה.",
   ],
 };
 
@@ -414,11 +413,11 @@ export function getFirstTimerTransition(stopNumber: number, totalStops: number, 
  */
 export function generateEtiquetteReminder(language: Language): string {
   const reminders: Record<Language, string> = {
-    en: "Oh, quick thing — phones on silent, no touching the art (our hands have oils that can damage it), and no flash photography. That's pretty much it. Now, let's have some fun!",
+    en: "Quick thing — phones on silent, no touching the art, and no flash photography. That's it. Let's go.",
     
-    es: "Oh, cosa rápida — teléfonos en silencio, no toques el arte (nuestras manos tienen aceites que pueden dañarlo), y sin flash en las fotos. Eso es prácticamente todo. ¡Ahora, divirtámonos!",
+    es: "Cosa rápida — teléfonos en silencio, no toques el arte, y sin flash en las fotos. Eso es todo. Vamos.",
     
-    he: "אה, דבר מהיר — טלפונים על שקט, אל תיגעו באמנות (לידיים שלנו יש שמנים שיכולים לפגוע), ובלי פלאש בצילום. זה בעצם הכל. עכשיו, בואו ניהנה!",
+    he: "דבר מהיר — טלפונים על שקט, אל תיגעו באמנות, ובלי פלאש בצילום. זה הכל. יאללה.",
   };
   
   return reminders[language];

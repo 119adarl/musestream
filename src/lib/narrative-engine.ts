@@ -325,7 +325,7 @@ function generateHook(
       if (desc.includes("death") || desc.includes("battle")) return "What does it cost to stand your ground?";
       if (desc.includes("love") || desc.includes("beauty")) return "What would you risk for something beautiful?";
       if (date) return `What was the world like when this was made in ${date}?`;
-      return "What if the story you've been told about this moment is wrong?";
+      return "Why is this one still here?";
     },
     scene: () => {
       if (date) return `Picture this: it's ${date}. The world is changing faster than anyone can understand. And ${artist} picks up a tool and begins.`;
@@ -336,8 +336,8 @@ function generateHook(
       return `There's something unsettling about this one. You might not see it at first. But once you do, you can't un-see it.`;
     },
     "counter-intuitive": () => {
-      if (period) return `Everyone assumes ${period} art is about one thing. This piece proves them wrong.`;
-      return `At first glance, this looks straightforward. It's anything but.`;
+      if (period) return `Most ${period} art you've seen looks nothing like this.`;
+      return `This one's not what it seems. Give it a second.`;
     },
     "human-moment": () => {
       return `Before this was famous, before it was in a museum — it was just ${artist}, alone, trying to say something that words couldn't.`;
@@ -377,7 +377,7 @@ function generateConflict(
 
   const templates: Record<ConflictType, () => string> = {
     contradiction: () =>
-      `But here's the twist — the beauty you see was born from real pain. ${artist} was fighting something when they made this.`,
+      `What you're looking at didn't come easy. ${artist} was going through something real when they made this.`,
     debate: () =>
       `Scholars still argue about what this really means. Some say it's a celebration. Others see a warning. The truth might be both.`,
     surprise: () =>
@@ -430,14 +430,14 @@ function generateConnection(
   // For middle stops, allude to "our thread" or "the question" without repeating
   // the exact wording — the visitor remembers it, and over-quoting is patronizing.
   const explicitTemplates = [
-    `This is where our question — "${qShort}" — takes on a new shade. Here, it's about ${facet}.`,
-    `Here's another angle on "${qShort}": what if it's really about ${facet}?`,
+    `You can see it here too — ${facet}.`,
+    `This is about ${facet}. You'll see why in a second.`,
   ];
   const implicitTemplates = [
-    `The thread we've been following? It shows up here as ${facet}.`,
-    `Same question, different angle. Here it's about ${facet}.`,
-    `This connects. Not obviously — but it's about ${facet}.`,
-    `Another piece of the puzzle. This one is about ${facet}.`,
+    `Here it comes down to ${facet}.`,
+    `Different piece, but look — ${facet} again.`,
+    `This one's about ${facet}. Quietly, but it's there.`,
+    `See how this is also about ${facet}?`,
   ];
   // Stops 0 and last: explicit. Middle stops: implicit.
   const isExplicit = stopIndex === 0 || stopIndex >= 4;
@@ -459,27 +459,27 @@ function generateReflection(
 ): NarrativeBeats["reflection"] {
   if (isLast) {
     return {
-      text: "Let that settle. We've been building toward this — and now the question isn't about art anymore. It's about you.",
+      text: "That's the last one. Take a moment if you want.",
       bridgesToNext: false,
     };
   }
 
   const PHASE_REFLECTIONS: Record<NarrativePhase, string[]> = {
     orientation: [
-      "Hold that thought. We're only beginning to scratch the surface.",
-      "That's the first thread. Let's see where it leads.",
+      "Hold that thought.",
+      "That's just the start.",
     ],
     rising: [
-      "Notice how the story is getting more complex? That's not an accident.",
-      "We're building toward something. Can you feel it?",
+      "It gets more interesting from here.",
+      "There's more to this. Come on.",
     ],
     climax: [
-      "Sit with that for a moment. This is the heart of what we've been exploring.",
-      "Sometimes the most important thing isn't the answer — it's the weight of the question.",
+      "Take a moment with that one.",
+      "This is the one I wanted to show you.",
     ],
     reflection: [
-      "Before we move on — take one last look. What will you remember?",
-      "Let this one breathe. There's no rush.",
+      "One last look before we go.",
+      "No rush here.",
     ],
   };
 

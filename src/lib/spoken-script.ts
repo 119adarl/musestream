@@ -528,12 +528,14 @@ export const GUIDE_PRESENCE_INTROS: Record<Language, {
       "Alright... first one.",
     ],
     middle: [
-      "Okay, let's take this one slowly.",
-      "Alright...",
-      "Now...",
+      "Now.",
+      "Alright.",
+      "Here.",
+      "Okay, this one.",
+      "Look at this.",
+      "Come here.",
       "Let me show you this.",
-      "Come look at this.",
-      "Okay. Next.",
+      "This is a good one.",
     ],
     late: [
       "Almost there...",
@@ -649,10 +651,10 @@ const OPENERS: Record<Language, {
 }> = {
   en: {
     firstStop: [
-      "Welcome... I'm glad you're here. Let me show you",
-      "Hey, come with me. I want you to see",
-      "So glad you made it. Our first stop is",
-      "Welcome. I've been waiting for this. Let's start with",
+      "Alright. Let's start with",
+      "Hey. Come with me — I want you to see",
+      "Welcome. First one is right here —",
+      "Okay. Let's do this. First up is",
     ],
     highlights: [
       "Stand here with me... This is",
@@ -815,26 +817,28 @@ const LOOK_AT_PHRASES: Record<Language, string[]> = {
  */
 const TRANSITION_PHRASES: Record<Language, string[]> = {
   en: [
-    "Ready? Let's walk...",
-    "Come this way — there's something you'll like.",
-    "Follow me... you'll love this next one.",
-    "Let's keep going...",
-    "Walk with me. This next one's a favorite.",
-    "This way... somewhere special.",
+    "This way.",
+    "Come this way.",
+    "Let's keep going.",
+    "Walk with me.",
+    "Just over here.",
+    "Ready? This way.",
   ],
   es: [
-    "¿Listo? Caminemos juntos a la siguiente pieza...",
-    "Ven conmigo por aquí — hay algo que quiero mostrarte...",
-    "Sígueme por aquí... creo que te va a gustar esto...",
-    "Sigamos — estoy emocionado de mostrarte lo que sigue...",
-    "Camina conmigo... nuestra próxima parada es una de mis favoritas...",
+    "Por aquí.",
+    "Ven conmigo.",
+    "Sigamos.",
+    "Camina conmigo.",
+    "Justo por aquí.",
+    "¿Listo? Por aquí.",
   ],
   he: [
-    "מוכנים? בואו נלך יחד ליצירה הבאה...",
-    "בואו איתי לכאן — יש משהו שאני רוצה להראות לכם...",
-    "עקבו אחריי — אני חושב שתאהבו את זה...",
-    "בואו נמשיך — אני נרגש להראות לכם מה הלאה...",
-    "לכו איתי... התחנה הבאה שלנו היא אחת האהובות עליי...",
+    "לכאן.",
+    "בואו איתי.",
+    "נמשיך.",
+    "לכו איתי.",
+    "ממש כאן.",
+    "מוכנים? לכאן.",
   ],
 };
 
@@ -1072,19 +1076,16 @@ function generateFallbackVisualDescription(description: string, language: Langua
 function generateFallbackWhyItExists(title: string, description: string, language: Language): string {
   const templates: Record<Language, string[]> = {
     en: [
-      `${title} was created to capture a moment, an idea, or a feeling that the artist felt compelled to express.`,
-      `This piece exists because someone had something important to communicate through their craft.`,
-      `The creation of this work served a purpose - whether artistic expression, commemoration, or practical function.`,
+      `We don't know the full story of why ${title} was made. But someone sat down and decided this needed to exist.`,
+      `Somebody made this. That's what I keep coming back to — a real person chose to make this.`,
     ],
     es: [
-      `${title} fue creado para capturar un momento, una idea o un sentimiento que el artista sintió la necesidad de expresar.`,
-      `Esta pieza existe porque alguien tenía algo importante que comunicar a través de su arte.`,
-      `La creación de esta obra tuvo un propósito - ya sea expresión artística, conmemoración o función práctica.`,
+      `No sabemos la historia completa de por qué se hizo ${title}. Pero alguien se sentó y decidió que esto debía existir.`,
+      `Alguien hizo esto. Eso es lo que me sigue llamando la atención — una persona real decidió hacer esto.`,
     ],
     he: [
-      `${title} נוצר כדי לתפוס רגע, רעיון או תחושה שהאמן הרגיש צורך לבטא.`,
-      `היצירה הזו קיימת כי מישהו היה לו משהו חשוב לתקשר דרך האומנות שלו.`,
-      `יצירת העבודה הזו שירתה מטרה - בין אם ביטוי אמנותי, הנצחה או פונקציה מעשית.`,
+      `אנחנו לא יודעים את הסיפור המלא למה ${title} נוצר. אבל מישהו ישב והחליט שזה צריך להתקיים.`,
+      `מישהו עשה את זה. זה מה שלא מפסיק לעניין אותי — בן אדם אמיתי בחר ליצור את זה.`,
     ],
   };
   
@@ -1098,19 +1099,16 @@ function generateFallbackWhyItExists(title: string, description: string, languag
 function generateFallbackWhyItSurvived(title: string, language: Language): string {
   const templates: Record<Language, string[]> = {
     en: [
-      `That ${title} survives today is itself remarkable. Through centuries of change, war, and neglect, this piece endured.`,
-      `The survival of this work speaks to its value across generations. Someone, at every crucial moment, chose to preserve it.`,
-      `This piece has journeyed through time to reach you today. Its survival was never guaranteed.`,
+      `The fact that this is still here — that's not obvious. A lot didn't make it.`,
+      `Someone kept this safe. Maybe on purpose, maybe by luck. Either way, it's here.`,
     ],
     es: [
-      `Que ${title} sobreviva hoy es en sí mismo notable. A través de siglos de cambio, guerra y abandono, esta pieza perduró.`,
-      `La supervivencia de esta obra habla de su valor a través de las generaciones. Alguien, en cada momento crucial, eligió preservarla.`,
-      `Esta pieza ha viajado a través del tiempo para llegar a ti hoy. Su supervivencia nunca estuvo garantizada.`,
+      `El hecho de que esto siga aquí — no es algo obvio. Mucho no sobrevivió.`,
+      `Alguien mantuvo esto a salvo. Quizás a propósito, quizás por suerte. De cualquier manera, está aquí.`,
     ],
     he: [
-      `ש${title} שורד עד היום הוא עצמו יוצא דופן. במשך מאות שנים של שינוי, מלחמה והזנחה, היצירה הזו שרדה.`,
-      `ההישרדות של עבודה זו מעידה על ערכה לאורך הדורות. מישהו, בכל רגע קריטי, בחר לשמר אותה.`,
-      `היצירה הזו עברה מסע בזמן כדי להגיע אליך היום. הישרדותה מעולם לא הייתה מובטחת.`,
+      `העובדה שזה עדיין כאן — זה לא מובן מאליו. הרבה לא שרד.`,
+      `מישהו שמר על זה. אולי בכוונה, אולי במזל. כך או כך, זה כאן.`,
     ],
   };
   
@@ -1124,19 +1122,16 @@ function generateFallbackWhyItSurvived(title: string, language: Language): strin
 function generateFallbackWhyItIsHere(title: string, museumName: string, language: Language): string {
   const templates: Record<Language, string[]> = {
     en: [
-      `${title} found its way to ${museumName} as part of the museum's mission to preserve and share cultural heritage.`,
-      `This piece is here because curators believed it had something important to offer visitors like you.`,
-      `The journey that brought this work to ${museumName} is part of its story - a story of collection, preservation, and sharing.`,
+      `How it ended up at ${museumName} — that's its own story. But it's here now, and you're looking at it.`,
+      `It landed here at ${museumName}. That's worth something.`,
     ],
     es: [
-      `${title} llegó a ${museumName} como parte de la misión del museo de preservar y compartir el patrimonio cultural.`,
-      `Esta pieza está aquí porque los curadores creyeron que tenía algo importante que ofrecer a visitantes como tú.`,
-      `El viaje que trajo esta obra a ${museumName} es parte de su historia - una historia de colección, preservación y compartir.`,
+      `Cómo terminó en ${museumName} — esa es su propia historia. Pero está aquí ahora, y tú lo estás viendo.`,
+      `Terminó aquí en ${museumName}. Eso vale algo.`,
     ],
     he: [
-      `${title} מצא את דרכו ל${museumName} כחלק ממשימת המוזיאון לשמר ולחלוק מורשת תרבותית.`,
-      `היצירה הזו כאן כי אוצרים האמינו שיש לה משהו חשוב להציע למבקרים כמוך.`,
-      `המסע שהביא את העבודה הזו ל${museumName} הוא חלק מהסיפור שלה - סיפור של איסוף, שימור ושיתוף.`,
+      `איך זה הגיע ל${museumName} — זה סיפור בפני עצמו. אבל זה כאן עכשיו, ואתם מסתכלים על זה.`,
+      `זה נחת כאן ב${museumName}. זה שווה משהו.`,
     ],
   };
   
@@ -1163,25 +1158,25 @@ export function generateFallbackPassBy(
 ): string {
   const templates: Record<Language, string[]> = {
     en: [
-      `As we walk, take a look around — there's more art on these walls than most galleries hold in total. We're not stopping, but let it wash over you.`,
-      `We're passing through some beautiful displays here — notice the scale and variety. Every corridor in this museum has something to offer, even between the stops.`,
-      `Keep your eyes open as we move — the art between our stops is part of the experience too. That sculpture on your left? Someone spent years on it. Give it a nod.`,
-      `The museum is full of these quiet treasures between the famous rooms. Glance around as we walk — you'll catch something no one else noticed today.`,
-      `We're moving through now, but don't rush your eyes. The pieces lining these walls are here for a reason — each one earned its spot.`,
+      `Glance around as we walk. There's good stuff on these walls.`,
+      `That sculpture on your left? Someone spent years on it. Give it a nod.`,
+      `Don't rush your eyes here. Some of the quietest pieces are the best.`,
+      `Look around as we go. You might catch something nobody else noticed today.`,
+      `There's art worth a second look even between our stops. Keep your eyes open.`,
     ],
     es: [
-      `Mientras caminamos, mira a tu alrededor — hay más arte en estas paredes de lo que muchas galerías tienen en total. No nos detenemos, pero déjalo que te envuelva.`,
-      `Estamos pasando por exhibiciones hermosas aquí — nota la escala y variedad. Cada corredor tiene algo que ofrecer, incluso entre las paradas.`,
-      `Mantén los ojos abiertos mientras avanzamos — el arte entre nuestras paradas también es parte de la experiencia. ¿Esa escultura a tu izquierda? Alguien pasó años en ella.`,
-      `El museo está lleno de estos tesoros silenciosos entre las salas famosas. Mira alrededor mientras caminamos — atraparás algo que nadie más notó hoy.`,
-      `Nos movemos, pero no apures la mirada. Las piezas que bordean estas paredes están aquí por una razón.`,
+      `Mira alrededor mientras caminamos. Hay cosas buenas en estas paredes.`,
+      `¿Esa escultura a tu izquierda? Alguien pasó años en ella.`,
+      `No apures la mirada aquí. Algunas de las piezas más silenciosas son las mejores.`,
+      `Mira alrededor. Podrías ver algo que nadie más notó hoy.`,
+      `Hay arte que vale una segunda mirada incluso entre nuestras paradas.`,
     ],
     he: [
-      `בזמן שאנחנו הולכים, תסתכל סביבך — יש כאן יותר אמנות על הקירות ממה שלרוב הגלריות יש בסך הכל. אנחנו לא עוצרים, אבל תן לזה לשטוף אותך.`,
-      `אנחנו עוברים ליד תצוגות יפהפיות — שים לב לגודל ולמגוון. כל מסדרון במוזיאון הזה מציע משהו, גם בין התחנות.`,
-      `תשאיר את העיניים פקוחות בזמן שאנחנו זזים — האמנות בין התחנות שלנו גם היא חלק מהחוויה. הפסל משמאלך? מישהו בילה שנים עליו.`,
-      `המוזיאון מלא באוצרות שקטים כאלה בין החדרים המפורסמים. תסתכל סביבך — תתפוס משהו שאף אחד אחר לא שם לב אליו היום.`,
-      `אנחנו ממשיכים, אבל אל תמהר עם העיניים. היצירות שלאורך הקירות האלה כאן מסיבה — כל אחת הרוויחה את המקום שלה.`,
+      `תסתכלו סביב בזמן שאנחנו הולכים. יש דברים טובים על הקירות האלה.`,
+      `הפסל משמאלכם? מישהו בילה שנים עליו.`,
+      `אל תמהרו עם העיניים כאן. כמה מהיצירות השקטות ביותר הן הכי טובות.`,
+      `תסתכלו סביב. אולי תתפסו משהו שאף אחד אחר לא שם לב אליו היום.`,
+      `יש אמנות ששווה מבט שני גם בין התחנות שלנו.`,
     ],
   };
 
@@ -1730,8 +1725,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     if (facts.length > 0 && Math.random() < 0.25) {
       // 25% chance to add a fun fact
       const fact = facts[Math.floor(Math.random() * facts.length)];
-      const prefix = language === "es" ? "¡Dato curioso!" : "Fun fact!";
-      contextSpoken = `${contextSpoken} ${prefix} ${fact}`;
+      contextSpoken = `${contextSpoken} ${fact}`;
     }
   }
   
@@ -1870,9 +1864,16 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
       data.nextStop.year
     );
     
-    // If changing sections, add section transition
-    if (currentSectionName && nextSectionName && currentSectionName !== nextSectionName) {
+    // After climax stops: let the power breathe. Just walk. No commentary.
+    const arcPhase = getArcPhase(stopIndex, totalStops);
+    if (arcPhase === "climax") {
+      const walkingDir = generateWalkingDirection(sectionName, floor, language);
+      transitionSpoken = walkingDir;
+    } else if (currentSectionName && nextSectionName && currentSectionName !== nextSectionName) {
+      // If changing sections, add section transition
       transitionSpoken = generateSectionTransition(currentSectionName, nextSectionName, language);
+      const walkingDir = generateWalkingDirection(sectionName, floor, language);
+      transitionSpoken = `${transitionSpoken}... ${walkingDir}`;
     } else {
       // Generate thoughtful transition with summary, connection, and hint
       const transitionContent = generateTransition(
@@ -1894,11 +1895,9 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
       transitionSpoken = transitionContent.spoken;
       transitionSummary = transitionContent.summary;
       transitionHint = transitionContent.hint;
+      const walkingDir = generateWalkingDirection(sectionName, floor, language);
+      transitionSpoken = `${transitionSpoken}... ${walkingDir}`;
     }
-    
-    // Add walking direction
-    const walkingDir = generateWalkingDirection(sectionName, floor, language);
-    transitionSpoken = `${transitionSpoken}... ${walkingDir}`;
   } else if (!isLastStop) {
     // Fallback to basic walking direction
     transitionSpoken = generateWalkingDirection(sectionName, floor, language);
