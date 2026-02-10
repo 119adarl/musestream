@@ -138,7 +138,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<CompareRe
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to process request",
+        error: "Failed to process request",
       },
       { status: 500 }
     );
@@ -404,7 +404,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<LockedResp
       {
         success: false,
         preferences: [],
-        error: error instanceof Error ? error.message : "Failed to get locked preferences",
+        error: "Failed to get locked preferences",
       } as LockedResponse,
       { status: 500 }
     );

@@ -81,7 +81,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<PreviewRe
     console.error("[VoicePreview] Error:", error);
     return NextResponse.json({
       success: false,
-      error: error instanceof Error ? error.message : "Unknown error",
+      error: "Voice preview failed",
     }, { status: 500 });
   }
 }

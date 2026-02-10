@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: false,
       error: "EXPLAIN_FAILED",
-      message: error instanceof Error ? error.message : "Failed to get explanation",
+      message: "Failed to get explanation",
     }, { status: 500 });
   }
 }

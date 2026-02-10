@@ -272,7 +272,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ScanRespo
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to process scan",
+        error: "Failed to process scan",
       },
       { status: 500 }
     );

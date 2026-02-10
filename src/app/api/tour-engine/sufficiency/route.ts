@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: false,
       error: "SUFFICIENCY_CHECK_FAILED",
-      message: error instanceof Error ? error.message : "Check failed",
+      message: "Check failed",
     }, { status: 500 });
   }
 }
