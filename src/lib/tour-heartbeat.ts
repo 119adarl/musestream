@@ -228,50 +228,19 @@ function getProgressHeartbeat(
   lastHeartbeatStop: number,
   totalStops: number
 ): HeartbeatSignal | null {
-  // Only trigger at specific milestones, and only once
+  // Only trigger at specific milestones, and only once.
+  // Include concrete remaining-stop counts — a human guide knows the
+  // clock; an audio guide never tells you where you are.
   const currentStop = Math.floor(progress * totalStops);
+  const remaining = totalStops - currentStop;
   
-  // Early (stop 1-2)
-  if (currentStop <= 2 && lastHeartbeatStop === -1) {
-    return {
-      type: "progress",
-      phrase: randomChoice(PROGRESS_PHRASES.early),
-      adjustments: {},
-    };
-  }
-  
-  // Quarter way (20-30%)
-  if (progress >= 0.20 && progress < 0.30 && lastHeartbeatStop < totalStops * 0.20) {
-    return {
-      type: "progress",
-      phrase: randomChoice(PROGRESS_PHRASES.quarterWay),
-      adjustments: {},
-    };
-  }
-  
-  // Third way (30-40%)
-  if (progress >= 0.30 && progress < 0.40 && lastHeartbeatStop < totalStops * 0.30) {
-    return {
-      type: "progress",
-      phrase: randomChoice(PROGRESS_PHRASES.thirdWay),
-      adjustments: {},
-    };
-  }
-  
-  // Halfway (45-55%)
+  // Halfway (45-55%) — the one milestone most visitors want to hear
   if (progress >= 0.45 && progress < 0.55 && lastHeartbeatStop < totalStops * 0.45) {
     return {
       type: "progress",
-      phrase: randomChoice(PROGRESS_PHRASES.halfway),
-      adjustments: {},
-    };
-  }
-  
-  // Two thirds (60-70%)
-  if (progress >= 0.60 && progress < 0.70 && lastHeartbeatStop < totalStops * 0.60) {
-    return {
-      type: "progress",
-      phrase: randomChoice(PROGRESS_PHRASES.twoThirds),
+      phrase: remaining <= 3
+        ? `We're about halfway. ${remaining} more stops to go.`
+        : `Halfway through. ${remaining} stops left — we're in good shape.`,
       adjustments: {},
     };
   }
@@ -280,7 +249,9 @@ function getProgressHeartbeat(
   if (progress >= 0.85 && lastHeartbeatStop < totalStops * 0.85) {
     return {
       type: "progress",
-      phrase: randomChoice(PROGRESS_PHRASES.almostDone),
+      phrase: remaining === 1
+        ? "One more stop. Then we'll wrap up."
+        : `Just ${remaining} more. We're almost there.`,
       adjustments: {},
     };
   }
