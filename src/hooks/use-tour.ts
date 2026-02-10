@@ -607,20 +607,34 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   const resumeAfterQuestion = useCallback(async () => {
     setIsInterrupted(false);
 
-    // Get return phrase
+    // Local return phrases — no network call needed (museums have bad wifi).
+    // Varied to avoid sounding mechanical on repeated Q&A.
+    const RETURN_PHRASES: Record<string, string[]> = {
+      en: [
+        "Good question. Anyway, where were we…",
+        "Right. Back to this piece…",
+        "Glad you asked. So, as I was saying…",
+        "Now, let's get back to it…",
+      ],
+      es: [
+        "Buena pregunta. ¿En qué estábamos?",
+        "Me alegra que preguntes. Como decía…",
+        "Bien. Volvamos a esto…",
+      ],
+      he: [
+        "שאלה טובה. חזרה למה שאמרתי…",
+        "שמח ששאלת. אז, כמו שאמרתי…",
+        "בסדר. בוא נחזור לזה…",
+      ],
+    };
+    const phrases = RETURN_PHRASES[language as string] || RETURN_PHRASES.en;
+    const returnPhrase = phrases[Math.floor(Math.random() * phrases.length)];
+
     try {
-      const returnPhraseRes = await fetch(`/api/qa/return-phrase?language=${language}`);
-      const returnPhraseData = await returnPhraseRes.json();
-      const returnPhrase = returnPhraseData.phrase || (language === "es" ? "Como decía..." : "As I was saying...");
-
-      // Speak return phrase
       await speakText(returnPhrase);
-
-      // Brief pause before resuming
       await new Promise((resolve) => setTimeout(resolve, 500));
     } catch (err) {
-      console.error("Error getting return phrase:", err);
-      // Continue anyway
+      console.warn("Return phrase TTS failed:", err);
     }
 
     // Resume from where we left off
