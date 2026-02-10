@@ -446,6 +446,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
    * Uses ElevenLabs for high-quality speech when available
    */
   const speakText = useCallback(async (text: string, customPacing?: string) => {
+    // Stop any currently playing audio before starting new speech
+    stopAudioPlayback();
     setState("speaking");
 
     try {
@@ -521,7 +523,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       console.warn("[Tour] TTS request failed — text-only mode:", err instanceof Error ? err.message : err);
       setState("ready");
     }
-  }, [language, voiceStyle, pacing, guideCharacter, processChunkQueue, playAudioFromBase64]);
+  }, [language, voiceStyle, pacing, guideCharacter, processChunkQueue, playAudioFromBase64, stopAudioPlayback]);
 
   /**
    * Interrupt current narration to answer a question
@@ -633,6 +635,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   const speakCurrentStop = useCallback(async () => {
     if (!currentStop) return;
 
+    // Stop any currently playing audio before starting new narration
+    stopAudioPlayback();
     setState("speaking");
 
     try {
@@ -798,7 +802,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       console.error("[Tour] TTS error (tour remains accessible via text):", err);
       setState("ready");
     }
-  }, [currentStop, visitPlan, currentStopIndex, language, voiceStyle, pacing, guideCharacter, speakText, playAudioFromBase64]);
+  }, [currentStop, visitPlan, currentStopIndex, language, voiceStyle, pacing, guideCharacter, speakText, playAudioFromBase64, stopAudioPlayback]);
 
   /**
    * Auto-start speaking when plan is loaded (embodied arrival)
