@@ -21,7 +21,7 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside, AgencyMoment, RhythmProfile, GuidePresenceMoment, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, ExistentialContext, TemporalModulation, StopPersonalization, NegativeGuidance, GuideVulnerability, VisitorMirroring, TourActNumber, GuideMemoryReference, MicroStory, InflectionMoment, SpatialNarrative } from "@/types/tour";
+import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside, AgencyMoment, RhythmProfile, GuidePresenceMoment, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, ExistentialContext, TemporalModulation, StopPersonalization, NegativeGuidance, GuideVulnerability, VisitorMirroring, TourActNumber, GuideMemoryReference, MicroStory, InflectionMoment, SpatialNarrative, AttentionReset } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { VisitorPathProfile } from "./path-personalization";
 import { scoreExhibitForProfile, compressPathForTimeBudget, isDeepStop } from "./path-personalization";
@@ -249,6 +249,11 @@ export interface NarrativeStop {
    * Spatial narrative — how the physical space participates in the story.
    */
   spatialNarrative?: SpatialNarrative;
+
+  /**
+   * Optional attention reset — cognitive breathing room after a dense stop.
+   */
+  attentionReset?: AttentionReset;
 
   /**
    * Which act of the three-act structure this stop belongs to.

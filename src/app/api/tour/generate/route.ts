@@ -1001,6 +1001,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           microStory: (narrativeStop as any).microStory,
           guideMemoryReference: (narrativeStop as any).guideMemoryReference,
           tourAct: (narrativeStop as any).tourAct ?? (1 as const),
+          attentionReset: (narrativeStop as any).attentionReset,
           spatialNarrative: (narrativeStop as any).spatialNarrative ?? {
             cues: ["threshold" as const],
             spokenIntegration: "Every room tells its own version of the story.",

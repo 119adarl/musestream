@@ -2035,6 +2035,142 @@ export function validatePostVisitContinuity(
 }
 
 // =============================================================================
+// ATTENTION RESET — Cognitive breathing room after dense stops
+// =============================================================================
+
+/**
+ * An attention-reset moment placed AFTER a cognitively dense stop.
+ *
+ * When the previous stop was heavy (deep-dive, immersive rhythm, complex
+ * content), the guide shifts to simpler language, shorter sentences, and
+ * visual-only prompts so the visitor's brain can breathe.
+ *
+ * Rules:
+ *   - At least 2 resets per tour.
+ *   - Must follow a cognitively dense stop (immersive rhythm, deep-dive
+ *     or emotional-peak role, high-intensity emotional intent).
+ *   - visualPrompt ≥ 10 chars — a pure "look at this" invitation with
+ *     no interpretation.
+ *   - simpleSpoken ≥ 15 chars — shorter, simpler language (no jargon,
+ *     no compound sentences).
+ *   - resetReason ≥ 10 chars — internal reasoning (not visitor-facing).
+ */
+export interface AttentionReset {
+  /**
+   * A visual-only prompt: "Just look at the light on the surface."
+   * No analysis, no history — pure visual invitation.  ≥ 10 chars.
+   */
+  visualPrompt: string;
+
+  /**
+   * Simplified spoken narration for this stop — shorter sentences,
+   * everyday vocabulary, no jargon.  ≥ 15 chars.
+   */
+  simpleSpoken: string;
+
+  /**
+   * Internal reasoning for why this reset was placed here.
+   * Not visitor-facing.  ≥ 10 chars.
+   */
+  resetReason: string;
+
+  /**
+   * Index (0-based) of the preceding dense stop that triggered
+   * this reset.
+   */
+  precedingDenseStopIndex: number;
+}
+
+/** Regex matching overly complex language that shouldn't appear in a reset. */
+const RESET_COMPLEXITY_BLOCKLIST =
+  /\b(furthermore|nevertheless|notwithstanding|juxtapos(e|ition)|dialectic|paradigm|epistemolog|ontolog|hermeneutic|iconograph|liminal|chiaroscuro|sfumato|tenebrism)\b/i;
+
+/**
+ * Validate attention resets across all stops.
+ *
+ * Checks:
+ *   1. At least 2 resets per tour (for tours ≥ 5 stops).
+ *   2. Each reset has valid visualPrompt (≥ 10 chars).
+ *   3. Each reset has valid simpleSpoken (≥ 15 chars, no complex jargon).
+ *   4. Each reset has valid resetReason (≥ 10 chars).
+ *   5. precedingDenseStopIndex is valid and < the reset stop's own index.
+ *   6. No two consecutive resets (that would flatten the tour's energy).
+ */
+export function validateAttentionResets(
+  resets: (AttentionReset | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const resetIndices: number[] = [];
+
+  for (let i = 0; i < resets.length; i++) {
+    const ar = resets[i];
+    if (!ar) continue;
+    resetIndices.push(i);
+    const label = `Stop ${i + 1}`;
+
+    // 2. visualPrompt
+    if (!ar.visualPrompt || ar.visualPrompt.trim().length < 10) {
+      errors.push(
+        `${label}: visualPrompt too short (need ≥ 10 chars). ` +
+        `A visual-only prompt must give the eyes something to land on.`,
+      );
+    }
+
+    // 3. simpleSpoken — length + no jargon
+    if (!ar.simpleSpoken || ar.simpleSpoken.trim().length < 15) {
+      errors.push(
+        `${label}: simpleSpoken too short (need ≥ 15 chars). ` +
+        `The reset spoken text must be present but simple.`,
+      );
+    } else if (RESET_COMPLEXITY_BLOCKLIST.test(ar.simpleSpoken)) {
+      errors.push(
+        `${label}: simpleSpoken contains complex jargon. ` +
+        `Attention resets must use simple, everyday language.`,
+      );
+    }
+
+    // 4. resetReason
+    if (!ar.resetReason || ar.resetReason.trim().length < 10) {
+      errors.push(
+        `${label}: resetReason too short (need ≥ 10 chars).`,
+      );
+    }
+
+    // 5. precedingDenseStopIndex valid and < i
+    if (ar.precedingDenseStopIndex < 0 || ar.precedingDenseStopIndex >= resets.length) {
+      errors.push(
+        `${label}: precedingDenseStopIndex ${ar.precedingDenseStopIndex} out of range.`,
+      );
+    } else if (ar.precedingDenseStopIndex >= i) {
+      errors.push(
+        `${label}: precedingDenseStopIndex (${ar.precedingDenseStopIndex}) must be ` +
+        `before this stop's own index (${i}).`,
+      );
+    }
+  }
+
+  // 1. Minimum 2 resets (for non-trivial tours)
+  if (resets.length >= 5 && resetIndices.length < 2) {
+    errors.push(
+      `Tour has ${resetIndices.length} attention reset(s) (need ≥ 2). ` +
+      `Visitors need cognitive breathing room after dense stops.`,
+    );
+  }
+
+  // 6. No consecutive resets
+  for (let k = 1; k < resetIndices.length; k++) {
+    if (resetIndices[k] === resetIndices[k - 1] + 1) {
+      errors.push(
+        `Stops ${resetIndices[k - 1] + 1} and ${resetIndices[k] + 1} are consecutive ` +
+        `resets. Back-to-back resets flatten the tour's energy — space them out.`,
+      );
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // SPATIAL NARRATIVE — Space as a storytelling element
 // =============================================================================
 
@@ -3456,6 +3592,13 @@ export interface VisitPlanStop {
    */
   spatialNarrative: SpatialNarrative;
 
+  /**
+   * Optional attention reset — placed after cognitively dense stops.
+   * Uses simpler language, shorter sentences, visual-only prompts.
+   * At least 2 per tour.
+   */
+  attentionReset?: AttentionReset;
+
   /** 
    * REQUIRED: Rich narrative content that makes visitors care
    * If any field is missing or generic, the stop is invalid
@@ -4037,6 +4180,16 @@ export function validateVisitPlan(plan: VisitPlan): TourValidation {
   if (!spatialValidation.valid) {
     tourLevelIssues.push(
       ...spatialValidation.errors.map(e => `[SpatialNarrative] ${e}`),
+    );
+  }
+
+  // Validate attention resets (≥ 2 per tour after dense stops)
+  const resetValidation = validateAttentionResets(
+    plan.stops.map(s => s.attentionReset),
+  );
+  if (!resetValidation.valid) {
+    tourLevelIssues.push(
+      ...resetValidation.errors.map(e => `[AttentionReset] ${e}`),
     );
   }
   

@@ -349,6 +349,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Three-act structure
       tourAct: (stop as any).tourAct ?? (1 as TourActNumber),
 
+      // Attention reset — cognitive breathing room after dense stops
+      attentionReset: stop.attentionReset,
+
       // Spatial narrative — space as storytelling element
       spatialNarrative: stop.spatialNarrative ?? {
         cues: ["threshold" as const],

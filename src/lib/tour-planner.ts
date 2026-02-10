@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain, UnresolvedThread, SpatialNarrative, SpatialCueKind } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments, validateUnresolvedThread, validateSpatialNarratives, SPATIAL_CUE_KINDS } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain, UnresolvedThread, SpatialNarrative, SpatialCueKind, AttentionReset } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments, validateUnresolvedThread, validateSpatialNarratives, SPATIAL_CUE_KINDS, validateAttentionResets } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -617,6 +617,13 @@ export interface PlannedStop {
    * Space is always present — every stop gets a spatial narrative.
    */
   spatialNarrative: SpatialNarrative;
+
+  /**
+   * Optional attention reset — cognitive breathing room after a dense stop.
+   * Uses simpler language, shorter sentences, visual-only prompts.
+   * ≥ 2 per tour, assigned post-loop.
+   */
+  attentionReset?: AttentionReset;
   
   // Timing
   durationMin: number;
@@ -3992,6 +3999,216 @@ function generateInflectionMoment(
     beforeReveal: fb.beforeReveal,
     afterReveal: fb.afterReveal,
     whyItMattered: fb.whyItMattered,
+  };
+}
+
+// =============================================================================
+// ATTENTION RESET — Cognitive breathing room after dense stops
+// =============================================================================
+
+/**
+ * Visual-only prompt templates — pure looking invitations, no analysis.
+ * Keyed loosely by exhibit content.
+ */
+const VISUAL_PROMPT_TEMPLATES: { pattern: RegExp; prompts: string[] }[] = [
+  {
+    pattern: /paint|canvas|oil|watercolor|fresco/i,
+    prompts: [
+      "Just look at the surface for a moment. See the texture.",
+      "Let your eyes rest on the colour. Nothing else matters right now.",
+      "Follow one brushstroke from edge to edge. That's all.",
+      "Look at the lightest part of the painting. Stay there a second.",
+    ],
+  },
+  {
+    pattern: /sculpt|marble|bronze|stone|carv/i,
+    prompts: [
+      "Look at the shadow this form casts. Just the shadow.",
+      "Follow the curve with your eyes. Don't think — just trace.",
+      "Notice where the light hits first. Stay with that.",
+      "Look at the surface from this angle. See how it catches light.",
+    ],
+  },
+  {
+    pattern: /photograph|photo|print|lithograph/i,
+    prompts: [
+      "Look at the edges of the frame. What's almost out of view?",
+      "Focus on the darkest area. Let your eyes adjust.",
+      "Notice the grain. That's the texture of the moment.",
+      "Just sit with the image. No reading, no labels. Just looking.",
+    ],
+  },
+  {
+    pattern: /textile|tapestry|fabric|weav/i,
+    prompts: [
+      "Look at the threads up close. Each one was a decision.",
+      "Let your eyes follow the pattern without trying to decode it.",
+      "Notice the colour changes in the weave. Just notice.",
+      "Step close enough to see the individual threads. That's all.",
+    ],
+  },
+];
+
+const VISUAL_PROMPT_FALLBACK: string[] = [
+  "Just look for a moment. No thinking — just seeing.",
+  "Let your eyes rest on whatever catches them first.",
+  "Take a breath and just observe. The details will come to you.",
+  "Look at this the way a child would — with no agenda.",
+  "Find one colour or shape that draws you. Stay with it.",
+];
+
+/**
+ * Simple spoken templates — short sentences, everyday words, no jargon.
+ */
+const SIMPLE_SPOKEN_TEMPLATES: string[] = [
+  "This one is quieter. Let it be quiet.",
+  "Sometimes the simplest things say the most. This is one of those.",
+  "Not every stop needs a lecture. This one just needs your eyes.",
+  "Take a breath here. This room is gentler.",
+  "This piece is straightforward. It doesn't need explaining — it needs seeing.",
+  "After all that, here's something that speaks for itself.",
+  "Let this one wash over you. It's not complicated. It's just honest.",
+  "No history lesson here. Just a beautiful thing, simply made.",
+  "This is the part where we slow down. Short sentences. Easy ideas.",
+  "Your brain did a lot back there. Let this stop be easy.",
+];
+
+/**
+ * Reset reason templates.
+ */
+const RESET_REASON_TEMPLATES: string[] = [
+  "The previous stop was cognitively demanding — visitor needs lighter processing here.",
+  "After an immersive deep-dive, the visitor's attention needs a visual palate cleanser.",
+  "The preceding emotional peak required full engagement — this stop gives the brain rest.",
+  "Dense content at the previous stop calls for simpler framing here.",
+  "Heavy contextual load at the prior stop — reset with visual simplicity.",
+];
+
+/**
+ * Determine which stops are "cognitively dense" — candidates for triggering
+ * an attention reset at the FOLLOWING stop.
+ *
+ * A stop is dense if it has ANY of:
+ *   - immersive rhythm profile
+ *   - deep-dive or emotional-peak narrative role
+ *   - high-intensity emotional intent (awe, tension, discomfort)
+ *   - a micro story (adds narrative complexity)
+ *   - an inflection moment (adds historical weight)
+ */
+function isDenseStop(stop: PlannedStop): boolean {
+  if (stop.rhythmProfile === "immersive") return true;
+  if (stop.narrativeRole === "deep-dive" || stop.narrativeRole === "emotional-peak") return true;
+  if (stop.emotionalIntent === "awe" || stop.emotionalIntent === "tension" || stop.emotionalIntent === "discomfort") return true;
+  if (stop.microStory) return true;
+  if (stop.inflectionMoment) return true;
+  return false;
+}
+
+/**
+ * Select stops that should receive an attention reset.
+ *
+ * Strategy:
+ *   - Walk through stops; when the PREVIOUS stop is dense, mark
+ *     the current stop as a reset candidate.
+ *   - Skip the first stop (nothing precedes it) and the last stop
+ *     (cooldown handles its own energy).
+ *   - Ensure ≥ 2 resets for tours ≥ 5 stops.
+ *   - No consecutive resets.
+ *   - Never place a reset on a stop that is itself an emotional-peak
+ *     (would undercut the climax).
+ */
+function selectAttentionResetSlots(
+  stops: PlannedStop[],
+): { resetIndex: number; denseIndex: number }[] {
+  if (stops.length < 4) return [];
+
+  const candidates: { resetIndex: number; denseIndex: number; score: number }[] = [];
+
+  for (let i = 1; i < stops.length - 1; i++) {
+    const prev = stops[i - 1];
+    const curr = stops[i];
+
+    // Skip if current stop is itself an emotional-peak
+    if (curr.narrativeRole === "emotional-peak") continue;
+
+    if (isDenseStop(prev)) {
+      // Score: how dense was the previous stop? (more triggers = higher need)
+      let score = 0;
+      if (prev.rhythmProfile === "immersive") score += 3;
+      if (prev.narrativeRole === "deep-dive") score += 2;
+      if (prev.narrativeRole === "emotional-peak") score += 3;
+      if (prev.emotionalIntent === "awe" || prev.emotionalIntent === "tension") score += 2;
+      if (prev.emotionalIntent === "discomfort") score += 2;
+      if (prev.microStory) score += 1;
+      if (prev.inflectionMoment) score += 1;
+      candidates.push({ resetIndex: i, denseIndex: i - 1, score });
+    }
+  }
+
+  // Sort by density score (highest need first)
+  candidates.sort((a, b) => b.score - a.score);
+
+  // Pick slots ensuring no consecutive resets
+  const selected: { resetIndex: number; denseIndex: number }[] = [];
+  const usedIndices = new Set<number>();
+
+  for (const c of candidates) {
+    // Check no adjacent reset already selected
+    if (usedIndices.has(c.resetIndex - 1) || usedIndices.has(c.resetIndex + 1)) continue;
+    selected.push({ resetIndex: c.resetIndex, denseIndex: c.denseIndex });
+    usedIndices.add(c.resetIndex);
+  }
+
+  // If we have < 2 resets for a tour ≥ 5 stops, try to add more from
+  // any non-dense-but-after-standard stops (lighter resets)
+  if (stops.length >= 5 && selected.length < 2) {
+    for (let i = 1; i < stops.length - 1; i++) {
+      if (usedIndices.has(i)) continue;
+      if (usedIndices.has(i - 1) || usedIndices.has(i + 1)) continue;
+      if (stops[i].narrativeRole === "emotional-peak") continue;
+      // Accept any stop whose predecessor is at least "standard" rhythm
+      if (stops[i - 1].rhythmProfile !== "quick-hit") {
+        selected.push({ resetIndex: i, denseIndex: i - 1 });
+        usedIndices.add(i);
+        if (selected.length >= 2) break;
+      }
+    }
+  }
+
+  return selected;
+}
+
+/**
+ * Generate an AttentionReset for a stop.
+ */
+function generateAttentionReset(
+  exhibit: ExhibitData,
+  resetIndex: number,
+  denseIndex: number,
+): AttentionReset {
+  const text = [
+    exhibit.title || "",
+    exhibit.medium || "",
+    exhibit.description || "",
+    exhibit.objectType || "",
+  ].join(" ");
+
+  // Visual prompt: content-aware, then fallback
+  const matchedTemplate = VISUAL_PROMPT_TEMPLATES.find(t => t.pattern.test(text));
+  const promptPool = matchedTemplate ? matchedTemplate.prompts : VISUAL_PROMPT_FALLBACK;
+  const visualPrompt = promptPool[resetIndex % promptPool.length];
+
+  // Simple spoken
+  const simpleSpoken = SIMPLE_SPOKEN_TEMPLATES[resetIndex % SIMPLE_SPOKEN_TEMPLATES.length];
+
+  // Reset reason
+  const resetReason = RESET_REASON_TEMPLATES[denseIndex % RESET_REASON_TEMPLATES.length];
+
+  return {
+    visualPrompt,
+    simpleSpoken,
+    resetReason,
+    precedingDenseStopIndex: denseIndex,
   };
 }
 
@@ -9525,6 +9742,37 @@ export function planTour(
     console.log(
       `[TourPlanner] Spatial narratives: ${finalStops.length} stops, ` +
       `${cueKinds.size} distinct cue kinds [${[...cueKinds].join(", ")}].`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP ASSIGNMENT + VALIDATION: Attention resets (≥ 2 per tour)
+  // ═══════════════════════════════════════════════════════════════════════
+  const resetSlots = selectAttentionResetSlots(finalStops);
+  for (const { resetIndex, denseIndex } of resetSlots) {
+    finalStops[resetIndex].attentionReset = generateAttentionReset(
+      finalStops[resetIndex].exhibit, resetIndex, denseIndex,
+    );
+  }
+
+  const resetValidation = validateAttentionResets(
+    finalStops.map(s => s.attentionReset),
+  );
+  if (!resetValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Attention reset validation:\n` +
+      resetValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const resetCount = finalStops.filter(s => s.attentionReset).length;
+    const resetSummary = finalStops
+      .map((s, i) => s.attentionReset
+        ? `stop ${i + 1} (after dense stop ${s.attentionReset.precedingDenseStopIndex + 1})`
+        : null)
+      .filter(Boolean)
+      .join("; ");
+    console.log(
+      `[TourPlanner] Attention resets: ${resetCount} cognitive breathers. ${resetSummary}`,
     );
   }
 
