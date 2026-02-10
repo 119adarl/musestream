@@ -355,17 +355,37 @@ function VisitContent() {
     { id: string; text: string; timestamp: number; isCurrent: boolean; type: "narration" | "description" | "qa" | "system" }[]
   >([]);
 
-  // When current stop changes, build the text that would be spoken
+  // When current stop changes, build the text that would be spoken.
+  // Mirrors the priority logic in speakCurrentStop (use-tour.ts):
+  //   1. Full composed narration from scriptwriter (narrative.spokenNarration / shortSpokenText)
+  //   2. Individual fields (arrival + lookAt + context) when richer
+  //   3. Fallback
   useEffect(() => {
     if (!currentStop) return;
-    const segments: string[] = [];
-    if (currentStop.arrivalSpoken) segments.push(currentStop.arrivalSpoken);
-    if (currentStop.lookAtSpoken) segments.push(currentStop.lookAtSpoken);
-    if (currentStop.contextSpoken) segments.push(currentStop.contextSpoken);
-    if (segments.length === 0 && currentStop.shortSpokenText) {
-      segments.push(currentStop.shortSpokenText);
+
+    const fullNarration = (currentStop as any).narrative?.spokenNarration
+      || currentStop.shortSpokenText
+      || "";
+    const individualFields = [
+      currentStop.arrivalSpoken,
+      currentStop.lookAtSpoken,
+      currentStop.contextSpoken,
+    ].filter(Boolean);
+    const individualText = individualFields.join(" ");
+
+    const fullWords = fullNarration.split(/\s+/).length;
+    const individualWords = individualText.split(/\s+/).length;
+
+    let fullText: string;
+    if (fullNarration.trim() && fullWords > individualWords * 1.5) {
+      fullText = fullNarration;
+    } else if (individualFields.length > 0) {
+      fullText = individualText;
+    } else if (fullNarration.trim()) {
+      fullText = fullNarration;
+    } else {
+      fullText = "";
     }
-    const fullText = segments.join(" ");
     setCurrentSpokenText(fullText);
 
     // Add to transcript
@@ -506,11 +526,33 @@ function VisitContent() {
 
   const handleBack = () => router.push("/");
 
-  // ── Finish tour — record success + show celebration ────────────────────
-  const handleFinishTour = useCallback(() => {
+  // ── Finish tour — speak conclusion + record success + show celebration ──
+  const handleFinishTour = useCallback(async () => {
     if (!visitPlan) {
       handleBack();
       return;
+    }
+
+    // Speak the reflective conclusion before showing the celebration.
+    // This is the emotional arc wrap-up that gives meaning to the tour.
+    const conclusionText = visitPlan.reflectiveConclusionText;
+    const afterText = visitPlan.afterYouLeaveText;
+    const signatureText = visitPlan.guideSignatureText;
+
+    if (conclusionText) {
+      // Build the closing sequence
+      const closingSegments = [conclusionText];
+      if (afterText) closingSegments.push(afterText);
+      if (signatureText) closingSegments.push(signatureText);
+      
+      // Update narration text for text-only mode
+      setCurrentSpokenText(closingSegments.join(" "));
+      
+      // Speak the conclusion
+      await speakText(closingSegments.join("... "));
+      
+      // Brief pause before celebration
+      await new Promise(resolve => setTimeout(resolve, 1500));
     }
 
     const durationMin = Math.round((Date.now() - tourStartedAtRef.current) / 60_000);
@@ -525,7 +567,7 @@ function VisitContent() {
 
     setIsFirstEverTour(wasFirst);
     setShowCelebration(true);
-  }, [visitPlan, currentStopIndex, handleBack]);
+  }, [visitPlan, currentStopIndex, handleBack, speakText]);
 
   // ── Next stop data (for walking directions) ─────────────────────────────
   const nextStopData = visitPlan?.stops[currentStopIndex + 1] ?? null;

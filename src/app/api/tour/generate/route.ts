@@ -551,6 +551,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               },
             },
           })),
+          // Tour-level narration texts from scriptwriter
+          orientationText: planData.orientationText,
+          reflectiveConclusionText: planData.reflectiveConclusionText,
+          afterYouLeaveText: planData.afterYouLeaveText,
+          guideSignatureText: planData.guideSignatureText,
           postVisitContinuity: planData.postVisitContinuity,
           actStructure: planData.actStructure,
           unresolvedThread: planData.unresolvedThread,

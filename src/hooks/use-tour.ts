@@ -639,6 +639,15 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       // Build the full embodied script sequence
       const segments: string[] = [];
 
+      // ── Orientation text (first stop only) ──
+      // The scriptwriter generates an orientation script that grounds the
+      // visitor in the museum before any object commentary.
+      if (currentStopIndex === 0 && visitPlan?.orientationText) {
+        segments.push(visitPlan.orientationText);
+        // Brief pause between orientation and first stop
+        segments.push("...");
+      }
+
       // ── Guide presence intro ──
       // Short, human phrase before the narration to mask robotic TTS onset.
       // e.g. "Okay, let's take this one slowly." or "This part is special."
@@ -650,15 +659,37 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       );
       segments.push(presenceIntro);
       
-      // Use embodied structure if available, otherwise fall back to legacy
-      if (currentStop.contextSpoken) {
-        // Rich content available
+      // ── Choose the richest narration source ──
+      // Priority: 
+      //   1. narrative.spokenNarration (full composed script from scriptwriter)
+      //   2. shortSpokenText (fallback, same content for two-stage tours)
+      //   3. Individual fields (arrival + lookAt + context) as last resort
+      //   4. Generated fallback
+      const fullNarration = (currentStop as any).narrative?.spokenNarration
+        || currentStop.shortSpokenText
+        || "";
+      const individualFields = [
+        currentStop.arrivalSpoken,
+        currentStop.lookAtSpoken,
+        currentStop.contextSpoken,
+      ].filter(Boolean).join(" ");
+
+      // Prefer the full narration when it's substantially richer (2x+ words)
+      // The scriptwriter's composed narration includes hook, arc, conflict,
+      // vivid detail, reflection — far richer than individual fields.
+      const fullWords = fullNarration.split(/\s+/).length;
+      const individualWords = individualFields.split(/\s+/).length;
+
+      if (fullNarration.trim() && fullWords > individualWords * 1.5) {
+        // Use the full composed narration from the scriptwriter
+        segments.push(fullNarration);
+      } else if (currentStop.contextSpoken) {
+        // Use individual fields when they're the richer content
         if (currentStop.arrivalSpoken) segments.push(currentStop.arrivalSpoken);
         if (currentStop.lookAtSpoken) segments.push(currentStop.lookAtSpoken);
         segments.push(currentStop.contextSpoken);
-      } else if (currentStop.shortSpokenText && currentStop.shortSpokenText.trim()) {
-        // Legacy: use shortSpokenText
-        segments.push(currentStop.shortSpokenText);
+      } else if (fullNarration.trim()) {
+        segments.push(fullNarration);
       } else {
         // Fallback: generate a basic introduction
         const fallbackText = language === "he" 

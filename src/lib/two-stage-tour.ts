@@ -420,6 +420,11 @@ export function convertToVisitPlan(tour: ScriptedTour): {
     stops: [],
     conflicts: tour.stops.filter(s => s.conflict).map(s => s.conflict!),
     accessPolicy: tour.accessPolicy,
+    // Tour-level narration texts — played before/after stops
+    orientationText: tour.orientationPlainText || undefined,
+    reflectiveConclusionText: tour.reflectiveConclusionPlainText || undefined,
+    afterYouLeaveText: tour.afterYouLeavePlainText || undefined,
+    guideSignatureText: tour.guideSignaturePlainText || undefined,
     postVisitContinuity: tour.postVisitContinuity,
     actStructure: (tour as any).actStructure,
     unresolvedThread: (tour as any).unresolvedThread,

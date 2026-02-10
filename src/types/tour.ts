@@ -4398,6 +4398,31 @@ export interface VisitPlan {
   accessPolicy?: TourAccessPolicy;
 
   /**
+   * Orientation text — spoken BEFORE the first stop.
+   * Grounds the visitor in the museum and previews the story arc.
+   * No tour should begin with object commentary.
+   */
+  orientationText?: string;
+
+  /**
+   * Reflective conclusion text — spoken AFTER the last stop.
+   * Revisits the narrative arc, connects to today, invites reflection.
+   */
+  reflectiveConclusionText?: string;
+
+  /**
+   * "After you leave" — a soft parting thought.
+   * The very last words spoken in the tour.
+   */
+  afterYouLeaveText?: string;
+
+  /**
+   * Guide signature ending — personal closing cadence.
+   * Unique to the guide personality.
+   */
+  guideSignatureText?: string;
+
+  /**
    * Post-visit continuity — one small action to take after leaving.
    * Extends the tour's narrative impact beyond the museum walls.
    */
