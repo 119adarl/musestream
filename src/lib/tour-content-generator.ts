@@ -3579,9 +3579,9 @@ function generateWhyThisStopMatters(input: ContentGenerationInput): string {
     }
   }
   
-  // Artist's significance
+  // Artist's significance — grounded in the fact that it's attributed, not in fabricated struggle
   if (artist) {
-    aspects.push(`${artist} didn't just make this—they fought for it. Every choice you see here was deliberate, the result of training, doubt, and determination.`);
+    aspects.push(`This is the work of ${artist} — and knowing that changes how you see it. An artist's identity gives a piece context that anonymous works never have.`);
   }
   
   // From whyItExists (original purpose)
@@ -3617,9 +3617,9 @@ function generateWhyThisStopMatters(input: ContentGenerationInput): string {
     aspects.push(`This was revolutionary in its time—it changed what people thought was possible.`);
   }
   
-  // Fallback using object name
+  // Fallback — honest about not having specific significance data
   if (aspects.length === 0) {
-    aspects.push(`${objectName || "This piece"} represents something most visitors walk past without realizing what they're missing. But you stopped. Let me show you why that matters.`);
+    aspects.push(`There's a reason curators chose to display ${objectName || "this"} here. Take a moment with it before we move on.`);
   }
   
   // Combine 2-3 aspects

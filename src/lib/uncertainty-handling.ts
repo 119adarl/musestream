@@ -144,7 +144,10 @@ function generateReliableContext(
     },
   };
 
-  const options = contexts[language][provenance];
+  // Fallback to general-context if provenance type isn't in our map
+  // (e.g., "scholarly" provenance which isn't separately handled)
+  const langContexts = contexts[language] || contexts.en;
+  const options = langContexts[provenance] || langContexts["general-context"];
   return options[Math.floor(Math.random() * options.length)];
 }
 
