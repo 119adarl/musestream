@@ -301,6 +301,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Agency moment
       agencyMoment: stop.agencyMoment,
 
+      // Rhythm profile
+      rhythmProfile: stop.rhythmProfile,
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",

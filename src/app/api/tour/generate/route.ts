@@ -979,6 +979,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           emotionalIntent: (narrativeStop as any).emotionalIntent || "curiosity",
           guideAside: (narrativeStop as any).guideAside,
           agencyMoment: (narrativeStop as any).agencyMoment,
+          rhythmProfile: (narrativeStop as any).rhythmProfile || "standard",
           shortSpokenText: spokenContent.shortSpoken,
           walkingInstruction: transitionText,
           arrivalSpoken: arrivalText,

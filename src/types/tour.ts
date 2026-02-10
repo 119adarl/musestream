@@ -988,6 +988,87 @@ export function validateAgencyMoments(
   return { valid: errors.length === 0, errors };
 }
 
+// =============================================================================
+// RHYTHM PROFILE — Pacing shape for each stop
+// =============================================================================
+
+/**
+ * The pacing shape of a stop, controlling narration duration and energy.
+ *
+ *   quick-hit   → 20–40 sec   (breezy, energetic, keep-moving)
+ *   standard    → 45–90 sec   (balanced storytelling)
+ *   immersive   → 90–150 sec  (deep, contemplative, slow)
+ *
+ * Rules:
+ *   - immersive must align with emotional-peak or deep-dive roles
+ *   - No more than 2 immersive stops per tour
+ *   - No more than 2 consecutive stops with the same rhythm
+ */
+export type RhythmProfile = "quick-hit" | "standard" | "immersive";
+
+export const RHYTHM_PROFILES: readonly RhythmProfile[] = [
+  "quick-hit", "standard", "immersive",
+] as const;
+
+/** Target duration ranges (seconds) for each rhythm profile. */
+export const RHYTHM_DURATION_SEC: Record<RhythmProfile, { min: number; max: number }> = {
+  "quick-hit":  { min: 20, max: 40 },
+  "standard":   { min: 45, max: 90 },
+  "immersive":  { min: 90, max: 150 },
+};
+
+/**
+ * Validate rhythm profiles across a tour.
+ *
+ * Checks:
+ *   1. immersive only on emotional-peak or deep-dive roles
+ *   2. ≤ 2 immersive stops total
+ *   3. No more than 2 consecutive stops with the same rhythm
+ */
+export function validateRhythmProfiles(
+  stops: { rhythmProfile: RhythmProfile; narrativeRole: import("./tour").NarrativeRole }[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  // Rule 1 + 2: immersive constraints
+  const IMMERSIVE_ROLES: string[] = ["emotional-peak", "deep-dive"];
+  let immersiveCount = 0;
+
+  for (let i = 0; i < stops.length; i++) {
+    const s = stops[i];
+    if (s.rhythmProfile === "immersive") {
+      immersiveCount++;
+      if (!IMMERSIVE_ROLES.includes(s.narrativeRole)) {
+        errors.push(
+          `Stop ${i + 1} is "immersive" but has role "${s.narrativeRole}". ` +
+          `Immersive is only allowed on emotional-peak or deep-dive.`
+        );
+      }
+    }
+  }
+
+  if (immersiveCount > 2) {
+    errors.push(
+      `${immersiveCount} immersive stops found. Maximum 2 allowed.`
+    );
+  }
+
+  // Rule 3: no more than 2 consecutive identical rhythms
+  for (let i = 2; i < stops.length; i++) {
+    if (
+      stops[i].rhythmProfile === stops[i - 1].rhythmProfile &&
+      stops[i].rhythmProfile === stops[i - 2].rhythmProfile
+    ) {
+      errors.push(
+        `Stops ${i - 1}–${i + 1} all have rhythm "${stops[i].rhythmProfile}". ` +
+        `Maximum 2 consecutive repeats allowed.`
+      );
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
 /**
  * A single stop in a museum tour
  */
@@ -1054,6 +1135,12 @@ export interface VisitPlanStop {
    * (go deeper / move on / shift theme).  At least 2 per tour.
    */
   agencyMoment?: AgencyMoment;
+
+  /**
+   * REQUIRED: Pacing shape — quick-hit (20–40s), standard (45–90s),
+   * or immersive (90–150s).  Immersive only on emotional-peak / deep-dive.
+   */
+  rhythmProfile: RhythmProfile;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care

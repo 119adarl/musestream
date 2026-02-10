@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -514,6 +514,12 @@ export interface PlannedStop {
    * At least 2 per tour.
    */
   agencyMoment?: AgencyMoment;
+
+  /**
+   * REQUIRED: Pacing shape of this stop.
+   * quick-hit (20–40s), standard (45–90s), immersive (90–150s).
+   */
+  rhythmProfile: RhythmProfile;
   
   // Timing
   durationMin: number;
@@ -1570,6 +1576,104 @@ function generateGuideAside(
     spokenText: fillAsideTemplate(template, exhibit),
     placement: TYPE_PLACEMENT[asideType],
   };
+}
+
+// =============================================================================
+// RHYTHM PROFILE ASSIGNMENT — Pacing shape per stop
+// =============================================================================
+
+/**
+ * Role → preferred rhythm mapping.
+ * Immersive is only allowed on emotional-peak and deep-dive.
+ */
+const ROLE_RHYTHM_AFFINITY: Record<NarrativeRole, RhythmProfile[]> = {
+  "orientation":    ["standard", "quick-hit"],
+  "foreshadowing":  ["quick-hit", "standard"],
+  "deep-dive":      ["immersive", "standard"],
+  "contrast":       ["quick-hit", "standard"],
+  "emotional-peak": ["immersive", "standard"],
+  "synthesis":      ["standard", "quick-hit"],
+  "cooldown":       ["standard", "quick-hit"],
+};
+
+/** Roles that are allowed to be immersive. */
+const IMMERSIVE_ELIGIBLE_ROLES: Set<NarrativeRole> = new Set(["emotional-peak", "deep-dive"]);
+
+/**
+ * Assign a rhythm profile to a stop.
+ * - Uses role affinity as the primary signal
+ * - Prevents >2 consecutive identical rhythms
+ * - Caps immersive stops at 2 total
+ */
+function assignRhythmProfile(
+  narrativeRole: NarrativeRole,
+  previousRhythms: RhythmProfile[],
+  immersiveCount: number,
+): RhythmProfile {
+  const candidates = ROLE_RHYTHM_AFFINITY[narrativeRole] || ["standard"];
+
+  // Check what the last two rhythms were (for the no-triple-repeat rule)
+  const last1 = previousRhythms.length >= 1 ? previousRhythms[previousRhythms.length - 1] : null;
+  const last2 = previousRhythms.length >= 2 ? previousRhythms[previousRhythms.length - 2] : null;
+  const wouldTriple = (r: RhythmProfile) => r === last1 && r === last2;
+
+  for (const c of candidates) {
+    // Enforce immersive cap
+    if (c === "immersive" && (immersiveCount >= 2 || !IMMERSIVE_ELIGIBLE_ROLES.has(narrativeRole))) {
+      continue;
+    }
+    // Enforce no-triple-repeat
+    if (wouldTriple(c)) continue;
+
+    return c;
+  }
+
+  // Fallback: pick the first rhythm that doesn't triple
+  for (const r of RHYTHM_PROFILES) {
+    if (r === "immersive" && (immersiveCount >= 2 || !IMMERSIVE_ELIGIBLE_ROLES.has(narrativeRole))) continue;
+    if (!wouldTriple(r)) return r;
+  }
+
+  return "standard";
+}
+
+/**
+ * Repair rhythm profiles in-place to fix any remaining violations
+ * (e.g. after stop reordering by constraint enforcement).
+ */
+function repairRhythmProfiles(stops: PlannedStop[]): void {
+  let immersiveCount = 0;
+
+  for (let i = 0; i < stops.length; i++) {
+    const s = stops[i];
+
+    // Rule 1: immersive only on eligible roles
+    if (s.rhythmProfile === "immersive" && !IMMERSIVE_ELIGIBLE_ROLES.has(s.narrativeRole)) {
+      s.rhythmProfile = "standard";
+    }
+
+    // Rule 2: cap immersive at 2
+    if (s.rhythmProfile === "immersive") {
+      immersiveCount++;
+      if (immersiveCount > 2) {
+        s.rhythmProfile = "standard";
+        immersiveCount--; // undo increment
+      }
+    }
+
+    // Rule 3: no triple repeat
+    if (i >= 2 &&
+        s.rhythmProfile === stops[i - 1].rhythmProfile &&
+        s.rhythmProfile === stops[i - 2].rhythmProfile) {
+      // Pick a different rhythm
+      const alt = RHYTHM_PROFILES.find(r => {
+        if (r === s.rhythmProfile) return false;
+        if (r === "immersive" && (!IMMERSIVE_ELIGIBLE_ROLES.has(s.narrativeRole) || immersiveCount >= 2)) return false;
+        return true;
+      });
+      if (alt) s.rhythmProfile = alt;
+    }
+  }
 }
 
 // =============================================================================
@@ -4872,6 +4976,10 @@ export function planTour(
   // Pre-compute which stops are agency moments (≥ 2 per tour)
   const agencySlots = selectAgencySlots(selectedExhibits.length);
   const agencyKindsUsed = new Set<AgencyChoiceKind>();
+
+  // Rhythm profile tracking
+  const rhythmHistory: RhythmProfile[] = [];
+  let rhythmImmersiveCount = 0;
   
   for (let i = 0; i < selectedExhibits.length; i++) {
     const exhibit = selectedExhibits[i];
@@ -5046,6 +5154,13 @@ export function planTour(
       exhibit, assignedRole, phase, i, agencySlots[i], agencyKindsUsed,
     );
 
+    // ── Rhythm profile (pacing shape) ────────────────────────────────
+    const rhythmProfile = assignRhythmProfile(
+      assignedRole, rhythmHistory, rhythmImmersiveCount,
+    );
+    rhythmHistory.push(rhythmProfile);
+    if (rhythmProfile === "immersive") rhythmImmersiveCount++;
+
     // ── Curiosity setup (mystery / question / tension) ────────────────
     let curiositySetup: CuriositySetup | undefined;
     const curiosityCount = plannedStops.filter(s => s.curiositySetup).length;
@@ -5083,6 +5198,7 @@ export function planTour(
       emotionalIntent,
       guideAside,
       agencyMoment,
+      rhythmProfile,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -5334,6 +5450,33 @@ export function planTour(
     const kindsUsed = [...agencyKindsUsed].join(", ");
     console.log(
       `[TourPlanner] Agency moments: ${momentCount} choice points. Kinds: ${kindsUsed}`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // RHYTHM PROFILE VALIDATION — immersive cap, role alignment, no triples
+  // ═══════════════════════════════════════════════════════════════════════
+  const rhythmValidation = validateRhythmProfiles(finalStops);
+  if (!rhythmValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Rhythm profile validation failed — repairing:\n` +
+      rhythmValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+    repairRhythmProfiles(finalStops);
+    const recheck = validateRhythmProfiles(finalStops);
+    if (recheck.valid) {
+      console.log(`[TourPlanner] Rhythm profiles repaired successfully.`);
+    } else {
+      console.warn(
+        `[TourPlanner] Rhythm profiles still have issues after repair:\n` +
+        recheck.errors.map(e => `  - ${e}`).join("\n"),
+      );
+    }
+  } else {
+    const rhythmSequence = finalStops.map(s => s.rhythmProfile).join(" → ");
+    const immCount = finalStops.filter(s => s.rhythmProfile === "immersive").length;
+    console.log(
+      `[TourPlanner] Rhythm: ${rhythmSequence} (${immCount} immersive)`,
     );
   }
 
