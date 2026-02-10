@@ -1764,6 +1764,88 @@ export function validateNegativeGuidance(
 }
 
 // =============================================================================
+// GUIDE VULNERABILITY — Admitting uncertainty or debate (once per tour)
+// =============================================================================
+
+/**
+ * The flavour of the vulnerability moment.
+ *   - `scholarly-debate`:  historians / experts disagree
+ *   - `personal-uncertainty`:  the guide themselves isn't sure
+ *   - `open-question`:  a question that genuinely has no answer
+ */
+export type VulnerabilityKind =
+  | "scholarly-debate"
+  | "personal-uncertainty"
+  | "open-question";
+
+export const VULNERABILITY_KINDS: readonly VulnerabilityKind[] = [
+  "scholarly-debate",
+  "personal-uncertainty",
+  "open-question",
+] as const;
+
+/**
+ * A single moment where the guide admits uncertainty or acknowledges
+ * debate — humanizing the guide without breaking authority.
+ *
+ * Rules:
+ *   - Exactly 1 per tour (rare = powerful)
+ *   - spokenText ≥ 30 chars
+ *   - Must never undermine the guide's overall credibility
+ */
+export interface GuideVulnerability {
+  /** The flavour of the admission. */
+  kind: VulnerabilityKind;
+  /** The full spoken line delivered to the visitor. */
+  spokenText: string;
+  /** Brief context on what the debate / uncertainty is about. */
+  subject: string;
+}
+
+/**
+ * Validate guide vulnerability moments across a tour.
+ *   - Exactly 1 per tour
+ *   - spokenText ≥ 30 chars
+ *   - Valid kind
+ */
+export function validateGuideVulnerability(
+  moments: (GuideVulnerability | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  const filled = moments.filter(Boolean) as GuideVulnerability[];
+
+  if (filled.length === 0) {
+    errors.push("Tour has no guide vulnerability moment (need exactly 1).");
+  } else if (filled.length > 1) {
+    errors.push(
+      `Tour has ${filled.length} vulnerability moments (need exactly 1). Rarity is what makes it powerful.`,
+    );
+  }
+
+  for (let i = 0; i < moments.length; i++) {
+    const m = moments[i];
+    if (!m) continue;
+
+    if (!VULNERABILITY_KINDS.includes(m.kind)) {
+      errors.push(`Stop ${i + 1}: invalid vulnerability kind "${m.kind}".`);
+    }
+    if (!m.spokenText || m.spokenText.trim().length < 30) {
+      errors.push(
+        `Stop ${i + 1}: spokenText too short (need ≥ 30 chars).`,
+      );
+    }
+    if (!m.subject || m.subject.trim().length < 10) {
+      errors.push(
+        `Stop ${i + 1}: subject too short (need ≥ 10 chars).`,
+      );
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // CONTRAST STOPS — Less-famous works intentionally paired with famous ones
 // =============================================================================
 
@@ -2189,6 +2271,12 @@ export interface VisitPlanStop {
    * 20–40% of stops, never back-to-back.
    */
   negativeGuidance?: NegativeGuidance;
+
+  /**
+   * Optional: once per tour, the guide admits uncertainty or acknowledges
+   * debate.  Humanizes without breaking authority.
+   */
+  guideVulnerability?: GuideVulnerability;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care

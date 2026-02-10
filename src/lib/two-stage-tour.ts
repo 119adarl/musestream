@@ -331,6 +331,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Negative guidance
       negativeGuidance: stop.negativeGuidance,
 
+      // Guide vulnerability
+      guideVulnerability: stop.guideVulnerability,
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",

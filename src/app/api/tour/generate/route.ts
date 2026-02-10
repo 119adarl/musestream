@@ -992,6 +992,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             allowExplicitQuestion: false,
           },
           negativeGuidance: (narrativeStop as any).negativeGuidance,
+          guideVulnerability: (narrativeStop as any).guideVulnerability,
           shortSpokenText: spokenContent.shortSpoken,
           walkingInstruction: transitionText,
           arrivalSpoken: arrivalText,

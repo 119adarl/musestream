@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -575,6 +575,12 @@ export interface PlannedStop {
    * 20–40% of stops, never back-to-back.
    */
   negativeGuidance?: NegativeGuidance;
+
+  /**
+   * Optional: once per tour, the guide admits uncertainty or debate.
+   * Humanizes without breaking authority.
+   */
+  guideVulnerability?: GuideVulnerability;
   
   // Timing
   durationMin: number;
@@ -2879,6 +2885,198 @@ function generateNegativeGuidance(
     spokenText: tpl.spokenTemplate
       .replace(/\{avoid\}/g, tpl.avoidFocus)
       .replace(/\{redirect\}/g, tpl.redirectTo),
+  };
+}
+
+// =============================================================================
+// GUIDE VULNERABILITY — Admitting uncertainty or debate (once per tour)
+// =============================================================================
+
+/**
+ * Content-aware vulnerability templates.  Each has a detector regex
+ * and a pool of { kind, subject, spokenText } objects.
+ */
+interface VulnerabilityTemplate {
+  kind: VulnerabilityKind;
+  subject: string;
+  spokenText: string;
+}
+
+const VULNERABILITY_TEMPLATES: {
+  detector: RegExp;
+  templates: VulnerabilityTemplate[];
+}[] = [
+  {
+    detector: /\b(attribu|workshop|circle of|school of|follower|manner of|after)\b/i,
+    templates: [
+      {
+        kind: "scholarly-debate",
+        subject: "disputed attribution of the work",
+        spokenText: "There's real disagreement about who actually made this. Some scholars say one thing, others say another — and honestly, the evidence doesn't settle it.",
+      },
+      {
+        kind: "personal-uncertainty",
+        subject: "whether the credited artist truly painted it",
+        spokenText: "The label says one name, but I've seen convincing arguments for at least two others. I don't think anyone really knows for sure.",
+      },
+    ],
+  },
+  {
+    detector: /\b(dat(e|ing)|undated|circa|approximate|uncertain.*period)\b/i,
+    templates: [
+      {
+        kind: "scholarly-debate",
+        subject: "the uncertain dating of this piece",
+        spokenText: "We say it's from around this period, but the truth is we're guessing within a century. That uncertainty is part of the story.",
+      },
+    ],
+  },
+  {
+    detector: /\b(symbol|meaning|interpret|allegory|iconograph)\b/i,
+    templates: [
+      {
+        kind: "scholarly-debate",
+        subject: "what the symbolism actually means",
+        spokenText: "Historians still argue about what this means — and honestly, I'm not sure either. Maybe the artist wanted it that way.",
+      },
+      {
+        kind: "open-question",
+        subject: "whether the symbolism was intentional",
+        spokenText: "Was this symbolism deliberate, or are we reading things in? That's a question nobody has settled, and I find that more interesting than any answer.",
+      },
+    ],
+  },
+  {
+    detector: /\b(purpose|function|use|ritual|ceremon)\b/i,
+    templates: [
+      {
+        kind: "open-question",
+        subject: "the original purpose of the object",
+        spokenText: "We think we know what this was for — but honestly, we're projecting our logic onto people who thought very differently. The real answer might surprise us.",
+      },
+    ],
+  },
+  {
+    detector: /\b(restor|conserv|repair|clean|overpainting|retouched)\b/i,
+    templates: [
+      {
+        kind: "personal-uncertainty",
+        subject: "how much of the original survives restoration",
+        spokenText: "This has been restored more than once. How much of what you see is the original artist's hand, and how much is a later conservator's? I genuinely don't know.",
+      },
+    ],
+  },
+  {
+    detector: /\b(provenance|origin|looted|stolen|acquired|colonial)\b/i,
+    templates: [
+      {
+        kind: "scholarly-debate",
+        subject: "the ethics of how this arrived here",
+        spokenText: "There's an uncomfortable question behind this piece — should it even be here? Smart people disagree, and I don't think there's a clean answer.",
+      },
+    ],
+  },
+];
+
+/**
+ * Generic fallback templates.
+ */
+const VULNERABILITY_FALLBACK: VulnerabilityTemplate[] = [
+  {
+    kind: "personal-uncertainty",
+    subject: "the artist's true intention",
+    spokenText: "I've looked at this many times, and I still change my mind about what it means. I think that's the point — it's meant to stay open.",
+  },
+  {
+    kind: "scholarly-debate",
+    subject: "an ongoing academic disagreement",
+    spokenText: "Experts have argued about this for decades and still haven't agreed. I find that reassuring — it means the question is worth asking.",
+  },
+  {
+    kind: "open-question",
+    subject: "a question the work leaves unanswered",
+    spokenText: "There's something unresolved here that nobody — not the curator, not the scholar, not me — can fully explain. And maybe that's what makes it unforgettable.",
+  },
+];
+
+/**
+ * Pick the best stop for the single vulnerability moment.
+ *
+ * Strategy: prefer stops with narrative roles that suit introspection
+ * (deep-dive, contrast, synthesis) and emotional intents that pair
+ * well with honesty (reflection, discomfort, curiosity).
+ * Place it in the middle third to avoid weakening the opening or climax.
+ */
+function selectVulnerabilityStop(
+  stops: { narrativeRole?: NarrativeRole; emotionalIntent?: EmotionalIntent; exhibit: ExhibitData }[],
+): number {
+  const middleStart = Math.floor(stops.length / 3);
+  const middleEnd = Math.ceil((stops.length * 2) / 3);
+
+  const ROLE_SCORES: Partial<Record<NarrativeRole, number>> = {
+    "deep-dive": 3,
+    "contrast": 3,
+    "synthesis": 2,
+    "foreshadowing": 1,
+  };
+  const INTENT_SCORES: Partial<Record<EmotionalIntent, number>> = {
+    reflection: 3,
+    discomfort: 2,
+    curiosity: 2,
+    intimacy: 1,
+  };
+
+  let bestIdx = middleStart;
+  let bestScore = -Infinity;
+
+  for (let i = middleStart; i < middleEnd && i < stops.length; i++) {
+    const s = stops[i];
+    let score = 0;
+    if (s.narrativeRole) score += ROLE_SCORES[s.narrativeRole] ?? 0;
+    if (s.emotionalIntent) score += INTENT_SCORES[s.emotionalIntent] ?? 0;
+
+    // Bonus if exhibit content matches a vulnerability detector
+    const corpus = [
+      s.exhibit.description, s.exhibit.significance, s.exhibit.visualDetails,
+    ].filter(Boolean).join(" ");
+    for (const entry of VULNERABILITY_TEMPLATES) {
+      if (entry.detector.test(corpus)) { score += 4; break; }
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+
+  return bestIdx;
+}
+
+/**
+ * Generate the guide vulnerability moment for a stop.
+ */
+function generateGuideVulnerability(
+  exhibit: ExhibitData,
+  stopIndex: number,
+): GuideVulnerability {
+  const corpus = [
+    exhibit.description, exhibit.significance, exhibit.visualDetails,
+    exhibit.artistBio, exhibit.culture, exhibit.period,
+  ].filter(Boolean).join(" ");
+
+  let pool: VulnerabilityTemplate[] = VULNERABILITY_FALLBACK;
+  for (const entry of VULNERABILITY_TEMPLATES) {
+    if (entry.detector.test(corpus)) {
+      pool = entry.templates;
+      break;
+    }
+  }
+
+  const tpl = pool[(stopIndex * 7 + 3) % pool.length];
+  return {
+    kind: tpl.kind,
+    subject: tpl.subject,
+    spokenText: tpl.spokenText,
   };
 }
 
@@ -7414,6 +7612,30 @@ export function planTour(
     const ngCount = finalStops.filter(s => s.negativeGuidance).length;
     console.log(
       `[TourPlanner] Negative guidance: ${ngCount}/${finalStops.length} stops have counterintuitive viewing directions.`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP ASSIGNMENT + VALIDATION: Guide vulnerability (exactly 1)
+  // ═══════════════════════════════════════════════════════════════════════
+  const vulnerabilityIdx = selectVulnerabilityStop(finalStops);
+  finalStops[vulnerabilityIdx].guideVulnerability = generateGuideVulnerability(
+    finalStops[vulnerabilityIdx].exhibit,
+    vulnerabilityIdx,
+  );
+
+  const vulnValidation = validateGuideVulnerability(
+    finalStops.map(s => s.guideVulnerability),
+  );
+  if (!vulnValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Guide vulnerability validation:\n` +
+      vulnValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const v = finalStops[vulnerabilityIdx].guideVulnerability!;
+    console.log(
+      `[TourPlanner] Guide vulnerability: stop ${vulnerabilityIdx + 1} (${v.kind}) — "${v.subject}".`,
     );
   }
 
