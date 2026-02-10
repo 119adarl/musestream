@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -432,6 +432,12 @@ export interface PlannedStop {
    * No two consecutive stops may share the same intent.
    */
   emotionalIntent: EmotionalIntent;
+
+  /**
+   * Optional human aside — a surprising fact, reflective comment, or
+   * rhetorical question (≤ 2 sentences).  20–30% of stops get one.
+   */
+  guideAside?: GuideAside;
   
   // Timing
   durationMin: number;
@@ -1348,6 +1354,146 @@ function assignStoryThreadLinks(
       }
     }
   }
+}
+
+// =============================================================================
+// GUIDE ASIDES — Controlled human interjections at 20–30% of stops
+// =============================================================================
+
+/**
+ * Templates keyed by AsideType.  Each list contains short, ≤ 2-sentence
+ * asides that feel natural when spoken aloud.  Placeholders:
+ *   {title}       — exhibit title
+ *   {artist}      — artist / creator name
+ *   {medium}      — medium or material
+ *   {year}        — year or period
+ *   {section}     — gallery / section name
+ */
+const ASIDE_TEMPLATES: Record<AsideType, string[]> = {
+  "surprising-fact": [
+    "Most visitors walk right past this — which is a shame.",
+    "This is actually one of the most reproduced images in the world, yet almost nobody recognises the original.",
+    "Funny thing — {artist} made this in under a week. It took the museum three years to acquire it.",
+    "The frame alone is worth a small fortune. But nobody ever talks about the frame.",
+    "This spent decades in a basement before anyone realised what it was.",
+    "Believe it or not, {artist} almost destroyed this piece before anyone saw it.",
+    "There are only three of these in the world. We're standing in front of one.",
+    "When this was first shown, critics called it a scandal. Now it's on postcards.",
+    "The {medium} here is surprisingly fragile — it takes a team of conservators just to keep the colour from fading.",
+  ],
+  "reflective-comment": [
+    "I always pause a little longer here. There's something about it that holds you.",
+    "Every time I come back to this, I notice something I missed before.",
+    "I think this is one of those works that changes depending on the day you see it.",
+    "Whenever I bring someone here for the first time, this is the one they remember.",
+    "If you stood here long enough, you'd start to see things the artist probably didn't intend.",
+    "There's a quietness to this piece that the rest of the gallery doesn't have.",
+    "I sometimes wonder what {artist} would think if they could see the crowds today.",
+  ],
+  "rhetorical-question": [
+    "Have you ever wondered why we frame some things and throw others away?",
+    "What do you think {artist} was actually trying to say here?",
+    "Is this beautiful, or is it just old? Sometimes I'm not sure there's a difference.",
+    "Would this be in a museum if the artist weren't famous? It's worth thinking about.",
+    "What would happen if we hung this in a living room instead of a gallery?",
+    "Do we admire this because we understand it — or because we feel like we should?",
+    "If this were made today, would anyone notice?",
+  ],
+};
+
+/**
+ * Pick an aside type that fits the emotional intent of the stop.
+ */
+const INTENT_ASIDE_AFFINITY: Record<EmotionalIntent, AsideType[]> = {
+  awe:         ["surprising-fact", "reflective-comment"],
+  curiosity:   ["rhetorical-question", "surprising-fact"],
+  discomfort:  ["rhetorical-question", "reflective-comment"],
+  intimacy:    ["reflective-comment", "surprising-fact"],
+  humor:       ["surprising-fact", "rhetorical-question"],
+  reflection:  ["reflective-comment", "rhetorical-question"],
+  tension:     ["rhetorical-question", "surprising-fact"],
+};
+
+/**
+ * Placement affinity per aside type — where the aside feels most natural.
+ */
+const TYPE_PLACEMENT: Record<AsideType, GuideAside["placement"]> = {
+  "surprising-fact":      "after-hook",
+  "reflective-comment":   "before-close",
+  "rhetorical-question":  "before-main",
+};
+
+/**
+ * Fill template placeholders with exhibit data.
+ */
+function fillAsideTemplate(template: string, exhibit: ExhibitData): string {
+  return template
+    .replace(/\{title\}/g, exhibit.title || "this piece")
+    .replace(/\{artist\}/g, exhibit.artist || exhibit.creator || "the artist")
+    .replace(/\{medium\}/g, exhibit.medium || "material")
+    .replace(/\{year\}/g, exhibit.year?.toString() || exhibit.period || "its time")
+    .replace(/\{section\}/g, exhibit.galleryName || exhibit.section || "this gallery");
+}
+
+/**
+ * A simple seeded-ish shuffle — deterministic enough for reproducibility
+ * within a single planning run but varied across runs.
+ */
+function pickRandom<T>(arr: readonly T[], seed: number): T {
+  return arr[Math.abs(seed) % arr.length];
+}
+
+/**
+ * Determine which stops get an aside (targeting 20–30% of total).
+ * Returns an array of booleans aligned with stop indices.
+ */
+function selectAsideSlots(stopCount: number): boolean[] {
+  const targetRate = 0.25; // Aim for 25% — comfortably inside 20–30%
+  const targetCount = Math.max(1, Math.round(stopCount * targetRate));
+
+  // Spread asides evenly with jitter
+  const slots = new Array<boolean>(stopCount).fill(false);
+  if (stopCount <= 2) {
+    // Very short tour: give one aside to stop 1
+    if (stopCount >= 1) slots[Math.min(1, stopCount - 1)] = true;
+    return slots;
+  }
+
+  const spacing = stopCount / targetCount;
+  for (let k = 0; k < targetCount; k++) {
+    // Offset by 1 to avoid always picking the first stop
+    const idx = Math.min(Math.round(spacing * k + spacing * 0.5), stopCount - 1);
+    slots[idx] = true;
+  }
+
+  return slots;
+}
+
+/**
+ * Generate a GuideAside for a specific stop, or undefined if the stop
+ * isn't in an aside slot.
+ */
+function generateGuideAside(
+  exhibit: ExhibitData,
+  emotionalIntent: EmotionalIntent,
+  stopIndex: number,
+  shouldHaveAside: boolean,
+): GuideAside | undefined {
+  if (!shouldHaveAside) return undefined;
+
+  // Pick aside type based on emotional intent affinity
+  const preferredTypes = INTENT_ASIDE_AFFINITY[emotionalIntent] || ASIDE_TYPES;
+  const asideType = pickRandom(preferredTypes, stopIndex * 7 + 3);
+
+  // Pick a template
+  const templates = ASIDE_TEMPLATES[asideType];
+  const template = pickRandom(templates, stopIndex * 13 + 5);
+
+  return {
+    type: asideType,
+    spokenText: fillAsideTemplate(template, exhibit),
+    placement: TYPE_PLACEMENT[asideType],
+  };
 }
 
 // =============================================================================
@@ -4407,6 +4553,9 @@ export function planTour(
   const plannedStops: PlannedStop[] = [];
   let curatorInsightsAssigned = 0; // Track to enforce rarity (max 2 per tour)
   let lastEngagementIndex = -Infinity; // Track spacing for engagement prompts
+
+  // Pre-compute which stops get a human aside (targeting 20–30%)
+  const asideSlots = selectAsideSlots(selectedExhibits.length);
   
   for (let i = 0; i < selectedExhibits.length; i++) {
     const exhibit = selectedExhibits[i];
@@ -4573,6 +4722,9 @@ export function planTour(
       : null;
     const emotionalIntent = assignEmotionalIntent(exhibit, assignedRole, prevIntent);
 
+    // ── Guide aside (controlled human interjection, 20–30% of stops) ─
+    const guideAside = generateGuideAside(exhibit, emotionalIntent, i, asideSlots[i]);
+
     // ── Curiosity setup (mystery / question / tension) ────────────────
     let curiositySetup: CuriositySetup | undefined;
     const curiosityCount = plannedStops.filter(s => s.curiositySetup).length;
@@ -4608,6 +4760,7 @@ export function planTour(
       curiositySetup,
       sensoryCue,
       emotionalIntent,
+      guideAside,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -4800,6 +4953,32 @@ export function planTour(
   } else {
     const intentSequence = finalStops.map(s => s.emotionalIntent).join(" → ");
     console.log(`[TourPlanner] Emotional intents: ${intentSequence}`);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // GUIDE ASIDES VALIDATION — 20–30% of stops, ≤ 2 sentences each
+  // ═══════════════════════════════════════════════════════════════════════
+  const asideValidation = validateGuideAsides(finalStops.map(s => s.guideAside));
+  if (!asideValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Guide aside validation warnings:\n` +
+      asideValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const asideCount = finalStops.filter(s => s.guideAside).length;
+    const typeBreakdown = finalStops
+      .filter(s => s.guideAside)
+      .reduce((acc, s) => {
+        acc[s.guideAside!.type] = (acc[s.guideAside!.type] || 0) + 1;
+        return acc;
+      }, {} as Record<string, number>);
+    const typeSummary = Object.entries(typeBreakdown)
+      .map(([t, n]) => `${t}: ${n}`)
+      .join(", ");
+    console.log(
+      `[TourPlanner] Guide asides: ${asideCount}/${finalStops.length} stops ` +
+      `(${(asideValidation.asideRate * 100).toFixed(0)}%). Types: ${typeSummary}`,
+    );
   }
 
   // ── Generate the orientation step ────────────────────────────────────

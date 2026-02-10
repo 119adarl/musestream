@@ -807,6 +807,91 @@ export function wrapWithEmotionalProsody(
   );
 }
 
+// =============================================================================
+// GUIDE ASIDES — Controlled human interjections (20–30% of stops)
+// =============================================================================
+
+/**
+ * The flavour of a guide aside.
+ */
+export type AsideType =
+  | "surprising-fact"       // An unexpected detail the visitor wouldn't guess
+  | "reflective-comment"    // A personal or philosophical observation
+  | "rhetorical-question";  // A question that reframes how the visitor sees the work
+
+export const ASIDE_TYPES: readonly AsideType[] = [
+  "surprising-fact", "reflective-comment", "rhetorical-question",
+] as const;
+
+/**
+ * A short, human-sounding aside the guide injects near a stop.
+ *
+ * Rules:
+ *   - 20–30% of stops may include one (not required on every stop)
+ *   - Must be ≤ 2 sentences
+ *   - Must not interrupt narrative flow — placed at a natural seam
+ */
+export interface GuideAside {
+  /** Which flavour of aside this is. */
+  type: AsideType;
+  /** The spoken text (≤ 2 sentences, plain language). */
+  spokenText: string;
+  /**
+   * Where in the stop narration the aside should be placed.
+   *   - "before-main"  → after arrival, before the main narrative
+   *   - "after-hook"   → right after the narrative hook
+   *   - "before-close" → just before the closing reflection
+   */
+  placement: "before-main" | "after-hook" | "before-close";
+}
+
+/**
+ * Validate guide asides across a tour.
+ * - Percentage of stops with asides must be between 20% and 30% (±1 stop tolerance)
+ * - Each aside must be ≤ 2 sentences
+ */
+export function validateGuideAsides(
+  asides: (GuideAside | undefined)[],
+): { valid: boolean; errors: string[]; asideRate: number } {
+  const errors: string[] = [];
+  const total = asides.length;
+  const withAside = asides.filter(Boolean).length;
+  const rate = total > 0 ? withAside / total : 0;
+
+  // Allow 1-stop tolerance on both sides for small tours
+  const minAsides = Math.max(1, Math.floor(total * 0.2) - 1);
+  const maxAsides = Math.ceil(total * 0.3) + 1;
+
+  if (total >= 4 && withAside < minAsides) {
+    errors.push(
+      `Too few asides: ${withAside}/${total} (${(rate * 100).toFixed(0)}%). ` +
+      `Target: 20–30%.`
+    );
+  }
+  if (withAside > maxAsides) {
+    errors.push(
+      `Too many asides: ${withAside}/${total} (${(rate * 100).toFixed(0)}%). ` +
+      `Target: 20–30%.`
+    );
+  }
+
+  for (let i = 0; i < asides.length; i++) {
+    const aside = asides[i];
+    if (!aside) continue;
+    // Count sentences by splitting on . ! ? followed by space or end
+    const sentences = aside.spokenText
+      .split(/[.!?]+\s*/)
+      .filter(s => s.trim().length > 0);
+    if (sentences.length > 2) {
+      errors.push(
+        `Stop ${i + 1} aside is ${sentences.length} sentences (max 2): "${aside.spokenText.slice(0, 60)}…"`
+      );
+    }
+  }
+
+  return { valid: errors.length === 0, errors, asideRate: rate };
+}
+
 /**
  * A single stop in a museum tour
  */
@@ -861,6 +946,12 @@ export interface VisitPlanStop {
    * Influences wording, pacing, and SSML prosody.
    */
   emotionalIntent: EmotionalIntent;
+
+  /**
+   * Optional short human aside — a surprising fact, reflective comment,
+   * or rhetorical question (≤ 2 sentences).  20–30% of stops may have one.
+   */
+  guideAside?: GuideAside;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care

@@ -21,7 +21,7 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent } from "@/types/tour";
+import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { VisitorPathProfile } from "./path-personalization";
 import { scoreExhibitForProfile, compressPathForTimeBudget, isDeepStop } from "./path-personalization";
@@ -157,6 +157,11 @@ export interface NarrativeStop {
    * Emotional intent — the feeling the guide deliberately creates here.
    */
   emotionalIntent?: EmotionalIntent;
+
+  /**
+   * Optional human aside (≤ 2 sentences, 20–30% of stops).
+   */
+  guideAside?: GuideAside;
 
   /**
    * If true, this is a "deep" stop — full narration, extended time.
