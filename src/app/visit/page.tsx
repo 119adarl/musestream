@@ -1009,6 +1009,13 @@ function VisitContent() {
               exit={{ opacity: 0, y: -12 }}
               className="mt-5 text-center"
             >
+              {/* Stop counter — subtle progress hint */}
+              {visitPlan && (
+                <p className="text-[11px] uppercase tracking-widest text-muted-foreground/60 mb-2">
+                  {currentStopIndex + 1} / {visitPlan.stops.length}
+                </p>
+              )}
+
               {/* Stop title — secondary, calm */}
               <h1 className="font-serif text-2xl text-foreground leading-tight max-w-xs">
                 {currentStop?.title ?? "Loading\u2026"}
