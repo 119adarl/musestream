@@ -1343,6 +1343,185 @@ export function validateTemporalModulation(
 }
 
 // =============================================================================
+// IMPLICIT PERSONALIZATION — Silent preference inference from visitor behavior
+// =============================================================================
+
+/**
+ * Observable signals the system can detect at runtime without interrupting
+ * the visitor.
+ */
+export type BehaviorSignal =
+  | "walking-speed"
+  | "pause-duration"
+  | "question-frequency"
+  | "replay-request"
+  | "skip-request";
+
+export const BEHAVIOR_SIGNALS: readonly BehaviorSignal[] = [
+  "walking-speed",
+  "pause-duration",
+  "question-frequency",
+  "replay-request",
+  "skip-request",
+] as const;
+
+/**
+ * The inferred visitor profile — a set of continuous dimensions that
+ * evolve silently during the tour.  Each ranges from 0 (minimum) to 1
+ * (maximum).
+ */
+export interface VisitorProfile {
+  /** 0 = wants brief highlights, 1 = wants full deep-dives. */
+  depthAppetite: number;
+  /** 0 = quick / energetic, 1 = slow / contemplative. */
+  pacingPreference: number;
+  /** 0 = light / playful, 1 = serious / scholarly. */
+  toneGravity: number;
+  /** Confidence in the profile (0 = fresh / no data, 1 = well-calibrated). */
+  confidence: number;
+}
+
+/**
+ * A single behavioral observation logged at runtime.
+ */
+export interface BehaviorObservation {
+  signal: BehaviorSignal;
+  /** Raw value — interpretation depends on signal type. */
+  value: number;
+  /** Stop index where this was observed (0-based). */
+  stopIndex: number;
+  /** ISO timestamp. */
+  timestamp: string;
+}
+
+/**
+ * An adaptation directive attached to a stop.  It tells the runtime how
+ * this stop's delivery should change based on the current visitor profile.
+ *
+ * Adaptations are pre-computed as conditional rules so the runtime can
+ * apply them without re-planning.
+ */
+export interface AdaptationDirective {
+  /**
+   * Which profile dimension triggers this adaptation.
+   */
+  dimension: keyof Pick<VisitorProfile, "depthAppetite" | "pacingPreference" | "toneGravity">;
+  /**
+   * The threshold range that activates this adaptation.
+   *   - `low`:  profile value < 0.35
+   *   - `high`: profile value > 0.65
+   */
+  trigger: "low" | "high";
+  /**
+   * What changes when the trigger fires.
+   */
+  action: AdaptationAction;
+}
+
+/**
+ * Concrete changes to stop delivery.
+ */
+export interface AdaptationAction {
+  /** Multiply narration duration by this factor (e.g. 0.7 = 30% shorter). */
+  durationFactor?: number;
+  /** SSML rate override (e.g. "+10%", "-15%"). */
+  ssmlRate?: string;
+  /** Switch to a lighter or heavier narration variant. */
+  narrationVariant?: "abbreviated" | "extended";
+  /** Shift tone toward playful or toward scholarly. */
+  toneShift?: "lighter" | "deeper";
+  /** Short description for logging / debugging. */
+  description: string;
+}
+
+/**
+ * Per-stop personalization config.  Every stop carries a set of
+ * pre-computed adaptation directives, plus a flag that says whether
+ * this stop is a valid "reflection moment" where explicit preference
+ * questions are allowed.
+ */
+export interface StopPersonalization {
+  /**
+   * Pre-computed conditional adaptations (usually 2-4 per stop).
+   * The runtime evaluates each against the current VisitorProfile.
+   */
+  adaptations: AdaptationDirective[];
+  /**
+   * If true, this is a valid reflection moment — the only place where
+   * the guide may ask an explicit preference question like
+   * "Want more context, or shall we keep moving?"
+   */
+  allowExplicitQuestion: boolean;
+  /**
+   * Optional: the explicit question to ask if allowExplicitQuestion is
+   * true and confidence is low (< 0.4).  Must be ≤ 15 words.
+   */
+  reflectionQuestion?: string;
+}
+
+/**
+ * Validate stop personalizations across a tour.
+ *   - Every stop must have a StopPersonalization
+ *   - Each must have ≥ 1 adaptation directive
+ *   - allowExplicitQuestion may be true only at reflection/cooldown roles
+ *   - reflectionQuestion ≤ 15 words when present
+ *   - No more than 30% of stops may allow explicit questions
+ */
+export function validateStopPersonalization(
+  personalizations: (StopPersonalization | undefined)[],
+  narrativeRoles?: (string | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const total = personalizations.length;
+  let explicitCount = 0;
+
+  for (let i = 0; i < total; i++) {
+    const p = personalizations[i];
+    if (!p) {
+      errors.push(`Stop ${i + 1}: stopPersonalization is missing.`);
+      continue;
+    }
+
+    if (!p.adaptations || p.adaptations.length < 1) {
+      errors.push(
+        `Stop ${i + 1}: needs ≥ 1 adaptation directive.`,
+      );
+    }
+
+    if (p.allowExplicitQuestion) {
+      explicitCount++;
+      // Only allowed at reflection-like roles
+      if (narrativeRoles && narrativeRoles[i]) {
+        const role = narrativeRoles[i]!;
+        const allowed = new Set(["synthesis", "cooldown", "contrast"]);
+        if (!allowed.has(role)) {
+          errors.push(
+            `Stop ${i + 1}: explicit question not allowed at "${role}" role (only synthesis/cooldown/contrast).`,
+          );
+        }
+      }
+    }
+
+    if (p.reflectionQuestion) {
+      const words = p.reflectionQuestion.trim().split(/\s+/).length;
+      if (words > 15) {
+        errors.push(
+          `Stop ${i + 1}: reflectionQuestion has ${words} words (max 15).`,
+        );
+      }
+    }
+  }
+
+  if (explicitCount > Math.ceil(total * 0.3)) {
+    errors.push(
+      `Tour has ${explicitCount} explicit-question stops (max ${Math.ceil(total * 0.3)}, 30%).`,
+    );
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // CONTRAST STOPS — Less-famous works intentionally paired with famous ones
 // =============================================================================
 
@@ -1754,6 +1933,13 @@ export interface VisitPlanStop {
    * Includes a spoken cue that explicitly signals the time shift.
    */
   temporalModulation: TemporalModulation;
+
+  /**
+   * REQUIRED: Implicit personalization — pre-computed adaptation directives
+   * that let the runtime silently adjust depth, pacing, and tone based on
+   * observed visitor behavior.  Explicit questions only at reflection moments.
+   */
+  personalization: StopPersonalization;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care

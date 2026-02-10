@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -561,6 +561,13 @@ export interface PlannedStop {
    * (compress centuries, stretch a second, juxtapose eras).
    */
   temporalModulation: TemporalModulation;
+
+  /**
+   * REQUIRED: Implicit personalization — pre-computed adaptation directives
+   * based on inferred visitor behavior.  Explicit questions only at
+   * reflection-moment stops.
+   */
+  personalization: StopPersonalization;
   
   // Timing
   durationMin: number;
@@ -2509,6 +2516,161 @@ function generateTemporalModulation(
     .replace(/\{timeSpan\}/g, timeSpan);
 
   return { scale, spokenCue, timeSpan };
+}
+
+// =============================================================================
+// IMPLICIT PERSONALIZATION — Silent preference inference from visitor behavior
+// =============================================================================
+
+/**
+ * Narrative roles where explicit preference questions are permitted.
+ */
+const EXPLICIT_QUESTION_ROLES: Set<NarrativeRole> = new Set([
+  "synthesis",
+  "cooldown",
+  "contrast",
+]);
+
+/**
+ * Reflection questions — short, conversational prompts used only when
+ * confidence in the visitor profile is low and the stop role allows it.
+ */
+const REFLECTION_QUESTIONS: string[] = [
+  "Want more of that, or shall we keep moving?",
+  "Too much detail, or just right?",
+  "Should I go deeper here, or save time for later?",
+  "Shall I slow down, or are you ready to move on?",
+  "More context, or more objects?",
+];
+
+/**
+ * Build adaptation directives for a stop based on its narrative role,
+ * rhythm profile, and emotional intent.
+ */
+function buildAdaptationDirectives(
+  narrativeRole: NarrativeRole | undefined,
+  rhythmProfile: RhythmProfile | undefined,
+  emotionalIntent: EmotionalIntent | undefined,
+): AdaptationDirective[] {
+  const directives: AdaptationDirective[] = [];
+
+  // ── Depth appetite adaptations ──────────────────────────────────────
+  // Low depth → abbreviate, quicken pace
+  directives.push({
+    dimension: "depthAppetite",
+    trigger: "low",
+    action: {
+      durationFactor: 0.65,
+      narrationVariant: "abbreviated",
+      ssmlRate: "+12%",
+      description: "Visitor prefers brevity — shorten narration, quicken pace.",
+    },
+  });
+
+  // High depth → extend, slow down (but only on suitable stops)
+  if (
+    narrativeRole === "deep-dive" ||
+    narrativeRole === "emotional-peak" ||
+    rhythmProfile === "immersive"
+  ) {
+    directives.push({
+      dimension: "depthAppetite",
+      trigger: "high",
+      action: {
+        durationFactor: 1.35,
+        narrationVariant: "extended",
+        ssmlRate: "-8%",
+        description: "Visitor is engaged deeply — extend narration, slow pace.",
+      },
+    });
+  }
+
+  // ── Pacing preference adaptations ───────────────────────────────────
+  // Slow pacer → longer pauses, gentler SSML rate
+  directives.push({
+    dimension: "pacingPreference",
+    trigger: "high",
+    action: {
+      ssmlRate: "-15%",
+      durationFactor: 1.2,
+      description: "Visitor is lingering — slow delivery, let moments breathe.",
+    },
+  });
+
+  // Fast pacer → crisper delivery
+  directives.push({
+    dimension: "pacingPreference",
+    trigger: "low",
+    action: {
+      ssmlRate: "+10%",
+      durationFactor: 0.8,
+      description: "Visitor moves quickly — energetic, concise delivery.",
+    },
+  });
+
+  // ── Tone gravity adaptations ────────────────────────────────────────
+  // Light tone seeker at a serious stop → inject warmth
+  if (
+    emotionalIntent === "discomfort" ||
+    emotionalIntent === "tension" ||
+    emotionalIntent === "awe"
+  ) {
+    directives.push({
+      dimension: "toneGravity",
+      trigger: "low",
+      action: {
+        toneShift: "lighter",
+        description: "Visitor prefers lighter tone — soften intensity, add warmth.",
+      },
+    });
+  }
+
+  // Scholarly seeker at a light stop → add depth
+  if (
+    emotionalIntent === "humor" ||
+    emotionalIntent === "curiosity"
+  ) {
+    directives.push({
+      dimension: "toneGravity",
+      trigger: "high",
+      action: {
+        toneShift: "deeper",
+        description: "Visitor prefers depth — add scholarly nuance.",
+      },
+    });
+  }
+
+  return directives;
+}
+
+/**
+ * Generate stop personalization for a single stop.
+ */
+function generateStopPersonalization(
+  narrativeRole: NarrativeRole | undefined,
+  rhythmProfile: RhythmProfile | undefined,
+  emotionalIntent: EmotionalIntent | undefined,
+  stopIndex: number,
+  totalStops: number,
+): StopPersonalization {
+  const adaptations = buildAdaptationDirectives(
+    narrativeRole,
+    rhythmProfile,
+    emotionalIntent,
+  );
+
+  // Explicit questions only at reflection-appropriate roles
+  const allowExplicitQuestion =
+    !!narrativeRole && EXPLICIT_QUESTION_ROLES.has(narrativeRole);
+
+  let reflectionQuestion: string | undefined;
+  if (allowExplicitQuestion) {
+    reflectionQuestion = REFLECTION_QUESTIONS[
+      (stopIndex * 7 + 3) % REFLECTION_QUESTIONS.length
+    ];
+  }
+
+  return { adaptations, allowExplicitQuestion, reflectionQuestion };
 }
 
 // =============================================================================
@@ -6542,6 +6704,10 @@ export function planTour(
       memoryAnchor: generateMemoryAnchor(exhibit, i),
       existentialContext: generateExistentialContext(exhibit, i, selectedExhibits.length),
       temporalModulation: temporalMod,
+      personalization: generateStopPersonalization(
+        assignedRole, rhythmProfile, emotionalIntent,
+        i, selectedExhibits.length,
+      ),
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -6990,6 +7156,31 @@ export function planTour(
       .join(", ");
     console.log(
       `[TourPlanner] Temporal modulation: ${breakdown}.`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP VALIDATION: Implicit personalization
+  // ═══════════════════════════════════════════════════════════════════════
+  const personalizationValidation = validateStopPersonalization(
+    finalStops.map(s => s.personalization),
+    finalStops.map(s => s.narrativeRole),
+  );
+  if (!personalizationValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Personalization validation:\n` +
+      personalizationValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const totalDirectives = finalStops.reduce(
+      (sum, s) => sum + s.personalization.adaptations.length, 0,
+    );
+    const explicitStops = finalStops.filter(
+      s => s.personalization.allowExplicitQuestion,
+    ).length;
+    console.log(
+      `[TourPlanner] Implicit personalization: ${totalDirectives} adaptation directives across ${finalStops.length} stops. ` +
+      `Explicit questions allowed at ${explicitStops} reflection moments.`,
     );
   }
 

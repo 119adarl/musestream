@@ -89,6 +89,7 @@ function makeStop(
     memoryAnchor: { anchor: "Think of this room as a conversation frozen mid-sentence." },
     existentialContext: { whyStillMatters: "We keep coming back to this because the question it asks hasn't been answered yet." },
     temporalModulation: { scale: "compress" as any, spokenCue: "Five hundred years collapse into this one look." },
+    personalization: { adaptations: [{ dimension: "depthAppetite" as any, trigger: "low" as any, action: { durationFactor: 0.65, description: "Brevity mode." } }], allowExplicitQuestion: false },
     emotionalTone: "wonder" as any,
     vividDetail: "A vivid detail about this piece.",
     humanConnection: "A meaningful human story connecting to visitors.",

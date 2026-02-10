@@ -987,6 +987,10 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           silenceMoment: (narrativeStop as any).silenceMoment,
           existentialContext: (narrativeStop as any).existentialContext ?? { whyStillMatters: "We keep coming back to this because the question it asks hasn't been answered yet." },
           temporalModulation: (narrativeStop as any).temporalModulation ?? { scale: "compress" as const, spokenCue: "Centuries of history compressed into a single frame before you." },
+          personalization: (narrativeStop as any).personalization ?? {
+            adaptations: [{ dimension: "depthAppetite" as const, trigger: "low" as const, action: { durationFactor: 0.65, description: "Brevity mode — shorten narration." } }],
+            allowExplicitQuestion: false,
+          },
           shortSpokenText: spokenContent.shortSpoken,
           walkingInstruction: transitionText,
           arrivalSpoken: arrivalText,

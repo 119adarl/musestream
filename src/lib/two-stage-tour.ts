@@ -325,6 +325,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Temporal modulation
       temporalModulation: stop.temporalModulation,
 
+      // Implicit personalization
+      personalization: stop.personalization,
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",
