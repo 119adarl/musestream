@@ -110,7 +110,11 @@ function ReorientationSheet({
     `Look for ${sectionHint || "the current gallery"}.`;
 
   const handleSpeak = () => {
-    const text = `You should be near ${sectionHint || "the current gallery"}. ${walkingInstruction || ""} Look for gallery numbers on the walls or ask any museum staff.`;
+    const text = language === "he"
+      ? `אתה צריך להיות ליד ${sectionHint || "הגלריה הנוכחית"}. ${walkingInstruction || ""} קח את הזמן שלך — אני מחכה.`
+      : language === "es"
+      ? `Deberías estar cerca de ${sectionHint || "la galería actual"}. ${walkingInstruction || ""} Tómate tu tiempo — te espero.`
+      : `You should be near ${sectionHint || "the current gallery"}. ${walkingInstruction || ""} Take your time — I'll wait.`;
     if (onSpeak) {
       onSpeak(text);
     }
