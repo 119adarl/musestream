@@ -1156,11 +1156,11 @@ export function generateFallbackPassBy(
 ): string {
   const templates: Record<Language, string[]> = {
     en: [
-      `Glance around as we walk. There's good stuff on these walls.`,
-      `That sculpture on your left? Someone spent years on it. Give it a nod.`,
-      `Don't rush your eyes here. Some of the quietest pieces are the best.`,
-      `Look around as we go. You might catch something nobody else noticed today.`,
-      `There's art worth a second look even between our stops. Keep your eyes open.`,
+      `Glance around as we walk — there's always something worth seeing between stops.`,
+      `Don't rush through here. Some of the quieter pieces in a museum are the best ones.`,
+      `Look around as we go. You might notice something that catches you off guard.`,
+      `There's plenty worth a second look even between our stops. Keep your eyes open.`,
+      `Take your time walking through here — every room has something.`,
     ],
     es: [
       `Mira alrededor mientras caminamos. Hay cosas buenas en estas paredes.`,

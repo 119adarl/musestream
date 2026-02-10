@@ -15,6 +15,7 @@ export const LOW_CONFIDENCE_THRESHOLD = 0.6;
  */
 export const PROVENANCE_CONFIDENCE: Record<DataProvenance, number> = {
   "museum-verified": 0.95,
+  "curated-verified": 0.85,
   "web-sourced": 0.75,
   "general-context": 0.5,
 };
@@ -24,6 +25,7 @@ export const PROVENANCE_CONFIDENCE: Record<DataProvenance, number> = {
  */
 export const PROVENANCE_LABELS: Record<DataProvenance, string> = {
   "museum-verified": "Verified knowledge",
+  "curated-verified": "Curated",
   "web-sourced": "Web Sourced",
   "general-context": "General Context",
 };
@@ -36,6 +38,11 @@ export const PROVENANCE_COLORS: Record<DataProvenance, { bg: string; text: strin
     bg: "bg-emerald-500/10",
     text: "text-emerald-700 dark:text-emerald-400",
     border: "border-emerald-500/30",
+  },
+  "curated-verified": {
+    bg: "bg-teal-500/10",
+    text: "text-teal-700 dark:text-teal-400",
+    border: "border-teal-500/30",
   },
   "web-sourced": {
     bg: "bg-blue-500/10",
@@ -54,6 +61,7 @@ export const PROVENANCE_COLORS: Record<DataProvenance, { bg: string; text: strin
  */
 export const PROVENANCE_ICONS: Record<DataProvenance, string> = {
   "museum-verified": "✓",
+  "curated-verified": "✎",
   "web-sourced": "🌐",
   "general-context": "📚",
 };

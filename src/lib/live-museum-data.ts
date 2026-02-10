@@ -530,6 +530,15 @@ function computeGroundingScore(
     score += 5;
   }
 
+  // Data richness bonus — reward museums with substantial curated data
+  const totalExhibits = galleries.reduce((sum, g) => sum + g.exhibits.length, 0);
+  if (totalExhibits >= 20) score += 10;
+  else if (totalExhibits >= 10) score += 5;
+
+  // Gallery count bonus — more galleries = better spatial understanding
+  if (galleries.length >= 5) score += 5;
+  else if (galleries.length >= 3) score += 3;
+
   return Math.min(100, Math.max(0, score));
 }
 

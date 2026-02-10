@@ -23,6 +23,7 @@ interface ProvenanceBadgeProps {
 
 const PROVENANCE_ICONS: Record<DataProvenance, typeof Shield> = {
   "museum-verified": Shield,
+  "curated-verified": Shield,
   "web-sourced": Globe,
   "general-context": BookOpen,
 };
