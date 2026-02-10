@@ -281,6 +281,7 @@ function VisitContent() {
     totalChunks,
     ttsProviderInfo,
     conversationHistory,
+    jumpToStop,
   } = useTour({
     initialPlan,
     initialStopIndex,
