@@ -392,6 +392,7 @@ export function convertToVisitPlan(tour: ScriptedTour): {
     accessPolicy: tour.accessPolicy,
     postVisitContinuity: tour.postVisitContinuity,
     actStructure: (tour as any).actStructure,
+    unresolvedThread: (tour as any).unresolvedThread,
   };
   
   return { visitPlan, stops };

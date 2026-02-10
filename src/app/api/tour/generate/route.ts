@@ -553,6 +553,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           })),
           postVisitContinuity: planData.postVisitContinuity,
           actStructure: planData.actStructure,
+          unresolvedThread: planData.unresolvedThread,
         };
         
         return NextResponse.json({

@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain, UnresolvedThread } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments, validateUnresolvedThread } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -909,6 +909,12 @@ export interface PlannedTour {
    * Contains act boundaries, labels, and spoken transitions between acts.
    */
   actStructure: TourActStructure;
+
+  /**
+   * Productive ambiguity — one story thread left intentionally unresolved.
+   * The guide acknowledges the ambiguity and ties it to the post-visit action.
+   */
+  unresolvedThread: UnresolvedThread;
 }
 
 // =============================================================================
@@ -3980,6 +3986,188 @@ function generateInflectionMoment(
     beforeReveal: fb.beforeReveal,
     afterReveal: fb.afterReveal,
     whyItMattered: fb.whyItMattered,
+  };
+}
+
+// =============================================================================
+// UNRESOLVED THREAD — Productive ambiguity that extends beyond the tour
+// =============================================================================
+
+/**
+ * Setup spoken lines — planted early, hinting the thread won't resolve.
+ * Keyed by a rough thread-keyword category; fallback array at end.
+ */
+const UNRESOLVED_SETUP_TEMPLATES: { pattern: RegExp; lines: string[] }[] = [
+  {
+    pattern: /power|authority|ruler|empire|resistance/i,
+    lines: [
+      "We'll keep circling this question of power — but I'm warning you, it doesn't land neatly.",
+      "There's a thread here about who holds power. It'll keep coming up. Don't expect a tidy answer.",
+      "Pay attention to how power shifts as we walk. By the end, you'll see why the question stays open.",
+    ],
+  },
+  {
+    pattern: /identity|self|individual|human|portrait/i,
+    lines: [
+      "There's a question about identity running through everything we'll see. It doesn't resolve — and that's the point.",
+      "We'll keep asking who these people were. But the truth is, we only ever get fragments.",
+      "Hold onto this question of identity. It'll change shape as we go, but it won't disappear.",
+    ],
+  },
+  {
+    pattern: /beauty|truth|ideal|form|harmony/i,
+    lines: [
+      "We'll keep coming back to what beauty means here. I'll be honest — I still don't have one answer.",
+      "There's a thread about beauty that's going to weave through today. It won't tie off cleanly.",
+      "Notice how different each definition of beauty is. By the end, you'll see why the question outlasts every answer.",
+    ],
+  },
+  {
+    pattern: /innovation|tradition|break|revolution|change/i,
+    lines: [
+      "We're going to follow a thread about breaking rules. Spoiler: nobody agrees on where to draw the line.",
+      "This tension between old and new will keep surfacing. Don't try to resolve it — just watch it evolve.",
+      "The argument between tradition and innovation is alive in this room. It's still going, centuries later.",
+    ],
+  },
+];
+
+const UNRESOLVED_SETUP_FALLBACK: string[] = [
+  "There's a thread running through what we'll see today. I want to be honest — it doesn't resolve.",
+  "One question will keep surfacing. By the end, I won't have an answer. But you'll understand why.",
+  "I'm going to plant a question early. Let it sit. We'll come back to it — but we won't solve it.",
+];
+
+/**
+ * Ambiguity acknowledgment templates — delivered late in the tour.
+ */
+const AMBIGUITY_ACK_TEMPLATES: { pattern: RegExp; lines: string[] }[] = [
+  {
+    pattern: /power|authority/i,
+    lines: [
+      "We've been following this thread about power. The truth is, the question of who deserves it is still open — and honestly, I'm not sure anyone has a better answer than what these walls show.",
+      "I said this wouldn't tie up neatly. The question of power remains unanswered — not because we failed, but because the question is bigger than any tour.",
+    ],
+  },
+  {
+    pattern: /identity|self|human/i,
+    lines: [
+      "We've been circling identity all tour. The honest answer is: we still don't know who these people fully were. And maybe that's the point — identity is always unfinished.",
+      "That question about identity I planted earlier? It's still open. No one knows for certain, and I think that's what makes it worth carrying with you.",
+    ],
+  },
+  {
+    pattern: /beauty|truth/i,
+    lines: [
+      "We've followed beauty through every room. I still can't give you one definition. The truth is, every era rewrites the answer, and ours is no different.",
+      "The thread about beauty? It remains unresolved. Honestly, I think it's supposed to. The question is the gift, not the answer.",
+    ],
+  },
+  {
+    pattern: /innovation|tradition/i,
+    lines: [
+      "That tension between old and new we've been tracking? It's still alive. No one knows where the line is — and honestly, I think that's what keeps art moving.",
+      "I told you this thread wouldn't resolve. The argument between tradition and innovation is still open — and it's still productive. That's not a failure. That's how culture works.",
+    ],
+  },
+];
+
+const AMBIGUITY_ACK_FALLBACK: string[] = [
+  "The thread I planted early on? It remains open. Honestly, I don't think it has a final answer — and I think that's what makes it worth thinking about after you leave.",
+  "We followed this question all tour. I can't resolve it for you. No one can. But now you know why it matters — and that's more valuable than a neat answer.",
+  "I promised you honesty. Here it is: this question is still open. It's bigger than this museum, bigger than any single visit. But now it's yours to carry.",
+];
+
+/**
+ * Post-visit connection templates — explains how the unresolved thread
+ * ties to the post-visit continuity.
+ */
+const POST_VISIT_CONNECTION_TEMPLATES: string[] = [
+  "The unresolved thread becomes the visitor's personal question to sit with — the post-visit action gives it a concrete shape outside the museum.",
+  "By leaving this thread open, the tour creates intellectual momentum that the post-visit action channels into reflection.",
+  "The ambiguity isn't a gap — it's a bridge. The post-visit continuity picks up where the guide deliberately stopped.",
+  "The unresolved question is what makes the post-visit action feel necessary rather than optional.",
+];
+
+/**
+ * Select which story thread to leave unresolved and where to plant/acknowledge.
+ *
+ * Strategy:
+ *   - Pick the thread that appears in the most stops (most woven in).
+ *   - Setup stop = first stop where the thread is introduced (must be first half).
+ *   - Acknowledge stop = last stop where the thread appears (must be second half).
+ *   - If no thread spans both halves, pick the most frequent and use the
+ *     closest valid indices.
+ */
+function selectUnresolvedThread(
+  storyThreads: StoryThread[],
+  stops: PlannedStop[],
+  postVisitContinuity: PostVisitContinuity,
+): UnresolvedThread | null {
+  if (storyThreads.length === 0 || stops.length < 4) return null;
+
+  const midpoint = Math.floor(stops.length / 2);
+
+  // Count appearances per thread and track first/last stop indices
+  const threadStats = new Map<string, { count: number; firstIdx: number; lastIdx: number; label: string }>();
+  for (const t of storyThreads) {
+    threadStats.set(t.id, { count: 0, firstIdx: stops.length, lastIdx: -1, label: t.label });
+  }
+  for (let i = 0; i < stops.length; i++) {
+    for (const link of stops[i].storyThreadLinks) {
+      const stat = threadStats.get(link.threadId);
+      if (stat) {
+        stat.count++;
+        if (i < stat.firstIdx) stat.firstIdx = i;
+        if (i > stat.lastIdx) stat.lastIdx = i;
+      }
+    }
+  }
+
+  // Rank threads by count (most woven in = best candidate for ambiguity)
+  const ranked = [...threadStats.entries()]
+    .filter(([, s]) => s.count >= 2)
+    .sort((a, b) => b[1].count - a[1].count);
+
+  if (ranked.length === 0) return null;
+
+  // Pick the best thread that spans both halves
+  let chosen = ranked.find(([, s]) => s.firstIdx <= midpoint && s.lastIdx >= midpoint);
+  if (!chosen) chosen = ranked[0]; // fallback to most frequent
+
+  const [threadId, stat] = chosen;
+  const thread = storyThreads.find(t => t.id === threadId)!;
+  const threadText = [thread.label, thread.description, ...thread.keywords].join(" ");
+
+  // Setup stop: first occurrence, clamped to first half
+  const setupStopIndex = Math.min(stat.firstIdx, midpoint);
+
+  // Acknowledge stop: last occurrence, clamped to second half
+  const acknowledgeStopIndex = Math.max(stat.lastIdx, midpoint);
+
+  // Pick setup spoken
+  const setupMatch = UNRESOLVED_SETUP_TEMPLATES.find(t => t.pattern.test(threadText));
+  const setupPool = setupMatch ? setupMatch.lines : UNRESOLVED_SETUP_FALLBACK;
+  const setupSpoken = setupPool[setupStopIndex % setupPool.length];
+
+  // Pick acknowledgment spoken
+  const ackMatch = AMBIGUITY_ACK_TEMPLATES.find(t => t.pattern.test(threadText));
+  const ackPool = ackMatch ? ackMatch.lines : AMBIGUITY_ACK_FALLBACK;
+  const ambiguityAcknowledgment = ackPool[acknowledgeStopIndex % ackPool.length];
+
+  // Post-visit connection
+  const postVisitConnection = POST_VISIT_CONNECTION_TEMPLATES[
+    (threadId.length + stops.length) % POST_VISIT_CONNECTION_TEMPLATES.length
+  ];
+
+  return {
+    threadId,
+    threadLabel: stat.label,
+    setupStopIndex,
+    setupSpoken,
+    acknowledgeStopIndex,
+    ambiguityAcknowledgment,
+    postVisitConnection,
   };
 }
 
@@ -9023,7 +9211,38 @@ export function planTour(
 
     // Three-act dramatic structure
     actStructure,
+
+    // Unresolved thread — placeholder, assigned below after postVisitContinuity exists
+    unresolvedThread: null as unknown as UnresolvedThread,
   };
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // PRODUCTIVE AMBIGUITY — Select one thread to leave unresolved
+  // ═══════════════════════════════════════════════════════════════════════
+  const unresolvedThread = selectUnresolvedThread(
+    storyThreads, finalStops, plannedTour.postVisitContinuity,
+  );
+  if (unresolvedThread) {
+    plannedTour.unresolvedThread = unresolvedThread;
+  }
+
+  const utValidation = validateUnresolvedThread(
+    plannedTour.unresolvedThread || undefined,
+    storyThreads.map(t => t.id),
+    finalStops.length,
+  );
+  if (!utValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Unresolved thread validation:\n` +
+      utValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else if (unresolvedThread) {
+    console.log(
+      `[TourPlanner] Productive ambiguity: thread "${unresolvedThread.threadLabel}" ` +
+      `left unresolved (setup stop ${unresolvedThread.setupStopIndex + 1}, ` +
+      `acknowledged stop ${unresolvedThread.acknowledgeStopIndex + 1}).`,
+    );
+  }
   
   // Validate post-visit continuity
   const pvValidation = validatePostVisitContinuity(plannedTour.postVisitContinuity);

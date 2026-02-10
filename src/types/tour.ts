@@ -2035,6 +2035,168 @@ export function validatePostVisitContinuity(
 }
 
 // =============================================================================
+// UNRESOLVED THREAD — Productive ambiguity that extends beyond the tour
+// =============================================================================
+
+/**
+ * One story thread that is intentionally left partially unresolved.
+ *
+ * The guide openly acknowledges the ambiguity, positioning it not as
+ * a failure but as an invitation.  The unresolved thread must be tied
+ * to the tour's post-visit continuity so the visitor carries the
+ * question out of the museum.
+ *
+ * Rules:
+ *   - Exactly 1 unresolved thread per tour.
+ *   - Must reference an existing story thread by id.
+ *   - The guide must have an explicit spoken acknowledgment of the
+ *     ambiguity (ambiguityAcknowledgment).
+ *   - A tease must appear earlier in the tour (setupSpoken, with the
+ *     stop index where it's first planted).
+ *   - The connection to post-visit continuity must be explained
+ *     (postVisitConnection, ≥ 15 chars).
+ */
+export interface UnresolvedThread {
+  /** The id of the story thread that remains unresolved. */
+  threadId: string;
+  /** Human-readable label of the thread (for logging / display). */
+  threadLabel: string;
+  /**
+   * The stop index (0-based) where the unresolved nature is first hinted.
+   * Must be in the first half of the tour.
+   */
+  setupStopIndex: number;
+  /**
+   * Spoken line planted at the setup stop — hints that this thread
+   * won't be neatly resolved.
+   */
+  setupSpoken: string;
+  /**
+   * The stop index (0-based) where the guide explicitly acknowledges
+   * the ambiguity.  Must be in the second half of the tour.
+   */
+  acknowledgeStopIndex: number;
+  /**
+   * Spoken acknowledgment of the ambiguity.  Must feel honest, never
+   * evasive.  The guide admits the question is bigger than the tour.
+   */
+  ambiguityAcknowledgment: string;
+  /**
+   * How this unresolved thread connects to the post-visit continuity
+   * action.  Internal reasoning, not visitor-facing.
+   */
+  postVisitConnection: string;
+}
+
+/**
+ * Validate the unresolved thread.
+ *
+ * Checks:
+ *   1. Exactly 1 unresolved thread exists.
+ *   2. threadId references a real story thread.
+ *   3. setupStopIndex is in the first half of the tour.
+ *   4. acknowledgeStopIndex is in the second half and > setupStopIndex.
+ *   5. setupSpoken ≥ 15 chars.
+ *   6. ambiguityAcknowledgment ≥ 20 chars.
+ *   7. postVisitConnection ≥ 15 chars.
+ *   8. ambiguityAcknowledgment uses honest language (not evasive).
+ */
+export function validateUnresolvedThread(
+  thread: UnresolvedThread | undefined,
+  storyThreadIds: string[],
+  totalStops: number,
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  // 1. Must exist
+  if (!thread) {
+    errors.push(
+      `Tour has no unresolved thread. Exactly one story thread must ` +
+      `remain partially unresolved to create productive ambiguity.`,
+    );
+    return { valid: false, errors };
+  }
+
+  // 2. Valid thread reference
+  if (!storyThreadIds.includes(thread.threadId)) {
+    errors.push(
+      `Unresolved thread references threadId "${thread.threadId}" which ` +
+      `does not exist in the tour's story threads [${storyThreadIds.join(", ")}].`,
+    );
+  }
+
+  const midpoint = Math.floor(totalStops / 2);
+
+  // 3. Setup in first half
+  if (thread.setupStopIndex < 0 || thread.setupStopIndex >= totalStops) {
+    errors.push(
+      `setupStopIndex ${thread.setupStopIndex} is out of range [0, ${totalStops - 1}].`,
+    );
+  } else if (thread.setupStopIndex > midpoint) {
+    errors.push(
+      `setupStopIndex ${thread.setupStopIndex} is in the second half of the tour. ` +
+      `The setup must be planted early (first half, ≤ stop ${midpoint}).`,
+    );
+  }
+
+  // 4. Acknowledge in second half, after setup
+  if (thread.acknowledgeStopIndex < 0 || thread.acknowledgeStopIndex >= totalStops) {
+    errors.push(
+      `acknowledgeStopIndex ${thread.acknowledgeStopIndex} is out of range [0, ${totalStops - 1}].`,
+    );
+  } else if (thread.acknowledgeStopIndex < midpoint) {
+    errors.push(
+      `acknowledgeStopIndex ${thread.acknowledgeStopIndex} is in the first half. ` +
+      `The acknowledgment must come late (second half, ≥ stop ${midpoint}).`,
+    );
+  }
+  if (thread.acknowledgeStopIndex <= thread.setupStopIndex) {
+    errors.push(
+      `acknowledgeStopIndex (${thread.acknowledgeStopIndex}) must be after ` +
+      `setupStopIndex (${thread.setupStopIndex}).`,
+    );
+  }
+
+  // 5. setupSpoken length
+  if (!thread.setupSpoken || thread.setupSpoken.trim().length < 15) {
+    errors.push(
+      `setupSpoken is missing or too short (min 15 chars). ` +
+      `The hint must be substantive enough to plant the seed.`,
+    );
+  }
+
+  // 6. ambiguityAcknowledgment length
+  if (!thread.ambiguityAcknowledgment || thread.ambiguityAcknowledgment.trim().length < 20) {
+    errors.push(
+      `ambiguityAcknowledgment is missing or too short (min 20 chars). ` +
+      `The guide must openly name the unresolved question.`,
+    );
+  }
+
+  // 8. Honest language check (not evasive)
+  if (thread.ambiguityAcknowledgment) {
+    const HONEST_PHRASES = /\b(don't know|can't answer|still open|remains|unanswered|no one knows|bigger than|beyond what|we may never|unresolved|not settled|honest|honestly|truth is|hard to say|no easy answer|open question|still debated|still wondering)\b/i;
+    if (!HONEST_PHRASES.test(thread.ambiguityAcknowledgment)) {
+      errors.push(
+        `ambiguityAcknowledgment must use honest language acknowledging ` +
+        `uncertainty ("we don't know", "still open", "no easy answer", etc.). ` +
+        `The guide must name the ambiguity, not dodge it.`,
+      );
+    }
+  }
+
+  // 7. postVisitConnection length
+  if (!thread.postVisitConnection || thread.postVisitConnection.trim().length < 15) {
+    errors.push(
+      `postVisitConnection is missing or too short (min 15 chars). ` +
+      `Explain how the unresolved thread ties to the post-visit action.`,
+    );
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // INFLECTION MOMENTS — Stops that mark a turning point
 // =============================================================================
 
@@ -3367,6 +3529,13 @@ export interface VisitPlan {
    * Contains act boundaries, labels, and spoken transitions.
    */
   actStructure?: TourActStructure;
+
+  /**
+   * Productive ambiguity — one story thread that remains intentionally
+   * unresolved, acknowledged by the guide, and tied to the post-visit
+   * continuity action.
+   */
+  unresolvedThread?: UnresolvedThread;
 }
 
 // =============================================================================
@@ -3695,6 +3864,26 @@ export function validateVisitPlan(plan: VisitPlan): TourValidation {
     if (!actValidation.valid) {
       tourLevelIssues.push(
         ...actValidation.errors.map(e => `[Three-Act] ${e}`),
+      );
+    }
+  }
+
+  // Validate unresolved thread (productive ambiguity)
+  if (plan.unresolvedThread) {
+    // Collect story thread IDs from stop links
+    const threadIds = [
+      ...new Set(
+        plan.stops.flatMap(s => (s.storyThreadLinks || []).map(l => l.threadId)),
+      ),
+    ];
+    const utValidation = validateUnresolvedThread(
+      plan.unresolvedThread,
+      threadIds,
+      plan.stops.length,
+    );
+    if (!utValidation.valid) {
+      tourLevelIssues.push(
+        ...utValidation.errors.map(e => `[UnresolvedThread] ${e}`),
       );
     }
   }
