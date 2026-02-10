@@ -471,6 +471,24 @@ const OVER_EXPLANATION_PATTERNS: [RegExp, string][] = [
   [/\bLet me explain why\b/gi,                     ""],
   [/\bTo understand this,? you need to know\b/gi,  ""],
   [/\bWhat you need to know is\b/gi,               ""],
+
+  // AI-generated filler words — dead giveaways of machine text
+  [/\bIn fact,?\s*/gi,                              ""],
+  [/\bIndeed,?\s*/gi,                               ""],
+  [/\bInterestingly,?\s*/gi,                        ""],
+  [/\bFascinatingly,?\s*/gi,                        ""],
+  [/\bRemarkably,?\s*/gi,                           ""],
+  [/\bNotably,?\s*/gi,                              ""],
+  [/\bIt['']s fascinating that\b/gi,               ""],
+  [/\bIt['']s remarkable that\b/gi,                ""],
+  [/\bIt['']s interesting to note that\b/gi,       ""],
+  [/\bIt['']s worth mentioning that\b/gi,          ""],
+
+  // PowerPoint-narrator crutches
+  [/\bLet me tell you (?:about |that )?/gi,        ""],
+  [/\bAllow me to\b/gi,                            ""],
+  [/\bI['']d like to (?:draw your attention to|point out)\b/gi, ""],
+  [/\bIt['']s no (?:exaggeration|surprise) to say (?:that )?/gi, ""],
 ];
 
 /**
