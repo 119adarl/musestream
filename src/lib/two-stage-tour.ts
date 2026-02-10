@@ -349,6 +349,13 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Three-act structure
       tourAct: (stop as any).tourAct ?? (1 as TourActNumber),
 
+      // Spatial narrative — space as storytelling element
+      spatialNarrative: stop.spatialNarrative ?? {
+        cues: ["threshold" as const],
+        spokenIntegration: "Every room tells its own version of the story.",
+        narrativePurpose: "Default spatial awareness — space always participates.",
+      },
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",

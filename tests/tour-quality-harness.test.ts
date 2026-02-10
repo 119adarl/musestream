@@ -511,6 +511,7 @@ function makeScriptedStop(
     personalization: { adaptations: [{ dimension: "depthAppetite" as any, trigger: "low" as any, action: { durationFactor: 0.65, description: "Brevity mode." } }], allowExplicitQuestion: false },
     visitorMirroring: { context: "solo" as any, spokenCue: "This moment is entirely yours — no one else sees it the same way.", framingStyle: "quiet second-person, introspective invitation" },
     tourAct: 1 as any,
+    spatialNarrative: { cues: ["threshold" as any], spokenIntegration: "Every room tells its own version of the story.", narrativePurpose: "Default spatial awareness — space always participates." },
     transitionFromPrevious: order > 1
       ? "The thread from what we just saw continues here, but with a twist."
       : undefined,

@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain, UnresolvedThread } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments, validateUnresolvedThread } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain, UnresolvedThread, SpatialNarrative, SpatialCueKind } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments, validateUnresolvedThread, validateSpatialNarratives, SPATIAL_CUE_KINDS } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -611,6 +611,12 @@ export interface PlannedStop {
    * Assigned post-loop based on position and narrative role.
    */
   tourAct: TourActNumber;
+
+  /**
+   * REQUIRED: How the physical space participates in the story at this stop.
+   * Space is always present — every stop gets a spatial narrative.
+   */
+  spatialNarrative: SpatialNarrative;
   
   // Timing
   durationMin: number;
@@ -3986,6 +3992,249 @@ function generateInflectionMoment(
     beforeReveal: fb.beforeReveal,
     afterReveal: fb.afterReveal,
     whyItMattered: fb.whyItMattered,
+  };
+}
+
+// =============================================================================
+// SPATIAL NARRATIVE — Space as a storytelling element
+// =============================================================================
+
+/**
+ * Content-aware spoken integration templates.
+ * Each entry pairs a spatial cue kind with spoken lines that weave
+ * the spatial quality into narrative, not wayfinding.
+ */
+const SPATIAL_SPOKEN_TEMPLATES: Record<SpatialCueKind, string[]> = {
+  "room-transition": [
+    "We've crossed a threshold — and the mood shifts with it.",
+    "Feel how the room changes. The story changes with it.",
+    "Every doorway in a museum is a sentence break. This one is a new paragraph.",
+    "We've just stepped into a different conversation.",
+  ],
+  "scale-shift": [
+    "Notice the scale here — everything is suddenly larger, and so is the ambition.",
+    "The size shifts. What was intimate is now monumental.",
+    "We've gone from whisper-scale to something that demands you step back.",
+    "This room opens up — and so does the idea.",
+  ],
+  "ceiling-height": [
+    "Look up. The ceiling is telling you something — this space was built for weight.",
+    "The ceiling drops here. The artist wanted you close, almost conspiratorial.",
+    "There's a reason the vaults are this high. You're supposed to feel small.",
+    "Low ceilings change the relationship. Suddenly it's just you and the work.",
+  ],
+  "openness": [
+    "This gallery stretches wide. Let your eyes wander — that's the point.",
+    "There's breathing room here. The curators wanted you to have distance.",
+    "The openness is part of the experience. Space is the frame around everything.",
+    "Wide rooms let big ideas sit without crowding each other.",
+  ],
+  "light-quality": [
+    "Notice the light. It's doing half the storytelling.",
+    "The light shifts here — warmer, more intimate. That's intentional.",
+    "This dim corner isn't an accident. It asks you to lean in.",
+    "Natural light floods this room. Everything looks alive, which is the point.",
+  ],
+  "enclosure": [
+    "This small room holds you close. That's not claustrophobia — it's intimacy.",
+    "The walls tighten around us. The work demands your full attention.",
+    "Feel how enclosed this is. The curator is controlling your gaze.",
+    "Tight spaces force concentration. Everything unnecessary falls away.",
+  ],
+  "threshold": [
+    "Pause at this doorway. What's on the other side is a different world.",
+    "This archway is a dividing line — between eras, between ideas.",
+    "Stand at the threshold for a moment. Transitions deserve attention.",
+    "Every passage between galleries is a chance to reset your eyes.",
+  ],
+  "proximity": [
+    "Step closer. This was made to be seen from inches away.",
+    "Stand back for a moment. Distance changes what this painting says.",
+    "You're close enough to see the brushstrokes — and that changes everything.",
+    "The distance between you and this object is part of the story.",
+  ],
+};
+
+/**
+ * Narrative purpose templates keyed by spatial cue kind.
+ */
+const SPATIAL_PURPOSE_TEMPLATES: Record<SpatialCueKind, string[]> = {
+  "room-transition": [
+    "The room change physically enacts the narrative shift — the visitor feels the pivot, not just hears it.",
+    "Crossing into a new room resets attention and signals a new chapter in the story.",
+    "The transition between rooms mirrors the transition between ideas in the narrative.",
+  ],
+  "scale-shift": [
+    "The scale change amplifies the emotional register — what was personal becomes public.",
+    "The shift in physical scale mirrors the shift in conceptual ambition at this stop.",
+    "Scale becomes a metaphor for the artwork's aspirations.",
+  ],
+  "ceiling-height": [
+    "Ceiling height controls the visitor's sense of self — tall ceilings diminish, low ceilings focus.",
+    "The vertical space shapes whether the visitor feels awe or intimacy.",
+    "The ceiling participates in the emotional texture of this stop.",
+  ],
+  "openness": [
+    "The open gallery lets the eye roam, mirroring the exploratory quality of this part of the tour.",
+    "Spaciousness gives the visitor room to process before the next idea arrives.",
+    "The openness of the room acts as a visual palate cleanser between dense stops.",
+  ],
+  "light-quality": [
+    "Light quality shapes mood before the guide speaks a word — it primes the emotional register.",
+    "The lighting here does narrative work: it reveals or conceals depending on the story's needs.",
+    "Natural vs. artificial light changes how the visitor reads the work — and the guide leverages that.",
+  ],
+  "enclosure": [
+    "The enclosed space forces focus, eliminating peripheral distractions so the story can land.",
+    "Physical tightness mirrors the emotional intensity of this stop's content.",
+    "Enclosure creates a sense of being let in on a secret — a private viewing.",
+  ],
+  "threshold": [
+    "Pausing at the threshold gives the visitor a moment of anticipation before the reveal.",
+    "The physical passage becomes a narrative device — marking the turn between acts or themes.",
+    "Thresholds are natural story beats; the guide uses this one to signal what's ahead.",
+  ],
+  "proximity": [
+    "How close the visitor stands changes what they see — detail vs. composition, craft vs. meaning.",
+    "The guide choreographs distance to control which layer of the work the visitor reads first.",
+    "Proximity turns the visitor from observer into participant.",
+  ],
+};
+
+/**
+ * Transition-from-previous templates for when a spatial change
+ * happens between stops.
+ */
+const SPATIAL_TRANSITION_TEMPLATES: string[] = [
+  "We've moved from a large, open gallery into something more contained.",
+  "The space tightens as we walk deeper. That's by design.",
+  "Notice the shift — the ceiling is higher, the room brighter.",
+  "We've left the intimate alcove and entered a space built for spectacle.",
+  "The corridor narrows before opening up. The museum is pacing your experience.",
+  "We're on a different floor now, and the whole atmosphere has changed.",
+  "The lighting shifts as we move — warmer here, more personal.",
+  "From grand hall to quiet corner. The story contracts.",
+];
+
+/**
+ * Determine the best spatial cues for a stop based on context.
+ *
+ * Uses exhibit data (gallery, floor, dimensions), position in tour,
+ * narrative role, and emotional intent to pick 1–2 relevant cues.
+ */
+function selectSpatialCues(
+  exhibit: ExhibitData,
+  stopIndex: number,
+  totalStops: number,
+  narrativeRole: NarrativeRole,
+  emotionalIntent: EmotionalIntent,
+  prevExhibit: ExhibitData | null,
+): SpatialCueKind[] {
+  const cues: SpatialCueKind[] = [];
+  const text = [
+    exhibit.galleryLocation || "",
+    exhibit.description || "",
+    exhibit.significance || "",
+    exhibit.dimensions || "",
+    exhibit.department || "",
+  ].join(" ").toLowerCase();
+
+  // Room transition: if gallery changed from previous stop
+  if (prevExhibit && exhibit.galleryLocation !== prevExhibit.galleryLocation) {
+    cues.push("room-transition");
+  }
+  // Or if we're at a threshold stop (first stop, orientation)
+  if (stopIndex === 0 || narrativeRole === "orientation") {
+    cues.push("threshold");
+  }
+
+  // Scale shift: large dimensions, monumental works, sculpture
+  if (/monumental|large|huge|massive|colossal|grand|mural|tapestry/i.test(text) ||
+      (exhibit.dimensions && parseLargestDimension(exhibit.dimensions) > 200)) {
+    cues.push("scale-shift");
+  }
+  // Small intimate works
+  if (/miniature|small|tiny|intimate|cabinet|jewel/i.test(text) ||
+      (exhibit.dimensions && parseLargestDimension(exhibit.dimensions) < 30 && parseLargestDimension(exhibit.dimensions) > 0)) {
+    cues.push("proximity");
+  }
+
+  // Ceiling / openness based on gallery hints
+  if (/hall|atrium|vault|dome|grand|rotunda|nave/i.test(text)) {
+    cues.push("ceiling-height");
+  }
+  if (/alcove|chamber|cabinet|corridor|niche/i.test(text)) {
+    cues.push("enclosure");
+  }
+
+  // Light quality for emotional moments
+  if (emotionalIntent === "awe" || emotionalIntent === "intimacy" || emotionalIntent === "reflection") {
+    cues.push("light-quality");
+  }
+
+  // Openness for synthesis / cooldown
+  if (narrativeRole === "synthesis" || narrativeRole === "cooldown") {
+    cues.push("openness");
+  }
+
+  // Ensure at least one cue
+  if (cues.length === 0) {
+    // Default based on position in tour
+    if (stopIndex < totalStops / 3) {
+      cues.push("threshold");
+    } else if (stopIndex < (2 * totalStops) / 3) {
+      cues.push("scale-shift");
+    } else {
+      cues.push("openness");
+    }
+  }
+
+  // Deduplicate and limit to 2
+  return [...new Set(cues)].slice(0, 2);
+}
+
+/** Parse the largest dimension in cm from a dimension string like "200 x 150 cm" */
+function parseLargestDimension(dimStr: string): number {
+  const nums = dimStr.match(/[\d.]+/g);
+  if (!nums) return 0;
+  return Math.max(...nums.map(Number));
+}
+
+/**
+ * Generate a SpatialNarrative for a stop.
+ */
+function generateSpatialNarrative(
+  exhibit: ExhibitData,
+  stopIndex: number,
+  totalStops: number,
+  narrativeRole: NarrativeRole,
+  emotionalIntent: EmotionalIntent,
+  prevExhibit: ExhibitData | null,
+): SpatialNarrative {
+  const cues = selectSpatialCues(exhibit, stopIndex, totalStops, narrativeRole, emotionalIntent, prevExhibit);
+  const primaryCue = cues[0];
+
+  // Pick spoken integration from template pool for the primary cue
+  const spokenPool = SPATIAL_SPOKEN_TEMPLATES[primaryCue];
+  const spokenIntegration = spokenPool[stopIndex % spokenPool.length];
+
+  // Pick narrative purpose
+  const purposePool = SPATIAL_PURPOSE_TEMPLATES[primaryCue];
+  const narrativePurpose = purposePool[stopIndex % purposePool.length];
+
+  // Transition from previous (only if gallery changed)
+  let transitionFromPrevious: string | undefined;
+  if (prevExhibit && exhibit.galleryLocation !== prevExhibit.galleryLocation) {
+    transitionFromPrevious = SPATIAL_TRANSITION_TEMPLATES[
+      stopIndex % SPATIAL_TRANSITION_TEMPLATES.length
+    ];
+  }
+
+  return {
+    cues,
+    spokenIntegration,
+    narrativePurpose,
+    transitionFromPrevious,
   };
 }
 
@@ -8460,6 +8709,10 @@ export function planTour(
         ? generateNegativeGuidance(exhibit, i)
         : undefined,
       visitorMirroring: generateVisitorMirroring(visitorContext, emotionalIntent, i),
+      spatialNarrative: generateSpatialNarrative(
+        exhibit, i, selectedExhibits.length, assignedRole, emotionalIntent,
+        i > 0 ? selectedExhibits[i - 1] : null,
+      ),
       tourAct: 1 as TourActNumber, // placeholder — reassigned by buildActStructure post-loop
       durationMin: adjustedDuration,
       provenance: {
@@ -9255,6 +9508,23 @@ export function planTour(
     const pv = plannedTour.postVisitContinuity;
     console.log(
       `[TourPlanner] Post-visit continuity: ${pv.kind} — "${pv.subject}".`,
+    );
+  }
+
+  // Validate spatial narratives (every stop must have one)
+  const spatialValidation = validateSpatialNarratives(
+    finalStops.map(s => s.spatialNarrative),
+  );
+  if (!spatialValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Spatial narrative validation:\n` +
+      spatialValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const cueKinds = new Set(finalStops.flatMap(s => s.spatialNarrative.cues));
+    console.log(
+      `[TourPlanner] Spatial narratives: ${finalStops.length} stops, ` +
+      `${cueKinds.size} distinct cue kinds [${[...cueKinds].join(", ")}].`,
     );
   }
 

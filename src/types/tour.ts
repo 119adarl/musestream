@@ -2035,6 +2035,140 @@ export function validatePostVisitContinuity(
 }
 
 // =============================================================================
+// SPATIAL NARRATIVE — Space as a storytelling element
+// =============================================================================
+
+/**
+ * How the physical space participates in the story at each stop.
+ *
+ * The guide must reference at least one spatial quality — room
+ * transitions, scale shifts, ceiling height / openness — and weave it
+ * into the narrative so space becomes a character, not just a container.
+ *
+ * Rules:
+ *   - Every stop MUST have a spatialNarrative (space is always present).
+ *   - At least one spatialCue must be non-empty.
+ *   - spokenIntegration ≥ 20 chars — the line where space enters the story.
+ *   - narrativePurpose ≥ 15 chars — why this spatial quality matters here.
+ */
+
+/** The kinds of spatial qualities the guide can reference. */
+export type SpatialCueKind =
+  | "room-transition"   // Moving from one room to another, threshold moments
+  | "scale-shift"       // Change in object size, room size, or openness
+  | "ceiling-height"    // Tall vaults, low ceilings, compression or expansion
+  | "openness"          // Wide galleries, narrow corridors, sight lines
+  | "light-quality"     // Natural light, dim alcoves, dramatic illumination
+  | "enclosure"         // Intimate rooms, claustrophobic passages
+  | "threshold"         // Doorways, archways, passage points
+  | "proximity";        // How close you stand — intimate vs. distant viewing
+
+export const SPATIAL_CUE_KINDS: readonly SpatialCueKind[] = [
+  "room-transition", "scale-shift", "ceiling-height", "openness",
+  "light-quality", "enclosure", "threshold", "proximity",
+] as const;
+
+export interface SpatialNarrative {
+  /**
+   * Which spatial qualities are referenced at this stop.
+   * Must include at least one.
+   */
+  cues: SpatialCueKind[];
+
+  /**
+   * The spoken line where the guide integrates space into the narrative.
+   * Must feel natural — space as metaphor, not architecture lecture.
+   * ≥ 20 chars.
+   *
+   * Examples:
+   *   "This room opens up — and so does the idea."
+   *   "Notice how low the ceiling is here. The artist wanted you close."
+   */
+  spokenIntegration: string;
+
+  /**
+   * Why this spatial quality matters for the story at this stop.
+   * Internal reasoning, not visitor-facing.  ≥ 15 chars.
+   */
+  narrativePurpose: string;
+
+  /**
+   * Optional: what changed spatially since the previous stop.
+   * Helps the guide narrate transitions ("We've just moved from…").
+   */
+  transitionFromPrevious?: string;
+}
+
+/**
+ * Validate spatial narratives across all stops.
+ *
+ * Checks:
+ *   1. Every stop has a spatialNarrative.
+ *   2. Each spatialNarrative has ≥ 1 valid cue.
+ *   3. spokenIntegration ≥ 20 chars and is not purely directional.
+ *   4. narrativePurpose ≥ 15 chars.
+ *   5. The tour uses ≥ 3 distinct cue kinds (diversity of spatial awareness).
+ */
+export function validateSpatialNarratives(
+  narratives: (SpatialNarrative | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const allCues = new Set<SpatialCueKind>();
+
+  for (let i = 0; i < narratives.length; i++) {
+    const sn = narratives[i];
+    const label = `Stop ${i + 1}`;
+
+    if (!sn) {
+      errors.push(`${label}: missing spatialNarrative — space is always present.`);
+      continue;
+    }
+
+    // 2. At least one valid cue
+    const validCues = (sn.cues || []).filter(c => SPATIAL_CUE_KINDS.includes(c));
+    if (validCues.length === 0) {
+      errors.push(`${label}: spatialNarrative has no valid cues.`);
+    }
+    for (const c of validCues) allCues.add(c);
+
+    // 3. spokenIntegration length + quality
+    if (!sn.spokenIntegration || sn.spokenIntegration.trim().length < 20) {
+      errors.push(
+        `${label}: spokenIntegration too short (need ≥ 20 chars). ` +
+        `Space must enter the narrative, not just be mentioned.`,
+      );
+    } else {
+      // Reject purely directional lines
+      const DIRECTIONAL_ONLY = /^(turn|go|walk|head|proceed|continue|exit|enter)\b/i;
+      if (DIRECTIONAL_ONLY.test(sn.spokenIntegration.trim())) {
+        errors.push(
+          `${label}: spokenIntegration starts with a directional verb. ` +
+          `Spatial narration must be storytelling, not wayfinding.`,
+        );
+      }
+    }
+
+    // 4. narrativePurpose length
+    if (!sn.narrativePurpose || sn.narrativePurpose.trim().length < 15) {
+      errors.push(
+        `${label}: narrativePurpose too short (need ≥ 15 chars). ` +
+        `Explain why this spatial quality matters for the story.`,
+      );
+    }
+  }
+
+  // 5. Cue diversity across the tour
+  if (narratives.length >= 4 && allCues.size < 3) {
+    errors.push(
+      `Tour uses only ${allCues.size} distinct spatial cue kind(s) ` +
+      `(need ≥ 3 for spatial variety). Kinds used: [${[...allCues].join(", ")}].`,
+    );
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // UNRESOLVED THREAD — Productive ambiguity that extends beyond the tour
 // =============================================================================
 
@@ -3314,6 +3448,14 @@ export interface VisitPlanStop {
    */
   tourAct: TourActNumber;
 
+  /**
+   * REQUIRED: Spatial narrative — how the physical space participates
+   * in the story at this stop.  The guide must reference at least one
+   * spatial quality (room transitions, scale shifts, ceiling height /
+   * openness) and weave it into the narrative.
+   */
+  spatialNarrative: SpatialNarrative;
+
   /** 
    * REQUIRED: Rich narrative content that makes visitors care
    * If any field is missing or generic, the stop is invalid
@@ -3886,6 +4028,16 @@ export function validateVisitPlan(plan: VisitPlan): TourValidation {
         ...utValidation.errors.map(e => `[UnresolvedThread] ${e}`),
       );
     }
+  }
+
+  // Validate spatial narratives (every stop must have one)
+  const spatialValidation = validateSpatialNarratives(
+    plan.stops.map(s => s.spatialNarrative),
+  );
+  if (!spatialValidation.valid) {
+    tourLevelIssues.push(
+      ...spatialValidation.errors.map(e => `[SpatialNarrative] ${e}`),
+    );
   }
   
   return {
