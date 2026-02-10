@@ -2037,16 +2037,14 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   if (stop.climaxContext) {
     const ctx = stop.climaxContext;
 
-    // Tension build — reference earlier stops
+    // Tension build — reference earlier stops to create continuity.
+    // This is the ONE climax preamble act. We do NOT add "why this is
+    // the peak" — the SSML prosody shift (slower, deeper, more emphasis)
+    // already communicates importance. A real guide doesn't announce
+    // "this is the important one." They just slow down.
     acts.push(buildAct(
       ctx.tensionBuild,
       breathPause() + measured(emphasis(enrichSSML(ctx.tensionBuild), "moderate")) + dramaticBeat(),
-    ));
-
-    // Why this is the peak
-    acts.push(buildAct(
-      ctx.whyThisIsThePeak,
-      emotionProsody(enrichSSML(ctx.whyThisIsThePeak), tone) + pause(800),
     ));
   }
 
