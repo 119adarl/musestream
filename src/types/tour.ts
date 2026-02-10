@@ -2035,6 +2035,149 @@ export function validatePostVisitContinuity(
 }
 
 // =============================================================================
+// GUIDE CONFIDENCE — Calibrated certainty based on scholarship + intent
+// =============================================================================
+
+/**
+ * How certain the guide sounds at each stop.
+ *
+ * High confidence for established facts; softer, more tentative tone
+ * for interpretation, emotional moments, and contested scholarship.
+ * This prevents the guide from sounding uniformly authoritative
+ * (which feels robotic) or uniformly hedging (which feels weak).
+ *
+ * Rules:
+ *   - Every stop MUST have a guideConfidence.
+ *   - confidenceLevel is derived from data provenance + emotional intent.
+ *   - toneMarker is a short SSML/prosody hint for the voice engine.
+ *   - spokenHedge (optional) is an explicit hedging phrase injected into
+ *     narration when confidence is low or medium-low.
+ *   - The tour must use ≥ 2 distinct confidence levels (no flat authority).
+ */
+
+export type ConfidenceLevel =
+  | "definitive"    // Museum-verified fact, scholarly consensus
+  | "confident"     // Well-sourced but room for nuance
+  | "measured"      // Interpretation with strong backing
+  | "speculative"   // Educated guess, debated, or personal reading
+  | "open";         // Deliberately ambiguous — invites the visitor to decide
+
+export const CONFIDENCE_LEVELS: readonly ConfidenceLevel[] = [
+  "definitive", "confident", "measured", "speculative", "open",
+] as const;
+
+/**
+ * Numeric weight for each level (higher = more certain).
+ * Used for validation (diversity check) and SSML prosody decisions.
+ */
+export const CONFIDENCE_WEIGHT: Record<ConfidenceLevel, number> = {
+  definitive: 5,
+  confident: 4,
+  measured: 3,
+  speculative: 2,
+  open: 1,
+};
+
+export interface GuideConfidence {
+  /** How certain the guide sounds. */
+  confidenceLevel: ConfidenceLevel;
+
+  /**
+   * Short prosody / SSML hint for the voice engine.
+   * E.g. "steady, authoritative" or "slower, softer, invitational".
+   * ≥ 5 chars.
+   */
+  toneMarker: string;
+
+  /**
+   * Optional hedging phrase woven into narration when confidence is
+   * speculative or open.  Must sound natural, not evasive.
+   * E.g. "One reading suggests…", "It's hard to say for certain, but…"
+   */
+  spokenHedge?: string;
+
+  /**
+   * Internal reasoning: why this confidence level was chosen.
+   * Not visitor-facing.  ≥ 10 chars.
+   */
+  calibrationReason: string;
+}
+
+/**
+ * Validate guide confidence across all stops.
+ *
+ * Checks:
+ *   1. Every stop has a guideConfidence.
+ *   2. Each has a valid confidenceLevel.
+ *   3. toneMarker ≥ 5 chars.
+ *   4. calibrationReason ≥ 10 chars.
+ *   5. If confidenceLevel is speculative or open, spokenHedge should exist.
+ *   6. Tour uses ≥ 2 distinct confidence levels (no monotone authority).
+ */
+export function validateGuideConfidence(
+  entries: (GuideConfidence | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const levelsUsed = new Set<ConfidenceLevel>();
+
+  for (let i = 0; i < entries.length; i++) {
+    const gc = entries[i];
+    const label = `Stop ${i + 1}`;
+
+    if (!gc) {
+      errors.push(`${label}: missing guideConfidence — every stop needs calibrated certainty.`);
+      continue;
+    }
+
+    // 2. Valid level
+    if (!CONFIDENCE_LEVELS.includes(gc.confidenceLevel)) {
+      errors.push(`${label}: invalid confidenceLevel "${gc.confidenceLevel}".`);
+    } else {
+      levelsUsed.add(gc.confidenceLevel);
+    }
+
+    // 3. toneMarker
+    if (!gc.toneMarker || gc.toneMarker.trim().length < 5) {
+      errors.push(`${label}: toneMarker too short (need ≥ 5 chars).`);
+    }
+
+    // 4. calibrationReason
+    if (!gc.calibrationReason || gc.calibrationReason.trim().length < 10) {
+      errors.push(`${label}: calibrationReason too short (need ≥ 10 chars).`);
+    }
+
+    // 5. Hedge required for low confidence
+    if (
+      (gc.confidenceLevel === "speculative" || gc.confidenceLevel === "open") &&
+      (!gc.spokenHedge || gc.spokenHedge.trim().length < 5)
+    ) {
+      errors.push(
+        `${label}: confidenceLevel is "${gc.confidenceLevel}" but spokenHedge is ` +
+        `missing or too short. Low-confidence stops need an explicit hedging phrase.`,
+      );
+    }
+
+    // Hedge should NOT appear for definitive stops
+    if (gc.confidenceLevel === "definitive" && gc.spokenHedge) {
+      errors.push(
+        `${label}: definitive stops should not have a spokenHedge — ` +
+        `hedging undercuts established facts.`,
+      );
+    }
+  }
+
+  // 6. Diversity
+  if (entries.length >= 4 && levelsUsed.size < 2) {
+    errors.push(
+      `Tour uses only ${levelsUsed.size} confidence level(s) ` +
+      `(need ≥ 2). Monotone authority sounds robotic; vary the guide's certainty.`,
+    );
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // ATTENTION RESET — Cognitive breathing room after dense stops
 // =============================================================================
 
@@ -3599,6 +3742,13 @@ export interface VisitPlanStop {
    */
   attentionReset?: AttentionReset;
 
+  /**
+   * REQUIRED: Calibrated guide confidence — how certain the guide
+   * sounds, based on data provenance and emotional intent.
+   * High confidence for facts, softer tone for interpretation.
+   */
+  guideConfidence: GuideConfidence;
+
   /** 
    * REQUIRED: Rich narrative content that makes visitors care
    * If any field is missing or generic, the stop is invalid
@@ -4190,6 +4340,16 @@ export function validateVisitPlan(plan: VisitPlan): TourValidation {
   if (!resetValidation.valid) {
     tourLevelIssues.push(
       ...resetValidation.errors.map(e => `[AttentionReset] ${e}`),
+    );
+  }
+
+  // Validate guide confidence (every stop, ≥ 2 distinct levels)
+  const confidenceValidation = validateGuideConfidence(
+    plan.stops.map(s => s.guideConfidence),
+  );
+  if (!confidenceValidation.valid) {
+    tourLevelIssues.push(
+      ...confidenceValidation.errors.map(e => `[GuideConfidence] ${e}`),
     );
   }
   

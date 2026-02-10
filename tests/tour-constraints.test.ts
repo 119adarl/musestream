@@ -93,6 +93,7 @@ function makeStop(
     visitorMirroring: { context: "solo" as any, spokenCue: "This moment is entirely yours — no one else sees it the same way.", framingStyle: "quiet second-person, introspective invitation" },
     tourAct: 1 as any,
     spatialNarrative: { cues: ["threshold" as any], spokenIntegration: "Every room tells its own version of the story.", narrativePurpose: "Default spatial awareness — space always participates." },
+    guideConfidence: { confidenceLevel: "measured" as any, toneMarker: "thoughtful pacing, slight pauses", calibrationReason: "Default measured confidence — balanced authority." },
     emotionalTone: "wonder" as any,
     vividDetail: "A vivid detail about this piece.",
     humanConnection: "A meaningful human story connecting to visitors.",

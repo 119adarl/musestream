@@ -352,6 +352,13 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Attention reset — cognitive breathing room after dense stops
       attentionReset: stop.attentionReset,
 
+      // Guide confidence — calibrated certainty per stop
+      guideConfidence: stop.guideConfidence ?? {
+        confidenceLevel: "measured" as const,
+        toneMarker: "thoughtful pacing, slight pauses for emphasis",
+        calibrationReason: "Default measured confidence — balanced authority and openness.",
+      },
+
       // Spatial narrative — space as storytelling element
       spatialNarrative: stop.spatialNarrative ?? {
         cues: ["threshold" as const],

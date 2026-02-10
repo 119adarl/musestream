@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain, UnresolvedThread, SpatialNarrative, SpatialCueKind, AttentionReset } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments, validateUnresolvedThread, validateSpatialNarratives, SPATIAL_CUE_KINDS, validateAttentionResets } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain, UnresolvedThread, SpatialNarrative, SpatialCueKind, AttentionReset, GuideConfidence, ConfidenceLevel } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments, validateUnresolvedThread, validateSpatialNarratives, SPATIAL_CUE_KINDS, validateAttentionResets, validateGuideConfidence, CONFIDENCE_LEVELS } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -624,6 +624,12 @@ export interface PlannedStop {
    * ≥ 2 per tour, assigned post-loop.
    */
   attentionReset?: AttentionReset;
+
+  /**
+   * REQUIRED: Calibrated guide confidence — how certain the guide sounds,
+   * derived from data provenance and emotional intent.
+   */
+  guideConfidence: GuideConfidence;
   
   // Timing
   durationMin: number;
@@ -3999,6 +4005,204 @@ function generateInflectionMoment(
     beforeReveal: fb.beforeReveal,
     afterReveal: fb.afterReveal,
     whyItMattered: fb.whyItMattered,
+  };
+}
+
+// =============================================================================
+// GUIDE CONFIDENCE — Calibrated certainty per stop
+// =============================================================================
+
+/**
+ * Tone markers for SSML / prosody, keyed by confidence level.
+ */
+const CONFIDENCE_TONE_MARKERS: Record<ConfidenceLevel, string[]> = {
+  definitive: [
+    "steady, authoritative, clear diction",
+    "firm pace, grounded delivery, no hesitation",
+    "even cadence, matter-of-fact warmth",
+  ],
+  confident: [
+    "warm authority, measured pace",
+    "assured but conversational, slight smile in voice",
+    "knowledgeable and relaxed, clear enunciation",
+  ],
+  measured: [
+    "thoughtful pacing, slight pauses for emphasis",
+    "considered, as if weighing words carefully",
+    "reflective delivery, balancing assertion with openness",
+  ],
+  speculative: [
+    "slower, softer, invitational tone",
+    "exploratory cadence, gentle uncertainty",
+    "lighter touch, as if thinking aloud",
+  ],
+  open: [
+    "quiet, almost confiding, leaving space for silence",
+    "soft and wondering, deliberately unresolved",
+    "unhurried, open-ended phrasing, trailing off gently",
+  ],
+};
+
+/**
+ * Hedging phrases for low-confidence stops (speculative / open).
+ */
+const SPOKEN_HEDGE_TEMPLATES: Record<"speculative" | "open", string[]> = {
+  speculative: [
+    "One reading of this suggests…",
+    "It's hard to say for certain, but…",
+    "Scholars have debated this, and one possibility is…",
+    "The evidence is thin here, but what's compelling is…",
+    "We can't be sure, but there's a persuasive case that…",
+    "This is interpretation, not fact — but it's worth considering…",
+  ],
+  open: [
+    "I don't think there's one answer here.",
+    "What you see might be different from what I see — and that's the point.",
+    "The honest answer is: nobody knows for sure.",
+    "This is one of those moments where the question matters more than the answer.",
+    "I'll give you my reading, but yours is equally valid.",
+    "The meaning here is genuinely open — that's not a cop-out, it's the truth.",
+  ],
+};
+
+/**
+ * Calibration reason templates.
+ */
+const CALIBRATION_REASON_TEMPLATES: Record<ConfidenceLevel, string[]> = {
+  definitive: [
+    "Museum-verified provenance and established scholarly consensus support full authority.",
+    "Well-documented attribution and dating; the guide can state facts with certainty.",
+    "Primary-source data from museum records — no hedging needed.",
+  ],
+  confident: [
+    "Strong sourcing with minor gaps; the guide is authoritative but leaves room for nuance.",
+    "Well-sourced content, though some interpretive elements warrant a slightly softer tone.",
+    "Reliable provenance supports confident delivery with occasional qualification.",
+  ],
+  measured: [
+    "Mix of fact and interpretation; the guide balances assertion with thoughtfulness.",
+    "Emotional intent calls for reflective delivery that tempers academic certainty.",
+    "Content is partly interpretive — measured tone respects the visitor's intelligence.",
+  ],
+  speculative: [
+    "Limited provenance or contested scholarship — the guide should signal uncertainty honestly.",
+    "Emotional intent (intimacy/reflection) plus thin sourcing warrant a speculative register.",
+    "The interpretive layer here is strong; facts are sparse. Hedging is appropriate.",
+  ],
+  open: [
+    "Deliberately ambiguous content — the guide invites the visitor to form their own reading.",
+    "Emotional intent and narrative role call for open-ended exploration, not assertion.",
+    "This stop is about the question, not the answer. Open confidence is the right register.",
+  ],
+};
+
+/**
+ * Determine the appropriate confidence level for a stop.
+ *
+ * Two axes:
+ *   1. Scholarship certainty: derived from data provenance + exhibit confidence score.
+ *   2. Emotional softness: derived from emotional intent.
+ *
+ * The final level is the LOWER of the two axes — e.g., a museum-verified
+ * fact with an "intimacy" intent becomes "measured" (softer for emotion),
+ * not "definitive".
+ */
+function determineConfidenceLevel(
+  provenanceType: string,
+  exhibitConfidence: number,
+  emotionalIntent: EmotionalIntent,
+  narrativeRole: NarrativeRole,
+): ConfidenceLevel {
+  // Axis 1: Scholarship certainty
+  let scholarshipLevel: ConfidenceLevel;
+  if (provenanceType === "museum-verified" && exhibitConfidence >= 0.8) {
+    scholarshipLevel = "definitive";
+  } else if (provenanceType === "museum-verified" || exhibitConfidence >= 0.7) {
+    scholarshipLevel = "confident";
+  } else if (provenanceType === "web-sourced" && exhibitConfidence >= 0.5) {
+    scholarshipLevel = "measured";
+  } else if (exhibitConfidence >= 0.3) {
+    scholarshipLevel = "speculative";
+  } else {
+    scholarshipLevel = "open";
+  }
+
+  // Axis 2: Emotional softness
+  let emotionalLevel: ConfidenceLevel;
+  switch (emotionalIntent) {
+    case "awe":
+    case "tension":
+      emotionalLevel = "confident"; // strong emotions still need authority
+      break;
+    case "curiosity":
+    case "humor":
+      emotionalLevel = "confident"; // playful but grounded
+      break;
+    case "discomfort":
+      emotionalLevel = "measured"; // sensitive topics need care
+      break;
+    case "intimacy":
+      emotionalLevel = "measured"; // personal moments need softness
+      break;
+    case "reflection":
+      emotionalLevel = "speculative"; // invitational, open-ended
+      break;
+    default:
+      emotionalLevel = "measured";
+  }
+
+  // Narrative role adjustments
+  if (narrativeRole === "orientation" || narrativeRole === "synthesis") {
+    // These roles need grounding — nudge up if emotional axis pulled too low
+    if (emotionalLevel === "speculative" || emotionalLevel === "open") {
+      emotionalLevel = "measured";
+    }
+  }
+
+  // Take the lower of the two axes
+  const LEVEL_ORDER: ConfidenceLevel[] = ["definitive", "confident", "measured", "speculative", "open"];
+  const scholarshipIdx = LEVEL_ORDER.indexOf(scholarshipLevel);
+  const emotionalIdx = LEVEL_ORDER.indexOf(emotionalLevel);
+  return LEVEL_ORDER[Math.max(scholarshipIdx, emotionalIdx)]; // higher index = lower confidence
+}
+
+/**
+ * Generate a GuideConfidence for a stop.
+ */
+function generateGuideConfidence(
+  exhibit: ExhibitData,
+  emotionalIntent: EmotionalIntent,
+  narrativeRole: NarrativeRole,
+  stopIndex: number,
+): GuideConfidence {
+  const provenanceType = exhibit.dataSource === "museum-api" ? "museum-verified"
+    : exhibit.dataSource === "iiif" ? "web-sourced"
+    : "general-context";
+
+  const confidenceLevel = determineConfidenceLevel(
+    provenanceType, exhibit.confidence, emotionalIntent, narrativeRole,
+  );
+
+  // Tone marker
+  const tonePool = CONFIDENCE_TONE_MARKERS[confidenceLevel];
+  const toneMarker = tonePool[stopIndex % tonePool.length];
+
+  // Spoken hedge (only for speculative / open)
+  let spokenHedge: string | undefined;
+  if (confidenceLevel === "speculative" || confidenceLevel === "open") {
+    const hedgePool = SPOKEN_HEDGE_TEMPLATES[confidenceLevel];
+    spokenHedge = hedgePool[stopIndex % hedgePool.length];
+  }
+
+  // Calibration reason
+  const reasonPool = CALIBRATION_REASON_TEMPLATES[confidenceLevel];
+  const calibrationReason = reasonPool[stopIndex % reasonPool.length];
+
+  return {
+    confidenceLevel,
+    toneMarker,
+    spokenHedge,
+    calibrationReason,
   };
 }
 
@@ -8930,6 +9134,7 @@ export function planTour(
         exhibit, i, selectedExhibits.length, assignedRole, emotionalIntent,
         i > 0 ? selectedExhibits[i - 1] : null,
       ),
+      guideConfidence: generateGuideConfidence(exhibit, emotionalIntent, assignedRole, i),
       tourAct: 1 as TourActNumber, // placeholder — reassigned by buildActStructure post-loop
       durationMin: adjustedDuration,
       provenance: {
@@ -9773,6 +9978,23 @@ export function planTour(
       .join("; ");
     console.log(
       `[TourPlanner] Attention resets: ${resetCount} cognitive breathers. ${resetSummary}`,
+    );
+  }
+
+  // Validate guide confidence (every stop, ≥ 2 distinct levels)
+  const confValidation = validateGuideConfidence(
+    finalStops.map(s => s.guideConfidence),
+  );
+  if (!confValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Guide confidence validation:\n` +
+      confValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const levels = new Set(finalStops.map(s => s.guideConfidence.confidenceLevel));
+    console.log(
+      `[TourPlanner] Guide confidence: ${levels.size} distinct levels ` +
+      `[${[...levels].join(", ")}].`,
     );
   }
 
