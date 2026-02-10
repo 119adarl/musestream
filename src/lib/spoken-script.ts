@@ -2278,30 +2278,31 @@ function extractTransitionHint(transition: string, language: Language): string {
 }
 
 /**
- * Generate a walking direction based on section hints (spatial, embodied)
+ * Generate a walking direction based on section hints (spatial, embodied).
+ * 
+ * GROUNDING RULE: This function MUST NOT fabricate specific directions
+ * (left, right, straight) from section names alone. A section named
+ * "East Wing" does not mean "turn right" — that depends on the physical
+ * layout. Only use verified walkingDirections from museum data for
+ * specific directions. Without verified data, use non-directional cues.
+ * 
+ * @param verifiedDirection - Pre-fetched walking direction from museum data (if available)
  */
-function generateWalkingDirection(sectionName: string, floor?: string, language: Language = "en"): string {
+function generateWalkingDirection(sectionName: string, floor?: string, language: Language = "en", verifiedDirection?: string): string {
+  // If we have a verified walking direction from museum data, use it
+  if (verifiedDirection) {
+    return verifiedDirection;
+  }
+
   const templates = WALKING_TEMPLATES[language];
   
-  // Simple heuristics based on common section naming patterns
-  const lowerSection = sectionName.toLowerCase();
-  
-  if (lowerSection.includes("entrance") || lowerSection.includes("lobby")) {
-    return randomFrom(templates.straight);
-  }
-  if (lowerSection.includes("wing") || lowerSection.includes("gallery")) {
-    if (lowerSection.includes("east") || lowerSection.includes("right")) {
-      return randomFrom(templates.right);
-    }
-    if (lowerSection.includes("west") || lowerSection.includes("left")) {
-      return randomFrom(templates.left);
-    }
-  }
+  // Floor changes are safe to infer — they require stairs/elevator regardless of layout
   if (floor && (floor.includes("2") || floor.includes("upper") || floor.includes("second"))) {
     return randomFrom(templates.stairs);
   }
   
-  // Default to nearby
+  // Without verified spatial data, use non-directional nearby templates.
+  // Do NOT infer left/right/straight from section names — that's fabrication.
   return randomFrom(templates.nearby);
 }
 

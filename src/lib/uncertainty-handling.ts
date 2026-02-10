@@ -82,6 +82,11 @@ function generateReliableContext(
         "but based on what we know about this period and style,",
         "but here's what historians generally agree on about this type of work.",
       ],
+      "curated-verified": [
+        "but based on published information about this collection,",
+        "but here's what we've gathered from public records about this,",
+        "but based on what's generally known about this type of work,",
+      ],
       "web-sourced": [
         "but here's what art historians generally agree on about this period.",
         "but based on scholarly research about similar works,",
@@ -99,6 +104,11 @@ function generateReliableContext(
         "pero basado en lo que sabemos sobre este período y estilo,",
         "pero esto es en lo que los historiadores generalmente están de acuerdo sobre este tipo de obra.",
       ],
+      "curated-verified": [
+        "pero según la información publicada sobre esta colección,",
+        "pero basado en lo que hemos recopilado de registros públicos,",
+        "pero basado en lo que generalmente se sabe sobre este tipo de obra,",
+      ],
       "web-sourced": [
         "pero esto es en lo que los historiadores del arte generalmente están de acuerdo sobre este período.",
         "pero basado en la investigación académica sobre obras similares,",
@@ -115,6 +125,11 @@ function generateReliableContext(
         "אבל הנה מה שרשומות המוזיאון מציינות לגבי יצירות דומות.",
         "אבל על סמך מה שאנחנו יודעים על התקופה והסגנון הזה,",
         "אבל הנה מה שהיסטוריונים בדרך כלל מסכימים לגבי סוג זה של יצירה.",
+      ],
+      "curated-verified": [
+        "אבל על סמך מידע שפורסם על אוסף זה,",
+        "אבל על סמך מה שאספנו מרשומות ציבוריות,",
+        "אבל על סמך מה שידוע באופן כללי על סוג זה של יצירה,",
       ],
       "web-sourced": [
         "אבל הנה מה שהיסטוריוני אמנות בדרך כלל מסכימים לגבי התקופה הזו.",

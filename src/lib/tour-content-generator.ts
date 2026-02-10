@@ -537,6 +537,12 @@ export interface ContentGenerationInput {
   /** Enable cultural sensitivity processing */
   culturalSensitivity?: boolean;
   
+  // ========== GROUNDING CONTEXT (for uncertainty-aware generation) ==========
+  /** Data provenance of this stop's source information */
+  dataProvenance?: "museum-verified" | "curated-verified" | "web-sourced" | "general-context";
+  /** Confidence score (0-1) for this stop's data */
+  dataConfidence?: number;
+  
   // ========== OBJECT-ANCHORED CONTENT (REQUIRED) ==========
   /** The specific object/artifact/artwork this stop centers on */
   objectName: string;
@@ -3638,7 +3644,7 @@ function generateWhatToNotice(input: ContentGenerationInput): string {
   // Extract color observations
   const colors = description.match(/\b(red|blue|green|gold|silver|white|black|crimson|azure|emerald|ochre|vermilion|ultramarine)\b/gi);
   if (colors && colors.length > 0) {
-    observations.push(`Notice the ${colors[0].toLowerCase()}—it's the first thing your eye finds, and that's intentional.`);
+    observations.push(`Notice the ${colors[0].toLowerCase()} — it's probably the first thing your eye goes to.`);
   }
   
   // Physical features
@@ -3654,7 +3660,7 @@ function generateWhatToNotice(input: ContentGenerationInput): string {
   
   // Texture and surface
   if (lowerDesc.includes("brush") || lowerDesc.includes("stroke")) {
-    observations.push(`Look at where the brushwork is visible—the artist wanted you to see their hand at work there.`);
+    observations.push(`Look at where the brushwork is visible — you can see the physical marks of the process.`);
   }
   if (lowerDesc.includes("smooth") || lowerDesc.includes("polished")) {
     observations.push(`The smoothness isn't accidental—someone spent hours, maybe days, achieving that surface.`);
@@ -3665,7 +3671,7 @@ function generateWhatToNotice(input: ContentGenerationInput): string {
   
   // Composition
   if (lowerDesc.includes("corner") || lowerDesc.includes("edge")) {
-    observations.push(`Check the corners—artists often hide meaningful details at the edges, for viewers patient enough to look.`);
+    observations.push(`Check the edges — there's often something happening at the margins that's easy to miss.`);
   }
   if (lowerDesc.includes("center") || lowerDesc.includes("focal")) {
     observations.push(`The center draws you in, but don't stay there. The real discoveries are at the margins.`);
@@ -3687,9 +3693,9 @@ function generateWhatToNotice(input: ContentGenerationInput): string {
     observations.push(`Step back to take in the full scale. This was meant to overwhelm you—let it.`);
   }
   
-  // Default if nothing specific found
+  // Default if nothing specific found — honest about not having specific details
   if (observations.length === 0) {
-    observations.push(`Start with what grabs your attention first—that's deliberate. Now look at what you almost missed: the corners, the empty spaces, the quiet areas. Notice the relationship between the lightest and darkest parts. What's NOT shown is often as meaningful as what is.`);
+    observations.push(`Start with what grabs your attention first. Then look at what you almost missed — the edges, the empty spaces. What's left out is sometimes as interesting as what's included.`);
   }
   
   return observations.slice(0, 2).join(" ");
