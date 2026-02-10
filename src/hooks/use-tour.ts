@@ -652,17 +652,6 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         segments.push("...");
       }
 
-      // ── Guide presence intro ──
-      // Short, human phrase before the narration to mask robotic TTS onset.
-      // e.g. "Okay, let's take this one slowly." or "This part is special."
-      const totalStops = visitPlan?.stops.length ?? 1;
-      const presenceIntro = pickPresenceIntro(
-        currentStopIndex,
-        totalStops,
-        language as "en" | "es" | "he",
-      );
-      segments.push(presenceIntro);
-      
       // ── Choose the richest narration source ──
       // Priority: 
       //   1. narrative.spokenNarration (full composed script from scriptwriter)
@@ -685,10 +674,17 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       const individualWords = individualFields.split(/\s+/).length;
 
       if (fullNarration.trim() && fullWords > individualWords * 1.5) {
-        // Use the full composed narration from the scriptwriter
+        // Full composed narration already has its own hook — no presence intro needed
         segments.push(fullNarration);
       } else if (currentStop.contextSpoken) {
-        // Use individual fields when they're the richer content
+        // Individual fields need a warm-up presence intro
+        const totalStops = visitPlan?.stops.length ?? 1;
+        const presenceIntro = pickPresenceIntro(
+          currentStopIndex,
+          totalStops,
+          language as "en" | "es" | "he",
+        );
+        segments.push(presenceIntro);
         if (currentStop.arrivalSpoken) segments.push(currentStop.arrivalSpoken);
         if (currentStop.lookAtSpoken) segments.push(currentStop.lookAtSpoken);
         segments.push(currentStop.contextSpoken);
@@ -707,31 +703,10 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       // Join segments with natural pauses (ellipses create pauses in TTS)
       const fullText = segments.join("... ");
 
-      // Check if we should offer an emotional prompt BEFORE the stop content
-      if (emotionalState && shouldOfferEmotionalPrompt(
-        {
-          state: emotionalState,
-          confidence: 0.7, // Assume good confidence if state is provided
-          signals: {
-            rapidSkips: 0,
-            recentQuestions: 0,
-            averageLingerTime: 0,
-            timeSinceLastInteraction: 0,
-            stopsVisited: 0,
-          },
-          lastDetectedAt: new Date().toISOString(),
-        },
-        lastEmotionalPromptTimeRef.current
-      )) {
-        const prompt = generateEmotionalPrompt(emotionalState, language);
-        if (prompt) {
-          // Speak the emotional prompt before the stop content
-          await speakText(prompt);
-          lastEmotionalPromptTimeRef.current = Date.now();
-          // Brief pause after prompt
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-        }
-      }
+      // NOTE: Emotional prompts are disabled until real behavioral signals
+      // are wired in. The hardcoded defaults produced false prompts that
+      // interrupted the scriptwriter's carefully composed narration flow.
+      // TODO: Re-enable when useHeartbeat provides actual EmotionalSignals.
 
       // Call TTS API — request premium neural audio (ElevenLabs)
       const response = await fetch("/api/voice/tts", {
