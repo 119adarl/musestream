@@ -191,8 +191,12 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         clearTimeout(autoStartTimeoutRef.current);
       }
       shouldContinueRef.current = false;
-      // Neural audio cleanup is handled by stopAudioPlayback via audioPlayerRef.
-      // Browser speechSynthesis is FORBIDDEN and never started.
+      // Stop neural audio on unmount (e.g. visitor navigates away mid-narration)
+      if (audioPlayerRef.current) {
+        audioPlayerRef.current.pause();
+        audioPlayerRef.current.currentTime = 0;
+        audioPlayerRef.current.src = "";
+      }
     };
   }, []);
 
