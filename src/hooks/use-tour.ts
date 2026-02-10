@@ -550,6 +550,13 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     setConversationHistory((prev) => [...prev, userMessage]);
 
     try {
+      // Build rich context about the current stop so the Q&A AI can
+      // answer by building on what was just narrated (like a real guide).
+      const currentNarration = (currentStop as any)?.narrative?.spokenNarration
+        || currentStop?.shortSpokenText
+        || [currentStop?.arrivalSpoken, currentStop?.lookAtSpoken, currentStop?.contextSpoken].filter(Boolean).join(" ")
+        || "";
+
       // Get answer from Q&A API
       const response = await fetch("/api/qa", {
         method: "POST",
@@ -559,6 +566,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
           museumId: visitPlan?.museumId || "",
           visitPlanId: visitPlan?.id,
           currentStopId: currentStop?.id,
+          currentStopTitle: currentStop?.title,
+          currentNarration: currentNarration.substring(0, 2000), // Truncate for token efficiency
           conversationHistory: conversationHistory.map((m) => ({
             role: m.role,
             content: m.content,

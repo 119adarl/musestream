@@ -31,6 +31,9 @@ interface QARequest {
   museumId: string;
   visitPlanId?: string;
   currentStopId?: string;
+  currentStopTitle?: string;
+  /** Rich narration text from the scriptwriter (client-side, may be more complete than DB) */
+  currentNarration?: string;
   conversationHistory?: Array<{ role: "user" | "assistant"; content: string }>;
   language?: "en" | "es";
 }
@@ -298,6 +301,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
       museumId,
       visitPlanId,
       currentStopId,
+      currentStopTitle,
+      currentNarration,
       conversationHistory = [],
       language = "en",
     } = body;
@@ -516,13 +521,18 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
       console.log(`  Object: ${groundedObject?.title || "none"}`);
       console.log(`  Museum: ${groundedMuseum?.name || "none"}`);
       
-      // Generate grounded answer using real data
+      // Generate grounded answer using real data.
+      // Prefer client-side narration (richer scriptwriter output) over DB fields.
+      const narrativeCtx = currentNarration
+        || currentStop?.contextSpoken
+        || currentStop?.shortSpokenText;
+
       const groundedResponse = generateGroundedAnswer({
         question,
         language: language as Language,
         object: groundedObject,
         museum: groundedMuseum,
-        narrativeContext: currentStop?.contextSpoken || currentStop?.shortSpokenText,
+        narrativeContext: narrativeCtx,
         previousQuestions: conversationHistory
           .filter(m => m.role === "user")
           .map(m => m.content),
@@ -555,12 +565,13 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
     if (currentStop) {
       console.log(`[Q&A] Using legacy live guide system (no grounded data)`);
       
-      // Generate live guide response that pauses tour and reconnects to narrative
+      // Generate live guide response that pauses tour and reconnects to narrative.
+      // Prefer client-side narration for richer context.
       const liveGuideResponse = generateLiveGuideResponse({
         question,
         currentStop,
         language: language as Language,
-        narrativeContext: currentStop.contextSpoken || currentStop.shortSpokenText,
+        narrativeContext: currentNarration || currentStop.contextSpoken || currentStop.shortSpokenText,
       });
       
       // Validate the response
