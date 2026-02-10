@@ -304,6 +304,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Rhythm profile
       rhythmProfile: stop.rhythmProfile,
 
+      // Guide presence moment
+      guidePresenceMoment: stop.guidePresenceMoment,
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",

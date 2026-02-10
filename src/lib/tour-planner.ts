@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -520,6 +520,12 @@ export interface PlannedStop {
    * quick-hit (20–40s), standard (45–90s), immersive (90–150s).
    */
   rhythmProfile: RhythmProfile;
+
+  /**
+   * Optional embodied presence moment — the guide acknowledges
+   * the shared physical space (footsteps, silence, crowd, light).
+   */
+  guidePresenceMoment?: GuidePresenceMoment;
   
   // Timing
   durationMin: number;
@@ -1815,6 +1821,139 @@ function repairRhythmProfiles(stops: PlannedStop[]): void {
       if (alt) s.rhythmProfile = alt;
     }
   }
+}
+
+// =============================================================================
+// GUIDE PRESENCE MOMENTS — Embodied awareness of shared space
+// =============================================================================
+
+/**
+ * Subtle spoken lines per trigger.  Each must be ≤ 1 sentence.
+ */
+const PRESENCE_LINES: Record<PresenceTrigger, string[]> = {
+  footsteps: [
+    "Let's pause here a second — this room changes when you stop moving.",
+    "Listen to our footsteps. The floor itself is part of the exhibit.",
+    "Hear that echo? These halls were designed for exactly this sound.",
+    "Slow your steps for a moment. Let the space catch up.",
+  ],
+  silence: [
+    "Notice how quiet it just got. Some rooms earn their silence.",
+    "This hush isn't accidental — the curators planned it.",
+    "Stay with this quiet for a beat. Not every stop needs words.",
+    "There's a stillness here that most visitors rush past.",
+  ],
+  "crowd-noise": [
+    "Ignore the noise for a second and just look.",
+    "Funny — all these people, and the painting still feels like it's speaking only to you.",
+    "The crowd is part of the experience. This work was always meant for a room full of people.",
+  ],
+  "light-change": [
+    "See how the light falls here? That's not accidental.",
+    "The colours shift depending on where you stand. Try moving a step to the left.",
+    "This lighting is designed to make you feel something before you even read the label.",
+    "Watch the shadows. The artist used the same trick centuries ago.",
+  ],
+};
+
+/**
+ * Map environmental cues from exhibit data to likely triggers.
+ */
+const TRIGGER_DETECTORS: { pattern: RegExp; trigger: PresenceTrigger }[] = [
+  { pattern: /\b(marble|stone|mosaic|tile|floor|hall|corridor|footstep)\b/i, trigger: "footsteps" },
+  { pattern: /\b(chapel|tomb|meditat|prayer|sacred|altar|crypt)\b/i, trigger: "silence" },
+  { pattern: /\b(stained.?glass|window|skylight|candle|torch|glow|shadow|sunlight|spotlight)\b/i, trigger: "light-change" },
+  { pattern: /\b(crowd|gathering|market|festival|public|square|performance)\b/i, trigger: "crowd-noise" },
+];
+
+/**
+ * Placement affinity per trigger.
+ */
+const TRIGGER_PLACEMENT: Record<PresenceTrigger, GuidePresenceMoment["placement"]> = {
+  footsteps:      "on-arrival",
+  silence:        "mid-pause",
+  "crowd-noise":  "on-arrival",
+  "light-change": "mid-pause",
+};
+
+/**
+ * Select which stops get presence moments (targeting ~25%, max 40%).
+ * Spread them evenly, avoiding clustering.
+ */
+function selectPresenceSlots(stopCount: number): boolean[] {
+  const slots = new Array<boolean>(stopCount).fill(false);
+  if (stopCount < 3) return slots;
+
+  const targetCount = Math.max(2, Math.round(stopCount * 0.25));
+  const capped = Math.min(targetCount, Math.floor(stopCount * 0.4));
+  const spacing = stopCount / capped;
+
+  for (let k = 0; k < capped; k++) {
+    const idx = Math.min(Math.round(spacing * k + spacing * 0.4), stopCount - 1);
+    slots[idx] = true;
+  }
+  return slots;
+}
+
+/**
+ * Detect the best trigger for a stop based on exhibit content.
+ */
+function detectPresenceTrigger(
+  exhibit: ExhibitData,
+  usedTriggers: Map<PresenceTrigger, number>,
+): PresenceTrigger {
+  const text = [
+    exhibit.description,
+    exhibit.significance,
+    exhibit.visualDetails,
+    exhibit.title,
+    exhibit.galleryName,
+    exhibit.medium,
+  ].filter(Boolean).join(" ");
+
+  // Content-based detection
+  for (const { pattern, trigger } of TRIGGER_DETECTORS) {
+    if (pattern.test(text)) {
+      return trigger;
+    }
+  }
+
+  // Fallback: pick the least-used trigger for variety
+  let leastUsed: PresenceTrigger = "silence";
+  let leastCount = Infinity;
+  for (const t of PRESENCE_TRIGGERS) {
+    const count = usedTriggers.get(t) || 0;
+    if (count < leastCount) {
+      leastCount = count;
+      leastUsed = t;
+    }
+  }
+  return leastUsed;
+}
+
+/**
+ * Generate a presence moment for a stop, or undefined if the stop
+ * isn't in a presence slot.
+ */
+function generatePresenceMoment(
+  exhibit: ExhibitData,
+  stopIndex: number,
+  shouldHavePresence: boolean,
+  usedTriggers: Map<PresenceTrigger, number>,
+): GuidePresenceMoment | undefined {
+  if (!shouldHavePresence) return undefined;
+
+  const trigger = detectPresenceTrigger(exhibit, usedTriggers);
+  usedTriggers.set(trigger, (usedTriggers.get(trigger) || 0) + 1);
+
+  const lines = PRESENCE_LINES[trigger];
+  const spokenText = lines[(stopIndex * 11 + 3) % lines.length];
+
+  return {
+    trigger,
+    spokenText,
+    placement: TRIGGER_PLACEMENT[trigger],
+  };
 }
 
 // =============================================================================
@@ -5121,6 +5260,10 @@ export function planTour(
   // Rhythm profile tracking
   const rhythmHistory: RhythmProfile[] = [];
   let rhythmImmersiveCount = 0;
+
+  // Pre-compute which stops get a presence moment (~25%, max 40%)
+  const presenceSlots = selectPresenceSlots(selectedExhibits.length);
+  const presenceTriggersUsed = new Map<PresenceTrigger, number>();
   
   for (let i = 0; i < selectedExhibits.length; i++) {
     const exhibit = selectedExhibits[i];
@@ -5302,6 +5445,11 @@ export function planTour(
     rhythmHistory.push(rhythmProfile);
     if (rhythmProfile === "immersive") rhythmImmersiveCount++;
 
+    // ── Guide presence moment (embodied space awareness) ─────────────
+    const guidePresenceMoment = generatePresenceMoment(
+      exhibit, i, presenceSlots[i], presenceTriggersUsed,
+    );
+
     // ── Curiosity setup (mystery / question / tension) ────────────────
     let curiositySetup: CuriositySetup | undefined;
     const curiosityCount = plannedStops.filter(s => s.curiositySetup).length;
@@ -5340,6 +5488,7 @@ export function planTour(
       guideAside,
       agencyMoment,
       rhythmProfile,
+      guidePresenceMoment,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -5618,6 +5767,29 @@ export function planTour(
     const immCount = finalStops.filter(s => s.rhythmProfile === "immersive").length;
     console.log(
       `[TourPlanner] Rhythm: ${rhythmSequence} (${immCount} immersive)`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // GUIDE PRESENCE MOMENTS VALIDATION — subtle, varied, not too frequent
+  // ═══════════════════════════════════════════════════════════════════════
+  const presenceValidation = validatePresenceMoments(
+    finalStops.map(s => s.guidePresenceMoment),
+  );
+  if (!presenceValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Presence moment validation:\n` +
+      presenceValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const momentCount = finalStops.filter(s => s.guidePresenceMoment).length;
+    const triggerSummary = Object.entries(presenceValidation.triggerCounts)
+      .filter(([, n]) => n > 0)
+      .map(([t, n]) => `${t}: ${n}`)
+      .join(", ");
+    console.log(
+      `[TourPlanner] Presence moments: ${momentCount}/${finalStops.length} stops. ` +
+      `Triggers: ${triggerSummary}`,
     );
   }
 

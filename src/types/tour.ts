@@ -989,6 +989,100 @@ export function validateAgencyMoments(
 }
 
 // =============================================================================
+// GUIDE PRESENCE MOMENTS — Embodied awareness of shared space
+// =============================================================================
+
+/**
+ * Environmental triggers the guide can acknowledge.
+ */
+export type PresenceTrigger =
+  | "footsteps"    // The sound of walking, shoes on stone/wood
+  | "silence"      // A noticeable quiet in the gallery
+  | "crowd-noise"  // Other visitors, ambient chatter
+  | "light-change"; // Natural or artificial light shifts
+
+export const PRESENCE_TRIGGERS: readonly PresenceTrigger[] = [
+  "footsteps", "silence", "crowd-noise", "light-change",
+] as const;
+
+/**
+ * A subtle moment where the guide acknowledges the shared physical space.
+ *
+ * Rules:
+ *   - Must be subtle, never distracting
+ *   - Spoken text must be ≤ 1 sentence
+ *   - Placed at a natural pause in narration
+ *   - Not every stop needs one — used sparingly for authenticity
+ */
+export interface GuidePresenceMoment {
+  /** What the guide is acknowledging. */
+  trigger: PresenceTrigger;
+  /** The subtle spoken acknowledgment (≤ 1 sentence). */
+  spokenText: string;
+  /**
+   * Where in the stop's narration this is placed.
+   *   - "on-arrival"  → as the visitor reaches the stop
+   *   - "mid-pause"   → during a natural pause in the narrative
+   *   - "before-move"  → just before walking to the next stop
+   */
+  placement: "on-arrival" | "mid-pause" | "before-move";
+}
+
+/**
+ * Validate guide presence moments across a tour.
+ *   - Each spoken text must be ≤ 1 sentence
+ *   - At least 2 different triggers should be used across the tour
+ *   - No more than 40% of stops should have one (keep them rare)
+ */
+export function validatePresenceMoments(
+  moments: (GuidePresenceMoment | undefined)[],
+): { valid: boolean; errors: string[]; triggerCounts: Record<PresenceTrigger, number> } {
+  const errors: string[] = [];
+  const triggerCounts: Record<PresenceTrigger, number> = {
+    "footsteps": 0, "silence": 0, "crowd-noise": 0, "light-change": 0,
+  };
+
+  const total = moments.length;
+  const present = moments.filter(Boolean) as GuidePresenceMoment[];
+
+  // Rate check — keep them rare
+  if (total >= 4 && present.length > Math.ceil(total * 0.4)) {
+    errors.push(
+      `Too many presence moments: ${present.length}/${total} ` +
+      `(${((present.length / total) * 100).toFixed(0)}%). Max 40%.`
+    );
+  }
+
+  const triggers = new Set<PresenceTrigger>();
+
+  for (let i = 0; i < moments.length; i++) {
+    const m = moments[i];
+    if (!m) continue;
+
+    triggers.add(m.trigger);
+    triggerCounts[m.trigger]++;
+
+    // ≤ 1 sentence check (split on sentence-ending punctuation)
+    const sentences = m.spokenText
+      .split(/[.!?]+\s*/)
+      .filter(s => s.trim().length > 0);
+    if (sentences.length > 1) {
+      errors.push(
+        `Stop ${i + 1} presence moment has ${sentences.length} sentences (max 1).`
+      );
+    }
+  }
+
+  if (present.length >= 2 && triggers.size < 2) {
+    errors.push(
+      `Only ${triggers.size} trigger type(s) used. At least 2 different triggers recommended.`
+    );
+  }
+
+  return { valid: errors.length === 0, errors, triggerCounts };
+}
+
+// =============================================================================
 // RHYTHM PROFILE — Pacing shape for each stop
 // =============================================================================
 
@@ -1141,6 +1235,12 @@ export interface VisitPlanStop {
    * or immersive (90–150s).  Immersive only on emotional-peak / deep-dive.
    */
   rhythmProfile: RhythmProfile;
+
+  /**
+   * Optional presence moment — the guide subtly acknowledges the shared
+   * physical space (footsteps, silence, crowd noise, light changes).
+   */
+  guidePresenceMoment?: GuidePresenceMoment;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care
