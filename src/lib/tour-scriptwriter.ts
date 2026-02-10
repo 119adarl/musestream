@@ -815,6 +815,12 @@ const TERMINOLOGY_SIMPLIFICATIONS: [RegExp, string][] = [
   [/\bcontrapposto\b/gi,        "a relaxed, weight-shifted pose"],
   [/\btondo\b/gi,               "circular painting"],
   [/\bpredella\b/gi,            "the small panel at the bottom"],
+  [/\breliquary\b/gi,           "a container for sacred objects"],
+  [/\bvotiv(?:e)\b/gi,          "an offering"],
+  [/\benamel\b/gi,              "a glossy, glass-like coating"],
+  [/\bpatina\b/gi,              "the surface colour that comes with age"],
+  [/\bbas[\s-]relief\b/gi,      "a raised carving that stands out from the surface"],
+  [/\balta?rpiece\b/gi,         "a decorated panel behind the altar"],
 ];
 
 /**
