@@ -2035,6 +2035,133 @@ export function validatePostVisitContinuity(
 }
 
 // =============================================================================
+// INTRA-TOUR GUIDE MEMORY — Subtle callbacks to earlier visitor moments
+// =============================================================================
+
+/**
+ * The type of earlier moment the guide is referencing.
+ *
+ *   reaction  — the visitor lingered, smiled, leaned in, paused
+ *   question  — the visitor asked something (or was prompted)
+ *   choice    — the visitor made a decision at an agency moment
+ */
+export type GuideMemoryTrigger = "reaction" | "question" | "choice";
+
+export const GUIDE_MEMORY_TRIGGERS: readonly GuideMemoryTrigger[] = [
+  "reaction", "question", "choice",
+] as const;
+
+/**
+ * A single guide-memory reference — a subtle callback to something
+ * that happened earlier in the tour.
+ *
+ * Rules:
+ *   - ≤ 3 per tour (infrequent, never pushy)
+ *   - Must reference an earlier stop (referenceStopIndex < this stop)
+ *   - spokenText must be short and understated (≤ 25 words)
+ *   - Must never feel like surveillance ("I noticed you...")
+ *     but rather like shared experience ("Remember when we...")
+ */
+export interface GuideMemoryReference {
+  /** What kind of earlier moment is being referenced. */
+  trigger: GuideMemoryTrigger;
+  /**
+   * 0-based index of the earlier stop this references.
+   * Must be strictly less than the current stop's index.
+   */
+  referenceStopIndex: number;
+  /** Short, understated spoken callback (≤ 25 words). */
+  spokenText: string;
+  /**
+   * Why this callback matters narratively — internal reasoning,
+   * not shown to the visitor.
+   */
+  narrativeReason: string;
+}
+
+/**
+ * Validate guide memory references across all stops.
+ *
+ * Checks:
+ *   1. ≤ 3 references per tour.
+ *   2. Each reference points to an earlier stop (referenceStopIndex < current).
+ *   3. spokenText is ≤ 25 words and ≥ 5 words.
+ *   4. No surveillance-style phrasing ("I noticed you", "I saw you", "I watched").
+ *   5. narrativeReason is non-empty.
+ *   6. trigger is a valid GuideMemoryTrigger.
+ */
+export function validateGuideMemoryReferences(
+  refs: (GuideMemoryReference | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  const present = refs.filter((r): r is GuideMemoryReference => r != null);
+
+  // 1. Max 3 per tour
+  if (present.length > 3) {
+    errors.push(
+      `Tour has ${present.length} guide-memory references (max 3). ` +
+      `Memory callbacks must be infrequent to feel genuine.`,
+    );
+  }
+
+  const SURVEILLANCE_PHRASES = /\b(i noticed you|i saw you|i watched you|i observed you|i could see you|i was watching)\b/i;
+
+  for (let i = 0; i < refs.length; i++) {
+    const ref = refs[i];
+    if (!ref) continue;
+
+    const prefix = `Stop ${i + 1} guide-memory:`;
+
+    // 6. Valid trigger
+    if (!GUIDE_MEMORY_TRIGGERS.includes(ref.trigger)) {
+      errors.push(`${prefix} invalid trigger "${ref.trigger}".`);
+    }
+
+    // 2. Must reference an earlier stop
+    if (ref.referenceStopIndex >= i) {
+      errors.push(
+        `${prefix} referenceStopIndex ${ref.referenceStopIndex} must be less than ` +
+        `current stop index ${i}.`,
+      );
+    }
+    if (ref.referenceStopIndex < 0) {
+      errors.push(`${prefix} referenceStopIndex cannot be negative.`);
+    }
+
+    // 3. Word count
+    const words = ref.spokenText.trim().split(/\s+/).length;
+    if (words > 25) {
+      errors.push(
+        `${prefix} spokenText has ${words} words (max 25). Keep it understated.`,
+      );
+    }
+    if (words < 5) {
+      errors.push(
+        `${prefix} spokenText has only ${words} words (min 5). Needs enough context to land.`,
+      );
+    }
+
+    // 4. No surveillance phrasing
+    if (SURVEILLANCE_PHRASES.test(ref.spokenText)) {
+      errors.push(
+        `${prefix} spokenText uses surveillance-style phrasing. ` +
+        `Use shared-experience language instead ("Remember when we…", "Earlier, we…").`,
+      );
+    }
+
+    // 5. narrativeReason
+    if (!ref.narrativeReason || ref.narrativeReason.trim().length < 10) {
+      errors.push(
+        `${prefix} narrativeReason is missing or too short (min 10 chars).`,
+      );
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // THREE-ACT TOUR STRUCTURE — Every tour is shaped as a three-act narrative
 // =============================================================================
 
@@ -2716,6 +2843,12 @@ export interface VisitPlanStop {
   visitorMirroring: VisitorMirroring;
 
   /**
+   * Optional intra-tour memory callback — the guide subtly references
+   * an earlier reaction, question, or choice.  ≤ 3 per tour, never pushy.
+   */
+  guideMemoryReference?: GuideMemoryReference;
+
+  /**
    * REQUIRED: Which act of the three-act structure this stop belongs to.
    * Act 1 = Invitation & Orientation, Act 2 = Tension/Contrast/Discovery,
    * Act 3 = Meaning/Synthesis/Release.
@@ -3224,6 +3357,16 @@ export function validateVisitPlan(plan: VisitPlan): TourValidation {
   
   const hasEmotionalRange = emotionalValidation.isValid;
   const emotionalTonesPresent = emotionalValidation.tonesPresent;
+
+  // Validate guide memory references
+  const memRefValidation = validateGuideMemoryReferences(
+    plan.stops.map(s => s.guideMemoryReference),
+  );
+  if (!memRefValidation.valid) {
+    tourLevelIssues.push(
+      ...memRefValidation.errors.map(e => `[GuideMemory] ${e}`),
+    );
+  }
 
   // Validate three-act structure if present
   if (plan.actStructure) {

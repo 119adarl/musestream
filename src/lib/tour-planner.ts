@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -587,6 +587,12 @@ export interface PlannedStop {
    * situation (solo / group / rushed) without explicitly labelling it.
    */
   visitorMirroring: VisitorMirroring;
+
+  /**
+   * Optional intra-tour memory callback — the guide subtly references
+   * an earlier reaction, question, or choice.  ≤ 3 per tour, assigned post-loop.
+   */
+  guideMemoryReference?: GuideMemoryReference;
 
   /**
    * REQUIRED: Which act of the three-act structure this stop belongs to.
@@ -3583,6 +3589,163 @@ function repairActRoleAlignment(stops: PlannedStop[]): void {
       stop.narrativeRole = replacement;
     }
   }
+}
+
+// =============================================================================
+// INTRA-TOUR GUIDE MEMORY — Subtle callbacks to earlier moments
+// =============================================================================
+
+/**
+ * Spoken templates for each trigger type.
+ * Placeholders:
+ *   {exhibit}  — title of the earlier exhibit
+ *   {detail}   — a vivid detail from the earlier stop
+ *
+ * All templates are written in shared-experience language, never surveillance.
+ */
+const MEMORY_REACTION_TEMPLATES: string[] = [
+  "You lingered back there — and this connects to why.",
+  "Remember how the room felt at \"{exhibit}\"? Hold that feeling here.",
+  "That pause you took earlier? This is the answer to it.",
+  "Something shifted back at \"{exhibit}.\" Let's follow that thread.",
+  "Earlier, the air changed. This is where that change leads.",
+];
+
+const MEMORY_QUESTION_TEMPLATES: string[] = [
+  "That question from earlier? This is where it starts to make sense.",
+  "We circled something back at \"{exhibit}.\" Now we're landing on it.",
+  "Remember wondering about that? Stand here — the answer is in front of you.",
+  "The question we left open is answered by what you're seeing now.",
+  "Earlier, something didn't quite resolve. This is its resolution.",
+];
+
+const MEMORY_CHOICE_TEMPLATES: string[] = [
+  "The path you chose earlier brought us here — and it matters.",
+  "Because of what you picked back there, this lands differently.",
+  "Your earlier choice shaped what we're about to see together.",
+  "That decision echoes here. You'll see why in a moment.",
+  "The thread from your choice weaves right into this moment.",
+];
+
+const MEMORY_TEMPLATES: Record<GuideMemoryTrigger, string[]> = {
+  reaction: MEMORY_REACTION_TEMPLATES,
+  question: MEMORY_QUESTION_TEMPLATES,
+  choice: MEMORY_CHOICE_TEMPLATES,
+};
+
+/**
+ * Narrative reasons per trigger type (internal, not shown to visitor).
+ */
+const MEMORY_NARRATIVE_REASONS: Record<GuideMemoryTrigger, string[]> = {
+  reaction: [
+    "Connects an earlier emotional moment to a new revelation, deepening the arc.",
+    "Uses the visitor's body-language memory to make the current stop personal.",
+    "Bridges two emotionally similar stops, reinforcing the tour's thematic spine.",
+  ],
+  question: [
+    "Resolves earlier curiosity, rewarding the visitor's engagement.",
+    "Creates a satisfying callback loop that makes the tour feel intentional.",
+    "Demonstrates that the guide was listening and the tour adapts.",
+  ],
+  choice: [
+    "Validates the visitor's agency by showing consequences of their decision.",
+    "Makes the tour feel bespoke — the path they chose has narrative weight.",
+    "Reinforces that choices within the tour shape the experience.",
+  ],
+};
+
+/**
+ * Select which stops get a guide-memory reference (max 3).
+ *
+ * Strategy:
+ *   - Never on the first 2 stops (nothing to reference yet).
+ *   - Prefer stops in Act II and Act III (the payoff acts).
+ *   - Prefer stops whose narrativeRole is deep-dive, synthesis, or emotional-peak.
+ *   - No two consecutive memory stops.
+ *   - Rotate through trigger types for variety.
+ */
+function selectGuideMemorySlots(
+  stops: PlannedStop[],
+): Map<number, { trigger: GuideMemoryTrigger; refIndex: number }> {
+  const slots = new Map<number, { trigger: GuideMemoryTrigger; refIndex: number }>();
+  if (stops.length < 4) return slots; // Not enough stops for meaningful memory
+
+  // Score each candidate stop (index ≥ 2)
+  const PREFERRED_ROLES: NarrativeRole[] = ["deep-dive", "synthesis", "emotional-peak", "contrast"];
+  const candidates: { index: number; score: number }[] = [];
+  for (let i = 2; i < stops.length; i++) {
+    let score = 0;
+    if (PREFERRED_ROLES.includes(stops[i].narrativeRole)) score += 3;
+    if (stops[i].tourAct >= 2) score += 2; // Act II or III
+    if (stops[i].emotionalIntent === "reflection" || stops[i].emotionalIntent === "intimacy") score += 2;
+    // Prefer mid-to-late tour
+    score += Math.floor((i / stops.length) * 3);
+    candidates.push({ index: i, score });
+  }
+
+  // Sort by score desc, pick up to 3 with no-consecutive constraint
+  candidates.sort((a, b) => b.score - a.score);
+
+  const triggers: GuideMemoryTrigger[] = ["reaction", "question", "choice"];
+  let triggerIdx = 0;
+  let lastSlotIdx = -3; // sentinel
+
+  for (const cand of candidates) {
+    if (slots.size >= 3) break;
+    if (cand.index - lastSlotIdx < 2) continue; // no consecutive
+
+    // Pick a reference stop — prefer a stop with high emotional intensity
+    // from the first half of stops before this one
+    const eligibleRefs = stops
+      .slice(0, cand.index)
+      .map((s, ri) => ({
+        ri,
+        score:
+          (PREFERRED_ROLES.includes(s.narrativeRole) ? 2 : 0) +
+          (s.emotionalIntent === "awe" || s.emotionalIntent === "tension" ? 2 : 1),
+      }))
+      .sort((a, b) => b.score - a.score);
+    const refIndex = eligibleRefs.length > 0 ? eligibleRefs[0].ri : 0;
+
+    const trigger = triggers[triggerIdx % triggers.length];
+    slots.set(cand.index, { trigger, refIndex });
+    triggerIdx++;
+    lastSlotIdx = cand.index;
+  }
+
+  return slots;
+}
+
+/**
+ * Generate a GuideMemoryReference for a stop.
+ */
+function generateGuideMemoryReference(
+  trigger: GuideMemoryTrigger,
+  refIndex: number,
+  currentIndex: number,
+  refStop: PlannedStop,
+): GuideMemoryReference {
+  const templates = MEMORY_TEMPLATES[trigger];
+  const reasons = MEMORY_NARRATIVE_REASONS[trigger];
+
+  // Pick template based on position hash for determinism
+  const hash = (currentIndex * 7 + refIndex * 13) % templates.length;
+  let spokenText = templates[hash];
+
+  // Fill placeholders if present
+  spokenText = spokenText.replace("{exhibit}", refStop.exhibit.title);
+  if (refStop.vividDetail) {
+    spokenText = spokenText.replace("{detail}", refStop.vividDetail);
+  }
+
+  const reasonIdx = (currentIndex + refIndex) % reasons.length;
+
+  return {
+    trigger,
+    referenceStopIndex: refIndex,
+    spokenText,
+    narrativeReason: reasons[reasonIdx],
+  };
 }
 
 // =============================================================================
@@ -8216,6 +8379,41 @@ export function planTour(
       `[TourPlanner] Act emotional-intent notes:\n` +
       actValidation.warnings.map(w => `  ℹ ${w}`).join("\n"),
     );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP ASSIGNMENT + VALIDATION: Intra-tour guide memory (≤ 3)
+  // ═══════════════════════════════════════════════════════════════════════
+  const memorySlots = selectGuideMemorySlots(finalStops);
+  for (const [stopIdx, { trigger, refIndex }] of memorySlots) {
+    finalStops[stopIdx].guideMemoryReference = generateGuideMemoryReference(
+      trigger, refIndex, stopIdx, finalStops[refIndex],
+    );
+  }
+
+  const memValidation = validateGuideMemoryReferences(
+    finalStops.map(s => s.guideMemoryReference),
+  );
+  if (!memValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Guide memory validation:\n` +
+      memValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const memCount = finalStops.filter(s => s.guideMemoryReference).length;
+    if (memCount > 0) {
+      const memSummary = finalStops
+        .map((s, i) => s.guideMemoryReference
+          ? `stop ${i + 1} → stop ${s.guideMemoryReference.referenceStopIndex + 1} (${s.guideMemoryReference.trigger})`
+          : null)
+        .filter(Boolean)
+        .join("; ");
+      console.log(
+        `[TourPlanner] Guide memory: ${memCount} callbacks. ${memSummary}`,
+      );
+    } else {
+      console.log(`[TourPlanner] Guide memory: no callbacks (tour too short).`);
+    }
   }
 
   // ── Generate the orientation step ────────────────────────────────────

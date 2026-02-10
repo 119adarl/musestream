@@ -337,6 +337,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Visitor identity mirroring
       visitorMirroring: stop.visitorMirroring,
 
+      // Intra-tour guide memory
+      guideMemoryReference: stop.guideMemoryReference,
+
       // Three-act structure
       tourAct: (stop as any).tourAct ?? (1 as TourActNumber),
 
