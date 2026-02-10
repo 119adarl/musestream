@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getTourEngine, type TourRequest } from "@/lib/tour-engine";
 import { prisma } from "@/lib/db";
 import { nanoid } from "nanoid";
+import { checkRateLimit, RATE_LIMIT_TOUR_GENERATE } from "@/lib/rate-limit";
 import {
   createError,
   logError,
@@ -23,15 +24,22 @@ import {
  * - Fallback explanations when appropriate
  */
 export async function POST(req: NextRequest) {
+  // ── Rate limiting ──
+  const rateLimited = checkRateLimit(req, RATE_LIMIT_TOUR_GENERATE);
+  if (rateLimited) return rateLimited;
+
   const startTime = Date.now();
-  const language = (req.headers.get("x-language") || "en") as "en" | "es" | "he" | "fr" | "de" | "zh" | "ja" | "ar";
+  const VALID_LANGS = ["en", "es", "he", "fr", "de", "zh", "ja", "ar"];
+  const rawLang = req.headers.get("x-language") || "en";
+  const language = (VALID_LANGS.includes(rawLang) ? rawLang : "en") as "en" | "es" | "he" | "fr" | "de" | "zh" | "ja" | "ar";
   
   try {
     const body = await req.json();
     const visitorId = req.headers.get("x-visitor-id") || nanoid();
     
-    // Validate request
-    if (!body.museumId) {
+    // Validate request — museumId must be alphanumeric+hyphen, max 100 chars
+    if (!body.museumId || typeof body.museumId !== "string"
+        || body.museumId.length > 100 || !/^[a-zA-Z0-9_-]+$/.test(body.museumId)) {
       const error = createError("VALIDATION_ERROR", {
         location: "api/tour-engine/generate",
         operation: "validate-request",

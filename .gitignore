@@ -45,3 +45,12 @@ Thumbs.db
 *.log
 
 /src/generated/prisma
+
+# Database files — NEVER commit visitor data
+*.db
+*.sqlite
+*.sqlite3
+prisma/dev.db
+
+# TTS cache
+.cache/
