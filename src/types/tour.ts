@@ -1942,6 +1942,99 @@ export function validateVisitorMirroring(
 }
 
 // =============================================================================
+// POST-VISIT CONTINUITY — One small action after leaving
+// =============================================================================
+
+/**
+ * The flavour of the post-visit action.
+ *   - `thought`:              a question or idea to sit with
+ *   - `observation`:          something to notice in the real world
+ *   - `conversation-starter`: a prompt to share with someone
+ */
+export type PostVisitActionKind =
+  | "thought"
+  | "observation"
+  | "conversation-starter";
+
+export const POST_VISIT_ACTION_KINDS: readonly PostVisitActionKind[] = [
+  "thought",
+  "observation",
+  "conversation-starter",
+] as const;
+
+/**
+ * A single, small action the visitor can take after leaving the museum.
+ * Extends the tour's impact beyond the walls — without upselling.
+ *
+ * Rules:
+ *   - Exactly 1 per tour
+ *   - spokenText ≥ 30 chars
+ *   - Must NOT contain upsell language (tickets, premium, subscribe, etc.)
+ *   - Must feel natural, not like homework
+ */
+export interface PostVisitContinuity {
+  /** The kind of action suggested. */
+  kind: PostVisitActionKind;
+  /** The full spoken suggestion delivered to the visitor. */
+  spokenText: string;
+  /** Brief label for what the action is about. */
+  subject: string;
+  /**
+   * How it connects back to the tour's narrative.
+   * e.g. "Ties back to the theme of impermanence we followed all tour."
+   */
+  narrativeConnection: string;
+}
+
+/** Words that signal upsell language — these must not appear in spokenText. */
+const UPSELL_BLOCKLIST = /\b(ticket|premium|subscribe|upgrade|membership|shop|gift\s?shop|buy|purchase|download|app\s?store)\b/i;
+
+/**
+ * Validate post-visit continuity.
+ *   - Must exist (exactly 1 per tour)
+ *   - spokenText ≥ 30 chars
+ *   - No upsell language
+ *   - subject ≥ 10 chars
+ *   - narrativeConnection ≥ 15 chars
+ */
+export function validatePostVisitContinuity(
+  continuity: PostVisitContinuity | undefined,
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  if (!continuity) {
+    errors.push("Tour has no post-visit continuity action.");
+    return { valid: false, errors };
+  }
+
+  if (!POST_VISIT_ACTION_KINDS.includes(continuity.kind)) {
+    errors.push(`Invalid post-visit action kind "${continuity.kind}".`);
+  }
+
+  if (!continuity.spokenText || continuity.spokenText.trim().length < 30) {
+    errors.push(
+      `spokenText too short (need ≥ 30 chars).`,
+    );
+  }
+
+  if (continuity.spokenText && UPSELL_BLOCKLIST.test(continuity.spokenText)) {
+    errors.push(
+      `spokenText contains upsell language — post-visit actions must never sell.`,
+    );
+  }
+
+  if (!continuity.subject || continuity.subject.trim().length < 10) {
+    errors.push(`subject too short (need ≥ 10 chars).`);
+  }
+
+  if (!continuity.narrativeConnection || continuity.narrativeConnection.trim().length < 15) {
+    errors.push(`narrativeConnection too short (need ≥ 15 chars).`);
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // CONTRAST STOPS — Less-famous works intentionally paired with famous ones
 // =============================================================================
 
@@ -2583,6 +2676,12 @@ export interface VisitPlan {
    * The tour MUST be fully startable even when premiumAvailable is false.
    */
   accessPolicy?: TourAccessPolicy;
+
+  /**
+   * Post-visit continuity — one small action to take after leaving.
+   * Extends the tour's narrative impact beyond the museum walls.
+   */
+  postVisitContinuity?: PostVisitContinuity;
 }
 
 // =============================================================================

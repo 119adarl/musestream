@@ -551,6 +551,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               },
             },
           })),
+          postVisitContinuity: planData.postVisitContinuity,
         };
         
         return NextResponse.json({
@@ -1655,6 +1656,12 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           },
         },
       })),
+      postVisitContinuity: {
+        kind: "thought" as const,
+        subject: "what stayed with you most",
+        spokenText: "Tonight, before you sleep, ask yourself: which piece is still in your head? Don't think about why — just notice which one stuck.",
+        narrativeConnection: "Invites the visitor to let the tour's narrative settle naturally.",
+      },
     };
 
     return NextResponse.json({

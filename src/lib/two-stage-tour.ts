@@ -378,6 +378,7 @@ export function convertToVisitPlan(tour: ScriptedTour): {
     stops: [],
     conflicts: tour.stops.filter(s => s.conflict).map(s => s.conflict!),
     accessPolicy: tour.accessPolicy,
+    postVisitContinuity: tour.postVisitContinuity,
   };
   
   return { visitPlan, stops };

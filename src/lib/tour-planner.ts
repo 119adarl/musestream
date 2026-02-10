@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -873,6 +873,12 @@ export interface PlannedTour {
     failedConstraints: string[];
     constraintScores: Record<string, number>;
   };
+
+  /**
+   * Post-visit continuity — one small action to take after leaving.
+   * Extends the narrative beyond the museum walls.
+   */
+  postVisitContinuity: PostVisitContinuity;
 }
 
 // =============================================================================
@@ -3251,6 +3257,145 @@ function inferVisitorContext(
   if (explicitContext) return explicitContext;
   if (tourDurationMin <= 30) return "rushed";
   return "solo";  // conservative default
+}
+
+// =============================================================================
+// POST-VISIT CONTINUITY — One small action after leaving
+// =============================================================================
+
+/**
+ * Theme-aware post-visit action templates.
+ * Each entry has a theme pattern and pools for each action kind.
+ */
+const POST_VISIT_TEMPLATES: {
+  themePattern: RegExp;
+  actions: { kind: PostVisitActionKind; subject: string; spokenText: string; narrativeConnection: string }[];
+}[] = [
+  {
+    themePattern: /human.condition|portrait|identity|self/i,
+    actions: [
+      {
+        kind: "observation",
+        subject: "noticing faces on the way home",
+        spokenText: "On your way home, look at the first three faces you pass. Really look — the way the artists in there did. You'll see something you normally miss.",
+        narrativeConnection: "Carries the tour's attention to human expression into the real world.",
+      },
+      {
+        kind: "conversation-starter",
+        subject: "asking someone what they'd paint",
+        spokenText: "Ask someone tonight: if you could have your portrait painted, what would you want it to say about you? The answers are always surprising.",
+        narrativeConnection: "Extends the tour's exploration of identity into personal conversation.",
+      },
+    ],
+  },
+  {
+    themePattern: /power|empire|politics|authority|ruler/i,
+    actions: [
+      {
+        kind: "thought",
+        subject: "who builds monuments today",
+        spokenText: "Here's something to sit with: everything we saw in there was made to impress. On the walk home, ask yourself — what are we building today that's meant to do the same thing?",
+        narrativeConnection: "Connects historical power displays to contemporary equivalents.",
+      },
+      {
+        kind: "observation",
+        subject: "spotting power symbols in the city",
+        spokenText: "Before you get home, look up at one building and ask: who paid for that, and what did they want you to feel? Same question the artists were answering.",
+        narrativeConnection: "Transfers the tour's lens on power into urban observation.",
+      },
+    ],
+  },
+  {
+    themePattern: /innovat|technique|craft|making|material/i,
+    actions: [
+      {
+        kind: "observation",
+        subject: "noticing craft in everyday objects",
+        spokenText: "Next time you pick up something well-made — a cup, a chair, a jacket — turn it over and look at how it's joined. Someone made a decision there, just like the artists did.",
+        narrativeConnection: "Extends the tour's appreciation of craft into daily life.",
+      },
+      {
+        kind: "thought",
+        subject: "what skill means without machines",
+        spokenText: "Think about this: almost everything we saw was made by hand, with no undo button. What does that change about how you see it?",
+        narrativeConnection: "Deepens the tour's theme of human making beyond the gallery.",
+      },
+    ],
+  },
+  {
+    themePattern: /sacred|faith|spirit|ritual|belief/i,
+    actions: [
+      {
+        kind: "thought",
+        subject: "what you'd build for something you believe in",
+        spokenText: "Here's a question to carry home: if you believed in something enough to build for it, what would you make? Not a church — something personal.",
+        narrativeConnection: "Personalizes the tour's exploration of faith and devotion.",
+      },
+    ],
+  },
+  {
+    themePattern: /nature|landscape|environment|garden/i,
+    actions: [
+      {
+        kind: "observation",
+        subject: "pausing outside to really see the sky",
+        spokenText: "Step outside and look up — just for ten seconds. The sky right now is doing something no painter could capture. That's the point.",
+        narrativeConnection: "Bridges the tour's landscape theme to the visitor's immediate environment.",
+      },
+    ],
+  },
+];
+
+/**
+ * Generic fallback templates.
+ */
+const POST_VISIT_FALLBACK: { kind: PostVisitActionKind; subject: string; spokenText: string; narrativeConnection: string }[] = [
+  {
+    kind: "thought",
+    subject: "what stayed with you most",
+    spokenText: "Tonight, before you sleep, ask yourself: which piece is still in your head? Don't think about why — just notice which one stuck.",
+    narrativeConnection: "Invites the visitor to let the tour's narrative settle naturally.",
+  },
+  {
+    kind: "conversation-starter",
+    subject: "sharing one thing you noticed",
+    spokenText: "Tell someone about one thing you saw today — not the famous one, the one that surprised you. Their reaction will tell you something about both of you.",
+    narrativeConnection: "Turns the tour's discoveries into social connection.",
+  },
+  {
+    kind: "observation",
+    subject: "seeing art in something ordinary",
+    spokenText: "On the way home, find one ordinary thing that reminds you of something in the museum. A colour, a shape, a mood. That's the tour working.",
+    narrativeConnection: "Extends the tour's visual attention into everyday perception.",
+  },
+];
+
+/**
+ * Generate the post-visit continuity action for a tour.
+ */
+function generatePostVisitContinuity(
+  theme: TourTheme,
+): PostVisitContinuity {
+  const themeText = [theme.id, theme.label, theme.description].join(" ");
+
+  let pool = POST_VISIT_FALLBACK;
+  for (const entry of POST_VISIT_TEMPLATES) {
+    if (entry.themePattern.test(themeText)) {
+      pool = entry.actions;
+      break;
+    }
+  }
+
+  // Pick based on theme id hash for determinism
+  const hash = theme.id.split("").reduce((a, c) => a + c.charCodeAt(0), 0);
+  const action = pool[hash % pool.length];
+
+  return {
+    kind: action.kind,
+    spokenText: action.spokenText,
+    subject: action.subject,
+    narrativeConnection: action.narrativeConnection,
+  };
 }
 
 // =============================================================================
@@ -7912,8 +8057,25 @@ export function planTour(
         enforcement.validation.constraints.map(c => [c.id, c.score]),
       ),
     },
+
+    // Post-visit continuity — one small action after leaving
+    postVisitContinuity: generatePostVisitContinuity(theme),
   };
   
+  // Validate post-visit continuity
+  const pvValidation = validatePostVisitContinuity(plannedTour.postVisitContinuity);
+  if (!pvValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Post-visit continuity validation:\n` +
+      pvValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const pv = plannedTour.postVisitContinuity;
+    console.log(
+      `[TourPlanner] Post-visit continuity: ${pv.kind} — "${pv.subject}".`,
+    );
+  }
+
   console.log(`[TourPlanner] Tour planned: ${plannedTour.stopCount} stops, ${plannedTour.estimatedDurationMin} min`);
   
   return plannedTour;
