@@ -21,7 +21,7 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue } from "@/types/tour";
+import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { VisitorPathProfile } from "./path-personalization";
 import { scoreExhibitForProfile, compressPathForTimeBudget, isDeepStop } from "./path-personalization";
@@ -152,6 +152,11 @@ export interface NarrativeStop {
    * Sensory cue — grounds narration in physical, embodied experience.
    */
   sensoryCue?: SensoryCue;
+
+  /**
+   * Emotional intent — the feeling the guide deliberately creates here.
+   */
+  emotionalIntent?: EmotionalIntent;
 
   /**
    * If true, this is a "deep" stop — full narration, extended time.

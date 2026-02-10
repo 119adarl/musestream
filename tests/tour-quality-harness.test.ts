@@ -500,6 +500,7 @@ function makeScriptedStop(
     narrativeRoleExplanation: "Supporting the theme",
     storyThreadLinks: [],
     sensoryCue: { channel: "sight" as any, spokenCue: "Notice the interplay of colour across the surface." },
+    emotionalIntent: "curiosity" as any,
     transitionFromPrevious: order > 1
       ? "The thread from what we just saw continues here, but with a twist."
       : undefined,

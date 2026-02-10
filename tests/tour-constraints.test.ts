@@ -84,6 +84,7 @@ function makeStop(
     narrativeRoleExplanation: "Supporting the theme",
     storyThreadLinks: [],
     sensoryCue: { channel: "sight" as any, spokenCue: "Notice the interplay of colour across the surface." },
+    emotionalIntent: "curiosity" as any,
     emotionalTone: "wonder" as any,
     vividDetail: "A vivid detail about this piece.",
     humanConnection: "A meaningful human story connecting to visitors.",

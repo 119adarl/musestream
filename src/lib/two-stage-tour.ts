@@ -292,6 +292,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Sensory cue
       sensoryCue: stop.sensoryCue,
 
+      // Emotional intent
+      emotionalIntent: stop.emotionalIntent,
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",

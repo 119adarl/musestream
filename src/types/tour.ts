@@ -672,6 +672,141 @@ export function validateSensoryCues(
   return { valid: errors.length === 0, errors, abstractStops };
 }
 
+// =============================================================================
+// EMOTIONAL INTENT — The feeling the guide deliberately creates at each stop
+// =============================================================================
+
+/**
+ * The emotional state the guide aims to evoke at a stop.
+ *
+ * Rules:
+ *   - No two CONSECUTIVE stops may share the same emotionalIntent
+ *   - emotionalIntent must influence wording, pacing, and SSML prosody
+ */
+export type EmotionalIntent =
+  | "awe"          // Grandeur, wonder, scale
+  | "curiosity"    // Questions, puzzles, invitation to look closer
+  | "discomfort"   // Moral tension, unease, challenge
+  | "intimacy"     // Closeness, quiet, personal connection
+  | "humor"        // Lightness, surprise, wit
+  | "reflection"   // Pause, meaning, introspection
+  | "tension";     // Suspense, conflict, unresolved energy
+
+/** All emotional intent values for iteration. */
+export const EMOTIONAL_INTENTS: readonly EmotionalIntent[] = [
+  "awe", "curiosity", "discomfort", "intimacy", "humor", "reflection", "tension",
+] as const;
+
+/**
+ * SSML prosody settings driven by emotional intent.
+ * These are applied to the guide's voice to reinforce the intended emotion.
+ */
+export interface EmotionalProsody {
+  /** SSML rate (e.g. "slow", "medium", "95%", "105%") */
+  rate: string;
+  /** SSML pitch (e.g. "low", "medium", "+5%", "-10%") */
+  pitch: string;
+  /** SSML volume (e.g. "soft", "medium", "loud") */
+  volume: string;
+  /** Suggested pause before the stop's narration (ms) */
+  leadingPauseMs: number;
+  /** Wording guidance for the scriptwriter */
+  wordingGuidance: string;
+}
+
+/**
+ * Pre-defined prosody profiles for each emotional intent.
+ */
+export const EMOTIONAL_PROSODY: Record<EmotionalIntent, EmotionalProsody> = {
+  awe: {
+    rate: "slow",
+    pitch: "low",
+    volume: "medium",
+    leadingPauseMs: 800,
+    wordingGuidance: "Use expansive language. Let silences land. Invite the visitor to look up, step back, take it all in.",
+  },
+  curiosity: {
+    rate: "medium",
+    pitch: "+5%",
+    volume: "medium",
+    leadingPauseMs: 400,
+    wordingGuidance: "Ask questions. Use 'notice', 'what if', 'look closer'. Build intrigue without resolving immediately.",
+  },
+  discomfort: {
+    rate: "95%",
+    pitch: "-5%",
+    volume: "soft",
+    leadingPauseMs: 600,
+    wordingGuidance: "Don't shy away. Name the tension directly. Use shorter sentences. Leave moral weight unresolved.",
+  },
+  intimacy: {
+    rate: "slow",
+    pitch: "-10%",
+    volume: "soft",
+    leadingPauseMs: 700,
+    wordingGuidance: "Speak as if sharing a secret. Use 'between you and me', 'come closer', 'this is personal'. Lower the energy.",
+  },
+  humor: {
+    rate: "105%",
+    pitch: "+10%",
+    volume: "medium",
+    leadingPauseMs: 300,
+    wordingGuidance: "Use timing. Set up, pause, deliver. Wry observations, not jokes. 'Here's the thing…', 'Believe it or not…'.",
+  },
+  reflection: {
+    rate: "85%",
+    pitch: "low",
+    volume: "soft",
+    leadingPauseMs: 1000,
+    wordingGuidance: "Slow way down. Invite silence. Use 'take a moment', 'what stays with you', 'there's no right answer here'.",
+  },
+  tension: {
+    rate: "medium",
+    pitch: "-5%",
+    volume: "medium",
+    leadingPauseMs: 500,
+    wordingGuidance: "Build pressure. Use shorter clauses. 'But then—', 'And here's where it gets complicated.', 'Not everyone agrees.'",
+  },
+};
+
+/**
+ * Validate emotional intents across stops.
+ * No two consecutive stops may share the same intent.
+ */
+export function validateEmotionalIntents(
+  intents: EmotionalIntent[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  for (let i = 1; i < intents.length; i++) {
+    if (intents[i] === intents[i - 1]) {
+      errors.push(
+        `Stops ${i} and ${i + 1} both have emotionalIntent "${intents[i]}". ` +
+        `Consecutive stops must differ to maintain emotional variety.`
+      );
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+/**
+ * Generate an SSML `<prosody>` wrapper for a narration block
+ * based on the stop's emotional intent.
+ */
+export function wrapWithEmotionalProsody(
+  ssmlContent: string,
+  intent: EmotionalIntent,
+): string {
+  const p = EMOTIONAL_PROSODY[intent];
+  return (
+    `<break time="${p.leadingPauseMs}ms"/>` +
+    `<prosody rate="${p.rate}" pitch="${p.pitch}" volume="${p.volume}">` +
+    ssmlContent +
+    `</prosody>`
+  );
+}
+
 /**
  * A single stop in a museum tour
  */
@@ -719,6 +854,13 @@ export interface VisitPlanStop {
    * Stops that are purely abstract/factual are flagged via wasAbstractRescue.
    */
   sensoryCue?: SensoryCue;
+
+  /**
+   * REQUIRED: The emotional state the guide deliberately creates at this stop.
+   * No two consecutive stops may share the same emotionalIntent.
+   * Influences wording, pacing, and SSML prosody.
+   */
+  emotionalIntent: EmotionalIntent;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care

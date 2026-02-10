@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -426,6 +426,12 @@ export interface PlannedStop {
    * Every stop must have one.  Stops without sensory language are flagged.
    */
   sensoryCue: SensoryCue;
+
+  /**
+   * REQUIRED: The emotional state the guide deliberately creates here.
+   * No two consecutive stops may share the same intent.
+   */
+  emotionalIntent: EmotionalIntent;
   
   // Timing
   durationMin: number;
@@ -1339,6 +1345,105 @@ function assignStoryThreadLinks(
           callbackToStopOrder: introStopIndex + 1, // 1-indexed
           connectionNote: `Callback to "${thread.label}" first seen at stop ${introStopIndex + 1} ("${refStop.exhibit.title}").`,
         });
+      }
+    }
+  }
+}
+
+// =============================================================================
+// EMOTIONAL INTENT ASSIGNMENT — Deliberate emotional modulation per stop
+// =============================================================================
+
+/**
+ * Map narrative role + content signals → preferred EmotionalIntent.
+ * The assignment ensures no two consecutive stops share the same intent.
+ */
+const ROLE_INTENT_AFFINITY: Record<NarrativeRole, EmotionalIntent[]> = {
+  "orientation":    ["curiosity", "awe", "intimacy"],
+  "foreshadowing":  ["tension", "curiosity", "humor"],
+  "deep-dive":      ["awe", "reflection", "intimacy"],
+  "contrast":       ["discomfort", "tension", "humor"],
+  "emotional-peak": ["awe", "discomfort", "tension"],
+  "synthesis":      ["reflection", "intimacy", "curiosity"],
+  "cooldown":       ["reflection", "intimacy", "humor"],
+};
+
+/**
+ * Content-based signals that can override the role-based affinity.
+ */
+const CONTENT_INTENT_SIGNALS: { pattern: RegExp; intent: EmotionalIntent }[] = [
+  { pattern: /\b(scandal|controversy|stolen|looted|colonialism|oppression|slavery|death)\b/i, intent: "discomfort" },
+  { pattern: /\b(tiny|miniature|letter|diary|personal|private|secret)\b/i, intent: "intimacy" },
+  { pattern: /\b(monumental|colossal|cathedral|palace|vast|panoram)\b/i, intent: "awe" },
+  { pattern: /\b(funny|absurd|ironic|satire|caricature|prank|wit)\b/i, intent: "humor" },
+  { pattern: /\b(unknown|mystery|puzzle|cipher|lost|vanish|disappear)\b/i, intent: "curiosity" },
+  { pattern: /\b(war|battle|siege|conquer|revolution|uprising|resist)\b/i, intent: "tension" },
+  { pattern: /\b(prayer|meditation|silence|eternal|memory|legacy|farewell)\b/i, intent: "reflection" },
+];
+
+/**
+ * Pick an EmotionalIntent for a stop, ensuring it differs from the previous stop's.
+ */
+function assignEmotionalIntent(
+  exhibit: ExhibitData,
+  narrativeRole: NarrativeRole,
+  previousIntent: EmotionalIntent | null,
+): EmotionalIntent {
+  const searchable = [
+    exhibit.description,
+    exhibit.significance,
+    exhibit.visualDetails,
+    exhibit.title,
+  ].filter(Boolean).join(" ");
+
+  // 1. Check content signals first
+  let contentMatch: EmotionalIntent | null = null;
+  for (const { pattern, intent } of CONTENT_INTENT_SIGNALS) {
+    if (pattern.test(searchable)) {
+      contentMatch = intent;
+      break;
+    }
+  }
+
+  // 2. Build a candidate list: content match first, then role affinity
+  const roleAffinity = ROLE_INTENT_AFFINITY[narrativeRole] || ["curiosity", "awe", "reflection"];
+  const candidates: EmotionalIntent[] = [];
+
+  if (contentMatch) candidates.push(contentMatch);
+  for (const r of roleAffinity) {
+    if (!candidates.includes(r)) candidates.push(r);
+  }
+  // Fill remaining intents as fallback
+  for (const intent of EMOTIONAL_INTENTS) {
+    if (!candidates.includes(intent)) candidates.push(intent);
+  }
+
+  // 3. Pick the first candidate that differs from the previous stop
+  for (const c of candidates) {
+    if (c !== previousIntent) return c;
+  }
+
+  // Absolute fallback (should never happen with 7 intents)
+  return candidates[0];
+}
+
+/**
+ * Repair consecutive-duplicate emotional intents in-place.
+ * If two adjacent stops share the same intent, swap the second to
+ * the best alternative from the role affinity list.
+ */
+function repairConsecutiveIntents(stops: PlannedStop[]): void {
+  for (let i = 1; i < stops.length; i++) {
+    if (stops[i].emotionalIntent === stops[i - 1].emotionalIntent) {
+      const prev = stops[i - 1].emotionalIntent;
+      const roleAffinity = ROLE_INTENT_AFFINITY[stops[i].narrativeRole] || [];
+      const next = i < stops.length - 1 ? stops[i + 1]?.emotionalIntent : null;
+
+      for (const candidate of [...roleAffinity, ...EMOTIONAL_INTENTS]) {
+        if (candidate !== prev && candidate !== next) {
+          stops[i].emotionalIntent = candidate;
+          break;
+        }
       }
     }
   }
@@ -4462,6 +4567,12 @@ export function planTour(
     // ── Sensory cue (ground narration in physical experience) ──────────
     const sensoryCue = generateSensoryCue(exhibit);
 
+    // ── Emotional intent (deliberate emotional modulation) ────────────
+    const prevIntent: EmotionalIntent | null = plannedStops.length > 0
+      ? plannedStops[plannedStops.length - 1].emotionalIntent
+      : null;
+    const emotionalIntent = assignEmotionalIntent(exhibit, assignedRole, prevIntent);
+
     // ── Curiosity setup (mystery / question / tension) ────────────────
     let curiositySetup: CuriositySetup | undefined;
     const curiosityCount = plannedStops.filter(s => s.curiositySetup).length;
@@ -4496,6 +4607,7 @@ export function planTour(
       storyThreadLinks: [],  // Assigned later by assignStoryThreadLinks()
       curiositySetup,
       sensoryCue,
+      emotionalIntent,
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -4662,6 +4774,32 @@ export function planTour(
         ? ` Abstract-rescued: stops [${sensoryValidation.abstractStops.join(", ")}].`
         : ""),
     );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // EMOTIONAL INTENT VALIDATION — No consecutive duplicates
+  // ═══════════════════════════════════════════════════════════════════════
+  const intentValidation = validateEmotionalIntents(
+    finalStops.map(s => s.emotionalIntent),
+  );
+  if (!intentValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Emotional intent validation failed — repairing:\n` +
+      intentValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+    repairConsecutiveIntents(finalStops);
+    const recheck = validateEmotionalIntents(finalStops.map(s => s.emotionalIntent));
+    if (recheck.valid) {
+      console.log(`[TourPlanner] Emotional intents repaired successfully.`);
+    } else {
+      console.warn(
+        `[TourPlanner] Emotional intents still have issues after repair:\n` +
+        recheck.errors.map(e => `  - ${e}`).join("\n"),
+      );
+    }
+  } else {
+    const intentSequence = finalStops.map(s => s.emotionalIntent).join(" → ");
+    console.log(`[TourPlanner] Emotional intents: ${intentSequence}`);
   }
 
   // ── Generate the orientation step ────────────────────────────────────
