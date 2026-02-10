@@ -21,7 +21,7 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside, AgencyMoment, RhythmProfile, GuidePresenceMoment, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, ExistentialContext, TemporalModulation, StopPersonalization, NegativeGuidance, GuideVulnerability, VisitorMirroring, TourActNumber, GuideMemoryReference, MicroStory, InflectionMoment, SpatialNarrative, AttentionReset, GuideConfidence, TemporalImmediacy, ImaginationPrompt } from "@/types/tour";
+import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside, AgencyMoment, RhythmProfile, GuidePresenceMoment, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, ExistentialContext, TemporalModulation, StopPersonalization, NegativeGuidance, GuideVulnerability, VisitorMirroring, TourActNumber, GuideMemoryReference, MicroStory, InflectionMoment, SpatialNarrative, AttentionReset, GuideConfidence, TemporalImmediacy, ImaginationPrompt, CognitiveLoadProfile } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { VisitorPathProfile } from "./path-personalization";
 import { scoreExhibitForProfile, compressPathForTimeBudget, isDeepStop } from "./path-personalization";
@@ -269,6 +269,11 @@ export interface NarrativeStop {
    * Optional imagination prompt — brief invitation to imagine.
    */
   imaginationPrompt?: ImaginationPrompt;
+
+  /**
+   * Cognitive load profile — concept density and prescribed adjustments.
+   */
+  cognitiveLoadProfile?: CognitiveLoadProfile;
 
   /**
    * Which act of the three-act structure this stop belongs to.

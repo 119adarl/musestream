@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain, UnresolvedThread, SpatialNarrative, SpatialCueKind, AttentionReset, GuideConfidence, ConfidenceLevel, TemporalImmediacy, ImmediacyAnchor, ImaginationPrompt, ImaginationKind } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments, validateUnresolvedThread, validateSpatialNarratives, SPATIAL_CUE_KINDS, validateAttentionResets, validateGuideConfidence, CONFIDENCE_LEVELS, validateTemporalImmediacy, IMMEDIACY_ANCHORS, validateImaginationPrompts, IMAGINATION_KINDS } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain, UnresolvedThread, SpatialNarrative, SpatialCueKind, AttentionReset, GuideConfidence, ConfidenceLevel, TemporalImmediacy, ImmediacyAnchor, ImaginationPrompt, ImaginationKind, CognitiveLoadProfile, CognitiveAdjustment } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments, validateUnresolvedThread, validateSpatialNarratives, SPATIAL_CUE_KINDS, validateAttentionResets, validateGuideConfidence, CONFIDENCE_LEVELS, validateTemporalImmediacy, IMMEDIACY_ANCHORS, validateImaginationPrompts, IMAGINATION_KINDS, validateCognitiveLoad, COGNITIVE_ADJUSTMENTS } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -642,6 +642,13 @@ export interface PlannedStop {
    * past scene, or human moment.  2–3 per tour, assigned post-loop.
    */
   imaginationPrompt?: ImaginationPrompt;
+
+  /**
+   * REQUIRED: Cognitive load profile — concept density score and
+   * prescribed adjustments.  Heavy stops get reduced terminology and
+   * increased metaphor usage.
+   */
+  cognitiveLoadProfile: CognitiveLoadProfile;
   
   // Timing
   durationMin: number;
@@ -4017,6 +4024,201 @@ function generateInflectionMoment(
     beforeReveal: fb.beforeReveal,
     afterReveal: fb.afterReveal,
     whyItMattered: fb.whyItMattered,
+  };
+}
+
+// =============================================================================
+// COGNITIVE LOAD PROFILE — Concept density regulation
+// =============================================================================
+
+/**
+ * Jargon / concept-heavy indicator words.  More matches = higher density.
+ */
+const CONCEPT_HEAVY_TERMS =
+  /\b(iconograph|allegory|dialectic|paradigm|juxtapos|chiaroscuro|sfumato|tenebrism|provenance|attribution|impasto|contrapposto|vanitas|memento mori|trompe l'oeil|pentiment|sinopia|grisaille|sotto in su|quadratura|symbolism|eschatolog|hermeneutic|semiot|ontolog|epistemolog|phenomenolog|post-?structur|deconstructi|liminal|hegemony|subaltern|discourse|commodity|reification|gestalt|praxis)\b/gi;
+
+/**
+ * Metaphor templates keyed by rough exhibit content.
+ * Each metaphor grounds abstract content in concrete experience.
+ */
+const METAPHOR_TEMPLATES: { pattern: RegExp; metaphors: string[] }[] = [
+  {
+    pattern: /technique|method|process|composition|palette/i,
+    metaphors: [
+      "Think of this technique like a conversation where both people talk at the same time — layered, not sequential.",
+      "Imagine building a house, but starting with the roof. That's what this artist did with colour.",
+      "It's like cooking without a recipe — every decision is a response to what just happened.",
+    ],
+  },
+  {
+    pattern: /power|authority|politic|empire|state/i,
+    metaphors: [
+      "Picture a chess game where the board keeps changing shape — that's the power dynamic here.",
+      "It's like a family argument that's been going on for centuries, with each generation adding a new grievance.",
+      "Think of this as a stage set — everything is arranged to make one person look inevitable.",
+    ],
+  },
+  {
+    pattern: /symbol|allegory|meaning|represent|signif/i,
+    metaphors: [
+      "Every detail here is a word in a language most of us have forgotten — but the grammar still works on us.",
+      "Think of this like a map where the landmarks are emotions, not places.",
+      "It's like reading a text message from someone who lived five centuries ago — the shorthand is different, but the feelings are the same.",
+    ],
+  },
+  {
+    pattern: /perspective|space|depth|dimension|vanishing/i,
+    metaphors: [
+      "Imagine looking through a window that bends light — that's what this painter did with your eyes.",
+      "It's like a magic trick: the flat surface disappears and your brain insists there's a room behind the paint.",
+      "Think of it as a stage set where the walls aren't real, but your sense of distance is.",
+    ],
+  },
+  {
+    pattern: /light|colour|color|shadow|tone|luminous/i,
+    metaphors: [
+      "The light here works like a spotlight in a theatre — it tells you where to look and how to feel.",
+      "Think of the colours as music: some are loud, some are quiet, and the painting is the whole song.",
+      "It's like adjusting the brightness on a screen — small changes shift everything.",
+    ],
+  },
+];
+
+const METAPHOR_FALLBACKS: string[] = [
+  "Think of this the way you'd think of a song you can't get out of your head — it works on you before you understand why.",
+  "It's like a handshake across centuries — you don't need to speak the same language to feel the grip.",
+  "Imagine being in a conversation where you understand the tone perfectly, even though you only catch half the words.",
+  "Think of this as a letter that was never meant to be read by you — but it speaks to you anyway.",
+];
+
+/**
+ * Density reason templates by level.
+ */
+const DENSITY_REASONS: Record<number, string[]> = {
+  1: [
+    "Primarily visual content; minimal conceptual scaffolding needed.",
+    "This stop is experiential — the object speaks through presence, not explanation.",
+  ],
+  2: [
+    "Light contextual framing; one or two concepts but nothing stacked.",
+    "Moderate factual content with straightforward vocabulary.",
+  ],
+  3: [
+    "Several interlocking ideas require careful framing to avoid overload.",
+    "Historical context plus interpretive layer — needs a grounding metaphor.",
+  ],
+  4: [
+    "Dense interpretive content with specialised vocabulary — must simplify.",
+    "Multiple abstract concepts stacked; terminology reduction is essential.",
+  ],
+  5: [
+    "Extremely concept-heavy — overlapping scholarly debates and technical terms.",
+    "Maximum cognitive load; every adjustment must be applied to keep the visitor engaged.",
+  ],
+};
+
+/**
+ * Compute concept density (1–5) for a stop.
+ *
+ * Factors:
+ *   - Number of jargon/concept-heavy terms in exhibit text
+ *   - Narrative role (deep-dive = +1, orientation = –1)
+ *   - Rhythm profile (immersive = +1, quick-hit = –1)
+ *   - Emotional intent (reflection/tension = +1, humor = –1)
+ *   - Presence of micro story / inflection moment (each +0.5)
+ */
+function computeConceptDensity(stop: PlannedStop): number {
+  const text = [
+    stop.exhibit.description || "",
+    stop.exhibit.significance || "",
+    stop.exhibit.visualDetails || "",
+    stop.exhibit.period || "",
+  ].join(" ");
+
+  // Count jargon matches
+  const matches = text.match(CONCEPT_HEAVY_TERMS);
+  const jargonCount = matches ? matches.length : 0;
+
+  let density = 1; // base
+
+  // Jargon contribution
+  if (jargonCount >= 5) density += 2;
+  else if (jargonCount >= 3) density += 1.5;
+  else if (jargonCount >= 1) density += 0.5;
+
+  // Narrative role
+  if (stop.narrativeRole === "deep-dive") density += 1;
+  if (stop.narrativeRole === "contrast") density += 0.5;
+  if (stop.narrativeRole === "orientation") density -= 0.5;
+  if (stop.narrativeRole === "cooldown") density -= 0.5;
+
+  // Rhythm profile
+  if (stop.rhythmProfile === "immersive") density += 0.5;
+  if (stop.rhythmProfile === "quick-hit") density -= 0.5;
+
+  // Emotional intent
+  if (stop.emotionalIntent === "reflection" || stop.emotionalIntent === "tension") density += 0.5;
+  if (stop.emotionalIntent === "humor") density -= 0.5;
+
+  // Optional features adding complexity
+  if (stop.microStory) density += 0.5;
+  if (stop.inflectionMoment) density += 0.5;
+
+  return Math.max(1, Math.min(5, Math.round(density)));
+}
+
+/**
+ * Generate a CognitiveLoadProfile for a stop.
+ */
+function generateCognitiveLoadProfile(
+  stop: PlannedStop,
+  stopIndex: number,
+): CognitiveLoadProfile {
+  const density = computeConceptDensity(stop);
+
+  // Determine adjustments
+  const adjustments: CognitiveAdjustment[] = [];
+  if (density >= 4) {
+    adjustments.push("reduce-terminology", "increase-metaphor");
+  }
+  if (density >= 3) {
+    adjustments.push("shorten-sentences");
+  }
+  if (density >= 4) {
+    adjustments.push("slow-pacing");
+  }
+  if (density >= 3 && !adjustments.includes("increase-metaphor")) {
+    adjustments.push("increase-metaphor");
+  }
+  if (density >= 2 && stop.rhythmProfile === "immersive") {
+    if (!adjustments.includes("add-visual-anchor")) adjustments.push("add-visual-anchor");
+  }
+
+  // Metaphor suggestion (required for density ≥ 3)
+  let metaphorSuggestion: string | undefined;
+  if (density >= 3) {
+    const text = [
+      stop.exhibit.description || "",
+      stop.exhibit.significance || "",
+      stop.exhibit.title || "",
+    ].join(" ");
+    const match = METAPHOR_TEMPLATES.find(t => t.pattern.test(text));
+    if (match) {
+      metaphorSuggestion = match.metaphors[stopIndex % match.metaphors.length];
+    } else {
+      metaphorSuggestion = METAPHOR_FALLBACKS[stopIndex % METAPHOR_FALLBACKS.length];
+    }
+  }
+
+  // Density reason
+  const reasonPool = DENSITY_REASONS[density] || DENSITY_REASONS[3];
+  const densityReason = reasonPool[stopIndex % reasonPool.length];
+
+  return {
+    conceptDensity: density,
+    adjustments,
+    metaphorSuggestion,
+    densityReason,
   };
 }
 
@@ -10553,6 +10755,31 @@ export function planTour(
       .join("; ");
     console.log(
       `[TourPlanner] Imagination prompts: ${imagCount} invitations. ${imagSummary}`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP ASSIGNMENT + VALIDATION: Cognitive load profiles (every stop)
+  // ═══════════════════════════════════════════════════════════════════════
+  for (let i = 0; i < finalStops.length; i++) {
+    finalStops[i].cognitiveLoadProfile = generateCognitiveLoadProfile(finalStops[i], i);
+  }
+
+  const cogLoadValidation = validateCognitiveLoad(
+    finalStops.map(s => s.cognitiveLoadProfile),
+  );
+  if (!cogLoadValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Cognitive load validation:\n` +
+      cogLoadValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const densities = finalStops.map(s => s.cognitiveLoadProfile.conceptDensity);
+    const avg = (densities.reduce((a, b) => a + b, 0) / densities.length).toFixed(1);
+    const heavy = densities.filter(d => d >= 4).length;
+    console.log(
+      `[TourPlanner] Cognitive load: avg density ${avg}/5, ` +
+      `${heavy} heavy stop(s) with adjustments.`,
     );
   }
 

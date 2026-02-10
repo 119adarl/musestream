@@ -28,7 +28,7 @@ import {
   MoveRight,
   CornerDownRight,
   CornerDownLeft,
-  Stairs,
+  ArrowUpDown,
   MapPin,
   Navigation,
   Clock,
@@ -61,7 +61,7 @@ function StepIcon({ step }: { step: NavigationStep }) {
     case "start":
       return <MapPin className={cn(iconClass, "text-[var(--terracotta)]")} />;
     case "stairs":
-      return <Stairs className={cn(iconClass, "text-blue-500")} />;
+      return <ArrowUpDown className={cn(iconClass, "text-blue-500")} />;
     case "elevator":
       return <Layers className={cn(iconClass, "text-blue-500")} />;
     case "arrive":
@@ -310,7 +310,7 @@ export function NavigationCard({
           <div className="flex items-center gap-2">
             {sequence.crossesFloors && (
               <span className="inline-flex items-center gap-1 text-xs text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
-                <Stairs className="w-3 h-3" />
+                <ArrowUpDown className="w-3 h-3" />
                 {sequence.toFloor}
               </span>
             )}

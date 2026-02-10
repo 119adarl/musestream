@@ -1005,6 +1005,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           guideConfidence: (narrativeStop as any).guideConfidence ?? { confidenceLevel: "measured" as const, toneMarker: "thoughtful pacing, slight pauses", calibrationReason: "Default measured confidence — balanced authority." },
           temporalImmediacy: (narrativeStop as any).temporalImmediacy,
           imaginationPrompt: (narrativeStop as any).imaginationPrompt,
+          cognitiveLoadProfile: (narrativeStop as any).cognitiveLoadProfile ?? { conceptDensity: 2, adjustments: [], densityReason: "Default light cognitive load — mostly visual content." },
           spatialNarrative: (narrativeStop as any).spatialNarrative ?? {
             cues: ["threshold" as const],
             spokenIntegration: "Every room tells its own version of the story.",
@@ -1085,6 +1086,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             tourAct: 1 as const,
             spatialNarrative: { cues: ["threshold" as const], spokenIntegration: "Every room tells its own version of the story.", narrativePurpose: "Default spatial awareness — space always participates." },
             guideConfidence: { confidenceLevel: "measured" as const, toneMarker: "thoughtful pacing, slight pauses", calibrationReason: "Default measured confidence — balanced authority." },
+            cognitiveLoadProfile: { conceptDensity: 2, adjustments: [], densityReason: "Default light cognitive load — mostly visual content." },
             shortSpokenText: spokenContent.shortSpoken,
             walkingInstruction: spokenContent.transitionSpoken,
             arrivalSpoken: spokenContent.arrivalSpoken,

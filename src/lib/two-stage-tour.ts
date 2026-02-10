@@ -358,6 +358,13 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Imagination prompt — brief invitational prompt
       imaginationPrompt: stop.imaginationPrompt,
 
+      // Cognitive load profile — concept density regulation
+      cognitiveLoadProfile: stop.cognitiveLoadProfile ?? {
+        conceptDensity: 2,
+        adjustments: [],
+        densityReason: "Default moderate density — no specific regulation applied.",
+      },
+
       // Guide confidence — calibrated certainty per stop
       guideConfidence: stop.guideConfidence ?? {
         confidenceLevel: "measured" as const,

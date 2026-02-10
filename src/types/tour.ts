@@ -2035,6 +2035,158 @@ export function validatePostVisitContinuity(
 }
 
 // =============================================================================
+// COGNITIVE LOAD PROFILE — Concept density regulation
+// =============================================================================
+
+/**
+ * How concept-heavy a stop is, and what adjustments are prescribed.
+ *
+ * When concept density is high the guide must reduce terminology and
+ * increase metaphor usage.  This field is REQUIRED on every stop so
+ * the voice engine / runtime can apply the prescribed adjustments.
+ *
+ * Rules:
+ *   - Every stop MUST have a cognitiveLoadProfile.
+ *   - conceptDensity is 1–5 (1 = very light, 5 = very heavy).
+ *   - When conceptDensity ≥ 4, adjustments MUST include "reduce-terminology"
+ *     and "increase-metaphor".
+ *   - The tour must not have > 2 consecutive stops at density ≥ 4
+ *     (visitor fatigue).
+ *   - metaphorSuggestion is mandatory when density ≥ 3 — a concrete
+ *     metaphor or analogy to ground the abstract content.
+ */
+
+export type CognitiveAdjustment =
+  | "reduce-terminology"   // Swap jargon for everyday words
+  | "increase-metaphor"    // Add concrete analogies
+  | "shorten-sentences"    // Break complex syntax into simple clauses
+  | "add-visual-anchor"    // Point the visitor's eyes at something concrete
+  | "slow-pacing";         // Let ideas land before the next one arrives
+
+export const COGNITIVE_ADJUSTMENTS: readonly CognitiveAdjustment[] = [
+  "reduce-terminology", "increase-metaphor", "shorten-sentences",
+  "add-visual-anchor", "slow-pacing",
+] as const;
+
+export interface CognitiveLoadProfile {
+  /**
+   * Concept density score: 1 (very light, mostly visual) through
+   * 5 (very heavy, multiple abstract concepts stacked).
+   */
+  conceptDensity: number;
+
+  /**
+   * Which adjustments the guide / voice engine should apply.
+   * At density ≥ 4, MUST include "reduce-terminology" and "increase-metaphor".
+   */
+  adjustments: CognitiveAdjustment[];
+
+  /**
+   * A concrete metaphor or analogy to ground abstract content.
+   * Required when conceptDensity ≥ 3.  ≥ 15 chars.
+   *
+   * Example: "Think of this technique like a conversation where
+   * both people talk at the same time."
+   */
+  metaphorSuggestion?: string;
+
+  /**
+   * Internal reasoning: what makes this stop concept-heavy (or light).
+   * Not visitor-facing.  ≥ 10 chars.
+   */
+  densityReason: string;
+}
+
+/**
+ * Validate cognitive load profiles across all stops.
+ *
+ * Checks:
+ *   1. Every stop has a profile.
+ *   2. conceptDensity in [1, 5].
+ *   3. At density ≥ 4, adjustments include reduce-terminology + increase-metaphor.
+ *   4. At density ≥ 3, metaphorSuggestion exists and ≥ 15 chars.
+ *   5. densityReason ≥ 10 chars.
+ *   6. No more than 2 consecutive stops at density ≥ 4.
+ *   7. All adjustments are valid values.
+ */
+export function validateCognitiveLoad(
+  profiles: (CognitiveLoadProfile | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  let consecutiveHeavy = 0;
+
+  for (let i = 0; i < profiles.length; i++) {
+    const cl = profiles[i];
+    const label = `Stop ${i + 1}`;
+
+    // 1.
+    if (!cl) {
+      errors.push(`${label}: missing cognitiveLoadProfile.`);
+      consecutiveHeavy = 0;
+      continue;
+    }
+
+    // 2.
+    if (cl.conceptDensity < 1 || cl.conceptDensity > 5 || !Number.isInteger(cl.conceptDensity)) {
+      errors.push(`${label}: conceptDensity must be an integer 1–5 (got ${cl.conceptDensity}).`);
+    }
+
+    // 7. Valid adjustments
+    for (const adj of cl.adjustments) {
+      if (!COGNITIVE_ADJUSTMENTS.includes(adj)) {
+        errors.push(`${label}: invalid adjustment "${adj}".`);
+      }
+    }
+
+    // 3.
+    if (cl.conceptDensity >= 4) {
+      if (!cl.adjustments.includes("reduce-terminology")) {
+        errors.push(
+          `${label}: conceptDensity is ${cl.conceptDensity} but adjustments lack ` +
+          `"reduce-terminology". Heavy stops must simplify language.`,
+        );
+      }
+      if (!cl.adjustments.includes("increase-metaphor")) {
+        errors.push(
+          `${label}: conceptDensity is ${cl.conceptDensity} but adjustments lack ` +
+          `"increase-metaphor". Heavy stops need concrete analogies.`,
+        );
+      }
+    }
+
+    // 4.
+    if (cl.conceptDensity >= 3) {
+      if (!cl.metaphorSuggestion || cl.metaphorSuggestion.trim().length < 15) {
+        errors.push(
+          `${label}: conceptDensity is ${cl.conceptDensity} but metaphorSuggestion ` +
+          `is missing or too short (need ≥ 15 chars). Dense content needs a grounding metaphor.`,
+        );
+      }
+    }
+
+    // 5.
+    if (!cl.densityReason || cl.densityReason.trim().length < 10) {
+      errors.push(`${label}: densityReason too short (need ≥ 10 chars).`);
+    }
+
+    // 6. Consecutive heavy tracking
+    if (cl.conceptDensity >= 4) {
+      consecutiveHeavy++;
+      if (consecutiveHeavy > 2) {
+        errors.push(
+          `${label}: 3+ consecutive stops at conceptDensity ≥ 4. ` +
+          `Visitor fatigue — interleave lighter stops.`,
+        );
+      }
+    } else {
+      consecutiveHeavy = 0;
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // IMAGINATION PROMPT — Brief invitations to imagine
 // =============================================================================
 
@@ -4034,6 +4186,13 @@ export interface VisitPlanStop {
    */
   imaginationPrompt?: ImaginationPrompt;
 
+  /**
+   * REQUIRED: Cognitive load profile — concept density score and
+   * prescribed adjustments.  When density is high the guide reduces
+   * terminology and increases metaphor usage.
+   */
+  cognitiveLoadProfile: CognitiveLoadProfile;
+
   /** 
    * REQUIRED: Rich narrative content that makes visitors care
    * If any field is missing or generic, the stop is invalid
@@ -4655,6 +4814,16 @@ export function validateVisitPlan(plan: VisitPlan): TourValidation {
   if (!imagValidation.valid) {
     tourLevelIssues.push(
       ...imagValidation.errors.map(e => `[ImaginationPrompt] ${e}`),
+    );
+  }
+
+  // Validate cognitive load profiles (every stop, density regulation)
+  const cogLoadValidation = validateCognitiveLoad(
+    plan.stops.map(s => s.cognitiveLoadProfile),
+  );
+  if (!cogLoadValidation.valid) {
+    tourLevelIssues.push(
+      ...cogLoadValidation.errors.map(e => `[CognitiveLoad] ${e}`),
     );
   }
   
