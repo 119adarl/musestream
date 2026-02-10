@@ -21,7 +21,7 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside, AgencyMoment, RhythmProfile, GuidePresenceMoment, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, ExistentialContext, TemporalModulation, StopPersonalization, NegativeGuidance, GuideVulnerability, VisitorMirroring, TourActNumber, GuideMemoryReference, MicroStory, InflectionMoment, SpatialNarrative, AttentionReset, GuideConfidence, TemporalImmediacy } from "@/types/tour";
+import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside, AgencyMoment, RhythmProfile, GuidePresenceMoment, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, ExistentialContext, TemporalModulation, StopPersonalization, NegativeGuidance, GuideVulnerability, VisitorMirroring, TourActNumber, GuideMemoryReference, MicroStory, InflectionMoment, SpatialNarrative, AttentionReset, GuideConfidence, TemporalImmediacy, ImaginationPrompt } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { VisitorPathProfile } from "./path-personalization";
 import { scoreExhibitForProfile, compressPathForTimeBudget, isDeepStop } from "./path-personalization";
@@ -264,6 +264,11 @@ export interface NarrativeStop {
    * Optional present-moment framing connecting exhibit, now, and visitor.
    */
   temporalImmediacy?: TemporalImmediacy;
+
+  /**
+   * Optional imagination prompt — brief invitation to imagine.
+   */
+  imaginationPrompt?: ImaginationPrompt;
 
   /**
    * Which act of the three-act structure this stop belongs to.

@@ -355,6 +355,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Temporal immediacy — present-moment framing
       temporalImmediacy: stop.temporalImmediacy,
 
+      // Imagination prompt — brief invitational prompt
+      imaginationPrompt: stop.imaginationPrompt,
+
       // Guide confidence — calibrated certainty per stop
       guideConfidence: stop.guideConfidence ?? {
         confidenceLevel: "measured" as const,

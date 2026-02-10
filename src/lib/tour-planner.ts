@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain, UnresolvedThread, SpatialNarrative, SpatialCueKind, AttentionReset, GuideConfidence, ConfidenceLevel, TemporalImmediacy, ImmediacyAnchor } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments, validateUnresolvedThread, validateSpatialNarratives, SPATIAL_CUE_KINDS, validateAttentionResets, validateGuideConfidence, CONFIDENCE_LEVELS, validateTemporalImmediacy, IMMEDIACY_ANCHORS } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain, UnresolvedThread, SpatialNarrative, SpatialCueKind, AttentionReset, GuideConfidence, ConfidenceLevel, TemporalImmediacy, ImmediacyAnchor, ImaginationPrompt, ImaginationKind } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments, validateUnresolvedThread, validateSpatialNarratives, SPATIAL_CUE_KINDS, validateAttentionResets, validateGuideConfidence, CONFIDENCE_LEVELS, validateTemporalImmediacy, IMMEDIACY_ANCHORS, validateImaginationPrompts, IMAGINATION_KINDS } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -636,6 +636,12 @@ export interface PlannedStop {
    * time, and the visitor's presence right now.  ≥ 1 per tour, assigned post-loop.
    */
   temporalImmediacy?: TemporalImmediacy;
+
+  /**
+   * Optional imagination prompt — brief invitation to imagine a sound,
+   * past scene, or human moment.  2–3 per tour, assigned post-loop.
+   */
+  imaginationPrompt?: ImaginationPrompt;
   
   // Timing
   durationMin: number;
@@ -4012,6 +4018,276 @@ function generateInflectionMoment(
     afterReveal: fb.afterReveal,
     whyItMattered: fb.whyItMattered,
   };
+}
+
+// =============================================================================
+// IMAGINATION PROMPTS — Brief invitations to imagine
+// =============================================================================
+
+/**
+ * Content-aware prompt templates keyed by exhibit content.
+ * Each entry carries a kind and prompt options.
+ */
+const IMAGINATION_TEMPLATES: { pattern: RegExp; kind: ImaginationKind; prompts: string[] }[] = [
+  // Sound prompts
+  {
+    pattern: /battle|war|soldier|sword|cannon|siege/i,
+    kind: "sound",
+    prompts: [
+      "Imagine the sound that filled this scene — steel, shouting, the ground shaking.",
+      "For a moment, hear the noise this painting silences.",
+      "Listen — imagine what this silence replaced.",
+    ],
+  },
+  {
+    pattern: /music|instrument|concert|violin|piano|organ|choir|sing/i,
+    kind: "sound",
+    prompts: [
+      "Imagine the music that filled the room this captures.",
+      "For a moment, hear what this painting is trying to play.",
+      "Listen — the sound this image makes is still here if you let it.",
+    ],
+  },
+  {
+    pattern: /market|crowd|street|festival|feast|celebration/i,
+    kind: "sound",
+    prompts: [
+      "Imagine the noise — voices, laughter, bargaining, life.",
+      "For a moment, hear the crowd this scene holds still.",
+      "Picture the sound: dozens of conversations layered on top of each other.",
+    ],
+  },
+  {
+    pattern: /landscape|sea|ocean|river|storm|rain|wind|forest|garden/i,
+    kind: "sound",
+    prompts: [
+      "Imagine the sound of this place — water, wind, birdsong, silence.",
+      "For a moment, hear what the painter heard standing here.",
+      "Listen — imagine the wind moving through this scene.",
+    ],
+  },
+  // Past-scene prompts
+  {
+    pattern: /portrait|face|person|figure|man|woman|child|family/i,
+    kind: "past-scene",
+    prompts: [
+      "Picture the moment just before this — someone arranging their collar, taking a breath.",
+      "Imagine walking into the room where this person sat. What does it smell like?",
+      "For a moment, picture the life that continued after the sitting ended.",
+    ],
+  },
+  {
+    pattern: /ruin|ancient|temple|tomb|archaeological|fragment/i,
+    kind: "past-scene",
+    prompts: [
+      "Picture this when it was whole — painted, crowded, alive.",
+      "Imagine the last person who saw this intact. What were they thinking?",
+      "For a moment, see the building this fragment belonged to — complete, sunlit, used.",
+    ],
+  },
+  {
+    pattern: /studio|artist|workshop|palette|easel|sketch/i,
+    kind: "past-scene",
+    prompts: [
+      "Picture the studio — the mess, the light, the smell of turpentine.",
+      "Imagine the artist stepping back from this, squinting, deciding it was done.",
+      "For a moment, see the hand that made this, pausing mid-stroke.",
+    ],
+  },
+  // Human-moment prompts
+  {
+    pattern: /sacred|prayer|church|altar|devotion|faith|worship/i,
+    kind: "human-moment",
+    prompts: [
+      "Feel what it was like to kneel before this — not as art, but as faith.",
+      "Imagine the moment someone looked at this and believed it could save them.",
+      "For a moment, feel the weight of prayer this object carried.",
+    ],
+  },
+  {
+    pattern: /death|mourning|grief|loss|farewell|memorial/i,
+    kind: "human-moment",
+    prompts: [
+      "Feel what it was like to stand here in grief, looking for comfort in beauty.",
+      "Imagine the person who commissioned this — what loss drove them here.",
+      "For a moment, feel the silence that surrounded this when it mattered most.",
+    ],
+  },
+  {
+    pattern: /love|marriage|wedding|couple|embrace|kiss/i,
+    kind: "human-moment",
+    prompts: [
+      "Feel the tenderness this captures — real people, a real moment.",
+      "Imagine the warmth between these two. It existed once, exactly like this.",
+      "For a moment, feel what it was like to be held the way this painting holds its subjects.",
+    ],
+  },
+];
+
+const IMAGINATION_FALLBACKS: { kind: ImaginationKind; prompts: string[] }[] = [
+  {
+    kind: "sound",
+    prompts: [
+      "Imagine the sound this room held when this was first displayed.",
+      "For a moment, hear the silence between the artist's brushstrokes.",
+      "Listen — picture the quiet footsteps of someone seeing this for the first time.",
+    ],
+  },
+  {
+    kind: "past-scene",
+    prompts: [
+      "Picture the moment this left the artist's hands for the last time.",
+      "Imagine the room this was made for — the light, the walls, the audience.",
+      "For a moment, see the journey this object took to end up here, in front of you.",
+    ],
+  },
+  {
+    kind: "human-moment",
+    prompts: [
+      "Feel what it was like to make something this beautiful with only your hands.",
+      "Imagine the pride — or doubt — the maker felt standing where you're standing now.",
+      "For a moment, feel the human intention behind every choice in this object.",
+    ],
+  },
+];
+
+/**
+ * Select which stops should receive an imagination prompt.
+ *
+ * Strategy:
+ *   - Score each stop by content-match richness, narrative role
+ *     (deep-dive, contrast, emotional-peak preferred), emotional
+ *     intent (awe, intimacy, reflection preferred), and act position.
+ *   - Pick 2–3 stops, ensuring no consecutive.
+ *   - Rotate kinds so the tour uses at least 2 distinct kinds.
+ *   - Avoid stops already carrying attention resets (don't overload
+ *     breathing-room stops).
+ */
+function selectImaginationSlots(
+  stops: PlannedStop[],
+): { idx: number; kind: ImaginationKind }[] {
+  if (stops.length < 3) return [];
+
+  const candidates: { idx: number; score: number; matchedKind: ImaginationKind | null }[] = [];
+
+  for (let i = 0; i < stops.length; i++) {
+    const s = stops[i];
+    const text = [
+      s.exhibit.title || "",
+      s.exhibit.description || "",
+      s.exhibit.significance || "",
+      s.exhibit.medium || "",
+      s.exhibit.objectType || "",
+      s.exhibit.culture || "",
+    ].join(" ");
+
+    let score = 0;
+    let matchedKind: ImaginationKind | null = null;
+
+    // Template match
+    const match = IMAGINATION_TEMPLATES.find(t => t.pattern.test(text));
+    if (match) {
+      score += 3;
+      matchedKind = match.kind;
+    }
+
+    // Role bonus
+    if (s.narrativeRole === "deep-dive" || s.narrativeRole === "emotional-peak") score += 2;
+    if (s.narrativeRole === "contrast") score += 1;
+
+    // Emotional intent bonus
+    if (s.emotionalIntent === "awe" || s.emotionalIntent === "intimacy") score += 2;
+    if (s.emotionalIntent === "reflection") score += 1;
+
+    // Penalty: attention reset stops shouldn't also prompt imagination
+    if (s.attentionReset) score -= 3;
+
+    // Penalty: first and last stops (orientation/cooldown)
+    if (i === 0 || i === stops.length - 1) score -= 2;
+
+    candidates.push({ idx: i, score, matchedKind });
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+
+  // Pick 2–3, no consecutive, rotate kinds
+  const selected: { idx: number; kind: ImaginationKind }[] = [];
+  const usedIndices = new Set<number>();
+  const kindsUsed = new Set<ImaginationKind>();
+  const targetCount = stops.length >= 6 ? 3 : 2;
+
+  for (const c of candidates) {
+    if (selected.length >= targetCount) break;
+    if (usedIndices.has(c.idx - 1) || usedIndices.has(c.idx + 1)) continue;
+
+    // Determine kind — prefer matched, else rotate to unused kind
+    let kind = c.matchedKind;
+    if (!kind || kindsUsed.size < 2) {
+      // Try to diversify
+      const unused = IMAGINATION_KINDS.filter(k => !kindsUsed.has(k));
+      if (unused.length > 0 && (kindsUsed.has(kind!) || !kind)) {
+        kind = unused[c.idx % unused.length];
+      }
+    }
+    if (!kind) kind = IMAGINATION_KINDS[c.idx % IMAGINATION_KINDS.length];
+
+    selected.push({ idx: c.idx, kind });
+    usedIndices.add(c.idx);
+    kindsUsed.add(kind);
+  }
+
+  return selected;
+}
+
+/**
+ * Generate an ImaginationPrompt for a stop.
+ */
+function generateImaginationPrompt(
+  exhibit: ExhibitData,
+  stopIndex: number,
+  kind: ImaginationKind,
+): ImaginationPrompt {
+  const text = [
+    exhibit.title || "",
+    exhibit.description || "",
+    exhibit.significance || "",
+    exhibit.medium || "",
+    exhibit.objectType || "",
+  ].join(" ");
+
+  // Try content-aware template for the given kind
+  const match = IMAGINATION_TEMPLATES.find(t => t.pattern.test(text) && t.kind === kind);
+  let spokenPrompt: string;
+
+  if (match) {
+    spokenPrompt = match.prompts[stopIndex % match.prompts.length];
+  } else {
+    const fb = IMAGINATION_FALLBACKS.find(f => f.kind === kind)!;
+    spokenPrompt = fb.prompts[stopIndex % fb.prompts.length];
+  }
+
+  // Narrative connection
+  const CONNECTION_TEMPLATES: Record<ImaginationKind, string[]> = {
+    sound: [
+      "Sound completes the scene the eye alone cannot — it adds dimension to a flat image.",
+      "Imagining sound activates a different part of attention, deepening the visitor's engagement.",
+      "The absent sound is part of the story this object tells — inviting it back makes the narrative whole.",
+    ],
+    "past-scene": [
+      "Picturing the original context transforms the object from artefact to lived experience.",
+      "The past scene gives the visitor ownership of the narrative — they build the world around the object.",
+      "Imagining the scene before or after this moment extends the story beyond the frame.",
+    ],
+    "human-moment": [
+      "Feeling the human moment behind the object creates empathy that facts alone cannot.",
+      "The human moment collapses the distance between then and now — the visitor becomes a witness.",
+      "Imagining the maker or subject as a person, not a name, makes the art personal.",
+    ],
+  };
+
+  const narrativeConnection = CONNECTION_TEMPLATES[kind][stopIndex % CONNECTION_TEMPLATES[kind].length];
+
+  return { kind, spokenPrompt, narrativeConnection };
 }
 
 // =============================================================================
@@ -10246,6 +10522,37 @@ export function planTour(
       .join("; ");
     console.log(
       `[TourPlanner] Temporal immediacy: ${imCount} present-moment framing(s). ${imSummary}`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP ASSIGNMENT + VALIDATION: Imagination prompts (2–3 per tour)
+  // ═══════════════════════════════════════════════════════════════════════
+  const imagSlots = selectImaginationSlots(finalStops);
+  for (const { idx, kind } of imagSlots) {
+    finalStops[idx].imaginationPrompt = generateImaginationPrompt(
+      finalStops[idx].exhibit, idx, kind,
+    );
+  }
+
+  const imagValidation = validateImaginationPrompts(
+    finalStops.map(s => s.imaginationPrompt),
+  );
+  if (!imagValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Imagination prompt validation:\n` +
+      imagValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const imagCount = finalStops.filter(s => s.imaginationPrompt).length;
+    const imagSummary = finalStops
+      .map((s, i) => s.imaginationPrompt
+        ? `stop ${i + 1} (${s.imaginationPrompt.kind})`
+        : null)
+      .filter(Boolean)
+      .join("; ");
+    console.log(
+      `[TourPlanner] Imagination prompts: ${imagCount} invitations. ${imagSummary}`,
     );
   }
 

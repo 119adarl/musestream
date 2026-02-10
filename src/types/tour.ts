@@ -2035,6 +2035,141 @@ export function validatePostVisitContinuity(
 }
 
 // =============================================================================
+// IMAGINATION PROMPT — Brief invitations to imagine
+// =============================================================================
+
+/**
+ * What kind of imagining the visitor is invited to do.
+ *
+ *   "sound"        — imagine a sound connected to the scene
+ *   "past-scene"   — picture the moment the object captures or preceded
+ *   "human-moment" — feel what a person in the work experienced
+ */
+export type ImaginationKind = "sound" | "past-scene" | "human-moment";
+
+export const IMAGINATION_KINDS: readonly ImaginationKind[] = [
+  "sound", "past-scene", "human-moment",
+] as const;
+
+/**
+ * A brief, optional invitation for the visitor to imagine something
+ * connected to the exhibit.
+ *
+ * Rules:
+ *   - 2–3 stops per tour may carry one.
+ *   - spokenPrompt must be short (≤ 2 sentences, ≤ 120 chars).
+ *   - Must feel invitational, never mandatory ("Imagine…", "Picture…",
+ *     "What would it sound like if…").
+ *   - No consecutive imagination prompts.
+ */
+export interface ImaginationPrompt {
+  /** What the visitor is asked to imagine. */
+  kind: ImaginationKind;
+
+  /**
+   * The spoken invitation.  Must be brief (≤ 120 chars) and
+   * invitational — the visitor can choose to engage or not.
+   * ≥ 15 chars.
+   *
+   * Examples:
+   *   "Imagine the sound of hammers on stone echoing through this hall."
+   *   "Picture the room this hung in — small, candlelit, private."
+   *   "For a moment, feel what it was like to sit for this portrait."
+   */
+  spokenPrompt: string;
+
+  /**
+   * How this imagined element connects to the exhibit's story.
+   * Internal reasoning, not visitor-facing.  ≥ 10 chars.
+   */
+  narrativeConnection: string;
+}
+
+/**
+ * Validate imagination prompts across all stops.
+ *
+ * Checks:
+ *   1. 2–3 prompts per tour (for tours ≥ 5 stops).
+ *   2. Each has a valid kind.
+ *   3. spokenPrompt is 15–120 chars.
+ *   4. narrativeConnection ≥ 10 chars.
+ *   5. No two consecutive stops carry a prompt.
+ *   6. spokenPrompt uses invitational language.
+ */
+export function validateImaginationPrompts(
+  prompts: (ImaginationPrompt | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const indices: number[] = [];
+
+  const INVITATIONAL =
+    /\b(imagine|picture|feel|hear|listen|think of|what if|what would|close your eyes|for a moment)\b/i;
+
+  for (let i = 0; i < prompts.length; i++) {
+    const ip = prompts[i];
+    if (!ip) continue;
+    indices.push(i);
+    const label = `Stop ${i + 1}`;
+
+    // 2. Valid kind
+    if (!IMAGINATION_KINDS.includes(ip.kind)) {
+      errors.push(`${label}: invalid imagination kind "${ip.kind}".`);
+    }
+
+    // 3. spokenPrompt length
+    const len = ip.spokenPrompt?.trim().length ?? 0;
+    if (len < 15) {
+      errors.push(`${label}: spokenPrompt too short (need ≥ 15 chars).`);
+    } else if (len > 120) {
+      errors.push(
+        `${label}: spokenPrompt too long (${len} chars, max 120). ` +
+        `Imagination prompts must be brief.`,
+      );
+    }
+
+    // 6. Invitational language
+    if (ip.spokenPrompt && !INVITATIONAL.test(ip.spokenPrompt)) {
+      errors.push(
+        `${label}: spokenPrompt lacks invitational language. ` +
+        `Use "Imagine…", "Picture…", "Feel…", or similar.`,
+      );
+    }
+
+    // 4. narrativeConnection
+    if (!ip.narrativeConnection || ip.narrativeConnection.trim().length < 10) {
+      errors.push(`${label}: narrativeConnection too short (need ≥ 10 chars).`);
+    }
+  }
+
+  // 1. Count (for tours ≥ 5 stops)
+  if (prompts.length >= 5) {
+    if (indices.length < 2) {
+      errors.push(
+        `Tour has ${indices.length} imagination prompt(s) (need 2–3). ` +
+        `Visitors benefit from brief imaginative invitations.`,
+      );
+    } else if (indices.length > 3) {
+      errors.push(
+        `Tour has ${indices.length} imagination prompts (max 3). ` +
+        `Too many dilute their impact.`,
+      );
+    }
+  }
+
+  // 5. No consecutive
+  for (let k = 1; k < indices.length; k++) {
+    if (indices[k] === indices[k - 1] + 1) {
+      errors.push(
+        `Stops ${indices[k - 1] + 1} and ${indices[k] + 1} have consecutive ` +
+        `imagination prompts. Space them out for impact.`,
+      );
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // TEMPORAL IMMEDIACY — Present-moment framing
 // =============================================================================
 
@@ -3892,6 +4027,13 @@ export interface VisitPlanStop {
    */
   temporalImmediacy?: TemporalImmediacy;
 
+  /**
+   * Optional imagination prompt — a brief invitation to imagine a sound,
+   * a past scene, or a human moment connected to the exhibit.
+   * 2–3 per tour, never consecutive.
+   */
+  imaginationPrompt?: ImaginationPrompt;
+
   /** 
    * REQUIRED: Rich narrative content that makes visitors care
    * If any field is missing or generic, the stop is invalid
@@ -4503,6 +4645,16 @@ export function validateVisitPlan(plan: VisitPlan): TourValidation {
   if (!immediacyValidation.valid) {
     tourLevelIssues.push(
       ...immediacyValidation.errors.map(e => `[TemporalImmediacy] ${e}`),
+    );
+  }
+
+  // Validate imagination prompts (2–3 per tour, brief & invitational)
+  const imagValidation = validateImaginationPrompts(
+    plan.stops.map(s => s.imaginationPrompt),
+  );
+  if (!imagValidation.valid) {
+    tourLevelIssues.push(
+      ...imagValidation.errors.map(e => `[ImaginationPrompt] ${e}`),
     );
   }
   
