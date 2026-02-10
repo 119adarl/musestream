@@ -76,6 +76,19 @@ export async function POST(req: NextRequest) {
       sessionId: body.sessionId,
     };
     
+    // ── Museum coverage check (BEFORE any data fetching) ──
+    const { assessMuseumCoverage } = await import("@/lib/live-museum-data");
+    const coverage = assessMuseumCoverage(tourRequest.museumId);
+    if (!coverage.canGenerateTour) {
+      return NextResponse.json({
+        success: false,
+        error: "MUSEUM_NOT_SUPPORTED",
+        message: coverage.userMessage,
+        coverageTier: coverage.tier,
+        missingSources: coverage.missingSources,
+      }, { status: 422 });
+    }
+
     // Get the tour engine
     const engine = getTourEngine();
     

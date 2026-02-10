@@ -291,8 +291,29 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       );
     }
 
+    // ── Museum coverage check (BEFORE any data fetching) ──────────────
+    const { assessMuseumCoverage } = await import("@/lib/live-museum-data");
+    const coverage = assessMuseumCoverage(museumId);
+    if (!coverage.canGenerateTour) {
+      const failure = pipelineFailure(
+        "museum_resolved",
+        coverage.userMessage,
+        { coverageTier: coverage.tier, missingSources: coverage.missingSources },
+      );
+      logPipelineStep("museum_resolved", "failed", `Museum ${museumId}: coverage tier "${coverage.tier}" — cannot generate tour`);
+      return NextResponse.json(
+        {
+          success: false,
+          visitPlan: null,
+          error: coverage.userMessage,
+          pipelineFailure: failure,
+        } as GenerateTourResponse,
+        { status: 422 },
+      );
+    }
+
     logPipelineStep("preferences_received", "completed",
-      `museum=${museumId} duration=${duration} vibe=${vibe} lang=${tourLanguage}`);
+      `museum=${museumId} duration=${duration} vibe=${vibe} lang=${tourLanguage} coverage=${coverage.tier}`);
 
     // ══════════════════════════════════════════════════════════════════════════
     // STEP 2 — LIVE MUSEUM REFRESH (mandatory gate before any tour generation)

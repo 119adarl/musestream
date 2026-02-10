@@ -59,13 +59,30 @@ export function formatCredibilityIntro(
  * Get authoritative phrases for Q&A responses
  */
 export function getAuthoritativePhrase(
-  provenance: "museum-verified" | "web-sourced" | "general-context",
+  provenance: "museum-verified" | "curated-verified" | "web-sourced" | "general-context",
   language: Language = "en"
 ): string {
   const phrases: Record<
-    "museum-verified" | "web-sourced" | "general-context",
+    "museum-verified" | "curated-verified" | "web-sourced" | "general-context",
     Record<Language, string[]>
   > = {
+    "curated-verified": {
+      en: [
+        "Based on published information about this collection,",
+        "Art historical records show that",
+        "Based on what we know about this piece,",
+      ],
+      es: [
+        "Según la información publicada sobre esta colección,",
+        "Los registros de historia del arte muestran que",
+        "Basado en lo que sabemos de esta pieza,",
+      ],
+      he: [
+        "על סמך מידע שפורסם על אוסף זה,",
+        "רשומות היסטוריית האמנות מראות ש",
+        "על סמך מה שאנחנו יודעים על יצירה זו,",
+      ],
+    },
     "museum-verified": {
       en: [
         "According to the museum's own records,",
@@ -142,14 +159,15 @@ export function getAuthoritativePhrase(
  * Check if we should add an authoritative phrase (probabilistic)
  */
 export function shouldAddAuthoritativePhrase(
-  provenance: "museum-verified" | "web-sourced" | "general-context"
+  provenance: "museum-verified" | "curated-verified" | "web-sourced" | "general-context"
 ): boolean {
   // Higher probability for museum-verified (more authoritative)
   const probabilities: Record<
-    "museum-verified" | "web-sourced" | "general-context",
+    "museum-verified" | "curated-verified" | "web-sourced" | "general-context",
     number
   > = {
     "museum-verified": 0.4, // 40% chance
+    "curated-verified": 0.35, // 35% chance — hand-curated data, high trust
     "web-sourced": 0.25, // 25% chance
     "general-context": 0.15, // 15% chance
   };

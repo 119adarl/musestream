@@ -72,7 +72,7 @@ export interface LiveExhibit {
   /** If not on display, the reason */
   statusReason?: string;
   /** Provenance of the data */
-  provenance: "museum-verified" | "web-sourced" | "general-context";
+  provenance: "museum-verified" | "curated-verified" | "web-sourced" | "general-context";
   /** Is this a world-famous piece? */
   isFamous?: boolean;
   /** Is this the entrance? */
@@ -107,6 +107,19 @@ export interface LiveMuseumSnapshot {
 
   /** Human-readable freshness label for the tour output */
   freshnessLabel: string;
+
+  /**
+   * Overall grounding score (0-100).
+   * Measures how trustworthy the data is for tour generation.
+   * - 80-100: Multiple verified sources, high confidence
+   * - 60-79:  Single verified source, good confidence
+   * - 40-59:  Curated data only, moderate confidence
+   * - 0-39:   Insufficient or unverified data — tour should be blocked
+   */
+  groundingScore: number;
+
+  /** Whether the system has spatial/walking data for this museum */
+  hasSpatialData: boolean;
 }
 
 /**
@@ -341,13 +354,13 @@ export async function fetchLiveMuseumData(museumId: string): Promise<LiveMuseumS
         continue;
       }
 
-      // No DB/sync data — use static as-is
+      // No DB/sync data — use static curated data (hand-verified, not guessed)
       const exhibits: LiveExhibit[] = section.highlights.map((h, idx) => ({
         id: `static_${section.id}_${idx}`,
         title: h.title,
         description: h.description,
         status: "on_display" as const, // Static data is curated — assume available
-        provenance: "general-context" as const,
+        provenance: "curated-verified" as const,
         isFamous: h.isFamous,
         isEntrance: section.isEntrance,
       }));
@@ -373,6 +386,10 @@ export async function fetchLiveMuseumData(museumId: string): Promise<LiveMuseumS
 
   const freshnessLabel = buildFreshnessLabel(dataSources, syncIsStale, now);
 
+  // ── Compute grounding score ────────────────────────────────────
+  const groundingScore = computeGroundingScore(dataSources, allGalleries, syncIsStale);
+  const hasSpatialData = allGalleries.some(g => g.walkingOrder !== undefined || (g.adjacentTo && g.adjacentTo.length > 0));
+
   return {
     museumId,
     museumName,
@@ -383,6 +400,8 @@ export async function fetchLiveMuseumData(museumId: string): Promise<LiveMuseumS
     allGalleries,
     isStale: syncIsStale && !staticMuseum,
     freshnessLabel,
+    groundingScore,
+    hasSpatialData,
   };
 }
 
@@ -468,6 +487,53 @@ export function applyAvailabilityFilter(snapshot: LiveMuseumSnapshot): TourReady
 // =============================================================================
 
 /**
+ * Compute an overall grounding score for the museum snapshot.
+ * 
+ * Scoring:
+ * - Database source: +35 (highest trust — ingested from official APIs)
+ * - Sync provider:   +30 (external API data)
+ * - Static curated:  +20 (hand-curated, verified by developers)
+ * - Freshness bonus:  +10 if sync data is not stale
+ * - Spatial bonus:     +5  if walking order / adjacency data exists
+ * 
+ * Result is clamped to 0-100.
+ */
+function computeGroundingScore(
+  sources: DataSourceRecord[],
+  galleries: LiveGallery[],
+  isStale: boolean,
+): number {
+  let score = 0;
+
+  for (const source of sources) {
+    switch (source.type) {
+      case "database":
+        score += 35;
+        break;
+      case "sync_provider":
+        score += 30;
+        break;
+      case "static_curated":
+        score += 20;
+        break;
+    }
+  }
+
+  // Freshness bonus
+  if (!isStale && sources.some(s => s.type === "sync_provider" || s.type === "database")) {
+    score += 10;
+  }
+
+  // Spatial data bonus
+  const hasSpatial = galleries.some(g => g.walkingOrder !== undefined);
+  if (hasSpatial) {
+    score += 5;
+  }
+
+  return Math.min(100, Math.max(0, score));
+}
+
+/**
  * Build a human-readable freshness label for tour output.
  */
 function buildFreshnessLabel(
@@ -523,4 +589,99 @@ export function isSnapshotSufficient(
   }
 
   return { sufficient: true };
+}
+
+// =============================================================================
+// MUSEUM COVERAGE STATUS
+// =============================================================================
+
+/** How well-supported a museum is for tour generation */
+export type CoverageTier =
+  | "full"           // DB + sync + static spatial data — verified tours
+  | "partial"        // Static curated data only — good but unverified availability
+  | "listed"         // In world-museums directory — recognized but no tour data
+  | "unknown";       // Not in any directory
+
+export interface MuseumCoverageStatus {
+  tier: CoverageTier;
+  /** Whether we can safely generate a tour */
+  canGenerateTour: boolean;
+  /** Human-readable explanation for the user */
+  userMessage: string;
+  /** What data sources are available */
+  availableSources: string[];
+  /** What's missing */
+  missingSources: string[];
+}
+
+/**
+ * Assess museum coverage BEFORE attempting tour generation.
+ * 
+ * This should be called early — before fetching live data — to give
+ * users an honest answer about what's possible.
+ */
+export function assessMuseumCoverage(museumId: string): MuseumCoverageStatus {
+  const availableSources: string[] = [];
+  const missingSources: string[] = [];
+
+  // Check static curated data (museum-data.ts)
+  const staticMuseum = getMuseum(museumId);
+  if (staticMuseum) {
+    availableSources.push("curated museum profile with gallery layout");
+  } else {
+    missingSources.push("curated gallery layout");
+  }
+
+  // Check sync provider availability
+  const syncedData = getSyncedMuseum(museumId);
+  if (syncedData) {
+    availableSources.push("live museum API data");
+  } else {
+    missingSources.push("live museum API");
+  }
+
+  // Determine tier
+  if (staticMuseum && syncedData) {
+    return {
+      tier: "full",
+      canGenerateTour: true,
+      userMessage: `This museum has verified data from multiple sources. Tours are fully supported.`,
+      availableSources,
+      missingSources,
+    };
+  }
+
+  if (staticMuseum) {
+    return {
+      tier: "partial",
+      canGenerateTour: true,
+      userMessage: `This museum has a curated profile. Tours are supported, though some current exhibit details may not be reflected.`,
+      availableSources,
+      missingSources,
+    };
+  }
+
+  // Check if it's in the world directory (recognized but unsupported)
+  const { WORLD_MUSEUMS } = require("./providers/world-museums");
+  const worldEntry = (WORLD_MUSEUMS as Array<{ id: string; name: string }>).find(
+    m => m.id === museumId
+  );
+
+  if (worldEntry) {
+    return {
+      tier: "listed",
+      canGenerateTour: false,
+      userMessage: `We know about ${worldEntry.name}, but we don't have verified exhibit data yet. We can't generate a reliable tour without risking inaccurate information. We're working on adding more museums.`,
+      availableSources,
+      missingSources: [...missingSources, "verified exhibit data", "gallery layout"],
+    };
+  }
+
+  return {
+    tier: "unknown",
+    canGenerateTour: false,
+    userMessage: `We don't have data for this museum yet. We won't generate a tour based on guesses — that wouldn't be fair to you or the museum.`,
+    availableSources: [],
+    missingSources: ["museum identification", "exhibit data", "gallery layout"],
+  };
 }

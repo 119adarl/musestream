@@ -18,6 +18,7 @@
  */
 export type DataProvenance = 
   | "museum-verified"   // From official museum API/records
+  | "curated-verified"  // Hand-curated by developers, verified against public sources
   | "web-sourced"       // From reputable web sources (museum website, etc.)
   | "scholarly"         // From academic/scholarly sources
   | "general-context";  // General historical context (lowest confidence)
