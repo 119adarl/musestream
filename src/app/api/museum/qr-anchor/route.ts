@@ -73,8 +73,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const code = searchParams.get("code");
     const visitPlanId = searchParams.get("visitPlanId");
     
-    // Resolve a specific QR code
-    if (code) {
+    // Resolve a specific QR code (validate: max 200 chars, alphanumeric + common URL chars)
+    if (code && code.length <= 200 && /^[a-zA-Z0-9_\-.:/@]+$/.test(code)) {
       const anchor = await prisma.qrAnchor.findFirst({
         where: {
           code,

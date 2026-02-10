@@ -8,7 +8,8 @@ import { getTourEngine } from "@/lib/tour-engine";
  */
 export async function GET(req: NextRequest) {
   try {
-    const museumId = req.nextUrl.searchParams.get("museumId");
+    const { validateMuseumId } = await import("@/lib/safe-json");
+    const museumId = validateMuseumId(req.nextUrl.searchParams.get("museumId"));
     
     if (!museumId) {
       return NextResponse.json({

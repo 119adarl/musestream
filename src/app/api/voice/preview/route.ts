@@ -12,6 +12,7 @@ import type { GuideCharacterType } from "@/lib/tts";
 import type { Language } from "@/lib/i18n/languages";
 import { getPreviewTextForCharacter } from "@/lib/tts/guide-characters";
 import type { GuideCharacter } from "@/lib/tts/guide-characters";
+import { checkRateLimit, RATE_LIMIT_TTS } from "@/lib/rate-limit";
 
 interface PreviewRequest {
   character: GuideCharacterType;
@@ -30,6 +31,10 @@ interface PreviewResponse {
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse<PreviewResponse>> {
+  // ── Rate limiting: preview generates TTS audio ──
+  const rateLimited = checkRateLimit(request, RATE_LIMIT_TTS);
+  if (rateLimited) return rateLimited as NextResponse<PreviewResponse>;
+
   try {
     const body: PreviewRequest = await request.json();
     const { character, language = "en", text } = body;

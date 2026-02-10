@@ -551,8 +551,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           },
         });
         
-        // Create session
-        const visitorId = request.headers.get("x-visitor-id") || `visitor_${Date.now()}`;
+        // Create session — SECURITY: require x-visitor-id, no guessable fallback
+        const visitorId = request.headers.get("x-visitor-id") || crypto.randomUUID();
         const session = await prisma.visitSession.create({
           data: {
             visitorId,
@@ -649,12 +649,13 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           where: { visitorId },
         });
         if (prefs) {
+          const { safeJsonParse } = await import("@/lib/safe-json");
           visitorPreferences = {
-            topics: JSON.parse(prefs.topics || "[]"),
-            interests: JSON.parse(prefs.interests || "{}"),
+            topics: safeJsonParse(prefs.topics, []),
+            interests: safeJsonParse(prefs.interests, {}),
             preferredDuration: prefs.preferredDuration ?? undefined,
             preferredPacing: (prefs.preferredPacing as "slow" | "normal" | "fast") ?? undefined,
-            skippedTopics: JSON.parse(prefs.skippedTopics || "[]"),
+            skippedTopics: safeJsonParse(prefs.skippedTopics, []),
           };
         }
       } catch (err) {

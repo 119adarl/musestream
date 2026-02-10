@@ -173,3 +173,66 @@ export const RATE_LIMIT_GENERAL: RateLimitConfig = {
   windowMs: 60 * 1000,
   prefix: "general",
 };
+
+// =============================================================================
+// TTS CHARACTER BUDGET (Denial-of-Wallet Protection)
+// =============================================================================
+
+interface CharBudgetEntry {
+  /** Character count consumed in the current window */
+  chars: number;
+  /** Window start timestamp */
+  windowStart: number;
+}
+
+const charBudgetStore = new Map<string, CharBudgetEntry>();
+
+/**
+ * Daily per-IP character budget for TTS.
+ * Even at max rate, an attacker is capped at this many characters/day.
+ * At ~$0.30/1K chars, 500K chars/day = $150/day max exposure.
+ */
+const TTS_DAILY_CHAR_BUDGET = 500_000; // 500K chars per IP per day
+const TTS_BUDGET_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+/**
+ * Check if a TTS request would exceed the daily character budget.
+ * Returns null if allowed, or a 429 response if over budget.
+ */
+export function checkTTSCharBudget(
+  request: NextRequest,
+  textLength: number,
+): NextResponse | null {
+  const clientId = getClientIdentifier(request);
+  const key = `tts-budget:${clientId}`;
+  const now = Date.now();
+
+  let entry = charBudgetStore.get(key);
+
+  // Reset window if expired
+  if (!entry || now - entry.windowStart >= TTS_BUDGET_WINDOW_MS) {
+    entry = { chars: 0, windowStart: now };
+    charBudgetStore.set(key, entry);
+  }
+
+  if (entry.chars + textLength > TTS_DAILY_CHAR_BUDGET) {
+    const retryAfterSec = Math.ceil(
+      (TTS_BUDGET_WINDOW_MS - (now - entry.windowStart)) / 1000,
+    );
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Daily text-to-speech limit reached. Please try again tomorrow.",
+        retryAfterSec,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(retryAfterSec) },
+      },
+    );
+  }
+
+  // Deduct from budget
+  entry.chars += textLength;
+  return null;
+}

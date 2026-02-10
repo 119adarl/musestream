@@ -118,6 +118,14 @@ interface EvaluateResponse {
 // ============================================================================
 
 export async function POST(request: NextRequest): Promise<NextResponse<CompareResponse | LockResponse | EvaluateResponse>> {
+  // ── SECURITY: Dev-only endpoint — disabled in production ──
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { success: false, error: "Not available in production" },
+      { status: 403 },
+    );
+  }
+
   try {
     const url = new URL(request.url);
     const action = url.searchParams.get("action");

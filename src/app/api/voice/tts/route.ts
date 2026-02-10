@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkRateLimit, RATE_LIMIT_TTS } from "@/lib/rate-limit";
+import { checkRateLimit, RATE_LIMIT_TTS, checkTTSCharBudget } from "@/lib/rate-limit";
 import type { TTSResponse } from "@/types/tour";
 import {
   VOICE_SYSTEM_PROMPT,
@@ -125,6 +125,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
 
     // ── Input size cap: prevent abuse of TTS as a free speech service ──
     const MAX_TTS_CHARS = 5000;
+
+    // ── SECURITY: Daily character budget to prevent denial-of-wallet ──
+    const budgetExceeded = checkTTSCharBudget(request, text.length);
+    if (budgetExceeded) return budgetExceeded as NextResponse<ExtendedTTSResponse>;
+
     if (text.length > MAX_TTS_CHARS) {
       return NextResponse.json(
         {

@@ -26,6 +26,7 @@ import {
   type GroundedQAResponse,
 } from "@/lib/grounded-qa";
 import type { Language } from "@/lib/i18n/languages";
+import { safeJsonParse } from "@/lib/safe-json";
 
 interface QARequest {
   question: string;
@@ -401,7 +402,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
             dataProvenance: dbStop.dataProvenance as VisitPlanStop["dataProvenance"],
             provenanceInfo: {
               provenance: dbStop.dataProvenance as VisitPlanStop["dataProvenance"],
-              sources: JSON.parse(dbStop.provenanceSources || "[]"),
+              sources: safeJsonParse(dbStop.provenanceSources, []),
               confidence: dbStop.provenanceConfidence,
               note: dbStop.provenanceNote || undefined,
             },
@@ -482,7 +483,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
                 country: m.country || undefined,
                 address: m.address || undefined,
                 officialWebsite: m.officialWebsite || undefined,
-                openingHours: m.openingHours ? JSON.parse(m.openingHours) : undefined,
+                openingHours: m.openingHours ? safeJsonParse(m.openingHours, undefined) : undefined,
                 layoutNotes: m.layoutNotes || undefined,
                 floorCount: m.floorCount || undefined,
                 entranceInfo: m.entranceInfo || undefined,
@@ -505,7 +506,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
                 country: dbMuseum.country || undefined,
                 address: dbMuseum.address || undefined,
                 officialWebsite: dbMuseum.officialWebsite || undefined,
-                openingHours: dbMuseum.openingHours ? JSON.parse(dbMuseum.openingHours) : undefined,
+                openingHours: dbMuseum.openingHours ? safeJsonParse(dbMuseum.openingHours, undefined) : undefined,
                 layoutNotes: dbMuseum.layoutNotes || undefined,
                 floorCount: dbMuseum.floorCount || undefined,
                 entranceInfo: dbMuseum.entranceInfo || undefined,

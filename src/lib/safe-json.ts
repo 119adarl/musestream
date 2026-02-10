@@ -1,6 +1,6 @@
 /**
  * =============================================================================
- * SAFE JSON PARSING
+ * SAFE PARSING & VALIDATION UTILITIES
  * =============================================================================
  *
  * Never let JSON.parse crash an API route. Corrupted DB data, race conditions,
@@ -22,4 +22,20 @@ export function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T
     console.warn(`[safeJsonParse] Failed to parse: ${raw.substring(0, 100)}...`);
     return fallback;
   }
+}
+
+// =============================================================================
+// INPUT VALIDATION HELPERS
+// =============================================================================
+
+const MUSEUM_ID_REGEX = /^[a-zA-Z0-9_-]{1,100}$/;
+
+/**
+ * Validate that a museumId is well-formed.
+ * Returns the cleaned string or null if invalid.
+ */
+export function validateMuseumId(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return MUSEUM_ID_REGEX.test(trimmed) ? trimmed : null;
 }

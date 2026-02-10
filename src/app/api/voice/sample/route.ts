@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ttsService } from "@/lib/tts";
 import type { Language } from "@/lib/i18n/languages";
+import { checkRateLimit, RATE_LIMIT_TTS } from "@/lib/rate-limit";
 
 /**
  * =============================================================================
@@ -44,6 +45,10 @@ interface VoiceSampleResponse {
  * - durationSec: Estimated duration
  */
 export async function POST(request: NextRequest): Promise<NextResponse<VoiceSampleResponse>> {
+  // ── Rate limiting: sample generates TTS audio ──
+  const rateLimited = checkRateLimit(request, RATE_LIMIT_TTS);
+  if (rateLimited) return rateLimited as NextResponse<VoiceSampleResponse>;
+
   try {
     const body: VoiceSampleRequest = await request.json();
     const { text, stopId, language = "en" } = body;

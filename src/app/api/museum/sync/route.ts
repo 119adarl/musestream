@@ -111,11 +111,12 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const museumId = searchParams.get("museumId");
+    const { validateMuseumId } = await import("@/lib/safe-json");
+    const museumId = validateMuseumId(searchParams.get("museumId"));
 
     if (!museumId) {
       return NextResponse.json(
-        { success: false, error: "museumId query parameter is required." },
+        { success: false, error: "Valid museumId query parameter is required." },
         { status: 400 },
       );
     }
