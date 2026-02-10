@@ -319,6 +319,9 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       // Intentional silence
       silenceMoment: stop.silenceMoment,
 
+      // Existential context
+      existentialContext: stop.existentialContext,
+
       // Legacy spoken fields (derived from guideScriptPlainText)
       shortSpokenText: stop.guideScriptPlainText,
       walkingInstruction: stop.transitionFromPrevious || "Continue to the next gallery.",

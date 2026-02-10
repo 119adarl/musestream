@@ -1147,6 +1147,98 @@ export function validateSilenceMoments(
 }
 
 // =============================================================================
+// EXISTENTIAL CONTEXT — Why this exists, why here, why then, why it matters
+// =============================================================================
+
+/**
+ * The four existential questions a stop's narration can address.
+ *   - `why-made`:       Why was this made?  What drove its creation?
+ *   - `why-here`:       Why is it in this place / museum / gallery?
+ *   - `why-then`:       Why was it made at that particular moment in time?
+ *   - `why-still-matters`: Why does it still matter today?
+ */
+export type ExistentialQuestion =
+  | "why-made"
+  | "why-here"
+  | "why-then"
+  | "why-still-matters";
+
+export const EXISTENTIAL_QUESTIONS: readonly ExistentialQuestion[] = [
+  "why-made",
+  "why-here",
+  "why-then",
+  "why-still-matters",
+] as const;
+
+/**
+ * Existential framing for a single stop.
+ * Each stop must answer at least ONE of the four questions.
+ * This ensures narration has purpose, not just description.
+ *
+ * Rules:
+ *   - Every stop MUST have an existentialContext
+ *   - At least one question must be answered (non-empty string ≥ 20 chars)
+ *   - Across the tour, all four questions must appear at least once
+ */
+export interface ExistentialContext {
+  /** Why was this object / artwork made? */
+  whyMade?: string;
+  /** Why is it here — in this museum, this room, this position? */
+  whyHere?: string;
+  /** Why was it created at that particular moment in history? */
+  whyThen?: string;
+  /** Why does it still matter to us today? */
+  whyStillMatters?: string;
+}
+
+/**
+ * Validate existential context across a tour.
+ *   - Every stop must have at least one answered question (≥ 20 chars)
+ *   - Across all stops, all 4 questions must be answered at least once
+ */
+export function validateExistentialContext(
+  contexts: (ExistentialContext | undefined)[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const MIN_LENGTH = 20;
+
+  const tourCoverage = new Set<ExistentialQuestion>();
+
+  for (let i = 0; i < contexts.length; i++) {
+    const ctx = contexts[i];
+    if (!ctx) {
+      errors.push(`Stop ${i + 1}: existentialContext is missing.`);
+      continue;
+    }
+
+    const answered: ExistentialQuestion[] = [];
+    if (ctx.whyMade && ctx.whyMade.trim().length >= MIN_LENGTH) answered.push("why-made");
+    if (ctx.whyHere && ctx.whyHere.trim().length >= MIN_LENGTH) answered.push("why-here");
+    if (ctx.whyThen && ctx.whyThen.trim().length >= MIN_LENGTH) answered.push("why-then");
+    if (ctx.whyStillMatters && ctx.whyStillMatters.trim().length >= MIN_LENGTH) answered.push("why-still-matters");
+
+    if (answered.length === 0) {
+      errors.push(
+        `Stop ${i + 1}: existentialContext has no answered question (need ≥ 1 answer of ≥ ${MIN_LENGTH} chars).`,
+      );
+    }
+
+    for (const q of answered) tourCoverage.add(q);
+  }
+
+  // Tour-wide: all four questions must appear somewhere
+  for (const q of EXISTENTIAL_QUESTIONS) {
+    if (!tourCoverage.has(q)) {
+      errors.push(
+        `Tour-wide: no stop answers the "${q}" question. All four must appear at least once.`,
+      );
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// =============================================================================
 // CONTRAST STOPS — Less-famous works intentionally paired with famous ones
 // =============================================================================
 
@@ -1544,6 +1636,13 @@ export interface VisitPlanStop {
    * emotional peaks or realizations.  At least 3 per tour, never back-to-back.
    */
   silenceMoment?: SilenceMoment;
+
+  /**
+   * REQUIRED: Existential framing — at least one of why-made, why-here,
+   * why-then, why-still-matters must be answered.  All four must appear
+   * across the tour.  Prevents pure description without purpose.
+   */
+  existentialContext: ExistentialContext;
 
   /** 
    * REQUIRED: Rich narrative content that makes visitors care

@@ -21,8 +21,8 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement } from "@/types/tour";
-import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion } from "@/types/tour";
+import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
@@ -549,6 +549,12 @@ export interface PlannedStop {
    * emotional peaks or realizations.  At least 3 per tour, never back-to-back.
    */
   silenceMoment?: SilenceMoment;
+
+  /**
+   * REQUIRED: Existential framing — at least one of why-made, why-here,
+   * why-then, why-still-matters.  Prevents description without purpose.
+   */
+  existentialContext: ExistentialContext;
   
   // Timing
   durationMin: number;
@@ -2099,6 +2105,247 @@ function generateSilenceMoment(
   }
 
   return { durationSec, placement, framingWhisper };
+}
+
+// =============================================================================
+// EXISTENTIAL CONTEXT — Why this exists, why here, why then, why it matters
+// =============================================================================
+
+/**
+ * Content detectors that map exhibit text to specific existential questions.
+ * Each detector has a regex and a pool of template strings with {title},
+ * {artist}, {period}, {medium} placeholders.
+ */
+const WHY_MADE_DETECTORS: { detector: RegExp; templates: string[] }[] = [
+  {
+    detector: /\b(commission|patron|order|request|court)\b/i,
+    templates: [
+      "This wasn't made on a whim — someone powerful asked for it, and the reason tells you everything about what mattered then.",
+      "Behind {title} is a commission, a deal between money and talent that shaped what you see on this wall.",
+    ],
+  },
+  {
+    detector: /\b(protest|revolution|resist|dissent|freedom|oppression)\b/i,
+    templates: [
+      "{artist} made this because staying silent wasn't an option. This is art as a raised fist.",
+      "This exists because someone needed to say what couldn't be spoken aloud.",
+    ],
+  },
+  {
+    detector: /\b(devot|faith|sacred|worship|prayer|ritual)\b/i,
+    templates: [
+      "This was made to bring people closer to something they couldn't see — faith made physical.",
+      "Before this was art, it was a prayer. {artist} built it as a bridge to the divine.",
+    ],
+  },
+  {
+    detector: /\b(experiment|innovat|technique|breakthrough|discover)\b/i,
+    templates: [
+      "{artist} made this to prove something was possible — it's an experiment that happened to become a masterpiece.",
+      "This exists because {artist} wanted to break the rules of {medium} and see what happened.",
+    ],
+  },
+];
+
+const WHY_HERE_DETECTORS: { detector: RegExp; templates: string[] }[] = [
+  {
+    detector: /\b(donat|gift|bequest|collection|acquir)\b/i,
+    templates: [
+      "It's here because someone believed this object deserved a permanent audience — and they gave it one.",
+      "This piece travelled from private hands to public walls. The journey here is its own story.",
+    ],
+  },
+  {
+    detector: /\b(loot|seiz|stolen|restitut|repatriat|colonial)\b/i,
+    templates: [
+      "Why it's here is complicated — and that complication is part of what makes looking at it uncomfortable.",
+      "The path this took to reach this room is tangled with power, conquest, and questions we're still arguing about.",
+    ],
+  },
+];
+
+const WHY_THEN_DETECTORS: { detector: RegExp; templates: string[] }[] = [
+  {
+    detector: /\b(war|plague|famine|crisis|collaps|upheaval)\b/i,
+    templates: [
+      "This was made during a crisis — and you can feel the urgency if you look closely.",
+      "The world around {artist} was falling apart. This is what they chose to make in the middle of it.",
+    ],
+  },
+  {
+    detector: /\b(renaissance|enlightenment|golden age|boom|flourish)\b/i,
+    templates: [
+      "This came from a moment when everything seemed possible — you can see the confidence in every detail.",
+      "The {period} wasn't just a label — it was a mood. This object carries that mood.",
+    ],
+  },
+  {
+    detector: /\b(industrial|modern|machine|urban|factory)\b/i,
+    templates: [
+      "Machines were changing everything when this was made — and {artist} was watching.",
+      "This belongs to a moment when the old world was disappearing and nobody knew what came next.",
+    ],
+  },
+];
+
+const WHY_STILL_MATTERS_TEMPLATES: string[] = [
+  "We keep coming back to this because the question it asks hasn't been answered yet.",
+  "Strip away the date and the frame — what you're looking at is still happening, right now, somewhere.",
+  "This matters today because the feeling it captures didn't end when {artist} put down the brush.",
+  "Centuries later, people still stop in front of this. That pause — that's the proof it still matters.",
+  "What makes this relevant isn't the technique. It's the fact that it still makes you feel something you can't quite name.",
+];
+
+/**
+ * Fallbacks when no content detector matches a specific question.
+ */
+const WHY_MADE_FALLBACK: string[] = [
+  "Someone decided this needed to exist — that decision alone is worth thinking about.",
+  "This was made because {artist} had something to say that words alone couldn't carry.",
+];
+
+const WHY_HERE_FALLBACK: string[] = [
+  "It ended up in this room through a chain of choices — collectors, curators, accidents of history.",
+  "Why this room, this wall, this light? Because someone decided you should see it exactly like this.",
+];
+
+const WHY_THEN_FALLBACK: string[] = [
+  "The moment this was made shaped everything about it — the materials, the mood, the meaning.",
+  "You can't separate this from its time. The {period} is baked into every surface.",
+];
+
+/**
+ * Determine which existential questions are most relevant for an exhibit
+ * and generate answers.
+ *
+ * Strategy:
+ *   1. Build a text corpus from exhibit fields.
+ *   2. Run detectors for each question; pick best-match template.
+ *   3. Every stop gets at least one answer.
+ *   4. To guarantee tour-wide coverage of all 4 questions, the caller
+ *      does a post-loop repair pass.
+ */
+function generateExistentialContext(
+  exhibit: ExhibitData,
+  stopIndex: number,
+  totalStops: number,
+): ExistentialContext {
+  const corpus = [
+    exhibit.description,
+    exhibit.significance,
+    exhibit.visualDetails,
+    exhibit.artistBio,
+    exhibit.culture,
+    exhibit.period,
+    exhibit.medium,
+  ].filter(Boolean).join(" ");
+
+  const fill = (tpl: string) =>
+    tpl
+      .replace(/\{title\}/g, exhibit.title || "this piece")
+      .replace(/\{artist\}/g, exhibit.artist || "the artist")
+      .replace(/\{period\}/g, exhibit.period || exhibit.date || "its era")
+      .replace(/\{medium\}/g, exhibit.medium || "this medium");
+
+  const pick = (pool: string[], idx: number) =>
+    pool[(idx * 13 + 7) % pool.length];
+
+  // Try each question
+  let whyMade: string | undefined;
+  for (const d of WHY_MADE_DETECTORS) {
+    if (d.detector.test(corpus)) {
+      whyMade = fill(pick(d.templates, stopIndex));
+      break;
+    }
+  }
+
+  let whyHere: string | undefined;
+  for (const d of WHY_HERE_DETECTORS) {
+    if (d.detector.test(corpus)) {
+      whyHere = fill(pick(d.templates, stopIndex));
+      break;
+    }
+  }
+
+  let whyThen: string | undefined;
+  for (const d of WHY_THEN_DETECTORS) {
+    if (d.detector.test(corpus)) {
+      whyThen = fill(pick(d.templates, stopIndex));
+      break;
+    }
+  }
+
+  // why-still-matters always has a viable answer
+  const whyStillMatters = fill(pick(WHY_STILL_MATTERS_TEMPLATES, stopIndex));
+
+  // Guarantee at least one answer per stop
+  const hasAny = [whyMade, whyHere, whyThen, whyStillMatters].some(
+    v => v && v.trim().length >= 20,
+  );
+
+  if (!hasAny) {
+    // Force whyStillMatters (always meaningful)
+    return { whyStillMatters };
+  }
+
+  return {
+    ...(whyMade ? { whyMade } : {}),
+    ...(whyHere ? { whyHere } : {}),
+    ...(whyThen ? { whyThen } : {}),
+    ...(whyStillMatters ? { whyStillMatters } : {}),
+  };
+}
+
+/**
+ * Post-loop repair: ensure all four existential questions are covered
+ * across the tour.  If a question is missing, inject a fallback answer
+ * into the most suitable stop.
+ */
+function repairExistentialCoverage(
+  stops: { existentialContext: ExistentialContext; exhibit: ExhibitData }[],
+): void {
+  const coverage = new Set<ExistentialQuestion>();
+  for (const s of stops) {
+    const ctx = s.existentialContext;
+    if (ctx.whyMade && ctx.whyMade.length >= 20) coverage.add("why-made");
+    if (ctx.whyHere && ctx.whyHere.length >= 20) coverage.add("why-here");
+    if (ctx.whyThen && ctx.whyThen.length >= 20) coverage.add("why-then");
+    if (ctx.whyStillMatters && ctx.whyStillMatters.length >= 20) coverage.add("why-still-matters");
+  }
+
+  const fill = (tpl: string, exhibit: ExhibitData) =>
+    tpl
+      .replace(/\{title\}/g, exhibit.title || "this piece")
+      .replace(/\{artist\}/g, exhibit.artist || "the artist")
+      .replace(/\{period\}/g, exhibit.period || exhibit.date || "its era")
+      .replace(/\{medium\}/g, exhibit.medium || "this medium");
+
+  const missing: { q: ExistentialQuestion; field: keyof ExistentialContext; fallback: string[] }[] = [
+    { q: "why-made", field: "whyMade", fallback: WHY_MADE_FALLBACK },
+    { q: "why-here", field: "whyHere", fallback: WHY_HERE_FALLBACK },
+    { q: "why-then", field: "whyThen", fallback: WHY_THEN_FALLBACK },
+    { q: "why-still-matters", field: "whyStillMatters", fallback: WHY_STILL_MATTERS_TEMPLATES },
+  ];
+
+  for (const { q, field, fallback } of missing) {
+    if (coverage.has(q)) continue;
+
+    // Assign to the stop with the fewest existing answers (spread coverage)
+    let bestIdx = 0;
+    let bestCount = Infinity;
+    for (let i = 0; i < stops.length; i++) {
+      const ctx = stops[i].existentialContext;
+      const count = [ctx.whyMade, ctx.whyHere, ctx.whyThen, ctx.whyStillMatters]
+        .filter(v => v && v.length >= 20).length;
+      if (count < bestCount) {
+        bestCount = count;
+        bestIdx = i;
+      }
+    }
+
+    const tpl = fallback[bestIdx % fallback.length];
+    (stops[bestIdx].existentialContext as any)[field] = fill(tpl, stops[bestIdx].exhibit);
+  }
 }
 
 // =============================================================================
@@ -6114,6 +6361,7 @@ export function planTour(
       hiddenDetailMoment,
       contrastStop,
       memoryAnchor: generateMemoryAnchor(exhibit, i),
+      existentialContext: generateExistentialContext(exhibit, i, selectedExhibits.length),
       durationMin: adjustedDuration,
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
@@ -6509,6 +6757,34 @@ export function planTour(
       .join("; ");
     console.log(
       `[TourPlanner] Intentional silences: ${silenceCount}. ${placements}`,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP REPAIR + VALIDATION: Existential context
+  // ═══════════════════════════════════════════════════════════════════════
+  repairExistentialCoverage(finalStops);
+
+  const existentialValidation = validateExistentialContext(
+    finalStops.map(s => s.existentialContext),
+  );
+  if (!existentialValidation.valid) {
+    console.warn(
+      `[TourPlanner] ⚠ Existential context validation:\n` +
+      existentialValidation.errors.map(e => `  - ${e}`).join("\n"),
+    );
+  } else {
+    const questionsPerStop = finalStops.map((s, i) => {
+      const ctx = s.existentialContext;
+      const qs: string[] = [];
+      if (ctx.whyMade) qs.push("why-made");
+      if (ctx.whyHere) qs.push("why-here");
+      if (ctx.whyThen) qs.push("why-then");
+      if (ctx.whyStillMatters) qs.push("why-still-matters");
+      return `stop ${i + 1}: ${qs.join(",")}`;
+    }).join("; ");
+    console.log(
+      `[TourPlanner] Existential context: all stops framed. ${questionsPerStop}`,
     );
   }
 

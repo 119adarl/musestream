@@ -87,6 +87,7 @@ function makeStop(
     emotionalIntent: "curiosity" as any,
     rhythmProfile: "standard" as any,
     memoryAnchor: { anchor: "Think of this room as a conversation frozen mid-sentence." },
+    existentialContext: { whyStillMatters: "We keep coming back to this because the question it asks hasn't been answered yet." },
     emotionalTone: "wonder" as any,
     vividDetail: "A vivid detail about this piece.",
     humanConnection: "A meaningful human story connecting to visitors.",

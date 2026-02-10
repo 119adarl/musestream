@@ -985,6 +985,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           contrastStop: (narrativeStop as any).contrastStop,
           memoryAnchor: (narrativeStop as any).memoryAnchor ?? { anchor: "Carry this image with you — it says more than any label can." },
           silenceMoment: (narrativeStop as any).silenceMoment,
+          existentialContext: (narrativeStop as any).existentialContext ?? { whyStillMatters: "We keep coming back to this because the question it asks hasn't been answered yet." },
           shortSpokenText: spokenContent.shortSpoken,
           walkingInstruction: transitionText,
           arrivalSpoken: arrivalText,
