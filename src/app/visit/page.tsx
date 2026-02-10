@@ -276,6 +276,7 @@ function VisitContent() {
     currentChunkIndex,
     totalChunks,
     ttsProviderInfo,
+    conversationHistory,
   } = useTour({
     initialPlan,
     initialStopIndex,
@@ -307,6 +308,11 @@ function VisitContent() {
   // content — not an optional accessibility feature.
   const isTextOnlyMode = ttsProviderInfo?.provider === "browser" || 
     (ttsProviderInfo !== null && !ttsProviderInfo.isPremium);
+
+  // ── Last QA answer (for text-only display) ──────────────────────────────
+  const lastQAAnswer = conversationHistory
+    ?.filter(m => m.role === "assistant")
+    .at(-1)?.content;
   const [showNarrationText, setShowNarrationText] = useState(false);
   
   // Auto-expand narration text in text-only mode
@@ -403,6 +409,42 @@ function VisitContent() {
     announce(`${t.visit.stop} ${currentStop.order}: ${currentStop.title}`, "assertive");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentStop?.id, a11ySettings.audioDescriptions]);
+
+  // ── Text-only reading progress ──────────────────────────────────────────
+  // In text-only mode, track how long the narration text has been visible
+  // so we can show a subtle reading progress and not immediately push
+  // the visitor to the next stop.
+  const [textReadProgress, setTextReadProgress] = useState(0);
+  const textReadTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  
+  useEffect(() => {
+    if (textReadTimerRef.current) {
+      clearInterval(textReadTimerRef.current);
+      textReadTimerRef.current = null;
+    }
+    
+    if (isTextOnlyMode && currentSpokenText && !isPlaying) {
+      setTextReadProgress(0);
+      const wordCount = currentSpokenText.split(/\s+/).length;
+      const readTimeMs = Math.max(5000, wordCount * 200); // ~200ms per word, min 5s
+      const intervalMs = 100;
+      const steps = readTimeMs / intervalMs;
+      let step = 0;
+      
+      textReadTimerRef.current = setInterval(() => {
+        step++;
+        setTextReadProgress(Math.min(1, step / steps));
+        if (step >= steps) {
+          if (textReadTimerRef.current) clearInterval(textReadTimerRef.current);
+        }
+      }, intervalMs);
+    }
+    
+    return () => {
+      if (textReadTimerRef.current) clearInterval(textReadTimerRef.current);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStop?.id, isTextOnlyMode]);
 
   // Auto-start when autoplay=true (ref prevents re-firing)
   useEffect(() => {
@@ -606,7 +648,16 @@ function VisitContent() {
         color:
           "bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white",
       };
-    if (hasNextStop)
+    if (hasNextStop) {
+      // In text-only mode, show reading progress before "Next Stop"
+      if (isTextOnlyMode && textReadProgress < 1) {
+        return {
+          label: "Reading\u2026",
+          Icon: BookOpen,
+          action: handleNextStop, // still allows skipping
+          color: "bg-muted text-muted-foreground hover:bg-[var(--sage)] hover:text-white",
+        };
+      }
       return {
         label: "Next Stop",
         Icon: ChevronRight,
@@ -614,6 +665,7 @@ function VisitContent() {
         color:
           "bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white",
       };
+    }
     return {
       label: "Finish Tour",
       Icon: Check,
@@ -990,6 +1042,7 @@ function VisitContent() {
             isSpeaking={isPlaying}
             variant="minimal"
             className="min-w-[52px] min-h-[52px] rounded-xl"
+            lastAnswer={isTextOnlyMode ? lastQAAnswer : undefined}
           />
         </div>
 

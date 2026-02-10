@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Mic, MicOff, Loader2, X } from "lucide-react";
+import { Mic, MicOff, Loader2, X, MessageCircle, Send, Keyboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useVoiceInput } from "@/hooks/use-voice-input";
 import { useI18n } from "@/lib/i18n/context";
@@ -14,23 +14,31 @@ interface QAButtonProps {
   isActive?: boolean;
   /** Whether the tour is currently speaking */
   isSpeaking?: boolean;
+  /** Display variant */
+  variant?: "default" | "minimal";
   /** Custom class name */
   className?: string;
+  /** Last QA answer text — displayed in text-only mode */
+  lastAnswer?: string;
 }
 
 /**
- * Q&A button with voice input for interrupting the guide
+ * Q&A button with voice AND text input for interrupting the guide.
+ * Falls back to text-only input when voice is unavailable (quiet galleries,
+ * browser restrictions, etc.)
  */
 export function QAButton({
   onQuestion,
   isActive = false,
   isSpeaking = false,
+  variant = "default",
   className = "",
+  lastAnswer,
 }: QAButtonProps) {
   const { t } = useI18n();
   const {
-    state,
-    isAvailable,
+    state: voiceState,
+    isAvailable: voiceAvailable,
     transcript,
     error,
     startListening,
@@ -39,12 +47,15 @@ export function QAButton({
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [showTranscript, setShowTranscript] = useState(false);
+  const [showTextInput, setShowTextInput] = useState(false);
+  const [textQuestion, setTextQuestion] = useState("");
+  const [showAnswer, setShowAnswer] = useState(false);
+  const textInputRef = useRef<HTMLInputElement>(null);
 
-  // Auto-submit when we get a final transcript
+  // Auto-submit when we get a final voice transcript
   useEffect(() => {
-    if (transcript && state === "idle" && transcript.trim().length > 3) {
+    if (transcript && voiceState === "idle" && transcript.trim().length > 3) {
       const trimmed = transcript.trim();
-      // Check if it looks like a question
       if (trimmed.endsWith("?") || 
           trimmed.toLowerCase().includes("what") ||
           trimmed.toLowerCase().includes("who") ||
@@ -52,20 +63,35 @@ export function QAButton({
           trimmed.toLowerCase().includes("why") ||
           trimmed.toLowerCase().includes("how") ||
           trimmed.toLowerCase().includes("tell me") ||
-          trimmed.toLowerCase().includes("explain")) {
-        handleSubmit(trimmed);
-      } else if (trimmed.length > 10) {
-        // If it's substantial text, treat it as a question
+          trimmed.toLowerCase().includes("explain") ||
+          trimmed.length > 10) {
         handleSubmit(trimmed);
       }
     }
-  }, [transcript, state]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transcript, voiceState]);
+
+  // Show answer when it arrives
+  useEffect(() => {
+    if (lastAnswer) {
+      setShowAnswer(true);
+    }
+  }, [lastAnswer]);
+
+  // Focus text input when opened
+  useEffect(() => {
+    if (showTextInput && textInputRef.current) {
+      textInputRef.current.focus();
+    }
+  }, [showTextInput]);
 
   const handleSubmit = async (questionText: string) => {
     if (isProcessing || !questionText.trim()) return;
 
     setIsProcessing(true);
     setShowTranscript(false);
+    setShowTextInput(false);
+    setTextQuestion("");
     stopListening();
 
     try {
@@ -77,69 +103,102 @@ export function QAButton({
     }
   };
 
-  const handleToggle = async () => {
-    if (state === "listening") {
+  const handleTextSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (textQuestion.trim()) {
+      handleSubmit(textQuestion.trim());
+    }
+  };
+
+  const handleVoiceToggle = async () => {
+    if (voiceState === "listening") {
       stopListening();
       if (transcript.trim()) {
         await handleSubmit(transcript);
       }
     } else {
       setShowTranscript(true);
+      setShowTextInput(false);
       await startListening();
     }
   };
 
-  if (!isAvailable) {
-    return (
-      <Button
-        variant="outline"
-        className={`h-16 flex-col gap-1 rounded-xl border-border hover:bg-accent/50 touch-target ${className}`}
-        disabled
-        title="Voice input not available in this browser"
-      >
-        <MicOff className="w-6 h-6 text-muted-foreground" />
-        <span className="text-xs font-medium text-muted-foreground">Ask</span>
-      </Button>
-    );
-  }
+  const handleTextToggle = () => {
+    setShowTextInput(!showTextInput);
+    setShowTranscript(false);
+    if (voiceState === "listening") {
+      stopListening();
+    }
+  };
+
+  const isMinimal = variant === "minimal";
 
   return (
     <div className={`relative ${className}`}>
-      <Button
-        variant="outline"
-        onClick={handleToggle}
-        disabled={isProcessing}
-        className={`h-16 flex-col gap-1 rounded-xl border-border hover:bg-accent/50 touch-target transition-all ${
-          state === "listening"
-            ? "bg-[var(--terracotta)]/10 border-[var(--terracotta)]/30"
-            : ""
-        } ${isProcessing ? "opacity-50" : ""}`}
-      >
-        {isProcessing ? (
-          <Loader2 className="w-6 h-6 text-[var(--terracotta)] animate-spin" />
-        ) : state === "listening" ? (
-          <motion.div
-            animate={{ scale: [1, 1.2, 1] }}
-            transition={{ duration: 1, repeat: Infinity }}
+      {/* Main button area */}
+      <div className="flex items-center gap-1">
+        {/* Voice button (if available) */}
+        {voiceAvailable ? (
+          <Button
+            variant="outline"
+            onClick={handleVoiceToggle}
+            disabled={isProcessing}
+            className={`${isMinimal ? "w-full h-full" : "h-16 flex-col gap-1"} rounded-xl border-border hover:bg-accent/50 touch-target transition-all ${
+              voiceState === "listening"
+                ? "bg-[var(--terracotta)]/10 border-[var(--terracotta)]/30"
+                : ""
+            } ${isProcessing ? "opacity-50" : ""}`}
           >
-            <Mic className="w-6 h-6 text-[var(--terracotta)]" />
-          </motion.div>
+            {isProcessing ? (
+              <Loader2 className="w-6 h-6 text-[var(--terracotta)] animate-spin" />
+            ) : voiceState === "listening" ? (
+              <motion.div
+                animate={{ scale: [1, 1.2, 1] }}
+                transition={{ duration: 1, repeat: Infinity }}
+              >
+                <Mic className="w-6 h-6 text-[var(--terracotta)]" />
+              </motion.div>
+            ) : (
+              <MessageCircle className="w-6 h-6 text-[var(--sage)]" />
+            )}
+            {!isMinimal && (
+              <span className="text-xs font-medium">
+                {voiceState === "listening" ? "Listening..." : "Ask"}
+              </span>
+            )}
+          </Button>
         ) : (
-          <Mic className="w-6 h-6 text-[var(--sage)]" />
+          /* Text-only button (voice not available) */
+          <Button
+            variant="outline"
+            onClick={handleTextToggle}
+            disabled={isProcessing}
+            className={`${isMinimal ? "w-full h-full" : "h-16 flex-col gap-1"} rounded-xl border-border hover:bg-accent/50 touch-target transition-all ${
+              showTextInput ? "bg-[var(--sage)]/10 border-[var(--sage)]/30" : ""
+            } ${isProcessing ? "opacity-50" : ""}`}
+          >
+            {isProcessing ? (
+              <Loader2 className="w-6 h-6 text-[var(--terracotta)] animate-spin" />
+            ) : (
+              <Keyboard className="w-6 h-6 text-[var(--sage)]" />
+            )}
+            {!isMinimal && (
+              <span className="text-xs font-medium">
+                {showTextInput ? "Close" : "Ask"}
+              </span>
+            )}
+          </Button>
         )}
-        <span className="text-xs font-medium">
-          {state === "listening" ? "Listening..." : "Ask"}
-        </span>
-      </Button>
+      </div>
 
-      {/* Transcript overlay */}
+      {/* Voice transcript overlay */}
       <AnimatePresence>
         {showTranscript && transcript && (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 10 }}
-            className="absolute bottom-full left-0 right-0 mb-2 p-3 bg-card border border-border rounded-lg shadow-lg z-50"
+            className="absolute bottom-full left-0 right-0 mb-2 p-3 bg-card border border-border rounded-lg shadow-lg z-50 min-w-[200px]"
           >
             <div className="flex items-start justify-between gap-2">
               <p className="text-sm text-foreground flex-1">{transcript}</p>
@@ -153,12 +212,90 @@ export function QAButton({
             {error && (
               <p className="text-xs text-destructive mt-2">{error}</p>
             )}
+            {/* Type instead link */}
+            <button
+              onClick={handleTextToggle}
+              className="mt-2 text-xs text-muted-foreground hover:text-foreground underline"
+            >
+              Type instead
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Text input overlay */}
+      <AnimatePresence>
+        {showTextInput && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            className="absolute bottom-full right-0 mb-2 bg-card border border-border rounded-xl shadow-lg z-50"
+            style={{ width: "min(280px, calc(100vw - 3rem))" }}
+          >
+            <form onSubmit={handleTextSubmit} className="flex items-center gap-2 p-2">
+              <input
+                ref={textInputRef}
+                type="text"
+                value={textQuestion}
+                onChange={(e) => setTextQuestion(e.target.value)}
+                placeholder="Ask a question..."
+                className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none px-2 py-2 min-w-0"
+                disabled={isProcessing}
+              />
+              <button
+                type="submit"
+                disabled={!textQuestion.trim() || isProcessing}
+                className="p-2 rounded-lg bg-[var(--sage)] text-white hover:bg-[var(--sage)]/90 transition-colors disabled:opacity-30 shrink-0"
+              >
+                <Send className="w-4 h-4" />
+              </button>
+            </form>
+            {voiceAvailable && (
+              <div className="px-3 pb-2">
+                <button
+                  onClick={handleVoiceToggle}
+                  className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
+                >
+                  <Mic className="w-3 h-3" />
+                  Use voice instead
+                </button>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* QA Answer display (text-only mode) */}
+      <AnimatePresence>
+        {showAnswer && lastAnswer && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            className="absolute bottom-full right-0 mb-2 bg-card border border-[var(--sage)]/30 rounded-xl shadow-lg z-50 p-4"
+            style={{ width: "min(320px, calc(100vw - 3rem))" }}
+          >
+            <div className="flex items-start justify-between gap-2 mb-2">
+              <span className="text-[11px] uppercase tracking-wider text-[var(--sage)] font-medium">
+                Guide answer
+              </span>
+              <button
+                onClick={() => setShowAnswer(false)}
+                className="p-1 rounded-full hover:bg-muted shrink-0"
+              >
+                <X className="w-3 h-3 text-muted-foreground" />
+              </button>
+            </div>
+            <p className="text-sm text-foreground leading-relaxed max-h-[30vh] overflow-y-auto">
+              {lastAnswer}
+            </p>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Listening indicator when speaking */}
-      {isSpeaking && state === "listening" && (
+      {isSpeaking && voiceState === "listening" && (
         <motion.div
           initial={{ scale: 0 }}
           animate={{ scale: 1 }}
