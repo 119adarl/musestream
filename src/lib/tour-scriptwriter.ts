@@ -138,6 +138,14 @@ export interface ScriptedStop extends PlannedStop {
    */
   checkInScriptSSML?: string;
   checkInPlainText?: string;
+
+  /**
+   * Imagination prompt — brief, optional invitation to imagine a sound,
+   * past scene, or human moment.  Delivered softly as part of the stop.
+   * 2–3 stops per tour may include one.
+   */
+  imaginationPromptSSML?: string;
+  imaginationPromptPlainText?: string;
 }
 
 /**
@@ -1873,6 +1881,19 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   }
 
   // ══════════════════════════════════════════════════════════════════════════
+  // IMAGINATION PROMPT — brief, optional invitation to imagine a sound,
+  // past scene, or human moment.  2–3 per tour.  Delivered softly so the
+  // visitor can engage or let it drift past.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (stop.imaginationPrompt) {
+    const imgPrompt = stop.imaginationPrompt.spokenPrompt;
+    acts.push(buildAct(
+      imgPrompt,
+      breathPause() + soft(enrichSSML(imgPrompt)) + pause(1200),
+    ));
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
   // EPILOGUE — optional enrichment layers (curator insight, intuition,
   // closing loop, transition). These follow the 4-act core.
   // ══════════════════════════════════════════════════════════════════════════
@@ -2471,6 +2492,21 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
       console.log(`[TourScriptwriter] Check-in at stop ${index + 1}: "${ci.plainText.slice(0, 60)}…"`);
     }
 
+    // Generate imagination prompt SSML (2–3 per tour)
+    let imaginationPromptSSML: string | undefined;
+    let imaginationPromptPlainText: string | undefined;
+
+    if (stop.imaginationPrompt) {
+      const ip = stop.imaginationPrompt;
+      imaginationPromptPlainText = ip.spokenPrompt;
+      imaginationPromptSSML = wrapSSML([
+        pause(600),
+        soft(enrichSSML(ip.spokenPrompt)),
+        pause(1200),
+      ].join(" "));
+      console.log(`[TourScriptwriter] Imagination prompt at stop ${index + 1}: "${ip.kind}" — "${ip.spokenPrompt.slice(0, 50)}…"`);
+    }
+
     return {
       ...stop,
       guideScriptSSML: script.ssml,
@@ -2487,6 +2523,8 @@ export function writeScripts(plannedTour: PlannedTour): ScriptedTour {
       walkingCommentaryPlainText,
       checkInScriptSSML,
       checkInPlainText,
+      imaginationPromptSSML,
+      imaginationPromptPlainText,
     };
   });
   
