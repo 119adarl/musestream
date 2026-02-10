@@ -1026,10 +1026,12 @@ function VisitContent() {
                       </span>
                     </div>
                   )}
-                  <div className="bg-muted/30 rounded-xl p-4 max-h-[35vh] overflow-y-auto">
+                  <div className={`bg-muted/30 rounded-xl p-4 overflow-y-auto scroll-smooth ${
+                    isTextOnlyMode ? "max-h-[55vh]" : "max-h-[35vh]"
+                  }`}>
                     <p className={`leading-relaxed ${
                       isTextOnlyMode 
-                        ? "text-base text-foreground" 
+                        ? "text-[15px] text-foreground leading-7" 
                         : "text-sm text-muted-foreground"
                     }`}>
                       {currentSpokenText}
