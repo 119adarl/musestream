@@ -2151,6 +2151,16 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
     ));
   }
 
+  // Curatorial perspective (why this object is displayed here / alongside others)
+  // This is injected by writeScripts() via a marker flag on selected stops.
+  if ((stop as PlannedStop & { _hasCuratorialPerspective?: boolean })._hasCuratorialPerspective) {
+    const curatorialText = generateCuratorialPerspective(language);
+    acts.push(buildAct(
+      curatorialText,
+      breathPause() + measured(enrichSSML(curatorialText)) + pause(600),
+    ));
+  }
+
   // Guide intuition (spoken naturally, not as options)
   const intuitionPhrase = generateIntuitionPhrase(stop, language);
   if (intuitionPhrase) {
@@ -2642,6 +2652,119 @@ function generateFinalReflectionScript(tour: PlannedTour, modeConfig: TourModeCo
 }
 
 // =============================================================================
+// CURATORIAL INTENT STORYTELLING
+// =============================================================================
+//
+// At least one stop per tour explains WHY this object is displayed HERE,
+// and why alongside its neighbours.  The guide frames placement as an
+// intentional curatorial choice — not an accident of wall space.
+//
+// RULES:
+//   - 1–2 stops per tour get curatorial perspective
+//   - Must explain placement rationale (why here, why next to these)
+//   - Framed as intentional choice, never arbitrary
+//   - Short: 1–2 sentences max
+//   - Delivered with quiet authority (measured pacing)
+// =============================================================================
+
+/**
+ * Curatorial perspective phrases.
+ * Placeholders: {title}, {neighbour}, {reason}
+ */
+const CURATORIAL_PERSPECTIVE_TEMPLATES: Record<Language, {
+  whyHere: string[];
+  whyTogether: string[];
+}> = {
+  en: {
+    whyHere: [
+      "This isn't here by accident. The curators placed it at this point in the room so you'd see it right after the last piece — and feel the contrast.",
+      "There's a reason this is here and not in the next gallery. It's a full stop. A moment where the conversation changes direction.",
+      "The curators could have put this anywhere. They put it here because the light from that window hits it at exactly the right angle.",
+      "This spot was chosen deliberately. Stand where you are and look left, then right. See how it anchors the whole room?",
+      "Nothing in a museum is accidental. This piece is placed here to be the first thing you see when you turn the corner. That's intentional.",
+    ],
+    whyTogether: [
+      "Look at what's next to it. These pieces are in conversation — one asks a question, the other answers it. That's curatorial thinking.",
+      "These two side by side? That's not a coincidence. The curators wanted you to see the distance between them — in time, in style, in ambition.",
+      "Notice what's across the room. The curators set up a dialogue you're supposed to feel, even if you don't read the labels.",
+      "The works in this room were chosen as a group. Alone, each is beautiful. Together, they tell a bigger story.",
+    ],
+  },
+  es: {
+    whyHere: [
+      "Esto no está aquí por accidente. Los curadores lo colocaron en este punto para que lo vieras justo después de la última pieza — y sintieras el contraste.",
+      "Hay una razón por la que esto está aquí y no en la siguiente galería. Es un punto final. Un momento donde la conversación cambia de dirección.",
+      "Los curadores podrían haberlo puesto en cualquier lugar. Lo pusieron aquí porque la luz de esa ventana lo ilumina en el ángulo exacto.",
+      "Nada en un museo es accidental. Esta pieza está aquí para ser lo primero que ves al girar la esquina.",
+    ],
+    whyTogether: [
+      "Mira lo que hay al lado. Estas piezas están en conversación — una pregunta, la otra responde. Eso es pensamiento curatorial.",
+      "¿Estas dos juntas? No es coincidencia. Los curadores querían que vieras la distancia entre ellas — en tiempo, en estilo, en ambición.",
+      "Las obras en esta sala fueron elegidas como grupo. Solas, cada una es bella. Juntas, cuentan una historia más grande.",
+    ],
+  },
+  he: {
+    whyHere: [
+      "זה לא כאן במקרה. האוצרים הציבו את זה בנקודה הזו בחדר כדי שתראה את זה מיד אחרי היצירה הקודמת — ותרגיש את הניגוד.",
+      "יש סיבה שזה כאן ולא בגלריה הבאה. זו נקודה. רגע שבו השיחה משנה כיוון.",
+      "האוצרים יכלו לשים את זה בכל מקום. הם שמו את זה כאן כי האור מהחלון מכה בזווית בדיוק נכונה.",
+      "שום דבר במוזיאון לא מקרי. היצירה הזו כאן כדי להיות הדבר הראשון שרואים כשפונים את הפינה.",
+    ],
+    whyTogether: [
+      "תסתכל מה לידה. היצירות האלה בשיחה — אחת שואלת שאלה, השנייה עונה. זו חשיבה אוצרותית.",
+      "שתיים האלה אחת ליד השנייה? זה לא מקרי. האוצרים רצו שתראה את המרחק ביניהן — בזמן, בסגנון, בשאיפה.",
+      "היצירות בחדר הזה נבחרו כקבוצה. לבד, כל אחת יפה. ביחד, הן מספרות סיפור גדול יותר.",
+    ],
+  },
+};
+
+/**
+ * Select which stops should receive curatorial perspective.
+ * Returns 1–2 stop indices, preferring mid-tour stops with curator insights
+ * or stops in the "rising" or "climax" phase.
+ */
+function selectCuratorialPerspectiveStops(
+  stops: PlannedStop[],
+): number[] {
+  if (stops.length < 3) return [0];
+
+  // Score each stop for curatorial perspective suitability
+  const scored = stops.map((s, i) => {
+    let score = 0;
+    // Prefer stops with existing curator insight (extends naturally)
+    if (s.curatorInsight) score += 3;
+    // Prefer rising and climax phases
+    if (s.phase === "rising") score += 2;
+    if (s.phase === "climax") score += 1;
+    // Prefer mid-tour stops
+    const progress = i / stops.length;
+    if (progress > 0.2 && progress < 0.8) score += 2;
+    // Avoid first and last
+    if (i === 0 || i === stops.length - 1) score -= 5;
+    return { index: i, score };
+  });
+
+  // Sort by score, pick top 1–2
+  scored.sort((a, b) => b.score - a.score);
+  const count = stops.length >= 6 ? 2 : 1;
+  return scored.slice(0, count).map(s => s.index).sort((a, b) => a - b);
+}
+
+/**
+ * Generate a curatorial perspective snippet for a stop.
+ */
+function generateCuratorialPerspective(
+  language: Language,
+): string {
+  const templates = CURATORIAL_PERSPECTIVE_TEMPLATES[language]
+    || CURATORIAL_PERSPECTIVE_TEMPLATES.en;
+
+  // Randomly choose between "why here" and "why together"
+  const pool = Math.random() > 0.4 ? templates.whyHere : templates.whyTogether;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+// =============================================================================
 // REVISIT HOOKS
 // =============================================================================
 //
@@ -2802,6 +2925,15 @@ export function writeScripts(
   const opening = generateOpeningScript(plannedTour, modeConfig);
   console.log(`[TourScriptwriter] Opening: ${opening.plainText.split(/\s+/).length} words`);
   
+  // ── Curatorial perspective — mark 1–2 stops for display rationale ────
+  const curatorialStopIndices = selectCuratorialPerspectiveStops(plannedTour.stops);
+  for (const idx of curatorialStopIndices) {
+    (plannedTour.stops[idx] as PlannedStop & { _hasCuratorialPerspective?: boolean })._hasCuratorialPerspective = true;
+  }
+  console.log(
+    `[TourScriptwriter] Curatorial perspective at stop(s): ${curatorialStopIndices.map(i => i + 1).join(", ")}`,
+  );
+
   // Generate stop scripts
   const scriptedStops: ScriptedStop[] = plannedTour.stops.map((stop, index) => {
     const script = generateStopScript(stop, language, modeConfig);
