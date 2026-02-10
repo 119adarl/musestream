@@ -26,7 +26,7 @@ import {
   type GuideCharacter, 
   GUIDE_CHARACTERS,
   ENGLISH_GUIDE_VOICES,
-  getVoiceSettingsForCharacter,
+  getExpressiveSettings,
 } from "./guide-characters";
 
 /**
@@ -473,13 +473,18 @@ export class ElevenLabsProvider implements TTSProvider {
       if (request.guideCharacter && request.language === "en") {
         // Use the specific voice for this guide character
         const characterVoice = ENGLISH_GUIDE_VOICES[request.guideCharacter];
-        const characterSettings = getVoiceSettingsForCharacter(request.guideCharacter);
+        
+        // Apply narrative-phase-aware voice modulation if phase is provided.
+        // This shifts stability/style/rate per phase so the voice evolves
+        // naturally across the tour (orientation → rising → climax → reflection).
+        const phase = request.narrativePhase || "rising";
+        const expressive = getExpressiveSettings(request.guideCharacter, phase);
         
         voiceId = characterVoice.voiceId;
         voiceName = characterVoice.voiceName;
-        voiceSettings = characterSettings;
+        voiceSettings = expressive.voiceSettings;
         
-        console.log(`[ElevenLabs] Using guide character: ${request.guideCharacter}, voice: ${voiceName}`);
+        console.log(`[ElevenLabs] Using guide character: ${request.guideCharacter}, phase: ${phase}, voice: ${voiceName}`);
       } else {
         // Standard voice selection
         let voice: VoiceProfile | null = null;

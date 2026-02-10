@@ -710,6 +710,16 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       // interrupted the scriptwriter's carefully composed narration flow.
       // TODO: Re-enable when useHeartbeat provides actual EmotionalSignals.
 
+      // Derive narrative phase from stop position for expressive voice modulation.
+      // This matches getPhaseVoiceModulation: orientation → rising → climax → reflection
+      const totalStops = visitPlan?.stops.length ?? 1;
+      const progress = currentStopIndex / Math.max(1, totalStops - 1);
+      const narrativePhase: "orientation" | "rising" | "climax" | "reflection" =
+        currentStopIndex === 0 ? "orientation"
+        : progress < 0.4 ? "rising"
+        : progress < 0.75 ? "climax"
+        : "reflection";
+
       // Call TTS API — request premium neural audio (ElevenLabs)
       const response = await fetch("/api/voice/tts", {
         method: "POST",
@@ -723,6 +733,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
           usePremium: true,
           previousRequestId: lastRequestIdRef.current,
           guideCharacter: guideCharacter || undefined,
+          narrativePhase,
         }),
       });
 

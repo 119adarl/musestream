@@ -164,6 +164,8 @@ export interface TTSSynthesisRequest {
   previousRequestId?: string;
   /** Guide character for voice selection (e.g., "professional", "storyteller") */
   guideCharacter?: GuideCharacterType;
+  /** Narrative phase for expressive voice modulation */
+  narrativePhase?: "orientation" | "rising" | "climax" | "reflection";
   /** Whether to apply pronunciation enhancement */
   enhancePronunciation?: boolean;
 }

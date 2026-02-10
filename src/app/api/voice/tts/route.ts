@@ -97,6 +97,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
       previousRequestId,
       usePremium = true,
       guideCharacter,
+      narrativePhase,
       useLongform = false,
       preferHuggingFace = false,
       preloadTexts,
@@ -215,6 +216,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
         previousRequestId,
         // Guide character overrides personality/gender with specific voice
         guideCharacter,
+        narrativePhase: narrativePhase as "orientation" | "rising" | "climax" | "reflection" | undefined,
       });
 
       if (result.success && result.audio) {
