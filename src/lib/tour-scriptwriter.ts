@@ -1994,26 +1994,36 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   const tone = stop.emotionalTone;
   const phase = stop.phase;
 
+  // ── Light treatment flag ────────────────────────────────────────────
+  // "Skippable" and "optional" stops deserve less narration — just a
+  // hook, surface observation, vivid detail, and a transition.  A real
+  // guide doesn't give every painting the full treatment; some get a
+  // glance and a sentence. This prevents tour fatigue.
+  const isLightTreatment = stop.guideIntuition === "skippable" || stop.guideIntuition === "optional";
+
   // Collect narrative acts (plain + SSML pairs)
   const acts: NarrativeAct[] = [];
 
   // ══════════════════════════════════════════════════════════════════════════
   // PREAMBLE — optional guide thinking + environment (sets the human tone)
+  // Skipped for light-treatment stops to keep them brisk.
   // ══════════════════════════════════════════════════════════════════════════
-  const thinkingSection = generateThinkingSection(stop, language);
-  if (thinkingSection) {
-    acts.push(buildAct(
-      thinkingSection,
-      soft(enrichSSML(thinkingSection)) + breathPause(),
-    ));
-  }
+  if (!isLightTreatment) {
+    const thinkingSection = generateThinkingSection(stop, language);
+    if (thinkingSection) {
+      acts.push(buildAct(
+        thinkingSection,
+        soft(enrichSSML(thinkingSection)) + breathPause(),
+      ));
+    }
 
-  if (stop.environmentAdjustments?.acknowledgement) {
-    const envText = stop.environmentAdjustments.acknowledgement;
-    acts.push(buildAct(
-      envText,
-      enrichSSML(envText) + breathPause(),
-    ));
+    if (stop.environmentAdjustments?.acknowledgement) {
+      const envText = stop.environmentAdjustments.acknowledgement;
+      acts.push(buildAct(
+        envText,
+        enrichSSML(envText) + breathPause(),
+      ));
+    }
   }
 
   // Determine whether we have explicit narrative beats from the engine
@@ -2054,8 +2064,18 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
       emotionProsody(emphasis(enrichSSML(beats.hook.text), "strong"), tone) + phasePause(phase),
     ));
   } else {
+    // FALLBACK: No narrative beats available — use template hooks.
+    // These are generic by design. Prefer sensory or humanMoment hooks
+    // (which invite observation) over timeTravel/tension hooks (which
+    // are atmospheric filler). A real guide would improvise from the
+    // piece itself, but without beats we at least direct the eye.
+    console.warn(`[TourScriptwriter] No narrative beats for "${title}" — using fallback hook`);
     const hookType = chooseHookType(stop);
-    const storyHook = getStoryHook(hookType, language, { year: yearsAgo, artist });
+    // Bias toward observation-grounded hook types when no beats exist
+    const preferredType = (hookType === "timeTravel" || hookType === "tension")
+      ? "sensory"
+      : hookType;
+    const storyHook = getStoryHook(preferredType, language, { year: yearsAgo, artist });
     acts.push(buildAct(
       storyHook,
       emotionProsody(emphasis(enrichSSML(storyHook), "strong"), tone) + phasePause(phase),
@@ -2094,18 +2114,22 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   ));
 
   // Human layer — slower, emotion-coloured, with a dramatic beat after
-  acts.push(buildAct(
-    humanText,
-    emotionProsody(enrichSSML(humanText), tone) + dramaticBeat(),
-  ));
+  // Light-treatment stops skip the human layer; just surface + detail is enough.
+  if (!isLightTreatment) {
+    acts.push(buildAct(
+      humanText,
+      emotionProsody(enrichSSML(humanText), tone) + dramaticBeat(),
+    ));
+  }
 
   // ══════════════════════════════════════════════════════════════════════════
   // ACT 2b — CONFLICT / TWIST: Deepens the inquiry
   // This is new in the narrative engine — every stop has a conflict or
   // twist that prevents it from being a flat fact recitation.
   // SSML: measured delivery with emphasis for impact.
+  // Light-treatment stops skip conflict entirely.
   // ══════════════════════════════════════════════════════════════════════════
-  if (beats?.conflict) {
+  if (beats?.conflict?.text && !isLightTreatment) {
     acts.push(buildAct(
       beats.conflict.text,
       breathPause() + measured(emphasis(enrichSSML(beats.conflict.text), "moderate")) + dramaticBeat(),
@@ -2133,18 +2157,23 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   // For CLIMAX stops: use the question payoff (stronger, more conclusive).
   // SSML: lively pacing to signal momentum and continuity.
   // ══════════════════════════════════════════════════════════════════════════
-  if (stop.climaxContext?.questionPayoff) {
-    // Climax: the question finds its strongest answer here
-    const payoff = stop.climaxContext.questionPayoff;
-    acts.push(buildAct(
-      payoff,
-      breathPause() + emotionProsody(emphasis(enrichSSML(payoff), "strong"), tone) + dramaticBeat(),
-    ));
-  } else if (beats?.connection) {
-    acts.push(buildAct(
-      beats.connection.text,
-      breathPause() + lively(enrichSSML(beats.connection.text)) + pause(400),
-    ));
+  // Light-treatment stops skip narrative connection and reflection — just
+  // the detail and then move on. Only essential/linger/hidden-gem stops
+  // earn the full arc.
+  if (!isLightTreatment) {
+    if (stop.climaxContext?.questionPayoff) {
+      // Climax: the question finds its strongest answer here
+      const payoff = stop.climaxContext.questionPayoff;
+      acts.push(buildAct(
+        payoff,
+        breathPause() + emotionProsody(emphasis(enrichSSML(payoff), "strong"), tone) + dramaticBeat(),
+      ));
+    } else if (beats?.connection) {
+      acts.push(buildAct(
+        beats.connection.text,
+        breathPause() + lively(enrichSSML(beats.connection.text)) + pause(400),
+      ));
+    }
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -2152,9 +2181,9 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   // When narrative beats are present, use the engine's reflection which
   // is tailored to the phase and bridges to the next stop.
   // Otherwise fall back to the legacy reflection picker.
-  // Skipped entirely in "quick" mode to keep the tour snappy.
+  // Skipped entirely in "quick" mode OR for light-treatment stops.
   // ══════════════════════════════════════════════════════════════════════════
-  if (modeConfig.includeReflectionAct) {
+  if (modeConfig.includeReflectionAct && !isLightTreatment) {
     if (beats?.reflection) {
       acts.push(buildAct(
         beats.reflection.text,
@@ -2173,8 +2202,9 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   // IMAGINATION PROMPT — brief, optional invitation to imagine a sound,
   // past scene, or human moment.  2–3 per tour.  Delivered softly so the
   // visitor can engage or let it drift past.
+  // Never on light-treatment stops — keep those brisk.
   // ══════════════════════════════════════════════════════════════════════════
-  if (stop.imaginationPrompt) {
+  if (stop.imaginationPrompt && !isLightTreatment) {
     const imgPrompt = stop.imaginationPrompt.spokenPrompt;
     acts.push(buildAct(
       imgPrompt,
@@ -2219,7 +2249,8 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   }
 
   // Closing loop (every 2-3 stops — summarise and reframe)
-  if (stop.closingLoop) {
+  // Never on light-treatment stops.
+  if (stop.closingLoop && !isLightTreatment) {
     const { emergingSummary, themeReframe, lookAhead } = stop.closingLoop;
     let loopPlain = `${emergingSummary} ${themeReframe}`;
     let loopSSML =
@@ -2725,43 +2756,38 @@ const CURATORIAL_PERSPECTIVE_TEMPLATES: Record<Language, {
 }> = {
   en: {
     whyHere: [
-      "This isn't here by accident. The curators placed it at this point in the room so you'd see it right after the last piece — and feel the contrast.",
-      "There's a reason this is here and not in the next gallery. It's a full stop. A moment where the conversation changes direction.",
-      "The curators could have put this anywhere. They put it here because the light from that window hits it at exactly the right angle.",
-      "This spot was chosen deliberately. Stand where you are and look left, then right. See how it anchors the whole room?",
-      "Nothing in a museum is accidental. This piece is placed here to be the first thing you see when you turn the corner. That's intentional.",
+      "There's a reason this is in this part of the collection. It marks a turning point — a moment where the conversation changes direction.",
+      "Nothing in a museum is accidental. Every placement is a curatorial argument about what matters and why.",
+      "The curators chose to put this here for a reason. Think about what you just saw, and what comes next. That sequence is intentional.",
     ],
     whyTogether: [
-      "Look at what's next to it. These pieces are in conversation — one asks a question, the other answers it. That's curatorial thinking.",
-      "These two side by side? That's not a coincidence. The curators wanted you to see the distance between them — in time, in style, in ambition.",
-      "Notice what's across the room. The curators set up a dialogue you're supposed to feel, even if you don't read the labels.",
       "The works in this room were chosen as a group. Alone, each is beautiful. Together, they tell a bigger story.",
+      "These pieces are in conversation — one asks a question, the other answers it. That's curatorial thinking.",
+      "The curators wanted you to see these together. The distance between them — in time, in style, in ambition — is the point.",
     ],
   },
   es: {
     whyHere: [
-      "Esto no está aquí por accidente. Los curadores lo colocaron en este punto para que lo vieras justo después de la última pieza — y sintieras el contraste.",
-      "Hay una razón por la que esto está aquí y no en la siguiente galería. Es un punto final. Un momento donde la conversación cambia de dirección.",
-      "Los curadores podrían haberlo puesto en cualquier lugar. Lo pusieron aquí porque la luz de esa ventana lo ilumina en el ángulo exacto.",
-      "Nada en un museo es accidental. Esta pieza está aquí para ser lo primero que ves al girar la esquina.",
+      "Hay una razón por la que esto está en esta parte de la colección. Marca un punto de inflexión — un momento donde la conversación cambia.",
+      "Nada en un museo es accidental. Cada ubicación es un argumento curatorial.",
+      "Los curadores eligieron poner esto aquí por una razón. Piensa en lo que acabas de ver y lo que viene. Esa secuencia es intencional.",
     ],
     whyTogether: [
-      "Mira lo que hay al lado. Estas piezas están en conversación — una pregunta, la otra responde. Eso es pensamiento curatorial.",
-      "¿Estas dos juntas? No es coincidencia. Los curadores querían que vieras la distancia entre ellas — en tiempo, en estilo, en ambición.",
       "Las obras en esta sala fueron elegidas como grupo. Solas, cada una es bella. Juntas, cuentan una historia más grande.",
+      "Estas piezas están en conversación — una pregunta, la otra responde. Eso es pensamiento curatorial.",
+      "Los curadores querían que vieras estas juntas. La distancia entre ellas — en tiempo, en estilo — es el punto.",
     ],
   },
   he: {
     whyHere: [
-      "זה לא כאן במקרה. האוצרים הציבו את זה בנקודה הזו בחדר כדי שתראה את זה מיד אחרי היצירה הקודמת — ותרגיש את הניגוד.",
-      "יש סיבה שזה כאן ולא בגלריה הבאה. זו נקודה. רגע שבו השיחה משנה כיוון.",
-      "האוצרים יכלו לשים את זה בכל מקום. הם שמו את זה כאן כי האור מהחלון מכה בזווית בדיוק נכונה.",
-      "שום דבר במוזיאון לא מקרי. היצירה הזו כאן כדי להיות הדבר הראשון שרואים כשפונים את הפינה.",
+      "יש סיבה שזה בחלק הזה של האוסף. זו נקודת מפנה — רגע שבו השיחה משנה כיוון.",
+      "שום דבר במוזיאון לא מקרי. כל מיקום הוא טיעון אוצרותי על מה חשוב ולמה.",
+      "האוצרים בחרו לשים את זה כאן מסיבה. תחשוב על מה שראית קודם ומה בא אחר כך. הרצף הזה מכוון.",
     ],
     whyTogether: [
-      "תסתכל מה לידה. היצירות האלה בשיחה — אחת שואלת שאלה, השנייה עונה. זו חשיבה אוצרותית.",
-      "שתיים האלה אחת ליד השנייה? זה לא מקרי. האוצרים רצו שתראה את המרחק ביניהן — בזמן, בסגנון, בשאיפה.",
       "היצירות בחדר הזה נבחרו כקבוצה. לבד, כל אחת יפה. ביחד, הן מספרות סיפור גדול יותר.",
+      "היצירות האלה בשיחה — אחת שואלת שאלה, השנייה עונה. זו חשיבה אוצרותית.",
+      "האוצרים רצו שתראה את אלה ביחד. המרחק ביניהן — בזמן, בסגנון — זו הנקודה.",
     ],
   },
 };
@@ -2902,12 +2928,16 @@ function generateRevisitHooks(
   const hooks: { kind: RevisitHookKind; text: string }[] = [];
   const museumName = tour.museum?.name || "this museum";
 
-  // 1. Uncovered area hook (if we know about sections)
-  // Try to reference the museum theme to infer uncovered areas
+  // 1. Uncovered area hook — reference the REST of the museum generically
+  // (we don't know actual gallery names, so we never fabricate them)
   const uncoveredPool = REVISIT_HOOKS["uncovered-area"][language]
     || REVISIT_HOOKS["uncovered-area"].en;
-  const areaNames = ["the contemporary wing", "the sculpture garden", "the upper galleries"];
-  const areaName = areaNames[Math.floor(Math.random() * areaNames.length)];
+  // Use "the rest of {museum}" or "what we didn't see today" — never a specific wing name
+  const areaName = language === "he"
+    ? `מה שלא הספקנו היום ב${museumName}`
+    : language === "es"
+    ? `lo que no vimos hoy en ${museumName}`
+    : `what we didn't get to today at ${museumName}`;
   hooks.push({
     kind: "uncovered-area",
     text: uncoveredPool[Math.floor(Math.random() * uncoveredPool.length)]
@@ -2916,12 +2946,18 @@ function generateRevisitHooks(
   });
 
   // 2. Future visit or alternate path (pick one)
-  const useAlternatePath = Math.random() > 0.5;
+  // Use the tour's own theme to derive an "alternate" — never fabricate themes
+  const tourTheme = tour.theme?.name || "";
+  const useAlternatePath = tourTheme && Math.random() > 0.5;
   if (useAlternatePath) {
     const altPool = REVISIT_HOOKS["alternate-path"][language]
       || REVISIT_HOOKS["alternate-path"].en;
-    const altThemes = ["colour and light", "human faces", "the natural world", "power and resistance"];
-    const altTheme = altThemes[Math.floor(Math.random() * altThemes.length)];
+    // The "alternate theme" is simply "a different angle on the same collection"
+    const altTheme = language === "he"
+      ? "הזווית ההפוכה"
+      : language === "es"
+      ? "el ángulo opuesto"
+      : "the opposite angle";
     hooks.push({
       kind: "alternate-path",
       text: altPool[Math.floor(Math.random() * altPool.length)]

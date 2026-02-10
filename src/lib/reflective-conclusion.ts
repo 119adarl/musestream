@@ -363,27 +363,36 @@ export function generateReflectiveConclusion(
     : pickRandom(GENERIC_HUMAN_CONNECTION[lang] || GENERIC_HUMAN_CONNECTION.en);
 
   // ── 3. EXHIBIT TEASER ────────────────────────────────────────────────
-  let exhibitTeaser: string;
-  if (ctx.unvisitedSections && ctx.unvisitedSections.length > 0) {
-    const sections = ctx.unvisitedSections.slice(0, 2).join(
-      lang === "he" ? " ו" : lang === "es" ? " y " : " and ",
-    );
-    const template = pickRandom(EXHIBIT_TEASER_WITH_SECTIONS[lang] || EXHIBIT_TEASER_WITH_SECTIONS.en);
-    exhibitTeaser = template.replace(/\{sections\}/g, sections);
-  } else {
-    exhibitTeaser = pickRandom(EXHIBIT_TEASER_NO_SECTIONS[lang] || EXHIBIT_TEASER_NO_SECTIONS.en);
+  // Sometimes the best ending is no teaser — just the arc and the silence.
+  // A real guide knows when to stop talking. ~30% of the time, skip the
+  // teaser entirely for a more powerful, abrupt close.
+  let exhibitTeaser = "";
+  const includeTeaser = Math.random() > 0.3;
+  if (includeTeaser) {
+    if (ctx.unvisitedSections && ctx.unvisitedSections.length > 0) {
+      const sections = ctx.unvisitedSections.slice(0, 2).join(
+        lang === "he" ? " ו" : lang === "es" ? " y " : " and ",
+      );
+      const template = pickRandom(EXHIBIT_TEASER_WITH_SECTIONS[lang] || EXHIBIT_TEASER_WITH_SECTIONS.en);
+      exhibitTeaser = template.replace(/\{sections\}/g, sections);
+    } else {
+      exhibitTeaser = pickRandom(EXHIBIT_TEASER_NO_SECTIONS[lang] || EXHIBIT_TEASER_NO_SECTIONS.en);
+    }
+    // 50/50 chance of also adding a return-visit suggestion — avoid over-talking
+    if (Math.random() > 0.5) {
+      const returnTeaser = pickRandom(EXHIBIT_TEASER_RETURN[lang] || EXHIBIT_TEASER_RETURN.en)
+        .replace(/\{museum\}/g, ctx.museumName);
+      exhibitTeaser = `${exhibitTeaser} ${returnTeaser}`;
+    }
   }
-  // Always append a return-visit suggestion
-  const returnTeaser = pickRandom(EXHIBIT_TEASER_RETURN[lang] || EXHIBIT_TEASER_RETURN.en)
-    .replace(/\{museum\}/g, ctx.museumName);
-  exhibitTeaser = `${exhibitTeaser} ${returnTeaser}`;
 
   // ── 4. PERSONAL REFLECTION ───────────────────────────────────────────
   const personalReflection = pickRandom(PERSONAL_REFLECTION[lang] || PERSONAL_REFLECTION.en);
 
   // ── ASSEMBLE ─────────────────────────────────────────────────────────
-  const fullConclusion = [arcRecap, humanConnection, exhibitTeaser, personalReflection].join("\n\n");
-  const plainText = [arcRecap, humanConnection, exhibitTeaser, personalReflection].join(" ");
+  const parts = [arcRecap, humanConnection, exhibitTeaser, personalReflection].filter(Boolean);
+  const fullConclusion = parts.join("\n\n");
+  const plainText = parts.join(" ");
 
   return {
     arcRecap,

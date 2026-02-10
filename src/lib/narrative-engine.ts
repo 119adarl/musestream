@@ -268,8 +268,12 @@ export function generateNarrativeBeats(
   const hook = generateHook(hookType, exhibit, phase);
 
   // ── CONFLICT ───────────────────────────────────────────────────────────
+  // Conflict is optional — only generated when the exhibit naturally
+  // suggests one, or at climax stops. No forced drama.
   const conflictType = pickConflictType(exhibit, phase);
-  const conflict = generateConflict(conflictType, exhibit, phase);
+  const conflict = conflictType
+    ? generateConflict(conflictType, exhibit, phase)
+    : { text: "", type: "surprise" as ConflictType };
 
   // ── CONNECTION ─────────────────────────────────────────────────────────
   const facet = deriveFacet(exhibit, phase, narrativeQuestion);
@@ -347,17 +351,18 @@ function generateHook(
 
 type ConflictType = NarrativeBeats["conflict"]["type"];
 
-function pickConflictType(exhibit: ExhibitData, phase: NarrativePhase): ConflictType {
+function pickConflictType(exhibit: ExhibitData, phase: NarrativePhase): ConflictType | null {
   const desc = (exhibit.description || "") + " " + (exhibit.significance || "");
   if (/debate|controversy|argued/i.test(desc)) return "debate";
   if (/irony|ironic|paradox/i.test(desc)) return "irony";
   if (/mystery|unknown|lost/i.test(desc)) return "unresolved-mystery";
   if (/sacrifice|cost|price|struggle/i.test(desc)) return "personal-cost";
   if (/surprise|unexpected|discover/i.test(desc)) return "surprise";
-  // Default based on phase
+  // Only climax stops get a forced conflict — all other stops return null
+  // if there's no natural conflict in the description. Not every piece
+  // has a twist, and forcing one is dishonest.
   if (phase === "climax") return "contradiction";
-  if (phase === "reflection") return "irony";
-  return "surprise";
+  return null;
 }
 
 function generateConflict(
@@ -504,15 +509,18 @@ export function scoreNarrativeContinuity(
   }
 
   // ── 1. Beat completeness (25%) ──────────────────────────────────────
+  // Conflict is now OPTIONAL (empty = no forced drama), so only penalize
+  // missing hooks, connections, and reflections. Conflicts are scored
+  // separately as a bonus when present.
   let missingBeats = 0;
   for (let i = 0; i < n; i++) {
     const b = beats[i];
     if (!b.hook.text.trim()) { missingBeats++; issues.push(`Stop ${i + 1}: missing hook`); }
-    if (!b.conflict.text.trim()) { missingBeats++; issues.push(`Stop ${i + 1}: missing conflict/twist`); }
+    // Conflicts are intentionally optional — not counted as missing
     if (!b.connection.text.trim()) { missingBeats++; issues.push(`Stop ${i + 1}: missing narrative connection`); }
     if (!b.reflection.text.trim()) { missingBeats++; issues.push(`Stop ${i + 1}: missing reflection`); }
   }
-  const totalBeats = n * 4;
+  const totalBeats = n * 3; // hook + connection + reflection (conflict is bonus)
   const beatCompleteness = Math.round(((totalBeats - missingBeats) / totalBeats) * 100);
 
   // ── 2. Thread progression (20%) ─────────────────────────────────────

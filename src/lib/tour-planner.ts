@@ -9330,7 +9330,7 @@ function generateOrientation(
  */
 function buildTeaser(stop: PlannedStop): string {
   // Best source: the conflict/twist (the most surprising element)
-  if (stop.narrativeBeats?.conflict) {
+  if (stop.narrativeBeats?.conflict?.text) {
     const conflict = stop.narrativeBeats.conflict;
     switch (conflict.type) {
       case "contradiction":
