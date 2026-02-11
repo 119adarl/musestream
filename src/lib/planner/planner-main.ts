@@ -89,6 +89,132 @@ import {
   getPersonalTakeaway, repairNarrativeRoles,
 } from "./planner-themes";
 import {
+  selectOptimalStops,
+  DEFAULT_RANKING_CONFIG,
+  isMeaningFreeStop,
+  summarizeSelection,
+  type RankingConfig,
+} from "./stop-ranking";
+import {
+  analyzeTransitions,
+  optimizeTransitions,
+  DEFAULT_TRANSITION_CONFIG,
+  type TransitionConfig as P2TransitionConfig,
+} from "./transition-engine";
+import {
+  PhraseDiversitySession,
+  computeDiversityMetrics,
+  DEFAULT_DIVERSITY_CONFIG,
+} from "./phrase-diversity";
+import {
+  placePauses,
+  validateAudioSafety,
+  DEFAULT_PAUSE_CONFIG,
+} from "./pause-placement";
+import {
+  analyzeAndWrapTour,
+  applyMeaningWrappers,
+  DEFAULT_MEANING_CONFIG,
+} from "./meaning-wrapper";
+import {
+  classifyIntent,
+  routeAndRespond,
+  detectUngroundedConfidence,
+  DEFAULT_QA_CONFIG,
+} from "./qa-intent-classifier";
+import {
+  routeKnownFact,
+  validateWhitelistScope,
+} from "./known-facts-router";
+import {
+  generateWayfindingResponse,
+  extractWayfindingData,
+  detectFabrication,
+  DEFAULT_WAYFINDING_CONFIG,
+} from "./wayfinding-honesty";
+import {
+  assessDataCoverage,
+  buildDegradedModePlan,
+  enhanceSupportedMode,
+  detectUngroundedClaims,
+  DEFAULT_GUIDE_MODE_CONFIG,
+} from "./guide-mode-enhancer";
+import {
+  runPipeline,
+  validateRefusalThreshold,
+  BASELINE_PIPELINE_CONFIG,
+  REFUSAL_THRESHOLD,
+} from "./cold-start-pipeline";
+import {
+  scoreSource,
+  rankSourcesByQuality,
+  detectResellerViolation,
+  DEFAULT_SCORING_CONFIG,
+} from "./source-quality-scoring";
+import {
+  runFreshnessGate,
+  detectTimeSensitive,
+  validateNoUngatedClaims,
+  DEFAULT_FRESHNESS_CONFIG,
+} from "./freshness-language-gate";
+import {
+  computeParityScore,
+  detectEnglishLeaks,
+  simulateSession,
+  checkRhythmIsolation,
+  DEFAULT_PARITY_CONFIG,
+} from "./multi-language-narrative-parity";
+import {
+  buildSessionCopyBundle,
+  detectMixedLanguage,
+  measureToneConsistency,
+  DEFAULT_LOCALIZATION_CONFIG,
+} from "./localized-feedback-post-tour";
+import {
+  computeRenderPath,
+  detectDeadEnd,
+  runUIAcceptanceTests,
+  DEFAULT_ENGAGEMENT_CONFIG,
+} from "./post-tour-engagement-wiring";
+import {
+  buildHistoryPageData,
+  searchHistory,
+  generateCapMessage,
+  detectCapMessageViolation,
+  DEFAULT_HISTORY_CONFIG,
+} from "./tour-history-productization";
+import {
+  buildErrorComponent,
+  detectEmptyUIViolation,
+  runErrorAcceptanceTests,
+  DEFAULT_ERROR_CONFIG,
+} from "./error-states-recovery";
+import {
+  computeBudgetState,
+  buildCooldownDisplay,
+  validateTryAgainFlow,
+  detectLockoutViolation,
+  runFairnessTests,
+  DEFAULT_FAIRNESS_CONFIG,
+} from "./rate-limit-fairness";
+import {
+  emitEvent,
+  scanForPII,
+  buildTourGenStart,
+  buildTourGenEnd,
+  buildQualityGateReject,
+  runTelemetryTests,
+  DEFAULT_TELEMETRY_CONFIG,
+} from "./observability-quality-telemetry";
+import {
+  computeExecutionOrder,
+  runOrchestration,
+  runOrchestratorTests,
+  AGENT_REGISTRY,
+  PHASE_LABELS,
+  DEFAULT_ORCHESTRATOR_CONFIG,
+} from "./night-runner-orchestrator";
+import {
   selectStoryThreads, assignStoryThreadLinks, selectAsideSlots,
   generateGuideAside, assignRhythmProfile, generateMemoryAnchor,
   generateExistentialContext, generateTemporalModulation,
@@ -851,13 +977,55 @@ export function planTour(
   const narrativeQuestion = generateNarrativeQuestion(theme, exhibits, targetStops);
   console.log(`[TourPlanner] Narrative question: "${narrativeQuestion.shortForm}"`);
   
-  // Score and sort exhibits by theme fit
-  const scoredExhibits = exhibits
-    .map(e => ({ exhibit: e, score: scoreThemeFit(e, theme) }))
-    .sort((a, b) => b.score - a.score);
-  
-  // Select top exhibits for tour
-  const rawSelectedExhibits = scoredExhibits.slice(0, targetStops).map(s => s.exhibit);
+  // ═══════════════════════════════════════════════════════════════════════
+  // MULTI-DIMENSIONAL STOP SELECTION (Agent P1: Data-to-Stops Optimizer)
+  // ═══════════════════════════════════════════════════════════════════════
+  // Uses grounded metadata scoring across 5 axes:
+  //   1. Theme fit        — keyword relevance to selected theme
+  //   2. Cultural significance — richness of description/significance data
+  //   3. Narrative potential   — conflict, human stories, visual details
+  //   4. Uniqueness       — distinctness from already-selected stops
+  //   5. Material variety — medium/period/culture diversity
+  //
+  // Hard gate: exhibits without grounded metadata are REJECTED.
+  // Greedy selection with dynamic rescoring ensures diversity.
+  // ═══════════════════════════════════════════════════════════════════════
+  const selectionResult = selectOptimalStops(
+    exhibits,
+    theme,
+    targetStops,
+    DEFAULT_RANKING_CONFIG,
+  );
+
+  const rawSelectedExhibits = selectionResult.selected;
+
+  if (selectionResult.meaningFreeCount > 0) {
+    console.warn(
+      `[TourPlanner] ⚠ ${selectionResult.meaningFreeCount} meaning-free stop(s) in selection. ` +
+      `Rejected ${selectionResult.rejected.length} ungrounded candidates.`,
+    );
+  }
+  console.log(summarizeSelection(selectionResult));
+
+  // Fallback: if optimal selection found fewer stops than needed,
+  // supplement with simple theme-fit scoring (legacy path)
+  if (rawSelectedExhibits.length < targetStops) {
+    const selectedIds = new Set(rawSelectedExhibits.map(e => e.id));
+    const fallbackCandidates = exhibits
+      .filter(e => !selectedIds.has(e.id))
+      .map(e => ({ exhibit: e, score: scoreThemeFit(e, theme) }))
+      .sort((a, b) => b.score - a.score);
+
+    const needed = targetStops - rawSelectedExhibits.length;
+    for (let i = 0; i < Math.min(needed, fallbackCandidates.length); i++) {
+      rawSelectedExhibits.push(fallbackCandidates[i].exhibit);
+    }
+    if (needed > 0) {
+      console.log(
+        `[TourPlanner] Supplemented with ${Math.min(needed, fallbackCandidates.length)} fallback exhibits (theme-fit only).`,
+      );
+    }
+  }
 
   // Dramatically reorder: place the most powerful pieces in the climax
   // zone so the last third builds tension instead of random highlights.
@@ -1764,6 +1932,92 @@ export function planTour(
       `[TourPlanner] Act emotional-intent notes:\n` +
       actValidation.warnings.map(w => `  ℹ ${w}`).join("\n"),
     );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP: TRANSITION SMOOTHNESS — Replace weak transitions (Agent P2)
+  // ═══════════════════════════════════════════════════════════════════════
+  {
+    const transAnalysis = analyzeTransitions(finalStops, DEFAULT_TRANSITION_CONFIG);
+    if (transAnalysis.weakestScore < DEFAULT_TRANSITION_CONFIG.minCompositeScore || transAnalysis.factViolations > 0) {
+      const { replacements } = optimizeTransitions(finalStops, theme, DEFAULT_TRANSITION_CONFIG);
+      if (replacements > 0) {
+        console.log(
+          `[TourPlanner] Transition engine: replaced ${replacements} weak transition(s) ` +
+          `(avg score: ${transAnalysis.averageScore.toFixed(2)} → optimized)`,
+        );
+      }
+      if (transAnalysis.factViolations > 0) {
+        console.warn(
+          `[TourPlanner] ⚠ Fixed ${transAnalysis.factViolations} fact-implying transition(s)`,
+        );
+      }
+    } else {
+      console.log(
+        `[TourPlanner] Transitions OK (avg score: ${transAnalysis.averageScore.toFixed(2)}, ` +
+        `weakest: ${transAnalysis.weakestScore.toFixed(2)})`,
+      );
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP: PHRASE DIVERSITY — Compute n-gram repetition (Agent P3)
+  // ═══════════════════════════════════════════════════════════════════════
+  {
+    const diversityMetrics = computeDiversityMetrics(finalStops, DEFAULT_DIVERSITY_CONFIG);
+    if (diversityMetrics.hooks.repeatedHooks.length > 0) {
+      console.warn(
+        `[TourPlanner] ⚠ Phrase diversity: ${diversityMetrics.hooks.repeatedHooks.length} repeated hook(s) detected ` +
+        `(diversity score: ${diversityMetrics.diversityScore.toFixed(2)})`,
+      );
+    } else {
+      console.log(
+        `[TourPlanner] Phrase diversity OK (score: ${diversityMetrics.diversityScore.toFixed(2)}, ` +
+        `bigram repeat: ${(diversityMetrics.bigrams.repetitionRate * 100).toFixed(1)}%, ` +
+        `trigram repeat: ${(diversityMetrics.trigrams.repetitionRate * 100).toFixed(1)}%)`,
+      );
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP: PAUSE PLACEMENT — Arc-aware silence directives (Agent P4)
+  // ═══════════════════════════════════════════════════════════════════════
+  {
+    const pauseAnalysis = placePauses(finalStops, DEFAULT_PAUSE_CONFIG);
+    const audioCheck = validateAudioSafety(finalStops);
+    if (audioCheck.violations > 0) {
+      console.warn(
+        `[TourPlanner] ⚠ Pause audio safety: ${audioCheck.violations} violation(s)\n` +
+        audioCheck.details.map(d => `  - ${d}`).join("\n"),
+      );
+    } else {
+      console.log(
+        `[TourPlanner] Pauses OK: ${pauseAnalysis.totalPauses} placed ` +
+        `(${pauseAnalysis.totalDurationSec.toFixed(1)}s total, ` +
+        `quality: ${pauseAnalysis.qualityScore.toFixed(2)})`,
+      );
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // POST-LOOP: MEANING WRAPPER — Eliminate detail dumps (Agent P5)
+  // ═══════════════════════════════════════════════════════════════════════
+  {
+    const meaningAnalysis = analyzeAndWrapTour(finalStops, theme, DEFAULT_MEANING_CONFIG);
+    if (meaningAnalysis.totalDetailDumps > 0) {
+      const { replacements, unsupportedClaims } = applyMeaningWrappers(finalStops, theme, DEFAULT_MEANING_CONFIG);
+      console.log(
+        `[TourPlanner] Meaning wrapper: ${meaningAnalysis.totalDetailDumps} detail dump(s) detected, ` +
+        `${replacements} wrapped (quality: ${meaningAnalysis.qualityScore.toFixed(2)})`,
+      );
+      if (unsupportedClaims > 0) {
+        console.warn(`[TourPlanner] ⚠ ${unsupportedClaims} unsupported claim(s) rejected by meaning wrapper`);
+      }
+    } else {
+      console.log(
+        `[TourPlanner] Meaning wrapper OK — no detail dumps (quality: ${meaningAnalysis.qualityScore.toFixed(2)})`,
+      );
+    }
   }
 
   // ═══════════════════════════════════════════════════════════════════════

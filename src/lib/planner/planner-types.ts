@@ -649,7 +649,22 @@ export interface PlannedStop {
    * increased metaphor usage.
    */
   cognitiveLoadProfile: CognitiveLoadProfile;
-  
+
+  /**
+   * Pause directives — structured breathing room in the narration plan.
+   * Placed by Agent P4 (Silence & Pause Placement) post-loop.
+   *
+   * Types:
+   *   - `micro`       — 0.5–1.0s breath after orientation or between layers
+   *   - `structural`  — 1.0–2.0s before climax reveal or before departure
+   *   - `reflective`  — 2.0–3.5s after the climax moment
+   *   - `overload`    — 1.5–2.5s after cognitively dense segments
+   *
+   * HARD RULE: no pause may occur mid-sentence.
+   * In audio-only mode, each pause is rendered as literal silence.
+   */
+  pauseDirectives?: import("./pause-placement").PauseDirective[];
+
   // Timing
   durationMin: number;
   
