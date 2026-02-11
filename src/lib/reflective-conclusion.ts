@@ -1,7 +1,17 @@
 /**
  * =============================================================================
- * REFLECTIVE CONCLUSION — A tour ending that revisits the full narrative arc
+ * REFLECTIVE CONCLUSION — Primary content generator for tour closings
  * =============================================================================
+ *
+ * This module is the PRIMARY CONTENT GENERATOR used by the canonical closing
+ * system (src/lib/tour-closing-dispatcher.ts). It provides the highest-quality
+ * arc-aware, stop-referencing closing content.
+ *
+ * NOTE: At runtime, the closing dispatcher calls this module internally and
+ * adds personalization. Do NOT call this directly from UI/visit code — use
+ * generateUnifiedClosing() from tour-closing-dispatcher.ts instead.
+ *
+ * See ARCH-01 in reports/tour_qa_report.md for context.
  *
  * A great guide doesn't just stop. They pull the whole journey together:
  *

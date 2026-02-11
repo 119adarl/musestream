@@ -301,7 +301,10 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
 
         audio.onerror = () => {
           URL.revokeObjectURL(audioUrl);
-          reject(new Error(`Audio playback failed (format: ${format}, mime: ${mimeType})`));
+          // Decode/load errors are non-fatal — the tour continues in text-only
+          // mode. This can happen with malformed MP3 data or unsupported codecs.
+          console.warn(`[Audio] Decode failed (format: ${format}, mime: ${mimeType}) — continuing in text-only mode`);
+          resolve();
         };
 
         audio.src = audioUrl;
@@ -313,11 +316,11 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
             // NotAllowedError means user hasn't interacted yet — not a decode failure
             if (playErr.name === "NotAllowedError") {
               console.warn("[Audio] Autoplay blocked — waiting for user gesture");
-              // Resolve so the tour can continue in text-only mode
-              resolve();
             } else {
-              reject(playErr);
+              console.warn("[Audio] play() failed:", playErr.message, "— continuing in text-only mode");
             }
+            // Always resolve — audio failure never blocks the tour
+            resolve();
           });
         };
 
@@ -329,6 +332,16 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
             audio.oncanplay = null;
             attemptPlay();
           };
+          // Safety timeout: if canplay never fires within 10s, resolve anyway
+          // to prevent the tour from hanging on a broken audio element
+          setTimeout(() => {
+            if (audio.readyState < 2) {
+              console.warn("[Audio] canplay timeout (10s) — continuing in text-only mode");
+              audio.oncanplay = null;
+              URL.revokeObjectURL(audioUrl);
+              resolve();
+            }
+          }, 10_000);
         }
       } catch (error) {
         reject(error);

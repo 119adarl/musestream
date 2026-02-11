@@ -1,0 +1,1710 @@
+/**
+ * Planner Generation — Guide intuition, guide thinking, meaning layers,
+ * environment awareness/adjustment, curator insights, adaptive closing
+ * loops, interactive engagement prompts, and reflective check-ins.
+ * Extracted from tour-planner.ts (ARCH-05).
+ */
+
+import type { Language } from "../i18n/languages";
+import type {
+  CuratorInsight, ClosingLoop,
+  NarrativeRole, EmotionalTone,
+} from "@/types/tour";
+import {
+  THINKING_ALOUD_PHRASES,
+  BACK_REFERENCE_PHRASES,
+} from "../tour-memory";
+import type {
+  ExhibitData, PlannedStop, TourTheme, NarrativePhase,
+  GuideIntuition, GuideThinking, MeaningLayers,
+  EnvironmentSignals, EnvironmentAdjustments,
+  EngagementPrompt, EngagementType, EngagementAction,
+  ReflectiveCheckIn, CheckInResponseType, CheckInAdaptation,
+} from "./planner-types";
+
+// =============================================================================
+// GUIDE INTUITION GENERATION
+// =============================================================================
+
+/**
+ * Linger suggestion phrases - used when the guide feels the visitor should stay longer
+ */
+const LINGER_SUGGESTIONS = {
+  en: [
+    "This one rewards a slower look.",
+    "Take your time with this one.",
+    "There's more here than first meets the eye.",
+    "I'd spend a few extra minutes here if I were you.",
+    "This is worth lingering over.",
+    "Don't rush past this one.",
+    "Let it sink in. There's no hurry.",
+  ],
+  es: [
+    "Este merece una mirada más lenta.",
+    "Tómate tu tiempo con este.",
+    "Hay más aquí de lo que parece a primera vista.",
+    "Yo pasaría unos minutos extra aquí.",
+    "Vale la pena quedarse un rato.",
+  ],
+  he: [
+    "זה שווה מבט ארוך יותר.",
+    "קחו את הזמן עם זה.",
+    "יש כאן יותר ממה שנראה במבט ראשון.",
+    "הייתי מבלה כאן עוד כמה דקות.",
+    "שווה להתעכב על זה.",
+  ],
+};
+
+/**
+ * Optional depth phrases - acknowledges this may not be for everyone
+ */
+const OPTIONAL_DEPTH_PHRASES = {
+  en: [
+    "If this doesn't speak to you, that's okay—let's move on.",
+    "Not everyone connects with this one, and that's fine.",
+    "This piece can be polarizing. Trust your gut.",
+    "If you're not feeling it, we can keep going.",
+    "Some people love this, some walk right by. Both are valid.",
+    "I won't be offended if this isn't your thing.",
+    "Art is subjective. If this isn't landing, let's find something that does.",
+  ],
+  es: [
+    "Si esto no te habla, está bien—sigamos adelante.",
+    "No todos conectan con esta pieza, y está bien.",
+    "Esta obra puede ser polarizante. Confía en tu instinto.",
+    "Si no lo sientes, podemos seguir.",
+  ],
+  he: [
+    "אם זה לא מדבר אליך, זה בסדר—נמשיך הלאה.",
+    "לא כולם מתחברים לזה, וזה בסדר.",
+    "היצירה הזו יכולה להיות מקטבת. סמוך על התחושה שלך.",
+    "אם לא מרגיש לך, נוכל להמשיך.",
+  ],
+};
+
+/**
+ * Skip suggestion phrases - used when the guide allows skipping
+ */
+/**
+ * Pacing suggestions — respectful language for lighter stops.
+ * INVARIANT: Never use "skip", "optional", or "you don't have to" about
+ * museum-selected exhibits. Frame as pacing choices, not quality judgments.
+ */
+const PACING_SUGGESTIONS = {
+  en: [
+    "This is a quieter moment in the tour — a good chance to catch your breath.",
+    "We can take this one at a lighter pace before the next highlight.",
+    "Think of this as a palate cleanser — something to settle into before what's ahead.",
+    "This stop is a brief pause in the arc. Let it wash over you.",
+    "We're pacing ourselves here — the next section rewards fresh attention.",
+  ],
+  es: [
+    "Este es un momento más tranquilo del tour — una buena oportunidad para respirar.",
+    "Podemos tomar este a un ritmo más ligero antes del siguiente punto destacado.",
+    "Piensa en esto como un respiro — algo para asentarte antes de lo que viene.",
+  ],
+  he: [
+    "זה רגע שקט יותר בסיור — הזדמנות טובה לנשום.",
+    "נוכל לקחת את זה בקצב קליל יותר לפני הדגשה הבאה.",
+    "חשוב על זה כהפסקה קצרה — משהו להירגע לפני מה שלפנינו.",
+  ],
+};
+
+/**
+ * Hidden gem phrases - guide's excitement about underrated pieces
+ */
+const HIDDEN_GEM_PHRASES = {
+  en: [
+    "Most people walk right past this. Their loss.",
+    "Here's something the crowds miss.",
+    "Between you and me, this is underrated.",
+    "This one doesn't get the attention it deserves.",
+    "I always make sure to stop here, even when I'm alone.",
+  ],
+  es: [
+    "La mayoría de la gente pasa de largo. Su pérdida.",
+    "Aquí hay algo que las multitudes se pierden.",
+    "Entre tú y yo, esto está subestimado.",
+  ],
+  he: [
+    "רוב האנשים עוברים על זה. ההפסד שלהם.",
+    "הנה משהו שהקהל מפספס.",
+    "בינינו, זה לא מוערך מספיק.",
+  ],
+};
+
+/**
+ * Determine guide intuition for a stop based on context
+ */
+export function generateGuideIntuition(
+  exhibit: ExhibitData,
+  phase: NarrativePhase,
+  stopIndex: number,
+  totalStops: number,
+  previousStops: PlannedStop[]
+): GuideIntuition {
+  // Check for repetition with previous stops
+  const isRepetitive = previousStops.some(prev => {
+    const sameDepartment = prev.exhibit.department === exhibit.department;
+    const sameArtist = prev.exhibit.artist === exhibit.artist;
+    const samePeriod = prev.exhibit.period === exhibit.period;
+    return (sameDepartment && samePeriod) || sameArtist;
+  });
+  
+  // Check if this is a highlight or essential stop
+  const isHighlight = exhibit.significance && exhibit.significance.length > 100;
+  const isClimaxPhase = phase === "climax";
+  const isOrientationPhase = phase === "orientation";
+  
+  // Check if this might be a hidden gem (high quality but maybe not famous)
+  const isHiddenGem = exhibit.confidence >= 0.8 && 
+    exhibit.visualDetails && 
+    exhibit.visualDetails.length > 150 &&
+    !exhibit.significance?.toLowerCase().includes("famous");
+  
+  // Check if this is a good candidate for lingering
+  const isLingerWorthy = 
+    isClimaxPhase || 
+    (exhibit.visualDetails && exhibit.visualDetails.length > 200) ||
+    (exhibit.description && exhibit.description.length > 300);
+  
+  // Determine intuition type
+  let intuitionType: GuideIntuition["intuitionType"] = "essential";
+  
+  if (isRepetitive) {
+    intuitionType = "skippable";
+  } else if (isHiddenGem && !isClimaxPhase) {
+    intuitionType = "hidden-gem";
+  } else if (isLingerWorthy) {
+    intuitionType = "linger";
+  } else if (!isOrientationPhase && !isClimaxPhase && stopIndex > 1) {
+    // Middle stops that aren't special
+    intuitionType = "optional";
+  }
+  
+  // Generate specific phrases
+  const lingerSuggestion = intuitionType === "linger" || intuitionType === "hidden-gem"
+    ? getRandomPhrase(LINGER_SUGGESTIONS.en)
+    : undefined;
+  
+  const optionalDepth = intuitionType === "optional"
+    ? getRandomPhrase(OPTIONAL_DEPTH_PHRASES.en)
+    : undefined;
+  
+  const skipAllowed = intuitionType === "skippable" || intuitionType === "optional";
+  const skipReason = isRepetitive 
+    ? "Similar to what we've already seen"
+    : skipAllowed 
+    ? "Not essential to the main narrative"
+    : undefined;
+  
+  return {
+    lingerSuggestion,
+    optionalDepth,
+    skipAllowed,
+    skipReason,
+    intuitionType,
+  };
+}
+
+/**
+ * Get a random phrase from an array
+ */
+export function getRandomPhrase(phrases: string[]): string {
+  return phrases[Math.floor(Math.random() * phrases.length)];
+}
+
+// =============================================================================
+// GUIDE THINKING GENERATION
+// =============================================================================
+
+/**
+ * Generate guide thinking (awareness and intentionality) for a stop
+ * 
+ * This makes the guide feel like a THINKING PRESENCE, not pre-recorded.
+ */
+export function generateGuideThinking(
+  exhibit: ExhibitData,
+  phase: NarrativePhase,
+  stopIndex: number,
+  totalStops: number,
+  previousStops: PlannedStop[],
+  language: Language
+): GuideThinking | undefined {
+  const thinking: GuideThinking = {};
+  
+  // Determine if we should think aloud
+  const position = stopIndex / totalStops;
+  
+  // Don't think aloud at first stop (orientation) or too often
+  const shouldThinkAloud = stopIndex > 0 && Math.random() < 0.45;
+  
+  if (shouldThinkAloud) {
+    // Choose type based on position in tour
+    type ThinkingType = "showingNext" | "connecting" | "wondering" | "noticing" | "reflecting";
+    let type: ThinkingType = "showingNext";
+    
+    if (position < 0.3) {
+      type = "showingNext";
+    } else if (position < 0.6) {
+      type = Math.random() > 0.5 ? "connecting" : "wondering";
+    } else if (position < 0.85) {
+      type = Math.random() > 0.5 ? "connecting" : "noticing";
+    } else {
+      type = "reflecting";
+    }
+    
+    const phrasesForLang = THINKING_ALOUD_PHRASES[language] || THINKING_ALOUD_PHRASES.en;
+    const phrases = phrasesForLang[type];
+    const phrase = getRandomPhrase(phrases);
+    
+    // Generate a reason based on the exhibit
+    let reason: string | undefined;
+    if (type === "showingNext" && exhibit.significance) {
+      reason = exhibit.significance.split(".")[0];
+    } else if (type === "wondering" && exhibit.description) {
+      reason = "there's more here than meets the eye";
+    }
+    
+    thinking.thinkingAloud = { type, phrase, reason };
+  }
+  
+  // Determine if we should back-reference a past stop
+  // Only if we have at least 2 previous stops
+  const shouldBackReference = previousStops.length >= 2 && Math.random() < 0.35;
+  
+  if (shouldBackReference) {
+    // Find a relevant past stop to reference
+    // Prefer stops where we might have lingered (high-quality content)
+    const relevantStops = previousStops.filter(prev => {
+      // Look for thematic connections
+      const sameArtist = prev.exhibit.artist === exhibit.artist;
+      const samePeriod = prev.exhibit.period === exhibit.period;
+      const sameCulture = prev.exhibit.culture === exhibit.culture;
+      const sameTheme = prev.exhibit.significance && exhibit.significance &&
+        (prev.exhibit.significance.includes(exhibit.title) || 
+         exhibit.significance.includes(prev.exhibit.title));
+      
+      return sameArtist || samePeriod || sameCulture || sameTheme;
+    });
+    
+    // Fall back to any previous stop (not immediately previous)
+    const stopToReference = relevantStops.length > 0 
+      ? relevantStops[Math.floor(Math.random() * relevantStops.length)]
+      : previousStops.length >= 2 
+        ? previousStops[Math.floor(Math.random() * (previousStops.length - 1))] // Skip most recent
+        : undefined;
+    
+    if (stopToReference) {
+      // Determine connection type
+      const sameArtist = stopToReference.exhibit.artist === exhibit.artist;
+      const samePeriod = stopToReference.exhibit.period === exhibit.period;
+      
+      type BackRefType = "remember" | "earlier" | "contrast" | "continuation";
+      let backRefType: BackRefType = "remember";
+      let connectionReason = "there's a thread connecting them";
+      
+      if (sameArtist) {
+        backRefType = "continuation";
+        connectionReason = `both by ${exhibit.artist}`;
+      } else if (samePeriod) {
+        backRefType = "earlier";
+        connectionReason = "from the same era, but a different perspective";
+      } else if (relevantStops.length === 0) {
+        // Random connection for contrast
+        backRefType = Math.random() > 0.5 ? "contrast" : "remember";
+        connectionReason = backRefType === "contrast" 
+          ? "they're almost opposites" 
+          : "they share something deeper";
+      }
+      
+      const backRefPhrasesForLang = BACK_REFERENCE_PHRASES[language] || BACK_REFERENCE_PHRASES.en;
+      const backRefPhrases = backRefPhrasesForLang[backRefType];
+      // Note: phraseTemplate is used for logging/debugging if needed
+      const _phraseTemplate = getRandomPhrase(backRefPhrases);
+      
+      thinking.backReference = {
+        type: backRefType,
+        pastStopTitle: stopToReference.exhibit.title,
+        pastStopIndex: stopToReference.order,
+        connectionReason,
+      };
+    }
+  }
+  
+  // Only return if we have at least one thinking element
+  if (thinking.thinkingAloud || thinking.backReference) {
+    return thinking;
+  }
+  
+  return undefined;
+}
+
+// =============================================================================
+// MEANING LAYERS GENERATION
+// =============================================================================
+
+/**
+ * Gentle offer phrases for Layer 2 (deeper context)
+ */
+const DEEPER_LAYER_OFFER_PHRASES: Record<Language, string[]> = {
+  en: [
+    "If you want to go a bit deeper...",
+    "For those who want more context...",
+    "Here's something interesting if you have a moment...",
+    "If you're curious about the history...",
+    "Want to know why this exists?",
+    "There's a story behind this, if you're interested...",
+    "For the curious among you...",
+  ],
+  es: [
+    "Si quieres profundizar un poco...",
+    "Para los que quieren más contexto...",
+    "Aquí hay algo interesante si tienes un momento...",
+    "Si tienes curiosidad sobre la historia...",
+  ],
+  he: [
+    "אם רוצים להעמיק קצת...",
+    "למי שרוצה יותר הקשר...",
+    "הנה משהו מעניין אם יש לך רגע...",
+    "אם אתה סקרן לגבי ההיסטוריה...",
+  ],
+};
+
+/**
+ * Generate meaning layers for a stop
+ * 
+ * Layer 1 (Surface): What it is - short and accessible
+ * Layer 2 (Deeper): Why it exists - historical/cultural context
+ * Layer 3 (Human): What it reveals about people - universal meaning
+ */
+export function generateMeaningLayers(
+  exhibit: ExhibitData,
+  phase: NarrativePhase,
+  vividDetail: string,
+  humanConnection: string,
+  language: Language,
+  modeDefault?: TourModeConfig["defaultLayerRecommendation"],
+): MeaningLayers {
+  // ==========================================================================
+  // LAYER 1: SURFACE - What it is (short)
+  // ==========================================================================
+  let surfaceText = "";
+  
+  if (exhibit.artist && exhibit.date) {
+    surfaceText = `This is ${exhibit.title}, created by ${exhibit.artist} around ${exhibit.date}.`;
+  } else if (exhibit.artist) {
+    surfaceText = `This is ${exhibit.title} by ${exhibit.artist}.`;
+  } else if (exhibit.date) {
+    surfaceText = `This is ${exhibit.title}, from around ${exhibit.date}.`;
+  } else {
+    surfaceText = `This is ${exhibit.title}.`;
+  }
+  
+  // Add medium/material if interesting
+  if (exhibit.medium && exhibit.medium.length < 50) {
+    surfaceText += ` It's made with ${exhibit.medium.toLowerCase()}.`;
+  }
+  
+  const surfaceDuration = Math.round(surfaceText.split(/\s+/).length / 2.5); // ~150 wpm
+  
+  // ==========================================================================
+  // LAYER 2: DEEPER - Why it exists (historical/cultural) - OPTIONAL
+  // ==========================================================================
+  let deeperText: string | undefined;
+  let deeperDuration = 0;
+  
+  // Extract historical/cultural context from description or significance
+  const contextSource = exhibit.significance || exhibit.description || "";
+  
+  if (contextSource.length > 50) {
+    // Extract 1-3 sentences of context
+    const sentences = contextSource.split(/[.!?]+/).filter(s => s.trim().length > 20);
+    const contextSentences = sentences.slice(0, 2).map(s => s.trim());
+    
+    if (contextSentences.length > 0) {
+      deeperText = contextSentences.join(". ") + ".";
+      
+      // Add cultural context if available
+      if (exhibit.culture && !deeperText.toLowerCase().includes(exhibit.culture.toLowerCase())) {
+        deeperText = `In ${exhibit.culture}, ` + deeperText.charAt(0).toLowerCase() + deeperText.slice(1);
+      }
+      
+      // Add period context if available
+      if (exhibit.period && !deeperText.toLowerCase().includes(exhibit.period.toLowerCase())) {
+        deeperText += ` This was during the ${exhibit.period}.`;
+      }
+      
+      deeperDuration = Math.round(deeperText.split(/\s+/).length / 2.5);
+    }
+  }
+  
+  // Get offer phrase for layer 2
+  const offerPhrases = DEEPER_LAYER_OFFER_PHRASES[language] || DEEPER_LAYER_OFFER_PHRASES.en;
+  const offerPhrase = offerPhrases[Math.floor(Math.random() * offerPhrases.length)];
+  
+  // ==========================================================================
+  // LAYER 3: HUMAN - What it reveals about people (universal)
+  // ==========================================================================
+  let humanText = humanConnection;
+  
+  // Enhance with universal framing
+  const universalFramings = [
+    "This tells us something about all of us: ",
+    "What this reveals about people is simple: ",
+    "The human story here is: ",
+    "What connects this to us today: ",
+    "This is really about: ",
+  ];
+  
+  // Only add framing if humanConnection doesn't already have one
+  const hasFraming = /this (tells|reveals|shows|is about)/i.test(humanConnection);
+  if (!hasFraming && humanConnection.length > 20) {
+    const framing = universalFramings[Math.floor(Math.random() * universalFramings.length)];
+    humanText = framing + humanConnection.charAt(0).toLowerCase() + humanConnection.slice(1);
+  }
+  
+  const humanDuration = Math.round(humanText.split(/\s+/).length / 2.5);
+  
+  // ==========================================================================
+  // DETERMINE RECOMMENDATION
+  // Respect the optional modeDefault override so the planner can inject the
+  // tour-mode preference without threading the config through every call.
+  // ==========================================================================
+  let recommendation: MeaningLayers["recommendation"] = "surface-human";
+  
+  // Recommend all layers for climax and if deeper content is rich
+  if (phase === "climax" && deeperText && deeperText.length > 100) {
+    recommendation = "all-layers";
+  }
+  // Recommend surface-only for orientation (keep it light)
+  else if (phase === "orientation") {
+    recommendation = "surface-human";
+  }
+  // If there's no deeper content, just surface + human
+  else if (!deeperText) {
+    recommendation = "surface-human";
+  }
+  
+  // Mode-level override: the planner passes this at call-time.
+  // "all-layers" mode default upgrades recommendations when deeper content
+  // exists; "surface-only" mode default downgrades from all-layers.
+  if (modeDefault === "all-layers" && deeperText) {
+    recommendation = "all-layers";
+  } else if (modeDefault === "surface-only") {
+    recommendation = "surface-human"; // never skip human layer
+  }
+  
+  return {
+    surface: {
+      text: surfaceText,
+      durationSec: surfaceDuration,
+    },
+    deeper: deeperText ? {
+      text: deeperText,
+      durationSec: deeperDuration,
+      offerPhrase,
+    } : undefined,
+    human: {
+      text: humanText,
+      durationSec: humanDuration,
+    },
+    defaultLayers: recommendation === "all-layers" ? [1, 2, 3] : [1, 3],
+    recommendation,
+  };
+}
+
+// =============================================================================
+// ENVIRONMENT AWARENESS
+// =============================================================================
+
+/**
+ * Environment acknowledgement phrases by condition
+ */
+const ENVIRONMENT_PHRASES: Record<Language, {
+  crowded: string[];
+  quiet: string[];
+  noisy: string[];
+  dim: string[];
+  bright: string[];
+  tired: string[];
+  rushed: string[];
+  lightingNote: string[];
+}> = {
+  en: {
+    crowded: [
+      "It's a bit busy here, so let's focus on one key detail.",
+      "Lots of people around this one — must be worth the crowd.",
+      "It's crowded, but there's a reason everyone's here.",
+      "Don't worry about the crowd. Just focus on this...",
+    ],
+    quiet: [
+      "It's nice and quiet here. Let's take our time.",
+      "We have this space to ourselves for a moment.",
+      "The quiet here is part of the experience.",
+    ],
+    noisy: [
+      "It's a bit noisy, but try to tune it out...",
+      "I know it's loud in here. Just focus on what I'm showing you.",
+      "Let's block out the noise and look closely...",
+    ],
+    dim: [
+      "The lighting is low here — deliberately so.",
+      "They keep it dim to protect the piece. Look carefully.",
+      "Your eyes will adjust. The darkness is intentional.",
+    ],
+    bright: [
+      "The light here is beautiful on this piece.",
+      "Notice how the light catches it from this angle.",
+      "They've lit this one perfectly.",
+    ],
+    tired: [
+      "Let's take a lighter stop here. You've earned it.",
+      "I can tell we've been walking a while. This one's quick.",
+      "Let's rest our minds for a moment before the next big one.",
+      "This is a gentler stop. Take a breath.",
+    ],
+    rushed: [
+      "We're a bit pressed for time, so I'll keep this brief.",
+      "Quick stop here — but it's worth seeing.",
+      "Let me give you the essentials on this one.",
+    ],
+    lightingNote: [
+      "This piece changes depending on where you stand.",
+      "Move a little to the left — the light hits it differently.",
+      "The way they've lit this... watch how it shifts as you move.",
+    ],
+  },
+  es: {
+    crowded: [
+      "Hay bastante gente aquí, así que enfoquémonos en un detalle clave.",
+      "Mucha gente alrededor — debe valer la pena.",
+    ],
+    quiet: [
+      "Está tranquilo aquí. Tomemos nuestro tiempo.",
+      "Tenemos este espacio para nosotros por un momento.",
+    ],
+    noisy: [
+      "Está un poco ruidoso, pero intenta ignorarlo...",
+      "Sé que está ruidoso. Solo enfócate en lo que te muestro.",
+    ],
+    dim: [
+      "La iluminación es baja aquí — a propósito.",
+      "Lo mantienen oscuro para proteger la pieza.",
+    ],
+    bright: [
+      "La luz aquí es hermosa en esta pieza.",
+      "Nota cómo la luz la atrapa desde este ángulo.",
+    ],
+    tired: [
+      "Tomemos una parada más ligera aquí. Te lo has ganado.",
+      "Esta es una parada más suave. Respira.",
+    ],
+    rushed: [
+      "Estamos un poco apurados, así que seré breve.",
+      "Parada rápida aquí — pero vale la pena verla.",
+    ],
+    lightingNote: [
+      "Esta pieza cambia según dónde te pares.",
+      "Muévete un poco — la luz la golpea diferente.",
+    ],
+  },
+  he: {
+    crowded: [
+      "יש פה קצת עומס, אז בואו נתמקד בפרט אחד מרכזי.",
+      "הרבה אנשים סביב זה — כנראה שווה את ההמתנה.",
+    ],
+    quiet: [
+      "שקט ונעים כאן. בואו ניקח את הזמן שלנו.",
+      "יש לנו את המקום לעצמנו לרגע.",
+    ],
+    noisy: [
+      "קצת רועש כאן, אבל נסה להתעלם...",
+      "אני יודע שרועש. פשוט התמקד במה שאני מראה לך.",
+    ],
+    dim: [
+      "התאורה נמוכה כאן — בכוונה.",
+      "הם שומרים על חושך כדי להגן על היצירה.",
+    ],
+    bright: [
+      "האור כאן יפהפה על היצירה הזו.",
+      "שים לב איך האור תופס אותה מזווית זו.",
+    ],
+    tired: [
+      "בואו ניקח תחנה קלה יותר. מגיע לך.",
+      "זו תחנה עדינה יותר. קח נשימה.",
+    ],
+    rushed: [
+      "אנחנו קצת לחוצים בזמן, אז אהיה קצר.",
+      "תחנה מהירה כאן — אבל שווה לראות.",
+    ],
+    lightingNote: [
+      "היצירה הזו משתנה בהתאם למקום שאתה עומד בו.",
+      "זוז קצת — האור פוגע בה אחרת.",
+    ],
+  },
+};
+
+/**
+ * Estimate environment signals based on stop position and time
+ * Uses defaults if sensors are unavailable
+ */
+export function estimateEnvironment(
+  stopIndex: number,
+  totalStops: number,
+  phase: NarrativePhase
+): EnvironmentSignals {
+  // Estimate fatigue based on position in tour
+  let fatigueLevel: EnvironmentSignals["fatigueLevel"] = "fresh";
+  const progress = stopIndex / totalStops;
+  
+  if (progress < 0.2) {
+    fatigueLevel = "fresh";
+  } else if (progress < 0.4) {
+    fatigueLevel = "engaged";
+  } else if (progress < 0.7) {
+    fatigueLevel = "tiring";
+  } else if (progress < 0.9) {
+    fatigueLevel = "tired";
+  } else {
+    fatigueLevel = "exhausted";
+  }
+  
+  // Default environment (can be updated by sensors later)
+  return {
+    crowdLevel: "moderate",  // Default assumption
+    noiseLevel: "quiet",     // Museums are usually quiet
+    lighting: "normal",      // Default
+    fatigueLevel,
+    timePressure: "normal",
+    signalSource: "estimate",
+  };
+}
+
+/**
+ * Generate environment adjustments based on signals
+ */
+export function generateEnvironmentAdjustments(
+  environment: EnvironmentSignals,
+  phase: NarrativePhase,
+  language: Language
+): EnvironmentAdjustments {
+  const phrases = ENVIRONMENT_PHRASES[language] || ENVIRONMENT_PHRASES.en;
+  const adjustments: EnvironmentAdjustments = {
+    durationMultiplier: 1.0,
+    shortenNarration: false,
+    skipDeeperLayer: false,
+    suggestBreak: false,
+  };
+  
+  // Crowd adjustments
+  if (environment.crowdLevel === "crowded" || environment.crowdLevel === "packed") {
+    adjustments.acknowledgement = getRandomPhrase(phrases.crowded);
+    adjustments.focusRecommendation = "single-detail";
+    adjustments.shortenNarration = true;
+    adjustments.durationMultiplier = 0.8;
+  } else if (environment.crowdLevel === "empty" || environment.crowdLevel === "quiet") {
+    // Sometimes mention the quiet (not always)
+    if (Math.random() > 0.7) {
+      adjustments.acknowledgement = getRandomPhrase(phrases.quiet);
+    }
+    adjustments.durationMultiplier = 1.2; // More time when quiet
+  }
+  
+  // Noise adjustments (only if not already acknowledging crowds)
+  if (!adjustments.acknowledgement && environment.noiseLevel === "noisy") {
+    adjustments.acknowledgement = getRandomPhrase(phrases.noisy);
+    adjustments.shortenNarration = true;
+  }
+  
+  // Lighting acknowledgement
+  if (!adjustments.acknowledgement && environment.lighting === "dim") {
+    adjustments.acknowledgement = getRandomPhrase(phrases.dim);
+  } else if (!adjustments.acknowledgement && environment.lighting === "dramatic") {
+    // Sometimes mention dramatic lighting
+    if (Math.random() > 0.6) {
+      adjustments.acknowledgement = getRandomPhrase(phrases.lightingNote);
+    }
+  }
+  
+  // Fatigue adjustments
+  if (environment.fatigueLevel === "tired" || environment.fatigueLevel === "exhausted") {
+    if (!adjustments.acknowledgement) {
+      adjustments.acknowledgement = getRandomPhrase(phrases.tired);
+    }
+    adjustments.shortenNarration = true;
+    adjustments.skipDeeperLayer = true;
+    adjustments.durationMultiplier = Math.min(adjustments.durationMultiplier, 0.7);
+    
+    // Suggest break at exhaustion (except during climax)
+    if (environment.fatigueLevel === "exhausted" && phase !== "climax") {
+      adjustments.suggestBreak = true;
+    }
+  }
+  
+  // Time pressure adjustments
+  if (environment.timePressure === "rushed" || environment.timePressure === "urgent") {
+    if (!adjustments.acknowledgement) {
+      adjustments.acknowledgement = getRandomPhrase(phrases.rushed);
+    }
+    adjustments.shortenNarration = true;
+    adjustments.skipDeeperLayer = true;
+    adjustments.durationMultiplier = environment.timePressure === "urgent" ? 0.5 : 0.7;
+  }
+  
+  return adjustments;
+}
+
+// =============================================================================
+// CURATOR INSIGHTS (INSIDER KNOWLEDGE)
+// =============================================================================
+
+/**
+ * Curator insight lead-in phrases by type.
+ * These signal to the visitor that they're getting privileged access.
+ */
+const CURATOR_INSIGHT_LEADS: Record<Language, Record<CuratorInsight["type"], string[]>> = {
+  en: {
+    debate: [
+      "Curators still debate this...",
+      "There's disagreement among scholars about...",
+      "Not everyone agrees on this, but...",
+      "The experts are still arguing over...",
+      "Here's something the placard won't tell you...",
+    ],
+    display: [
+      "This wasn't always displayed like this...",
+      "They used to show this differently...",
+      "The way this is hung has a story...",
+      "This display decision was controversial...",
+      "There's a reason it's positioned this way now...",
+    ],
+    placement: [
+      "There's a reason this is placed here...",
+      "This position in the gallery isn't random...",
+      "Notice what they put next to it...",
+      "The curators wanted you to see this after...",
+      "The placement tells you something...",
+    ],
+    acquisition: [
+      "The story of how this got here...",
+      "The museum almost didn't get this...",
+      "Getting this piece was complicated...",
+      "There's drama behind this acquisition...",
+      "This arrived here under unusual circumstances...",
+    ],
+    restoration: [
+      "This has been restored, and not everyone was happy about it...",
+      "Look closely — this was once in pieces...",
+      "The restoration revealed something unexpected...",
+      "We almost lost this, but...",
+      "What you see now isn't what they saw 50 years ago...",
+    ],
+    hidden: [
+      "Most visitors walk right past this detail...",
+      "Here's what the crowds miss...",
+      "Almost nobody notices this, but...",
+      "If you look very closely, you'll see...",
+      "There's a secret hidden in plain sight...",
+    ],
+  },
+  es: {
+    debate: [
+      "Los curadores todavía debaten esto...",
+      "No todos están de acuerdo en esto, pero...",
+      "Aquí hay algo que el cartel no te dirá...",
+    ],
+    display: [
+      "Esto no siempre se exhibió así...",
+      "Solían mostrar esto de manera diferente...",
+      "La forma en que está colgado tiene una historia...",
+    ],
+    placement: [
+      "Hay una razón por la que esto está aquí...",
+      "Esta posición en la galería no es aleatoria...",
+      "Nota lo que pusieron al lado...",
+    ],
+    acquisition: [
+      "La historia de cómo esto llegó aquí...",
+      "El museo casi no obtiene esto...",
+      "Hay drama detrás de esta adquisición...",
+    ],
+    restoration: [
+      "Esto ha sido restaurado, y no todos estuvieron contentos...",
+      "Mira de cerca — esto una vez estuvo en pedazos...",
+      "La restauración reveló algo inesperado...",
+    ],
+    hidden: [
+      "La mayoría de los visitantes pasan de largo este detalle...",
+      "Aquí está lo que las multitudes se pierden...",
+      "Casi nadie nota esto, pero...",
+    ],
+  },
+  he: {
+    debate: [
+      "האוצרים עדיין מתווכחים על זה...",
+      "לא כולם מסכימים על זה, אבל...",
+      "הנה משהו שהשלט לא יגיד לך...",
+    ],
+    display: [
+      "זה לא תמיד הוצג ככה...",
+      "הם היו מראים את זה אחרת...",
+      "לאופן התצוגה יש סיפור...",
+    ],
+    placement: [
+      "יש סיבה שזה ממוקם כאן...",
+      "המיקום הזה בגלריה לא מקרי...",
+      "שים לב מה שמו לידו...",
+    ],
+    acquisition: [
+      "הסיפור של איך זה הגיע לכאן...",
+      "המוזיאון כמעט לא קיבל את זה...",
+      "יש דרמה מאחורי הרכישה הזו...",
+    ],
+    restoration: [
+      "זה שוחזר, ולא כולם היו מרוצים...",
+      "תסתכל מקרוב — זה פעם היה בחתיכות...",
+      "השחזור חשף משהו בלתי צפוי...",
+    ],
+    hidden: [
+      "רוב המבקרים עוברים ליד הפרט הזה...",
+      "הנה מה שההמונים מפספסים...",
+      "כמעט אף אחד לא שם לב לזה, אבל...",
+    ],
+  },
+};
+
+/**
+ * Interpretation labels for non-grounded insights
+ */
+const INTERPRETATION_LABELS: Record<Language, string[]> = {
+  en: [
+    "At least, that's one interpretation.",
+    "Of course, we can't know for certain.",
+    "This is my reading of it, anyway.",
+    "Scholars have different views on this.",
+  ],
+  es: [
+    "Al menos, esa es una interpretación.",
+    "Por supuesto, no podemos saberlo con certeza.",
+    "Esta es mi lectura, de todos modos.",
+  ],
+  he: [
+    "לפחות, זו פרשנות אחת.",
+    "כמובן, אנחנו לא יכולים לדעת בוודאות.",
+    "זו הקריאה שלי לזה, בכל מקרה.",
+  ],
+};
+
+/**
+ * Determine if this stop should have a curator insight.
+ * 
+ * RULES:
+ * - Only 1-2 insights per tour (RARE)
+ * - Only on high-quality stops (climax or high confidence)
+ * - Must have enough content to generate insight
+ * - Random chance to prevent predictability
+ */
+export function shouldHaveCuratorInsight(
+  stopIndex: number,
+  totalStops: number,
+  phase: NarrativePhase,
+  exhibit: ExhibitData,
+  insightsAlreadyAssigned: number,
+  maxInsights: number = 2,
+  chanceDelta: number = 0,
+): boolean {
+  // Maximum insights per tour (mode-configurable)
+  if (insightsAlreadyAssigned >= maxInsights) return false;
+  
+  // Must be past orientation phase (not too early)
+  if (phase === "orientation") return false;
+  
+  // Higher chance for climax stops
+  const isClimax = phase === "climax";
+  
+  // Higher chance for high-confidence exhibits with rich content
+  const hasRichContent = (exhibit.significance && exhibit.significance.length > 100) ||
+                         (exhibit.description && exhibit.description.length > 200);
+  
+  // Base chance + mode delta
+  let chance = 0.15 + chanceDelta;
+  
+  if (isClimax) chance += 0.25;
+  if (hasRichContent) chance += 0.15;
+  if (exhibit.confidence >= 0.8) chance += 0.1;
+  
+  // Position-based: prefer middle-to-late stops
+  const position = stopIndex / totalStops;
+  if (position > 0.4 && position < 0.8) chance += 0.1;
+  
+  return Math.random() < Math.max(0, chance);
+}
+
+/**
+ * Determine insight type based on exhibit content
+ */
+export function determineInsightType(exhibit: ExhibitData): CuratorInsight["type"] {
+  const text = [exhibit.description, exhibit.significance].filter(Boolean).join(" ").toLowerCase();
+  
+  // Check for content that suggests specific types
+  if (text.includes("debate") || text.includes("controversy") || text.includes("disagree")) {
+    return "debate";
+  }
+  if (text.includes("restored") || text.includes("conservation") || text.includes("damaged")) {
+    return "restoration";
+  }
+  if (text.includes("acquired") || text.includes("donated") || text.includes("purchased")) {
+    return "acquisition";
+  }
+  if (text.includes("display") || text.includes("exhibition") || text.includes("hung")) {
+    return "display";
+  }
+  if (text.includes("detail") || text.includes("hidden") || text.includes("notice")) {
+    return "hidden";
+  }
+  
+  // Default to hidden (most universally applicable)
+  const types: CuratorInsight["type"][] = ["hidden", "placement", "debate"];
+  return types[Math.floor(Math.random() * types.length)];
+}
+
+/**
+ * Generate a curator insight for a stop
+ */
+export function generateCuratorInsight(
+  exhibit: ExhibitData,
+  language: Language
+): CuratorInsight | undefined {
+  const insightType = determineInsightType(exhibit);
+  
+  // Get lead-in phrases
+  const leadIns = CURATOR_INSIGHT_LEADS[language]?.[insightType] || CURATOR_INSIGHT_LEADS.en[insightType];
+  const leadIn = leadIns[Math.floor(Math.random() * leadIns.length)];
+  
+  // Generate content based on type and exhibit
+  let content = "";
+  let isGrounded = false;
+  let source: string | undefined;
+  
+  // Try to extract content from exhibit data
+  const significanceText = exhibit.significance || "";
+  const descriptionText = exhibit.description || "";
+  
+  switch (insightType) {
+    case "debate":
+      content = significanceText.includes("debate") || significanceText.includes("controversy")
+        ? extractSentenceContaining(significanceText, ["debate", "controversy", "disagree"]) || 
+          "the true meaning of this piece is still contested."
+        : "there's more to this than the label suggests.";
+      isGrounded = significanceText.length > 50;
+      break;
+      
+    case "restoration":
+      content = significanceText.includes("restored") || descriptionText.includes("conservation")
+        ? extractSentenceContaining(significanceText + " " + descriptionText, ["restored", "conservation", "damaged"]) ||
+          "this piece has been through a lot to look like this today."
+        : "what you're seeing has been carefully preserved and sometimes altered.";
+      isGrounded = significanceText.includes("restored") || descriptionText.includes("conservation");
+      break;
+      
+    case "hidden":
+      content = exhibit.visualDetails 
+        ? `Look at ${extractFirstDetail(exhibit.visualDetails)}. Most people miss it entirely.`
+        : "there's a detail here that rewards a closer look.";
+      isGrounded = !!exhibit.visualDetails;
+      break;
+      
+    case "placement":
+      content = exhibit.department
+        ? `The curators placed this in ${exhibit.department} for a reason. Think about what came before and after.`
+        : "the position of this piece in the gallery tells a story.";
+      isGrounded = false;
+      break;
+      
+    case "acquisition":
+      content = significanceText.includes("acquired") || significanceText.includes("donated")
+        ? extractSentenceContaining(significanceText, ["acquired", "donated", "purchased", "gift"]) ||
+          "the journey of this piece to the museum is a story in itself."
+        : "getting this piece here wasn't straightforward.";
+      isGrounded = significanceText.includes("acquired") || significanceText.includes("donated");
+      break;
+      
+    case "display":
+      content = "the way you see this now is a curatorial choice. It hasn't always been this way.";
+      isGrounded = false;
+      break;
+  }
+  
+  // Add interpretation label if not grounded
+  let interpretationLabel: string | undefined;
+  if (!isGrounded) {
+    const labels = INTERPRETATION_LABELS[language] || INTERPRETATION_LABELS.en;
+    interpretationLabel = labels[Math.floor(Math.random() * labels.length)];
+  }
+  
+  // Add source if grounded
+  if (isGrounded && exhibit.sourceUrl) {
+    source = exhibit.sourceUrl;
+  }
+  
+  return {
+    type: insightType,
+    content,
+    leadIn,
+    isGrounded,
+    source,
+    interpretationLabel,
+  };
+}
+
+/**
+ * Extract a sentence containing any of the given keywords
+ */
+export function extractSentenceContaining(text: string, keywords: string[]): string | undefined {
+  const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 20);
+  for (const sentence of sentences) {
+    const lower = sentence.toLowerCase();
+    if (keywords.some(kw => lower.includes(kw))) {
+      return sentence.trim();
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Extract the first visual detail
+ */
+export function extractFirstDetail(visualDetails: string): string {
+  const details = visualDetails.split(/[,;.]/).filter(d => d.trim().length > 10);
+  return details[0]?.trim().toLowerCase() || "the subtle details";
+}
+
+// =============================================================================
+// ADAPTIVE CLOSING LOOPS
+// =============================================================================
+
+/**
+ * Closing loop templates for summarizing what's emerging
+ */
+const CLOSING_LOOP_TEMPLATES: Record<Language, {
+  summary: string[];
+  reframe: string[];
+  lookAhead: string[];
+}> = {
+  en: {
+    summary: [
+      "So far, we've seen {count} pieces that all share something: {thread}.",
+      "What's emerging here is a pattern: {thread}.",
+      "Notice what connects these pieces: {thread}.",
+      "Step back for a moment. What we're really looking at is {thread}.",
+      "These aren't random stops. They all touch on {thread}.",
+    ],
+    reframe: [
+      "But it's not just about {oldFrame}. It's really about {newFrame}.",
+      "The theme I started with was {oldFrame}. Now I'm thinking it's more about {newFrame}.",
+      "What started as {oldFrame} is becoming something deeper: {newFrame}.",
+      "I thought I'd show you {oldFrame}. But you're showing me it's about {newFrame}.",
+    ],
+    lookAhead: [
+      "The next piece changes everything.",
+      "What's coming next will surprise you.",
+      "Hold that thought. Something's coming that will connect it.",
+      "We're building to something. Stay with me.",
+      "The best is still ahead.",
+    ],
+  },
+  es: {
+    summary: [
+      "Hasta ahora, hemos visto {count} piezas que comparten algo: {thread}.",
+      "Lo que está surgiendo es un patrón: {thread}.",
+      "Nota lo que conecta estas piezas: {thread}.",
+    ],
+    reframe: [
+      "Pero no se trata solo de {oldFrame}. Realmente se trata de {newFrame}.",
+      "El tema con el que empecé era {oldFrame}. Ahora pienso que es más sobre {newFrame}.",
+    ],
+    lookAhead: [
+      "La siguiente pieza cambia todo.",
+      "Lo que viene te sorprenderá.",
+      "Estamos construyendo hacia algo. Quédate conmigo.",
+    ],
+  },
+  he: {
+    summary: [
+      "עד כה, ראינו {count} יצירות שמשתפות משהו: {thread}.",
+      "מה שמתגלה כאן הוא דפוס: {thread}.",
+      "שים לב למה שמחבר את היצירות האלה: {thread}.",
+    ],
+    reframe: [
+      "אבל זה לא רק על {oldFrame}. זה באמת על {newFrame}.",
+      "הנושא שהתחלתי איתו היה {oldFrame}. עכשיו אני חושב שזה יותר על {newFrame}.",
+    ],
+    lookAhead: [
+      "היצירה הבאה משנה הכל.",
+      "מה שמגיע יפתיע אותך.",
+      "אנחנו בונים למשהו. הישאר איתי.",
+    ],
+  },
+};
+
+/**
+ * Curiosity style phrases for personalized reflections
+ */
+const CURIOSITY_STYLE_PHRASES: Record<Language, Record<EngagementSignals["curiosityStyle"], string[]>> = {
+  en: {
+    explorer: [
+      "You wanted to see everything. I love that.",
+      "Your curiosity took you everywhere today.",
+      "You covered more ground than most — and noticed more too.",
+    ],
+    contemplative: [
+      "You took your time. That's rare, and it shows.",
+      "You let the pieces speak to you. Not everyone does that.",
+      "You lingered where others rushed. That's how you see what matters.",
+    ],
+    efficient: [
+      "You knew what you wanted and went for it.",
+      "You were focused today. That's a skill.",
+      "You didn't waste time — and you still saw what mattered.",
+    ],
+    questioner: [
+      "You asked questions. That means you were really thinking.",
+      "Your questions showed you were engaging deeply.",
+      "The questions you asked — those are the right ones.",
+    ],
+    unknown: [
+      "Everyone experiences art differently. Today was your way.",
+      "Your path through this museum was uniquely yours.",
+      "However you experienced this — it was the right way for you.",
+    ],
+  },
+  es: {
+    explorer: ["Querías verlo todo. Me encanta eso."],
+    contemplative: ["Te tomaste tu tiempo. Eso es raro, y se nota."],
+    efficient: ["Sabías lo que querías y fuiste por ello."],
+    questioner: ["Hiciste preguntas. Eso significa que realmente estabas pensando."],
+    unknown: ["Cada uno experimenta el arte de manera diferente."],
+  },
+  he: {
+    explorer: ["רצית לראות הכל. אני אוהב את זה."],
+    contemplative: ["לקחת את הזמן. זה נדיר, וזה ניכר."],
+    efficient: ["ידעת מה אתה רוצה והלכת על זה."],
+    questioner: ["שאלת שאלות. זה אומר שבאמת חשבת."],
+    unknown: ["כל אחד חווה אמנות אחרת."],
+  },
+};
+
+/**
+ * Journey acknowledgement phrases
+ */
+const JOURNEY_ACKNOWLEDGEMENT_PHRASES: Record<Language, string[]> = {
+  en: [
+    "Of everything we saw today, you spent the most time with {piece}. I noticed.",
+    "You lingered at {piece}. There's a reason for that.",
+    "Something about {piece} caught you. I could tell.",
+    "The way you looked at {piece} — that was your moment today.",
+  ],
+  es: [
+    "De todo lo que vimos hoy, pasaste más tiempo con {piece}. Lo noté.",
+    "Te quedaste en {piece}. Hay una razón para eso.",
+  ],
+  he: [
+    "מכל מה שראינו היום, בילית הכי הרבה זמן עם {piece}. שמתי לב.",
+    "התעכבת ב-{piece}. יש סיבה לזה.",
+  ],
+};
+
+/**
+ * Determine if this stop should have a closing loop
+ * (every 2-3 stops after the first couple)
+ */
+export function shouldHaveClosingLoop(
+  stopIndex: number,
+  totalStops: number,
+  phase: NarrativePhase
+): boolean {
+  // A real guide doesn't pause every 3 stops to summarize. The tour IS
+  // the summary. Only provide a single closing loop at the tour's
+  // midpoint for longer tours (6+ stops). Shorter tours don't need one.
+  if (totalStops < 6) return false;
+  if (phase === "orientation") return false;
+  if (stopIndex >= totalStops - 1) return false;
+  
+  // Single midpoint loop — only the stop closest to the halfway mark
+  const midpoint = Math.floor(totalStops / 2);
+  return stopIndex === midpoint;
+}
+
+// =============================================================================
+// INTERACTIVE ENGAGEMENT — prompt selection and generation
+// =============================================================================
+
+/**
+ * Templates for each engagement type, keyed by language.
+ * Each entry provides the spoken prompt and a graceful decline phrase.
+ */
+const ENGAGEMENT_TEMPLATES: Record<
+  EngagementType,
+  Record<"en" | "he", { prompts: string[]; decline: string }>
+> = {
+  "go-deeper": {
+    en: {
+      prompts: [
+        "Would you like to go deeper here?",
+        "There's more to this story — shall I continue?",
+        "Shall I tell you what lies beneath the surface?",
+      ],
+      decline: "No worries — let's keep moving.",
+    },
+    he: {
+      prompts: [
+        "רוצה לשמוע עוד על זה?",
+        "יש עוד לסיפור הזה — להמשיך?",
+      ],
+      decline: "בסדר גמור — נמשיך הלאה.",
+    },
+  },
+  "related-story": {
+    en: {
+      prompts: [
+        "Would you like to hear a related story?",
+        "This reminds me of something — want to hear it?",
+        "There's a fascinating connection here — shall I share it?",
+      ],
+      decline: "That's alright — we have plenty ahead.",
+    },
+    he: {
+      prompts: [
+        "רוצה לשמוע סיפור קשור?",
+        "יש כאן קשר מרתק — לספר?",
+      ],
+      decline: "בסדר — יש עוד הרבה לפנינו.",
+    },
+  },
+  compare: {
+    en: {
+      prompts: [
+        "Want to see how this connects to something we saw earlier?",
+        "Remember what we saw a few stops back? There's a hidden link.",
+        "This piece and an earlier one share a secret — curious?",
+      ],
+      decline: "No problem — let's continue our path.",
+    },
+    he: {
+      prompts: [
+        "רוצה לראות איך זה מתקשר למה שראינו קודם?",
+        "יש קשר נסתר לתחנה קודמת — רוצה לשמוע?",
+      ],
+      decline: "בסדר — נמשיך במסלול.",
+    },
+  },
+  "personal-reflection": {
+    en: {
+      prompts: [
+        "Take a moment — what does this remind you of?",
+        "Before we move on, pause for a second. What do you feel here?",
+        "What's the first memory that comes to mind when you look at this?",
+      ],
+      decline: "That's okay — some things need no words.",
+    },
+    he: {
+      prompts: [
+        "רגע — על מה זה מזכיר לך?",
+        "מה אתה מרגיש כשאתה מסתכל על זה?",
+      ],
+      decline: "בסדר — לפעמים אין צורך במילים.",
+    },
+  },
+};
+
+/**
+ * Determine whether this stop should carry an engagement prompt.
+ *
+ * Rules:
+ *  - Never on the first stop (let the visitor settle in)
+ *  - Never on the last stop (closing handles engagement)
+ *  - Not back-to-back: at least 2 stops between prompts
+ *  - Higher probability on rising/climax stops
+ *  - Reduced frequency in quick mode
+ */
+export function shouldHaveEngagement(
+  stopIndex: number,
+  totalStops: number,
+  phase: NarrativePhase,
+  lastPromptIndex: number,
+  tourMode: TourMode,
+): boolean {
+  // Never first or last
+  if (stopIndex === 0 || stopIndex >= totalStops - 1) return false;
+
+  // Enforce spacing
+  const minGap = tourMode === "deep" ? 2 : 3;
+  if (stopIndex - lastPromptIndex < minGap) return false;
+
+  // Base probability varies by mode
+  let chance: number;
+  switch (tourMode) {
+    case "quick":  chance = 0.25; break;
+    case "deep":   chance = 0.50; break;
+    default:       chance = 0.40; break;
+  }
+
+  // Phase bonus
+  if (phase === "rising")  chance += 0.10;
+  if (phase === "climax")  chance += 0.15;
+
+  return Math.random() < chance;
+}
+
+/**
+ * Pick the best engagement type for a given stop context.
+ *
+ * Selection priority:
+ *  1. "go-deeper"   — when a deeper layer exists and isn't already auto-included
+ *  2. "compare"     — when there's a plausible link to an earlier stop
+ *  3. "related-story" — when exhibit has rich significance or artistBio
+ *  4. "personal-reflection" — climax/reflection phases, or as fallback
+ */
+export function pickEngagementType(
+  stop: { exhibit: ExhibitData; meaningLayers: MeaningLayers; phase: NarrativePhase },
+  previousStops: PlannedStop[],
+  autoIncludeDeeperLayers: boolean,
+): EngagementType {
+  // 1. Deeper layer available and not auto-included
+  if (stop.meaningLayers.deeper && !autoIncludeDeeperLayers) {
+    return "go-deeper";
+  }
+
+  // 2. Link to an earlier stop (shared artist, culture, or period)
+  if (previousStops.length >= 2) {
+    const current = stop.exhibit;
+    const linked = previousStops.some(
+      p =>
+        (current.artist && p.exhibit.artist === current.artist) ||
+        (current.culture && p.exhibit.culture === current.culture) ||
+        (current.period && p.exhibit.period === current.period),
+    );
+    if (linked) return "compare";
+  }
+
+  // 3. Rich content → related story
+  if (
+    (stop.exhibit.significance && stop.exhibit.significance.length > 120) ||
+    (stop.exhibit.artistBio && stop.exhibit.artistBio.length > 80)
+  ) {
+    return "related-story";
+  }
+
+  // 4. Reflective phases → personal reflection
+  if (stop.phase === "climax" || stop.phase === "reflection") {
+    return "personal-reflection";
+  }
+
+  // Fallback
+  return "related-story";
+}
+
+/**
+ * Generate a related-story snippet from exhibit data.
+ * Draws on artistBio, significance, or cultural context.
+ */
+export function generateRelatedStory(exhibit: ExhibitData): string {
+  if (exhibit.artistBio && exhibit.artistBio.length > 40) {
+    return `Here's something most people don't know: ${exhibit.artistBio.split(/[.!?]/)[0]}.`;
+  }
+  if (exhibit.significance && exhibit.significance.length > 40) {
+    const firstSentence = exhibit.significance.split(/[.!?]/)[0];
+    return `There's an interesting side-note: ${firstSentence}.`;
+  }
+  if (exhibit.culture) {
+    return `In ${exhibit.culture} tradition, works like this often carried hidden meanings that only initiates would understand.`;
+  }
+  return `There's a small, surprising detail here that changes how you see the whole piece.`;
+}
+
+/**
+ * Find a comparable earlier stop for a "compare" prompt.
+ */
+export function findComparableStop(
+  current: ExhibitData,
+  previousStops: PlannedStop[],
+): PlannedStop | undefined {
+  return previousStops.find(
+    p =>
+      (current.artist && p.exhibit.artist === current.artist) ||
+      (current.culture && p.exhibit.culture === current.culture) ||
+      (current.period && p.exhibit.period === current.period),
+  );
+}
+
+/**
+ * Build an EngagementPrompt for a stop.
+ */
+export function buildEngagementPrompt(
+  type: EngagementType,
+  stop: { exhibit: ExhibitData; meaningLayers: MeaningLayers },
+  previousStops: PlannedStop[],
+  language: Language,
+): EngagementPrompt {
+  const lang = (language === "en" || language === "he") ? language : "en";
+  const templates = ENGAGEMENT_TEMPLATES[type][lang];
+  const promptText = templates.prompts[Math.floor(Math.random() * templates.prompts.length)];
+
+  let acceptAction: EngagementAction;
+  let declineAction: EngagementAction = { type: "continue", content: templates.decline };
+
+  switch (type) {
+    case "go-deeper":
+      acceptAction = { type: "play-deeper-layer" };
+      break;
+
+    case "related-story":
+      acceptAction = {
+        type: "play-related-story",
+        content: generateRelatedStory(stop.exhibit),
+      };
+      break;
+
+    case "compare": {
+      const comparable = findComparableStop(stop.exhibit, previousStops);
+      if (comparable) {
+        const sharedTrait = stop.exhibit.artist === comparable.exhibit.artist
+          ? `the hand of ${stop.exhibit.artist}`
+          : stop.exhibit.culture === comparable.exhibit.culture
+            ? `the ${stop.exhibit.culture} tradition`
+            : `the ${stop.exhibit.period} period`;
+        acceptAction = {
+          type: "redirect-to-stop",
+          targetStopOrder: comparable.order,
+          content: `Let's step back for a moment to ${comparable.exhibit.title}. Both pieces share ${sharedTrait}, but look how differently they express it.`,
+        };
+      } else {
+        // Fallback to related story if no comparable found
+        acceptAction = {
+          type: "play-related-story",
+          content: generateRelatedStory(stop.exhibit),
+        };
+      }
+      break;
+    }
+
+    case "personal-reflection":
+      acceptAction = { type: "continue" };
+      break;
+  }
+
+  return { type, promptText, acceptAction, declineAction };
+}
+
+// =============================================================================
+
+/**
+ * Find the emerging thread from previous stops
+ */
+export function findEmergingThread(previousStops: PlannedStop[], theme: TourTheme): string {
+  // Look for common elements
+  const artists = previousStops.map(s => s.exhibit.artist).filter(Boolean);
+  const periods = previousStops.map(s => s.exhibit.period).filter(Boolean);
+  const cultures = previousStops.map(s => s.exhibit.culture).filter(Boolean);
+  
+  // Check for repeated artists
+  const artistCounts = new Map<string, number>();
+  artists.forEach(a => artistCounts.set(a!, (artistCounts.get(a!) || 0) + 1));
+  const repeatedArtist = [...artistCounts.entries()].find(([_, count]) => count >= 2);
+  
+  if (repeatedArtist) {
+    return `the vision of ${repeatedArtist[0]}`;
+  }
+  
+  // Check for common periods
+  const periodCounts = new Map<string, number>();
+  periods.forEach(p => periodCounts.set(p!, (periodCounts.get(p!) || 0) + 1));
+  const repeatedPeriod = [...periodCounts.entries()].find(([_, count]) => count >= 2);
+  
+  if (repeatedPeriod) {
+    return `how ${repeatedPeriod[0]} shaped our world`;
+  }
+  
+  // Check for common cultures
+  const cultureCounts = new Map<string, number>();
+  cultures.forEach(c => cultureCounts.set(c!, (cultureCounts.get(c!) || 0) + 1));
+  const repeatedCulture = [...cultureCounts.entries()].find(([_, count]) => count >= 2);
+  
+  if (repeatedCulture) {
+    return `the spirit of ${repeatedCulture[0]}`;
+  }
+  
+  // Fall back to theme
+  return theme.name.toLowerCase();
+}
+
+/**
+ * Generate a theme reframe based on what's emerged
+ */
+export function generateThemeReframe(
+  theme: TourTheme,
+  previousStops: PlannedStop[],
+  language: Language
+): string {
+  const templates = CLOSING_LOOP_TEMPLATES[language]?.reframe || CLOSING_LOOP_TEMPLATES.en.reframe;
+  const template = templates[Math.floor(Math.random() * templates.length)];
+  
+  // Old frame is the original theme
+  const oldFrame = theme.name.toLowerCase();
+  
+  // New frame is derived from what we've actually seen
+  const humanConnections = previousStops.map(s => s.humanConnection).filter(Boolean);
+  let newFrame = "what it means to be human";
+  
+  if (humanConnections.length > 0) {
+    // Extract common themes from human connections
+    const combined = humanConnections.join(" ").toLowerCase();
+    if (combined.includes("love") || combined.includes("connection")) {
+      newFrame = "connection and belonging";
+    } else if (combined.includes("power") || combined.includes("control")) {
+      newFrame = "the struggle for meaning";
+    } else if (combined.includes("beauty") || combined.includes("see")) {
+      newFrame = "how we see and are seen";
+    } else if (combined.includes("time") || combined.includes("memory")) {
+      newFrame = "time and memory";
+    } else if (combined.includes("fear") || combined.includes("hope")) {
+      newFrame = "fear and hope";
+    }
+  }
+  
+  return template.replace("{oldFrame}", oldFrame).replace("{newFrame}", newFrame);
+}
+
+/**
+ * Generate a closing loop for a stop
+ */
+export function generateClosingLoop(
+  previousStops: PlannedStop[],
+  theme: TourTheme,
+  language: Language
+): ClosingLoop {
+  const templates = CLOSING_LOOP_TEMPLATES[language] || CLOSING_LOOP_TEMPLATES.en;
+  
+  // Generate summary
+  const summaryTemplate = templates.summary[Math.floor(Math.random() * templates.summary.length)];
+  const emergingThread = findEmergingThread(previousStops, theme);
+  const emergingSummary = summaryTemplate
+    .replace("{count}", previousStops.length.toString())
+    .replace("{thread}", emergingThread);
+  
+  // Generate reframe
+  const themeReframe = generateThemeReframe(theme, previousStops, language);
+  
+  // Generate look ahead (optional, ~50% chance)
+  let lookAhead: string | undefined;
+  if (Math.random() > 0.5) {
+    lookAhead = templates.lookAhead[Math.floor(Math.random() * templates.lookAhead.length)];
+  }
+  
+  return {
+    emergingSummary,
+    themeReframe,
+    lookAhead,
+  };
+}
+
+// =============================================================================
+// REFLECTIVE CHECK-IN GENERATION
+// =============================================================================
+
+/**
+ * Whether a stop should have a reflective check-in.
+ *
+ * Rules:
+ *   - Every 2-3 stops, starting after stop 1
+ *   - Never on the first stop (orientation handles that)
+ *   - Never on a stop that already has a closingLoop (avoid stacking)
+ *   - Never on the very last stop (final reflection handles that)
+ */
+export function shouldHaveCheckIn(
+  stopIndex: number,
+  totalStops: number,
+  hasClosingLoop: boolean,
+): boolean {
+  if (stopIndex === 0) return false;
+  if (stopIndex >= totalStops - 1) return false;
+  if (hasClosingLoop) return false;
+
+  // Check-in interval: every 2 stops, offset by 1 from the closing loop
+  // so they interleave.  Closing loop uses offset 2 + interval 3.
+  // Check-in uses offset 1 + interval 2-3.
+  const candidateInterval = 2;
+  const candidateOffset = 1;
+  return (stopIndex - candidateOffset) % candidateInterval === 0 && stopIndex >= candidateOffset;
+}
+
+/**
+ * Check-in question templates — warm, conversational, non-judgmental.
+ */
+const CHECKIN_QUESTIONS: string[] = [
+  "What caught your eye first? Before I said anything — what did you notice?",
+  "If you had to describe this piece to someone who'd never see it, what would you say?",
+  "Does this remind you of anything? Not art — something from your own life.",
+  "What's the one detail here you'll remember tomorrow?",
+  "If the artist were standing here, what would you ask them?",
+];
+
+const CHECKIN_FOLLOWUPS: string[] = [
+  "Take your time. There's no wrong answer.",
+  "Just curious. We can keep moving whenever you're ready.",
+  "It's fine if nothing comes to mind. Sometimes a piece just needs to sit with you.",
+  "No pressure — I just like hearing what people notice.",
+];
+
+/**
+ * Build the adaptations map for each response type.
+ */
+export function buildCheckInAdaptations(): Record<CheckInResponseType, CheckInAdaptation> {
+  return {
+    "fits-well": {
+      paceMultiplier: 1.0,
+      depthLevel: "normal",
+      guideAck: "Great. Let's keep going just like this.",
+    },
+    "surprise-me": {
+      paceMultiplier: 1.05,
+      depthLevel: "normal",
+      guideAck: "You want surprises? I've got a few up my sleeve. Let's shake things up.",
+    },
+    "more-context": {
+      paceMultiplier: 0.9,
+      depthLevel: "deep",
+      guideAck: "I'll bring more background into the story. You'll get the full picture.",
+    },
+    "less-detail": {
+      paceMultiplier: 1.15,
+      depthLevel: "surface",
+      guideAck: "Understood. I'll keep it tighter from here — just the good stuff.",
+    },
+    "go-deeper": {
+      paceMultiplier: 0.85,
+      depthLevel: "deep",
+      guideAck: "Let's go all in. I'll give you everything I've got on these next pieces.",
+    },
+    "no-response": {
+      paceMultiplier: 1.0,
+      depthLevel: "normal",
+      guideAck: "", // silence is fine — guide just carries on
+    },
+  };
+}
+
+/**
+ * Generate a reflective check-in for a specific stop.
+ */
+export function generateReflectiveCheckIn(
+  stopIndex: number,
+): ReflectiveCheckIn {
+  const question = CHECKIN_QUESTIONS[stopIndex % CHECKIN_QUESTIONS.length];
+  const followUp = CHECKIN_FOLLOWUPS[stopIndex % CHECKIN_FOLLOWUPS.length];
+  const responses = buildCheckInAdaptations();
+
+  return { question, followUp, responses, atStopIndex: stopIndex };
+}
+

@@ -332,6 +332,45 @@ ${memorableFacts.map((fact, i) => `${i + 1}. ${fact}`).join("\n")}${favLine}
 ${hashtag}`;
   }
 
+  // Kids mode share text: upbeat, family-oriented
+  if (socialMode === "kids") {
+    const favLine = favoriteStopTitle
+      ? language === "es" ? `\n\u2B50 Lo m\u00e1s cool: ${favoriteStopTitle}`
+        : language === "he" ? `\n\u2B50 \u05d4\u05d3\u05d1\u05e8 \u05d4\u05db\u05d9 \u05de\u05d2\u05e0\u05d9\u05d1: ${favoriteStopTitle}`
+        : `\n\u2B50 Coolest thing we saw: ${favoriteStopTitle}`
+      : "";
+
+    if (language === "he") {
+      return `\uD83C\uDFA8 \u05d1\u05d9\u05e7\u05e8\u05e0\u05d5 \u05d1${museumName} \u05d5\u05d4\u05d9\u05d4 \u05de\u05d3\u05d4\u05d9\u05dd! ${personality.emoji}\n\n\u2728 3 \u05d3\u05d1\u05e8\u05d9\u05dd \u05de\u05d2\u05e0\u05d9\u05d1\u05d9\u05dd \u05e9\u05d2\u05d9\u05dc\u05d9\u05e0\u05d5:\n${memorableFacts.map((f, i) => `${i + 1}. ${f}`).join("\n")}${favLine}\n\n${hashtag}`;
+    }
+    if (language === "es") {
+      return `\uD83C\uDFA8 \u00a1Visitamos ${museumName} y fue incre\u00edble! ${personality.emoji}\n\n\u2728 3 cosas cool que descubrimos:\n${memorableFacts.map((f, i) => `${i + 1}. ${f}`).join("\n")}${favLine}\n\n${hashtag}`;
+    }
+    return `\uD83C\uDFA8 We visited ${museumName} and it was awesome! ${personality.emoji}\n\n\u2728 3 cool things we discovered:\n${memorableFacts.map((f, i) => `${i + 1}. ${f}`).join("\n")}${favLine}\n\n${hashtag}`;
+  }
+
+  // Friends mode share text: group energy
+  if (socialMode === "friends") {
+    if (language === "he") {
+      return `\uD83C\uDFA8 \u05d1\u05d9\u05e7\u05e8\u05e0\u05d5 \u05e2\u05dd \u05d7\u05d1\u05e8\u05d9\u05dd \u05d1${museumName} ${personality.emoji}\n\n\u2728 3 \u05d3\u05d1\u05e8\u05d9\u05dd \u05e9\u05d4\u05ea\u05d5\u05d5\u05db\u05d7\u05e0\u05d5 \u05e2\u05dc\u05d9\u05d4\u05dd:\n${memorableFacts.map((f, i) => `${i + 1}. ${f}`).join("\n")}\n\n${hashtag}`;
+    }
+    if (language === "es") {
+      return `\uD83C\uDFA8 Exploramos ${museumName} con amigos ${personality.emoji}\n\n\u2728 3 cosas de las que debatimos:\n${memorableFacts.map((f, i) => `${i + 1}. ${f}`).join("\n")}\n\n${hashtag}`;
+    }
+    return `\uD83C\uDFA8 Museum day with friends at ${museumName} ${personality.emoji}\n\n\u2728 3 things we debated:\n${memorableFacts.map((f, i) => `${i + 1}. ${f}`).join("\n")}\n\n${hashtag}`;
+  }
+
+  // Scholarly mode share text: restrained, substance-focused
+  if (socialMode === "scholarly") {
+    if (language === "he") {
+      return `\uD83C\uDFA8 \u05d1\u05d9\u05e7\u05d5\u05e8 \u05de\u05e2\u05de\u05d9\u05e7 \u05d1${museumName}\n\n\u05ea\u05d5\u05d1\u05e0\u05d5\u05ea \u05de\u05e8\u05db\u05d6\u05d9\u05d5\u05ea:\n${memorableFacts.map((f, i) => `${i + 1}. ${f}`).join("\n")}\n\n${hashtag}`;
+    }
+    if (language === "es") {
+      return `\uD83C\uDFA8 Visita acad\u00e9mica a ${museumName}\n\nObservaciones clave:\n${memorableFacts.map((f, i) => `${i + 1}. ${f}`).join("\n")}\n\n${hashtag}`;
+    }
+    return `\uD83C\uDFA8 A close look at ${museumName}\n\nKey observations:\n${memorableFacts.map((f, i) => `${i + 1}. ${f}`).join("\n")}\n\n${hashtag}`;
+  }
+
   // Solo / other modes
   if (language === "he") {
     return `🎨 אישיות המוזיאון שלי: ${personality.type} ${personality.emoji}

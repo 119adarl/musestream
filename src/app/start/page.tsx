@@ -272,6 +272,8 @@ interface TourLaunchOverlayProps {
   museumName: string;
   onNavigate: () => void;
   onDismissError: () => void;
+  /** Clear the rate-limit countdown — must be called from the parent where setBuildState is in scope */
+  onRateLimitExpired: () => void;
 }
 
 function TourLaunchOverlay({
@@ -281,6 +283,7 @@ function TourLaunchOverlay({
   museumName,
   onNavigate,
   onDismissError,
+  onRateLimitExpired,
 }: TourLaunchOverlayProps) {
   type Phase = "greeting" | "building" | "reveal" | "error";
   const [phase, setPhase] = useState<Phase>("greeting");
@@ -416,9 +419,7 @@ function TourLaunchOverlay({
               context="tour-gen"
               retryAfterSec={buildState.rateLimitRetryAfterSec}
               serverMessage={buildState.message}
-              onExpired={() => {
-                setBuildState((prev) => ({ ...prev, rateLimitRetryAfterSec: 0 }));
-              }}
+              onExpired={onRateLimitExpired}
             />
             <div className="mt-6">
               <Button
@@ -492,7 +493,7 @@ function TourLaunchOverlay({
           >
             <span className="text-4xl mb-3 block">{charInfo.emoji}</span>
             <p className="font-serif text-xl text-foreground">
-              I&apos;ve got a tour for you.
+              {language === "es" ? "Tengo un tour para ti." : language === "he" ? "יש לי סיור בשבילך." : "I\u2019ve got a tour for you."}
             </p>
           </motion.div>
 
@@ -537,7 +538,7 @@ function TourLaunchOverlay({
             className="mt-6 flex items-center gap-2 text-sm text-muted-foreground"
           >
             <Loader2 className="w-4 h-4 animate-spin" />
-            Starting your tour…
+            {language === "es" ? "Iniciando tu tour\u2026" : language === "he" ? "\u2026\u05de\u05ea\u05d7\u05d9\u05dc\u05d9\u05dd \u05d0\u05ea \u05d4\u05e1\u05d9\u05d5\u05e8" : "Starting your tour\u2026"}
           </motion.div>
         </>
       ) : (
@@ -650,8 +651,21 @@ export default function StartPage() {
   const [familyOptions, setFamilyOptions] = useState<FamilyOptions>(DEFAULT_FAMILY_OPTIONS);
   const [accessibilityProfile, setAccessibilityProfile] = useState<AccessibilityProfile>(DEFAULT_ACCESSIBILITY);
 
-  // Defaults (not shown in onboarding — adapts later)
-  const audienceConfig = { type: "casual" as const };
+  // Derive audienceType from socialMode so the content generator
+  // adapts narration structure, references, and tone.
+  //   solo    → casual    (default conversational)
+  //   date    → casual    (light tone via socialMode adjustments)
+  //   kids    → family    (shorter, playful, interactive)
+  //   friends → casual    (debate prompts via socialMode adjustments)
+  //   scholarly → expert  (citations, provenance, careful language)
+  const SOCIAL_TO_AUDIENCE: Record<SocialMode, "casual" | "family" | "expert" | "group" | "student"> = {
+    solo: "casual",
+    date: "casual",
+    kids: "family",
+    friends: "casual",
+    scholarly: "expert",
+  };
+  const audienceConfig = { type: SOCIAL_TO_AUDIENCE[socialMode] };
   const firstTimerConfig = DEFAULT_FIRST_TIMER_CONFIG;
 
   // Step 3: Building + launch
@@ -890,12 +904,13 @@ export default function StartPage() {
     if (sessionIdRef.current) sessionStorage.setItem("sessionId", sessionIdRef.current);
     sessionStorage.setItem("guideCharacter", guideCharacter);
     sessionStorage.setItem("socialMode", socialMode);
+    sessionStorage.setItem("audienceType", audienceConfig.type);
     saveContentPreferences(contentPrefs);
     if (socialMode === "kids") saveFamilyOptions(familyOptions);
     saveAccessibilityProfile(accessibilityProfile);
     sessionStorage.setItem("scholarlyMode", socialMode === "scholarly" ? "true" : "false");
     router.push(`/visit?museum=${selectedMuseum.id}&autoplay=true`);
-  }, [selectedMuseum, buildState.visitPlan, guideCharacter, router]);
+  }, [selectedMuseum, buildState.visitPlan, guideCharacter, socialMode, audienceConfig.type, contentPrefs, familyOptions, accessibilityProfile, router]);
 
   const handleStartTour = async () => {
     if (!selectedMuseum || !preflightReady) return;
@@ -1017,6 +1032,7 @@ export default function StartPage() {
             museumName={selectedMuseum?.name || ""}
             onNavigate={handleLaunchNavigate}
             onDismissError={() => setBuildState({ step: "idle", message: "" })}
+            onRateLimitExpired={() => setBuildState((prev) => ({ ...prev, rateLimitRetryAfterSec: 0 }))}
           />
         )}
       </AnimatePresence>
@@ -1217,7 +1233,7 @@ export default function StartPage() {
                         </div>
                         {museumSuggestions.length > 8 && (
                           <div className="px-4 py-2 text-xs text-muted-foreground text-center border-t border-border bg-muted/30">
-                            +{museumSuggestions.length - 8} more museums...
+                            +{museumSuggestions.length - 8} {language === "es" ? "museos más\u2026" : language === "he" ? "\u2026\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05e0\u05d9\u05dd \u05e0\u05d5\u05e1\u05e4\u05d9\u05dd" : "more museums\u2026"}
                           </div>
                         )}
                       </motion.div>

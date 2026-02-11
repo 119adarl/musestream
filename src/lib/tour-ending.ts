@@ -1,7 +1,19 @@
 /**
- * Tour Ending System
- * Creates a warm, human-like conclusion to the visit
- * Reflects on what was seen, thanks personally, suggests next steps
+ * =============================================================================
+ * TOUR ENDING — DEPRECATED
+ * =============================================================================
+ *
+ * @deprecated — The canonical closing system is src/lib/tour-closing-dispatcher.ts,
+ * which unifies all four closing modules and adds runtime personalization.
+ *
+ * This module is NOT imported by any live code path. It is retained only for
+ * backward compatibility. New code should use generateUnifiedClosing() from
+ * tour-closing-dispatcher.ts instead.
+ *
+ * See ARCH-01 in reports/tour_qa_report.md for context.
+ *
+ * Original purpose: Creates a warm, human-like conclusion to the visit.
+ * Reflects on what was seen, thanks personally, suggests next steps.
  */
 
 import type { Language } from "./i18n/languages";

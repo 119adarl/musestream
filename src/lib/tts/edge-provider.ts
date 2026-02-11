@@ -182,24 +182,32 @@ function splitIntoBreathGroups(text: string): string[] {
  * we insert a ~600ms silence between segments. This mimics the natural
  * pause a human guide takes between thoughts.
  *
- * The silence is a valid MP3 frame of silence (not just zero bytes).
+ * The silence must be a valid MPEG-2 Layer III frame that matches the
+ * Edge TTS output format: 24 kHz, 96 kbps, mono.
+ *
+ * Frame geometry:
+ *   FrameSize = 72 * bitrate / samplerate = 72 * 96000 / 24000 = 288 bytes
+ *   FrameDuration = 576 samples / 24000 Hz = 24 ms per frame
  */
 function generateSilenceBuffer(durationMs: number = 600): Buffer {
-  // MP3 frame at 96kbps, 24kHz: each frame is ~576 samples = 24ms
-  // For 600ms we need ~25 frames of silence
-  // A silent MP3 frame (MPEG1 Layer3, 96kbps, 24kHz mono) is 72 bytes
-  const framesNeeded = Math.ceil(durationMs / 24);
-  const silentFrame = Buffer.alloc(72, 0);
-  // Set MP3 sync word and header for valid silent frame
-  // MPEG-2.5 Layer III, 96kbps, 24kHz, mono
-  silentFrame[0] = 0xFF;
-  silentFrame[1] = 0xE3; // MPEG-2, Layer III
-  silentFrame[2] = 0x90; // 96kbps, 24kHz
-  silentFrame[3] = 0xC4; // mono, no padding
+  const FRAME_SIZE = 288;       // bytes per MPEG-2 L3 frame at 96kbps / 24kHz
+  const FRAME_DURATION_MS = 24; // 576 samples @ 24 kHz
+  const framesNeeded = Math.ceil(durationMs / FRAME_DURATION_MS);
 
   const frames: Buffer[] = [];
   for (let i = 0; i < framesNeeded; i++) {
-    frames.push(Buffer.from(silentFrame));
+    const frame = Buffer.alloc(FRAME_SIZE, 0);
+    // ── MP3 header (4 bytes) — must match Edge TTS output exactly ──
+    // Byte 0: 0xFF         — sync (first 8 of 11 bits)
+    // Byte 1: 0xF3         — sync(111) + MPEG-2(10) + Layer III(01) + no CRC(1)
+    // Byte 2: 0xA4         — 96kbps(1010) + 24kHz(01) + no padding(0) + private(0)
+    // Byte 3: 0xC0         — mono(11) + mode ext(00) + ©(0) + orig(0) + emphasis(00)
+    frame[0] = 0xFF;
+    frame[1] = 0xF3;
+    frame[2] = 0xA4;
+    frame[3] = 0xC0;
+    // Remaining 284 bytes stay zeroed → side info + Huffman data decode to silence
+    frames.push(frame);
   }
   return Buffer.concat(frames);
 }

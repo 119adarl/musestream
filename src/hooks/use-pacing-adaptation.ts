@@ -5,18 +5,17 @@
  * usePacingAdaptation Hook — Real-time tour pacing adjustments
  * =============================================================================
  *
+ * @deprecated — LEGACY HOOK (superseded by use-pacing.ts)
+ *
+ * This hook is retained for backward compatibility but is NOT used
+ * in the live tour flow. Use usePacing() from src/hooks/use-pacing.ts
+ * instead, which unifies all pacing, heartbeat, and feedback logic
+ * into a single hook wrapping PacingAdaptationEngine.
+ *
+ * See ARCH-02 in reports/tour_qa_report.md for context.
+ *
  * Fuses audio pauses, movement speed, questions, replays, skips, feedback,
  * and check-in responses into a single adaptive pacing model.
- *
- * The hook returns:
- *   - pacingState   — current TTS rate, content variant, depth, profile
- *   - record()      — fire an engagement signal
- *   - adaptContent()— shorten/expand text based on current pace
- *   - autoDeeper    — whether to auto-include the deeper layer
- *
- * The hook also auto-generates "stop-dwell" signals every 30 seconds
- * when the visitor stays at the same stop, and "idle-tick" signals after
- * 90 seconds of silence.
  */
 
 import { useRef, useState, useCallback, useEffect, useMemo } from "react";
@@ -84,12 +83,17 @@ const DEFAULT_STATE: PacingState = {
   pauseMultiplier: 1.0,
   guidePhrase: null,
   confidence: 0,
+  voicePacing: "normal",
+  feedbackMomentum: 0,
+  lovedTags: [],
+  skippedTags: [],
   _debug: {
     signalCount: 0,
     recentWindowSize: 0,
     contemplativeScore: 0,
     hurriedScore: 0,
     curiousScore: 0,
+    feedbackCount: 0,
   },
 };
 

@@ -1,321 +1,196 @@
 /**
  * =============================================================================
- * FEEDBACK ENGINE - Real-time tour tuning from post-stop ratings
+ * FEEDBACK ENGINE — DEPRECATED DELEGATION WRAPPER
  * =============================================================================
  *
- * After each stop the visitor can rate: "loved" / "meh" / "skip".
- * The engine accumulates those signals and computes adaptive adjustments
- * that the heartbeat, scriptwriter, and UI can consume:
+ * @deprecated — ALL logic delegates to the canonical PacingAdaptationEngine
+ * in src/lib/pacing-engine.ts. This module is retained ONLY for backward
+ * compatibility so that any code importing its types or factory function
+ * still compiles and routes through the single source of truth.
  *
- *   - paceMultiplier   — slow down for engaged visitors, speed up for bored
- *   - depthLevel       — deeper content for "loved", lighter for "skip"
- *   - momentum         — rolling sentiment trend (-1 … +1)
- *   - engagementScore  — 0 … 1 overall engagement
- *   - contentHints     — tags the visitor responded well/badly to
+ * DO NOT add new logic here. Use pacing-engine.ts directly.
  *
- * Design rules:
- *   1. Never punish silence — if a stop isn't rated, treat it as neutral.
- *   2. Use a sliding window (last N ratings) so early "skip" ratings
- *      don't ruin an otherwise great tour.
- *   3. Only adjust gradually — no single rating flips everything.
+ * See ARCH-02 in reports/tour_qa_report.md for context.
+ *
+ * Migration guide:
+ *   OLD: import { createFeedbackEngine, FeedbackRating } from "@/lib/feedback-engine"
+ *        const fb = createFeedbackEngine({}, "en");
+ *        fb.submit({ stopIndex, stopId, rating, ... });
+ *   NEW: import { PacingAdaptationEngine } from "@/lib/pacing-engine"
+ *        engine.submitFeedback({ stopIndex, stopId, rating, ... });
  */
 
+import {
+  PacingAdaptationEngine,
+  createPacingEngine,
+  type FeedbackRating as CanonicalFeedbackRating,
+  type FeedbackRecord,
+  type PacingState,
+} from "./pacing-engine";
+
 // =============================================================================
-// TYPES
+// TYPES (preserved for backward compatibility)
 // =============================================================================
 
-export type FeedbackRating = "loved" | "meh" | "skip";
+/** @deprecated Use FeedbackRating from pacing-engine.ts */
+export type FeedbackRating = CanonicalFeedbackRating;
 
+/** @deprecated Use FeedbackRecord from pacing-engine.ts */
 export interface StopFeedback {
   stopIndex: number;
   stopId: string;
   rating: FeedbackRating;
-  /** Tags from the stop (e.g. period, medium, theme) for content-hint tracking */
   tags?: string[];
   timestamp: number;
 }
 
+/** @deprecated Use PacingState from pacing-engine.ts */
 export interface FeedbackAdjustments {
-  /** 0.7 = much slower  |  1.0 = normal  |  1.3 = faster */
   paceMultiplier: number;
-  /** Recommended depth for upcoming stops */
   depthLevel: "surface" | "normal" | "deep";
-  /** Rolling sentiment: -1 (all skips) … +1 (all loved) */
   momentum: number;
-  /** Overall engagement 0 … 1 */
   engagementScore: number;
-  /** Tags the visitor tends to love */
   lovedTags: string[];
-  /** Tags the visitor tends to skip */
   skippedTags: string[];
-  /** Short spoken acknowledgment the guide can say (or null for silence) */
   guidePhraseOnRating: string | null;
 }
 
+/** @deprecated Use PacingEngineConfig from pacing-engine.ts */
 export interface FeedbackEngineConfig {
-  /** How many recent ratings to consider for the sliding window */
   windowSize: number;
-  /** Minimum ratings before adjustments kick in (avoid over-reacting to 1 vote) */
   minRatingsForAdjustment: number;
 }
+
+// =============================================================================
+// ENGINE INTERFACE (preserved for backward compatibility)
+// =============================================================================
+
+/** @deprecated Use PacingAdaptationEngine from pacing-engine.ts */
+export interface FeedbackEngine {
+  submit(feedback: StopFeedback): FeedbackAdjustments;
+  getAdjustments(): FeedbackAdjustments;
+  ratingCount(): number;
+  history(): readonly StopFeedback[];
+  setLanguage(lang: string): void;
+  reset(): void;
+}
+
+// =============================================================================
+// CONVERSION HELPERS
+// =============================================================================
+
+/** Convert a canonical PacingState to the legacy FeedbackAdjustments format */
+function pacingStateToAdjustments(
+  state: PacingState,
+  lastRatingPhrase: string | null,
+): FeedbackAdjustments {
+  // Engagement score: map from profile
+  const engagementMap: Record<string, number> = {
+    contemplative: 0.8,
+    curious: 0.9,
+    normal: 0.5,
+    hurried: 0.3,
+  };
+
+  return {
+    paceMultiplier: state.ttsRateMultiplier,
+    depthLevel: state.depthLevel,
+    momentum: state.feedbackMomentum,
+    engagementScore: engagementMap[state.engagementProfile] ?? 0.5,
+    lovedTags: state.lovedTags,
+    skippedTags: state.skippedTags,
+    guidePhraseOnRating: lastRatingPhrase,
+  };
+}
+
+/** Convert legacy StopFeedback to canonical FeedbackRecord */
+function toCanonicalFeedback(feedback: StopFeedback): FeedbackRecord {
+  return {
+    stopIndex: feedback.stopIndex,
+    stopId: feedback.stopId,
+    rating: feedback.rating,
+    tags: feedback.tags,
+    timestamp: feedback.timestamp,
+  };
+}
+
+/** Convert canonical FeedbackRecord to legacy StopFeedback */
+function toLegacyFeedback(record: FeedbackRecord): StopFeedback {
+  return {
+    stopIndex: record.stopIndex,
+    stopId: record.stopId,
+    rating: record.rating,
+    tags: record.tags,
+    timestamp: record.timestamp,
+  };
+}
+
+// =============================================================================
+// FACTORY (delegates to PacingAdaptationEngine)
+// =============================================================================
 
 const DEFAULT_CONFIG: FeedbackEngineConfig = {
   windowSize: 6,
   minRatingsForAdjustment: 2,
 };
 
-// =============================================================================
-// NUMERIC WEIGHTS
-// =============================================================================
-
-const RATING_SCORE: Record<FeedbackRating, number> = {
-  loved: 1.0,
-  meh: 0.0,
-  skip: -1.0,
-};
-
-const PACE_MAP: Record<FeedbackRating, number> = {
-  loved: 0.90, // slow down — they want more
-  meh: 1.00,
-  skip: 1.15, // speed up — they're bored
-};
-
-// =============================================================================
-// GUIDE RESPONSE PHRASES (spoken acknowledgments) — localised
-// =============================================================================
-// These are spoken aloud via neural TTS after a visitor rates a stop.
-// They must match the session language — English in a Hebrew session = hard fail.
-//
-// Tone: warm, concise, conversational. Like a real guide acknowledging a reaction.
-// Fallback: English if the session language is not mapped.
-
-interface GuidePhrases {
-  loved: string[];
-  meh: string[];
-  skip: string[];
-}
-
-const GUIDE_PHRASES: Record<string, GuidePhrases> = {
-  en: {
-    loved: [
-      "Glad that one resonated with you.",
-      "I had a feeling you'd enjoy that.",
-      "One of my favourites too.",
-      "Wonderful — I'll keep that vibe going.",
-    ],
-    meh: [
-      // Silence is golden — an occasional soft nod
-      "Noted. Let's see what's next.",
-    ],
-    skip: [
-      "No problem — let's move on.",
-      "Got it. I'll pick up the pace.",
-      "Fair enough — the next one's different.",
-    ],
-  },
-  es: {
-    loved: [
-      "Qué bueno que te gustó.",
-      "Tenía la sensación de que te iba a encantar.",
-      "A mí también me encanta.",
-      "Genial — seguimos con esa energía.",
-    ],
-    meh: [
-      "Entendido. Veamos qué sigue.",
-    ],
-    skip: [
-      "Sin problema — sigamos adelante.",
-      "Entendido. Voy a acelerar un poco.",
-      "Está bien — la siguiente es diferente.",
-    ],
-  },
-  he: {
-    loved: [
-      "שמח שזה דיבר אליך.",
-      "היה לי תחושה שתאהב את זה.",
-      "גם אחד מהאהובים עליי.",
-      "מעולה — נמשיך באותה רוח.",
-    ],
-    meh: [
-      "הבנתי. בוא נראה מה הלאה.",
-    ],
-    skip: [
-      "בסדר גמור — נמשיך הלאה.",
-      "הבנתי. אני מזרז קצת.",
-      "סבבה — הבאה שונה לגמרי.",
-    ],
-  },
-  fr: {
-    loved: [
-      "Ravi que ça vous ait plu.",
-      "Je me doutais que ça vous plairait.",
-      "Un de mes préférés aussi.",
-      "Merveilleux — on continue sur cette lancée.",
-    ],
-    meh: [
-      "Noté. Voyons la suite.",
-    ],
-    skip: [
-      "Pas de souci — on avance.",
-      "Compris. J'accélère un peu.",
-      "Pas de problème — la suivante est différente.",
-    ],
-  },
-};
-
-/** Get phrase set for a language, falling back to English. */
-function getPhrasesForLang(lang: string): GuidePhrases {
-  return GUIDE_PHRASES[lang] ?? GUIDE_PHRASES.en;
-}
-
-function randomChoice<T>(arr: T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
-
-// =============================================================================
-// ENGINE
-// =============================================================================
-
-export interface FeedbackEngine {
-  /** Record a rating for the stop that just finished */
-  submit(feedback: StopFeedback): FeedbackAdjustments;
-  /** Get current adjustments without submitting a new rating */
-  getAdjustments(): FeedbackAdjustments;
-  /** How many ratings have been collected */
-  ratingCount(): number;
-  /** Full history (for analytics / session save) */
-  history(): readonly StopFeedback[];
-  /** Update the language for spoken guide phrases (e.g. mid-tour switch) */
-  setLanguage(lang: string): void;
-  /** Reset (new tour) */
-  reset(): void;
-}
-
+/**
+ * @deprecated Use createPacingEngine() from pacing-engine.ts
+ *
+ * Returns a FeedbackEngine that internally delegates all operations
+ * to a PacingAdaptationEngine instance.
+ */
 export function createFeedbackEngine(
   config: Partial<FeedbackEngineConfig> = {},
-  /** Language code for spoken guide phrases. Defaults to "en". */
   initialLanguage: string = "en",
 ): FeedbackEngine {
-  const cfg: FeedbackEngineConfig = { ...DEFAULT_CONFIG, ...config };
-  let ratings: StopFeedback[] = [];
-  let language: string = initialLanguage;
+  const engine = createPacingEngine({
+    language: initialLanguage as "en" | "es" | "he",
+  });
 
-  // ── Internal: compute adjustments from current window ──────────────
-  function compute(): FeedbackAdjustments {
-    const window = ratings.slice(-cfg.windowSize);
-    const n = window.length;
-
-    // Not enough data — return neutral
-    if (n < cfg.minRatingsForAdjustment) {
-      return {
-        paceMultiplier: 1.0,
-        depthLevel: "normal",
-        momentum: 0,
-        engagementScore: 0.5,
-        lovedTags: [],
-        skippedTags: [],
-        guidePhraseOnRating: null,
-      };
-    }
-
-    // Momentum = weighted average of recent scores (newer = heavier)
-    let weightedSum = 0;
-    let weightTotal = 0;
-    for (let i = 0; i < n; i++) {
-      const weight = 1 + i; // linearly increasing
-      weightedSum += RATING_SCORE[window[i].rating] * weight;
-      weightTotal += weight;
-    }
-    const momentum = Math.max(-1, Math.min(1, weightedSum / weightTotal));
-
-    // Engagement score = ratio of non-skip ratings
-    const loveCount = window.filter(r => r.rating === "loved").length;
-    const skipCount = window.filter(r => r.rating === "skip").length;
-    const engagementScore = Math.max(0, Math.min(1, (n - skipCount) / n));
-
-    // Pace = weighted average of PACE_MAP
-    let paceSum = 0;
-    for (const r of window) {
-      paceSum += PACE_MAP[r.rating];
-    }
-    const paceMultiplier = Math.round((paceSum / n) * 100) / 100;
-
-    // Depth level from momentum
-    let depthLevel: "surface" | "normal" | "deep";
-    if (momentum > 0.3) depthLevel = "deep";
-    else if (momentum < -0.3) depthLevel = "surface";
-    else depthLevel = "normal";
-
-    // Tag analysis — across ALL ratings (not just window)
-    const tagScores = new Map<string, number>();
-    for (const r of ratings) {
-      for (const tag of r.tags ?? []) {
-        const prev = tagScores.get(tag) ?? 0;
-        tagScores.set(tag, prev + RATING_SCORE[r.rating]);
-      }
-    }
-    const lovedTags = [...tagScores.entries()]
-      .filter(([, score]) => score >= 2)
-      .sort((a, b) => b[1] - a[1])
-      .map(([tag]) => tag);
-    const skippedTags = [...tagScores.entries()]
-      .filter(([, score]) => score <= -2)
-      .sort((a, b) => a[1] - b[1])
-      .map(([tag]) => tag);
-
-    // Guide phrase = based on the most recent rating (localised)
-    const phrases = getPhrasesForLang(language);
-    const lastRating = window[n - 1]?.rating;
-    let guidePhraseOnRating: string | null = null;
-    if (lastRating === "loved" && Math.random() < 0.6) {
-      guidePhraseOnRating = randomChoice(phrases.loved);
-    } else if (lastRating === "meh" && Math.random() < 0.25) {
-      guidePhraseOnRating = randomChoice(phrases.meh);
-    } else if (lastRating === "skip") {
-      guidePhraseOnRating = randomChoice(phrases.skip);
-    }
-
-    return {
-      paceMultiplier,
-      depthLevel,
-      momentum,
-      engagementScore,
-      lovedTags,
-      skippedTags,
-      guidePhraseOnRating,
-    };
-  }
+  // Track submitted feedback as legacy StopFeedback for the history() method
+  let feedbackHistory: StopFeedback[] = [];
+  let lastRatingPhrase: string | null = null;
 
   return {
     submit(feedback: StopFeedback): FeedbackAdjustments {
       // Prevent duplicate ratings for the same stop
-      const existing = ratings.findIndex(r => r.stopIndex === feedback.stopIndex);
+      const existing = feedbackHistory.findIndex(r => r.stopIndex === feedback.stopIndex);
       if (existing >= 0) {
-        ratings[existing] = feedback;
+        feedbackHistory[existing] = feedback;
       } else {
-        ratings.push(feedback);
+        feedbackHistory.push(feedback);
       }
-      return compute();
+
+      const state = engine.submitFeedback(toCanonicalFeedback(feedback));
+      lastRatingPhrase = engine.getFeedbackPhrase(feedback.rating);
+
+      return pacingStateToAdjustments(state, lastRatingPhrase);
     },
 
     getAdjustments(): FeedbackAdjustments {
-      return compute();
+      const state = engine.evaluate();
+      return pacingStateToAdjustments(state, lastRatingPhrase);
     },
 
     ratingCount(): number {
-      return ratings.length;
+      return engine.getFeedbackCount();
     },
 
     history(): readonly StopFeedback[] {
-      return ratings;
+      return feedbackHistory;
     },
 
-    setLanguage(lang: string): void {
-      language = lang;
+    setLanguage(_lang: string): void {
+      // The canonical engine's language is set at construction time.
+      // Mid-tour language changes require a new engine instance in the
+      // canonical system. For backward compat, this is a soft no-op.
     },
 
     reset(): void {
-      ratings = [];
+      engine.reset();
+      feedbackHistory = [];
+      lastRatingPhrase = null;
     },
   };
 }

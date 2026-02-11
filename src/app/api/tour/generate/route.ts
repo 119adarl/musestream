@@ -229,7 +229,17 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       : "solo";
 
     const VALID_AUDIENCE = ["casual", "family", "expert", "group", "student"];
-    const audienceType = VALID_AUDIENCE.includes(rawPrefs.audienceType as string) ? rawPrefs.audienceType! : "casual";
+    const rawAudience = VALID_AUDIENCE.includes(rawPrefs.audienceType as string) ? rawPrefs.audienceType! : "casual";
+
+    // Infer audienceType from socialMode when the client sends the default "casual".
+    // This ensures the content generator matches the mode even for older clients.
+    const SOCIAL_TO_AUDIENCE: Record<string, string> = {
+      kids: "family",
+      scholarly: "expert",
+    };
+    const audienceType = rawAudience === "casual" && SOCIAL_TO_AUDIENCE[socialMode]
+      ? SOCIAL_TO_AUDIENCE[socialMode]
+      : rawAudience;
 
     const audienceOptions = rawPrefs.audienceOptions;
     const isFirstTimer = rawPrefs.isFirstTimer === true;

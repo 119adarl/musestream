@@ -151,6 +151,41 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
     const chunkMode = useLongform ? "longform (45-90s)" : "short (10-18s)";
     console.log(`[TTS] Request: ${text.substring(0, 50)}... | lang=${language} | pacing=${pacing} | ${chunkMode}${guideCharacter ? ` | character=${guideCharacter}` : ""}`);
 
+    // ══════════════════════════════════════════════════════════════════════
+    // HUMANITY GATE: Validate narration before synthesis.
+    // If it fails with "add_pauses", auto-enhance.
+    // Other failures are logged (caller is responsible for regeneration).
+    // ══════════════════════════════════════════════════════════════════════
+    let finalText = text;
+    try {
+      const { performHumanityCheck, enhanceForHumanity } = await import("@/lib/tts/humanity-check");
+      const humanityResult = performHumanityCheck(text, {
+        language: language as Language,
+        strictness: "normal",
+      });
+
+      if (!humanityResult.passed) {
+        console.log(`[TTS] Humanity check FAILED (score: ${humanityResult.score}, action: ${humanityResult.recommendedAction})`);
+        console.log(`[TTS]   Issues: ${humanityResult.issues.join("; ")}`);
+
+        if (humanityResult.recommendedAction === "add_pauses") {
+          // Safe auto-enhancement: add pauses and natural markers
+          finalText = enhanceForHumanity(text, language as Language);
+          const recheck = performHumanityCheck(finalText, { language: language as Language });
+          console.log(`[TTS]   Auto-enhanced: score ${humanityResult.score} → ${recheck.score}`);
+        } else {
+          // Log the failure — caller should regenerate, but we still
+          // synthesize the current text rather than silently degrading.
+          console.warn(`[TTS]   Narration needs ${humanityResult.recommendedAction}. Proceeding with current text.`);
+        }
+      } else {
+        console.log(`[TTS] Humanity check passed (score: ${humanityResult.score})`);
+      }
+    } catch (humanityErr) {
+      // Non-fatal — don't block TTS if humanity check itself fails
+      console.warn(`[TTS] Humanity check error:`, humanityErr instanceof Error ? humanityErr.message : humanityErr);
+    }
+
     // Map voice style to personality if not specified
     const finalPersonality: VoicePersonality = personality || 
       (voiceStyle === "calm" ? "calm" : voiceStyle === "expressive" ? "narrator" : "warm");
@@ -187,7 +222,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
       console.log(`[TTS] Hugging Face preferred — trying open-source models first`);
       try {
         const hfVoiceId = `hf_${guideCharacter || "warm"}`;
-        const hfResult = await huggingFaceProvider.synthesizeSSML(text, hfVoiceId, {
+        const hfResult = await huggingFaceProvider.synthesizeSSML(finalText, hfVoiceId, {
           isSSML: false,
           format: "wav",
           rate: ttsPacing === "slow" ? 0.85 : ttsPacing === "fast" ? 1.15 : 1.0,
@@ -197,7 +232,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
           console.log(`[TTS] ✓ Hugging Face success: ${hfResult.durationSec.toFixed(1)}s, voice=${hfVoiceId}`);
 
           const textChunks = useLongform
-            ? chunkForLongform(text, pacing as VoicePacing)
+            ? chunkForLongform(finalText, pacing as VoicePacing)
             : null;
 
           commitRateLimitTicket(rateLimitTicket);
@@ -214,7 +249,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
                   isFirst: chunk.isFirst,
                   isLast: chunk.isLast,
                 }))
-              : chunkText(text, pacing as VoicePacing).map((ct, i) => ({
+              : chunkText(finalText, pacing as VoicePacing).map((ct, i) => ({
                   text: ct,
                   durationSec: estimateDuration(ct, pacing as VoicePacing),
                   index: i,
@@ -236,7 +271,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
     // Try premium TTS (ElevenLabs) if available and requested
     if (usePremium && ttsService.isPremiumAvailable()) {
       const result = await ttsService.synthesize({
-        text,
+        text: finalText,
         language: language as Language,
         voiceId,
         personality: finalPersonality,
@@ -255,7 +290,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
         // Chunk text for progress tracking
         // Use longform (45-90s) or short (10-18s) based on request
         if (useLongform) {
-          const longformResult = chunkForLongform(text, pacing as VoicePacing);
+          const longformResult = chunkForLongform(finalText, pacing as VoicePacing);
           
           commitRateLimitTicket(rateLimitTicket);
           return NextResponse.json({
@@ -281,7 +316,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
         }
         
         // Short chunking (legacy mode for directions/Q&A)
-        const textChunks = chunkText(text, pacing as VoicePacing);
+        const textChunks = chunkText(finalText, pacing as VoicePacing);
 
         commitRateLimitTicket(rateLimitTicket);
         return NextResponse.json({
@@ -310,9 +345,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
     // EDGE TTS FALLBACK: Free Azure-quality neural voices (no API key)
     // ══════════════════════════════════════════════════════════════════════
     if (isEdgeTTSAvailable()) {
-      console.log(`[TTS] Using Edge TTS (free neural voices) for: "${text.substring(0, 50)}..."`);
+      console.log(`[TTS] Using Edge TTS (free neural voices) for: "${finalText.substring(0, 50)}..."`);
       try {
-        const edgeResult = await synthesizeWithEdge(text, language as Language, {
+        const edgeResult = await synthesizeWithEdge(finalText, language as Language, {
           rate: getPacingRate(pacing),
           pitch: getPacingPitch(pacing),
         });
@@ -320,7 +355,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
         const audioBase64 = edgeResult.audioBuffer.toString("base64");
 
         const textChunks = useLongform
-          ? chunkForLongform(text, pacing as VoicePacing)
+          ? chunkForLongform(finalText, pacing as VoicePacing)
           : null;
 
         console.log(`[TTS] ✓ Edge TTS success: ${edgeResult.durationSec.toFixed(1)}s, voice=${edgeResult.voiceName}`);
@@ -339,7 +374,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
                 isFirst: chunk.isFirst,
                 isLast: chunk.isLast,
               }))
-            : chunkText(text, pacing as VoicePacing).map((ct, i) => ({
+            : chunkText(finalText, pacing as VoicePacing).map((ct, i) => ({
                 text: ct,
                 durationSec: estimateDuration(ct, pacing as VoicePacing),
                 index: i,
@@ -360,7 +395,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
     // Last resort: text-only (no audio)
     console.log("[TTS] No TTS provider available — text-only mode");
 
-    const textChunks = chunkText(text, pacing as VoicePacing);
+    const textChunks = chunkText(finalText, pacing as VoicePacing);
     const chunks = textChunks.map((chunkText, index) => ({
       text: chunkText,
       durationSec: estimateDuration(chunkText, pacing as VoicePacing),

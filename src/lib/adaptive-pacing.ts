@@ -1,15 +1,40 @@
 /**
- * Adaptive Pacing System
- * Adjusts tour content in real-time based on visitor behavior
- * Makes the guide feel attentive and human
+ * =============================================================================
+ * ADAPTIVE PACING — DEPRECATED DELEGATION WRAPPER
+ * =============================================================================
+ *
+ * @deprecated — ALL logic delegates to the canonical PacingAdaptationEngine
+ * in src/lib/pacing-engine.ts. This module is retained ONLY for backward
+ * compatibility so that any code importing its types or functions still
+ * compiles and routes through the single source of truth.
+ *
+ * DO NOT add new logic here. Use pacing-engine.ts directly.
+ *
+ * See ARCH-02 in reports/tour_qa_report.md for context.
+ *
+ * Migration guide:
+ *   OLD: import { recordStopVisit, BehaviorState } from "@/lib/adaptive-pacing"
+ *   NEW: import { PacingAdaptationEngine } from "@/lib/pacing-engine"
+ *        engine.onStopChange(stopIndex)  // replaces recordStopVisit
  */
 
 import type { Language } from "./i18n/languages";
+import {
+  PacingAdaptationEngine,
+  createPacingEngine,
+  type EngagementProfile,
+  type ContentVariant,
+  type PacingState,
+} from "./pacing-engine";
+
+// =============================================================================
+// TYPES (preserved for backward compatibility)
+// =============================================================================
 
 /**
- * Behavioral signals the guide can detect
+ * @deprecated Use EngagementSignalType from pacing-engine.ts
  */
-export type BehaviorSignal = 
+export type BehaviorSignal =
   | "skip"           // User skipped to next stop quickly
   | "linger"         // User spent extra time at a stop
   | "question"       // User asked a question
@@ -18,40 +43,64 @@ export type BehaviorSignal =
   | "normal";        // Standard pacing
 
 /**
- * Pacing mode based on accumulated signals
+ * @deprecated Use PacingState from pacing-engine.ts
  */
-export type PacingMode = 
+export type PacingMode =
   | "condensed"      // Keep it brief
   | "normal"         // Standard pacing
   | "expanded"       // Offer more depth
   | "conversational"; // Lots of questions, slow down
 
 /**
- * Behavior tracking state
+ * @deprecated Use PacingAdaptationEngine from pacing-engine.ts
  */
 export interface BehaviorState {
-  /** Total stops visited */
   stopsVisited: number;
-  /** Number of quick skips (< 30% of allocated time) */
   quickSkips: number;
-  /** Number of lingers (> 120% of allocated time) */
   lingers: number;
-  /** Total questions asked */
   questionsAsked: number;
-  /** Consecutive quick skips (resets on linger) */
   consecutiveSkips: number;
-  /** Last signal detected */
   lastSignal: BehaviorSignal;
-  /** Current pacing mode */
   pacingMode: PacingMode;
-  /** Whether we've acknowledged the current mode change */
   modeAcknowledged: boolean;
+  /** @internal Hidden reference to the canonical engine */
+  _engine?: PacingAdaptationEngine;
 }
 
+// =============================================================================
+// PROFILE → PACING MODE MAPPING
+// =============================================================================
+
+/** Map canonical EngagementProfile to legacy PacingMode */
+function profileToPacingMode(profile: EngagementProfile): PacingMode {
+  switch (profile) {
+    case "hurried": return "condensed";
+    case "contemplative": return "expanded";
+    case "curious": return "conversational";
+    case "normal":
+    default: return "normal";
+  }
+}
+
+/** Map canonical ContentVariant to legacy PacingMode */
+function contentVariantToPacingMode(variant: ContentVariant): PacingMode {
+  switch (variant) {
+    case "condensed": return "condensed";
+    case "enriched": return "expanded";
+    case "normal":
+    default: return "normal";
+  }
+}
+
+// =============================================================================
+// STATE FACTORY
+// =============================================================================
+
 /**
- * Initial behavior state
+ * @deprecated Use createPacingEngine() from pacing-engine.ts
  */
 export function createInitialBehaviorState(): BehaviorState {
+  const engine = createPacingEngine({ minSignalsForAdaptation: 3 });
   return {
     stopsVisited: 0,
     quickSkips: 0,
@@ -61,29 +110,16 @@ export function createInitialBehaviorState(): BehaviorState {
     lastSignal: "normal",
     pacingMode: "normal",
     modeAcknowledged: true,
+    _engine: engine,
   };
 }
 
-/**
- * Thresholds for behavior detection
- */
-const THRESHOLDS = {
-  /** Time ratio below which counts as a skip */
-  skipRatio: 0.3,
-  /** Time ratio above which counts as a linger */
-  lingerRatio: 1.2,
-  /** Consecutive skips to trigger condensed mode */
-  rapidSkipCount: 2,
-  /** Total skips ratio to stay condensed */
-  skipTriggerRatio: 0.4,
-  /** Linger ratio to trigger expanded mode */
-  lingerTriggerRatio: 0.3,
-  /** Questions ratio to trigger conversational */
-  questionTriggerRatio: 0.5,
-};
+// =============================================================================
+// SIGNAL RECORDING (delegates to canonical engine)
+// =============================================================================
 
 /**
- * Record a stop visit and update behavior state
+ * @deprecated Use engine.onStopChange() or engine.record() from pacing-engine.ts
  */
 export function recordStopVisit(
   state: BehaviorState,
@@ -91,376 +127,205 @@ export function recordStopVisit(
   allocatedTimeSeconds: number,
   askedQuestion: boolean
 ): BehaviorState {
-  const timeRatio = actualTimeSeconds / allocatedTimeSeconds;
-  const newState = { ...state };
-  
+  const engine = state._engine ?? createPacingEngine();
+  const newState = { ...state, _engine: engine };
+
   newState.stopsVisited++;
-  
-  // Detect signal
+
+  const timeRatio = actualTimeSeconds / allocatedTimeSeconds;
+
+  // Convert to canonical signals
   if (askedQuestion) {
+    engine.record("question-asked");
     newState.questionsAsked++;
     newState.lastSignal = "question";
     newState.consecutiveSkips = 0;
-  } else if (timeRatio < THRESHOLDS.skipRatio) {
+  } else if (timeRatio < 0.3) {
+    engine.record("skip-forward");
     newState.quickSkips++;
     newState.consecutiveSkips++;
-    newState.lastSignal = newState.consecutiveSkips >= THRESHOLDS.rapidSkipCount 
-      ? "rapid-skip" 
-      : "skip";
-  } else if (timeRatio > THRESHOLDS.lingerRatio) {
+    newState.lastSignal = newState.consecutiveSkips >= 2 ? "rapid-skip" : "skip";
+  } else if (timeRatio > 1.2) {
+    engine.record("stop-dwell");
+    engine.record("audio-pause");
     newState.lingers++;
     newState.consecutiveSkips = 0;
     newState.lastSignal = newState.lingers >= 2 ? "deep-dive" : "linger";
   } else {
+    engine.record("stop-arrival");
     newState.lastSignal = "normal";
-    // Reset consecutive skips on normal behavior
     if (newState.consecutiveSkips > 0) {
       newState.consecutiveSkips = Math.max(0, newState.consecutiveSkips - 1);
     }
   }
-  
-  // Determine pacing mode
+
+  // Evaluate and sync
+  const ps = engine.evaluate();
   const oldMode = state.pacingMode;
-  newState.pacingMode = determinePacingMode(newState);
-  
-  // Track if mode changed (so we can acknowledge it)
-  if (newState.pacingMode !== oldMode) {
-    newState.modeAcknowledged = false;
-  }
-  
+  newState.pacingMode = profileToPacingMode(ps.engagementProfile);
+  newState.modeAcknowledged = newState.pacingMode === oldMode ? state.modeAcknowledged : false;
+
   return newState;
 }
 
 /**
- * Record a question asked
+ * @deprecated Use engine.onQuestion() from pacing-engine.ts
  */
 export function recordQuestion(state: BehaviorState): BehaviorState {
-  const newState = { ...state };
+  const engine = state._engine ?? createPacingEngine();
+  const newState = { ...state, _engine: engine };
   newState.questionsAsked++;
   newState.lastSignal = "question";
   newState.consecutiveSkips = 0;
-  
+
+  engine.record("question-asked");
+  const ps = engine.evaluate();
   const oldMode = state.pacingMode;
-  newState.pacingMode = determinePacingMode(newState);
-  
-  if (newState.pacingMode !== oldMode) {
-    newState.modeAcknowledged = false;
-  }
-  
+  newState.pacingMode = profileToPacingMode(ps.engagementProfile);
+  newState.modeAcknowledged = newState.pacingMode === oldMode ? state.modeAcknowledged : false;
+
   return newState;
 }
 
-/**
- * Determine pacing mode based on behavior patterns
- */
-function determinePacingMode(state: BehaviorState): PacingMode {
-  if (state.stopsVisited < 2) return "normal";
-  
-  const skipRatio = state.quickSkips / state.stopsVisited;
-  const lingerRatio = state.lingers / state.stopsVisited;
-  const questionRatio = state.questionsAsked / state.stopsVisited;
-  
-  // Rapid skipping takes priority
-  if (state.consecutiveSkips >= THRESHOLDS.rapidSkipCount) {
-    return "condensed";
-  }
-  
-  // High question rate = conversational
-  if (questionRatio >= THRESHOLDS.questionTriggerRatio) {
-    return "conversational";
-  }
-  
-  // Consistent skipping = condensed
-  if (skipRatio >= THRESHOLDS.skipTriggerRatio) {
-    return "condensed";
-  }
-  
-  // Consistent lingering or deep questions = expanded
-  if (lingerRatio >= THRESHOLDS.lingerTriggerRatio || state.lastSignal === "deep-dive") {
-    return "expanded";
-  }
-  
-  return "normal";
-}
+// =============================================================================
+// ACKNOWLEDGMENT PHRASES (delegates to canonical engine's guide phrases)
+// =============================================================================
 
 /**
- * Acknowledgment phrases when guide adapts
- */
-const ACKNOWLEDGMENTS: Record<Language, Record<PacingMode, string[]>> = {
-  en: {
-    condensed: [
-      "I'll keep this one shorter.",
-      "Let me give you the highlights.",
-      "Quick version for this one.",
-      "I can tell you want to keep moving — here's the essential.",
-      "No problem, I'll be brief.",
-    ],
-    normal: [
-      "Back to our usual pace.",
-      "Alright, let's continue.",
-    ],
-    expanded: [
-      "Want to dive a little deeper here?",
-      "I sense you're curious — let me tell you more.",
-      "Since you're interested, here's the full story.",
-      "Let's take our time with this one.",
-      "There's a lot more to say here if you'd like.",
-    ],
-    conversational: [
-      "I love that you're asking questions. Let's slow down.",
-      "Your curiosity is great — let's explore this together.",
-      "Since we're having a conversation, take your time.",
-      "I'll give you more time to think and ask.",
-    ],
-  },
-  es: {
-    condensed: [
-      "Mantendré este breve.",
-      "Déjame darte lo más importante.",
-      "Versión rápida para este.",
-      "Puedo ver que quieres seguir — aquí está lo esencial.",
-      "Sin problema, seré breve.",
-    ],
-    normal: [
-      "Volvemos a nuestro ritmo habitual.",
-      "Bien, continuemos.",
-    ],
-    expanded: [
-      "¿Quieres profundizar un poco más aquí?",
-      "Siento que tienes curiosidad — déjame contarte más.",
-      "Ya que estás interesado, aquí está la historia completa.",
-      "Tomemos nuestro tiempo con este.",
-      "Hay mucho más que decir si quieres.",
-    ],
-    conversational: [
-      "Me encanta que hagas preguntas. Vamos más despacio.",
-      "Tu curiosidad es genial — exploremos esto juntos.",
-      "Ya que estamos conversando, toma tu tiempo.",
-      "Te daré más tiempo para pensar y preguntar.",
-    ],
-  },
-  he: {
-    condensed: [
-      "אשמור את זה קצר.",
-      "תן לי לתת לך את העיקר.",
-      "גרסה מהירה לזה.",
-      "אני יכול לראות שאתה רוצה להמשיך — הנה העיקר.",
-      "אין בעיה, אהיה קצר.",
-    ],
-    normal: [
-      "חזרה לקצב הרגיל שלנו.",
-      "בסדר, בואו נמשיך.",
-    ],
-    expanded: [
-      "רוצים להעמיק קצת כאן?",
-      "אני מרגיש שאתם סקרנים — תנו לי לספר עוד.",
-      "מכיוון שאתם מעוניינים, הנה הסיפור המלא.",
-      "בואו ניקח את הזמן עם זה.",
-      "יש הרבה יותר לספר כאן אם תרצו.",
-    ],
-    conversational: [
-      "אני אוהב שאתם שואלים שאלות. בואו נאט.",
-      "הסקרנות שלכם מעולה — בואו נחקור את זה יחד.",
-      "מכיוון שאנחנו משוחחים, קחו את הזמן.",
-      "אתן לכם יותר זמן לחשוב ולשאול.",
-    ],
-  },
-};
-
-/**
- * Get acknowledgment phrase for current mode (if not yet acknowledged)
+ * @deprecated Use engine.evaluate().guidePhrase from pacing-engine.ts
  */
 export function getAdaptationAcknowledgment(
   state: BehaviorState,
-  language: Language
+  _language: Language
 ): string | null {
-  // Don't acknowledge normal mode or if already acknowledged
   if (state.pacingMode === "normal" || state.modeAcknowledged) {
     return null;
   }
-  
-  const phrases = ACKNOWLEDGMENTS[language][state.pacingMode];
-  return phrases[Math.floor(Math.random() * phrases.length)];
+  // Delegate to the canonical engine's last guide phrase
+  const ps = state._engine?.evaluate();
+  return ps?.guidePhrase ?? null;
 }
 
 /**
- * Mark the current mode as acknowledged
+ * @deprecated
  */
 export function markModeAcknowledged(state: BehaviorState): BehaviorState {
   return { ...state, modeAcknowledged: true };
 }
 
-/**
- * Offer phrases for deeper content
- */
-const DEEPER_OFFERS: Record<Language, string[]> = {
-  en: [
-    "There's more to this if you're interested.",
-    "I could tell you the backstory if you'd like.",
-    "Want to know the secret behind this one?",
-    "If you have a moment, there's a fascinating detail.",
-    "Curious to know more?",
-  ],
-  es: [
-    "Hay más sobre esto si te interesa.",
-    "Podría contarte la historia si quieres.",
-    "¿Quieres saber el secreto detrás de esto?",
-    "Si tienes un momento, hay un detalle fascinante.",
-    "¿Curioso por saber más?",
-  ],
-  he: [
-    "יש עוד על זה אם אתם מעוניינים.",
-    "אני יכול לספר לכם את הסיפור אם תרצו.",
-    "רוצים לדעת את הסוד מאחורי זה?",
-    "אם יש לכם רגע, יש פרט מרתק.",
-    "סקרנים לדעת יותר?",
-  ],
-};
+// =============================================================================
+// CONTENT ADAPTATION (delegates to canonical engine)
+// =============================================================================
 
 /**
- * Get a deeper content offer phrase
- */
-export function getDeeperOffer(language: Language): string {
-  const offers = DEEPER_OFFERS[language];
-  return offers[Math.floor(Math.random() * offers.length)];
-}
-
-/**
- * Speed acknowledgments when condensing
- */
-const SPEED_ACKNOWLEDGES: Record<Language, string[]> = {
-  en: [
-    "Moving on.",
-    "Next up.",
-    "Let's keep going.",
-    "Right this way.",
-    "Onward.",
-  ],
-  es: [
-    "Seguimos.",
-    "Lo siguiente.",
-    "Continuemos.",
-    "Por aquí.",
-    "Adelante.",
-  ],
-  he: [
-    "ממשיכים.",
-    "הבא.",
-    "בואו נמשיך.",
-    "לכאן.",
-    "קדימה.",
-  ],
-};
-
-/**
- * Get a quick transition phrase for condensed mode
- */
-export function getQuickTransition(language: Language): string {
-  const phrases = SPEED_ACKNOWLEDGES[language];
-  return phrases[Math.floor(Math.random() * phrases.length)];
-}
-
-/**
- * Calculate content length multiplier based on pacing mode
- */
-export function getContentLengthMultiplier(pacingMode: PacingMode): number {
-  switch (pacingMode) {
-    case "condensed":
-      return 0.5; // Half length
-    case "expanded":
-      return 1.5; // 50% more
-    case "conversational":
-      return 1.3; // 30% more, with pauses
-    default:
-      return 1.0;
-  }
-}
-
-/**
- * Adjust text length based on pacing mode
+ * @deprecated Use engine.adaptContent() from pacing-engine.ts
  */
 export function adjustContentForPacing(
   content: string,
   pacingMode: PacingMode,
   language: Language
 ): string {
-  if (pacingMode === "condensed") {
-    // For condensed mode, take roughly first third of sentences
-    const sentences = content.split(/(?<=[.!?])\s+/);
-    const targetCount = Math.max(2, Math.ceil(sentences.length / 3));
-    return sentences.slice(0, targetCount).join(" ");
+  // Create a temporary engine with the right profile
+  const engine = createPacingEngine({ language, minSignalsForAdaptation: 1 });
+  // Push signals to match the desired pacing mode
+  switch (pacingMode) {
+    case "condensed":
+      engine.record("skip-forward");
+      engine.record("skip-forward");
+      engine.record("skip-forward");
+      break;
+    case "expanded":
+    case "conversational":
+      engine.record("question-asked");
+      engine.record("deeper-requested");
+      engine.record("question-asked");
+      break;
+    default:
+      break;
   }
-  
-  if (pacingMode === "expanded") {
-    // For expanded, add a deeper offer at the end
-    const offer = getDeeperOffer(language);
-    return `${content}... ${offer}`;
-  }
-  
-  if (pacingMode === "conversational") {
-    // For conversational, add more pauses
-    return content.replace(/\. /g, "... ");
-  }
-  
-  return content;
+  return engine.adaptContent(content, language);
 }
 
 /**
- * Check-in phrases to gauge visitor engagement
+ * @deprecated Use engine.getContentMultiplier() from pacing-engine.ts
  */
-const CHECK_INS: Record<Language, string[]> = {
+export function getContentLengthMultiplier(pacingMode: PacingMode): number {
+  switch (pacingMode) {
+    case "condensed": return 0.5;
+    case "expanded": return 1.3;
+    case "conversational": return 1.4;
+    default: return 1.0;
+  }
+}
+
+// =============================================================================
+// PHRASE HELPERS (thin wrappers — no independent logic)
+// =============================================================================
+
+const DEEPER_OFFERS: Record<Language, string[]> = {
   en: [
-    "How are you doing?",
-    "Still with me?",
-    "Doing okay?",
-    "Need a break?",
-    "All good?",
+    "There's more to this if you're interested.",
+    "I could tell you the backstory if you'd like.",
+    "Want to know the secret behind this one?",
   ],
   es: [
-    "¿Cómo vas?",
-    "¿Sigues conmigo?",
-    "¿Todo bien?",
-    "¿Necesitas un descanso?",
-    "¿Bien?",
+    "Hay más sobre esto si te interesa.",
+    "Podría contarte la historia si quieres.",
+    "¿Quieres saber el secreto detrás de esto?",
   ],
   he: [
-    "מה נשמע?",
-    "עדיין איתי?",
-    "בסדר?",
-    "צריכים הפסקה?",
-    "הכל טוב?",
+    "יש עוד על זה אם אתם מעוניינים.",
+    "אני יכול לספר לכם את הסיפור אם תרצו.",
+    "רוצים לדעת את הסוד מאחורי זה?",
   ],
 };
 
-/**
- * Get a check-in phrase (used sparingly after many stops)
- */
-export function getCheckIn(language: Language): string {
-  const phrases = CHECK_INS[language];
+/** @deprecated */
+export function getDeeperOffer(language: Language): string {
+  const offers = DEEPER_OFFERS[language] ?? DEEPER_OFFERS.en;
+  return offers[Math.floor(Math.random() * offers.length)];
+}
+
+const SPEED_ACKNOWLEDGES: Record<Language, string[]> = {
+  en: ["Moving on.", "Next up.", "Let's keep going.", "Right this way.", "Onward."],
+  es: ["Seguimos.", "Lo siguiente.", "Continuemos.", "Por aquí.", "Adelante."],
+  he: ["ממשיכים.", "הבא.", "בואו נמשיך.", "לכאן.", "קדימה."],
+};
+
+/** @deprecated */
+export function getQuickTransition(language: Language): string {
+  const phrases = SPEED_ACKNOWLEDGES[language] ?? SPEED_ACKNOWLEDGES.en;
   return phrases[Math.floor(Math.random() * phrases.length)];
 }
 
-/**
- * Should we check in with the visitor?
- */
+const CHECK_INS: Record<Language, string[]> = {
+  en: ["How are you doing?", "Still with me?", "Doing okay?", "Need a break?", "All good?"],
+  es: ["¿Cómo vas?", "¿Sigues conmigo?", "¿Todo bien?", "¿Necesitas un descanso?", "¿Bien?"],
+  he: ["מה נשמע?", "עדיין איתי?", "בסדר?", "צריכים הפסקה?", "הכל טוב?"],
+};
+
+/** @deprecated */
+export function getCheckIn(language: Language): string {
+  const phrases = CHECK_INS[language] ?? CHECK_INS.en;
+  return phrases[Math.floor(Math.random() * phrases.length)];
+}
+
+/** @deprecated */
 export function shouldCheckIn(stopsVisited: number): boolean {
-  // Check in around stop 5-6 and again around 10-11
   return stopsVisited === 5 || stopsVisited === 10;
 }
 
-/**
- * Get summary of behavior for debugging/analytics
- */
+/** @deprecated */
 export function getBehaviorSummary(state: BehaviorState): string {
-  const skipRate = state.stopsVisited > 0 
-    ? Math.round((state.quickSkips / state.stopsVisited) * 100) 
+  const skipRate = state.stopsVisited > 0
+    ? Math.round((state.quickSkips / state.stopsVisited) * 100)
     : 0;
-  const lingerRate = state.stopsVisited > 0 
-    ? Math.round((state.lingers / state.stopsVisited) * 100) 
+  const lingerRate = state.stopsVisited > 0
+    ? Math.round((state.lingers / state.stopsVisited) * 100)
     : 0;
-  const questionRate = state.stopsVisited > 0 
-    ? Math.round((state.questionsAsked / state.stopsVisited) * 100) 
+  const questionRate = state.stopsVisited > 0
+    ? Math.round((state.questionsAsked / state.stopsVisited) * 100)
     : 0;
-  
+
   return `Mode: ${state.pacingMode}, Skips: ${skipRate}%, Lingers: ${lingerRate}%, Questions: ${questionRate}%`;
 }

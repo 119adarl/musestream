@@ -120,7 +120,22 @@ export interface GroundedQAResponse {
   acknowledgment: string;
   answer: string;
   narrativeReconnection: string;
+
+  /** For TTS: acknowledgment + answer + reconnection, no source parenthetical. */
   fullResponse: string;
+
+  /**
+   * Compact source note suitable for UI display (transcript, share summary).
+   * Example: "Source: The Metropolitan Museum of Art collection database"
+   * Empty string when no high-confidence source is available.
+   */
+  sourceNote: string;
+
+  /**
+   * Combined spoken + source note for display contexts that show both.
+   * Equals `fullResponse` when sourceNote is empty.
+   */
+  fullResponseWithSource: string;
   
   // Grounding metadata
   isGrounded: boolean;
@@ -161,7 +176,7 @@ export function analyzeGroundingNeeds(question: string, language: Language): {
   const lowerQ = question.toLowerCase();
   
   // Artist questions
-  if (/who (made|created|painted|sculpted)|artist|by whom|quién (hizo|creó|pintó)|מי (יצר|צייר)/i.test(lowerQ)) {
+  if (/who (made|created|painted|sculpted)|artist|by whom|quién (hizo|creó|pintó)|מי (יצר|צייר|עשה)/i.test(lowerQ)) {
     return {
       type: "artist",
       requiredData: ["object.artist", "object.artistBio"],
@@ -169,6 +184,16 @@ export function analyzeGroundingNeeds(question: string, language: Language): {
     };
   }
   
+  // Museum info questions — tested BEFORE date so "מתי סוגרים?" (when do
+  // they close) doesn't get captured by the date regex via "מתי".
+  if (/open|clos(?:e|ing)|hour|ticket|bathroom|cafe|exit|entrance|abre|cierra|hora|boleto|baño|café|salida|פתוח|סגור|סוגר|שעות|כרטיס/i.test(lowerQ)) {
+    return {
+      type: "museum-info",
+      requiredData: ["museum.openingHours", "museum.entranceInfo", "museum.address"],
+      canBeGrounded: true,
+    };
+  }
+
   // Date questions  
   if (/when|what year|what century|how old|cuándo|qué año|qué siglo|מתי|באיזו שנה/i.test(lowerQ)) {
     return {
@@ -210,15 +235,6 @@ export function analyzeGroundingNeeds(question: string, language: Language): {
     return {
       type: "location",
       requiredData: ["object.galleryLocation", "museum.layoutNotes"],
-      canBeGrounded: true,
-    };
-  }
-  
-  // Museum info questions
-  if (/open|close|hour|ticket|bathroom|cafe|exit|entrance|abre|cierra|hora|boleto|baño|café|salida|פתוח|סגור|שעות|כרטיס/i.test(lowerQ)) {
-    return {
-      type: "museum-info",
-      requiredData: ["museum.openingHours", "museum.entranceInfo", "museum.address"],
       canBeGrounded: true,
     };
   }
@@ -333,7 +349,15 @@ export function generateGroundedAnswer(input: GroundedQAInput): GroundedQARespon
   let uncertaintyExpressed = false;
   const groundedIn: ("object" | "museum" | "general-knowledge")[] = [];
   
-  if (!grounding.hasData && !needs.canBeGrounded) {
+  if (!needs.canBeGrounded && needs.type === "beyond") {
+    // Question is genuinely outside what our data can answer — even if we
+    // have object/museum records, they won't help with "How many electrons
+    // does hydrogen have?" etc.  Express uncertainty and redirect.
+    answer = generateBeyondSourcesResponse(question, museum, language);
+    isGrounded = false;
+    beyondSources = true;
+    uncertaintyExpressed = true;
+  } else if (!grounding.hasData && !needs.canBeGrounded) {
     // Cannot answer - express uncertainty
     answer = generateBeyondSourcesResponse(question, museum, language);
     isGrounded = false;
@@ -366,14 +390,24 @@ export function generateGroundedAnswer(input: GroundedQAInput): GroundedQARespon
   // Generate reconnection
   const narrativeReconnection = selectGroundedReconnection(language, beyondSources);
   
-  // Combine into full response
-  const fullResponse = combineGroundedResponse(acknowledgment, answer, narrativeReconnection, sources, language);
+  // Build spoken response (no source parenthetical — that's for UI only)
+  const fullResponse = buildSpokenResponse(acknowledgment, answer, narrativeReconnection);
+
+  // Build compact source note for UI display
+  const sourceNote = buildSourceNote(sources, language);
+
+  // Combined for display contexts that show both
+  const fullResponseWithSource = sourceNote
+    ? `${fullResponse}\n${sourceNote}`
+    : fullResponse;
   
   return {
     acknowledgment,
     answer,
     narrativeReconnection,
     fullResponse,
+    sourceNote,
+    fullResponseWithSource,
     isGrounded,
     groundedIn,
     sources,
@@ -474,37 +508,57 @@ function generateAnswerFromData(
 function generateArtistAnswer(object?: GroundedObjectData, language: Language = "en"): string {
   if (!object) return "";
   
-  const { artist, artistBio, title } = object;
+  const { artist, artistBio, title, date, culture } = object;
   
   if (artist) {
+    // Build a richer answer by combining available fields
+    const bioFragment = artistBio ? ` ${artistBio}` : "";
+    const dateFragment = date ? (
+      language === "es" ? `, creada en ${date}` :
+      language === "he" ? `, שנוצרה ב-${date}` :
+      `, created ${date}`
+    ) : "";
+    
     const templates: Record<Language, string[]> = {
       en: [
-        `This piece, "${title}", was created by ${artist}.${artistBio ? ` ${artistBio}` : ""}`,
-        `${artist} is the artist behind "${title}".${artistBio ? ` ${artistBio}` : ""}`,
+        `"${title}" is by ${artist}${dateFragment}.${bioFragment}`,
+        `${artist} made this${dateFragment}.${bioFragment}`,
+        `The maker here is ${artist}${dateFragment}.${bioFragment}`,
       ],
       es: [
-        `Esta pieza, "${title}", fue creada por ${artist}.${artistBio ? ` ${artistBio}` : ""}`,
-        `${artist} es el artista detrás de "${title}".${artistBio ? ` ${artistBio}` : ""}`,
+        `"${title}" es de ${artist}${dateFragment}.${bioFragment}`,
+        `${artist} hizo esta pieza${dateFragment}.${bioFragment}`,
+        `El creador aquí es ${artist}${dateFragment}.${bioFragment}`,
       ],
       he: [
-        `היצירה הזו, "${title}", נוצרה על ידי ${artist}.${artistBio ? ` ${artistBio}` : ""}`,
-        `${artist} הוא האמן מאחורי "${title}".${artistBio ? ` ${artistBio}` : ""}`,
+        `"${title}" נוצרה על ידי ${artist}${dateFragment}.${bioFragment}`,
+        `${artist} יצר את זה${dateFragment}.${bioFragment}`,
+        `היוצר כאן הוא ${artist}${dateFragment}.${bioFragment}`,
       ],
     };
     const pool = templates[language] || templates.en;
     return pool[Math.floor(Math.random() * pool.length)];
   }
   
-  // No artist info
+  // No artist info — offer next steps, not a dead end
+  const cultureHint = culture ? (
+    language === "es" ? ` Lo que sí sabemos es que proviene de la tradición ${culture}.` :
+    language === "he" ? ` מה שכן ידוע הוא שזה מגיע ממסורת ${culture}.` :
+    ` What we do know is it comes from the ${culture} tradition.`
+  ) : "";
+
   const unknownTemplates: Record<Language, string[]> = {
     en: [
-      `The artist behind "${title}" isn't recorded in our database. This sometimes happens with historical pieces where attribution was lost over time.`,
+      `The artist behind "${title}" isn't in our records.${cultureHint} The museum label next to it may have more — or try the museum's online catalog.`,
+      `We don't have an artist name for "${title}".${cultureHint} That's not unusual for older works where attribution was lost over time.`,
     ],
     es: [
-      `El artista detrás de "${title}" no está registrado en nuestra base de datos. Esto a veces sucede con piezas históricas.`,
+      `El artista detrás de "${title}" no está en nuestros registros.${cultureHint} La etiqueta del museo puede tener más información.`,
+      `No tenemos el nombre del artista de "${title}".${cultureHint} No es inusual para obras antiguas.`,
     ],
     he: [
-      `האמן מאחורי "${title}" לא רשום במאגר שלנו. זה קורה לפעמים עם יצירות היסטוריות.`,
+      `האמן מאחורי "${title}" לא נמצא ברשומות שלנו.${cultureHint} התווית במוזיאון עשויה לכלול פרטים נוספים.`,
+      `אין לנו שם אמן ל-"${title}".${cultureHint} זה לא חריג ליצירות ישנות.`,
     ],
   };
   const pool = unknownTemplates[language] || unknownTemplates.en;
@@ -587,55 +641,79 @@ function generateMediumAnswer(object?: GroundedObjectData, language: Language = 
 function generateMeaningAnswer(object?: GroundedObjectData, language: Language = "en"): string {
   if (!object) return "";
   
-  const { description, significance, shortDescription, title } = object;
+  const { description, significance, shortDescription, title, culture, period } = object;
   const content = significance || description || shortDescription;
   
   if (content) {
     const templates: Record<Language, string[]> = {
       en: [
-        `"${title}" is significant because ${content}`,
-        `The meaning here is that ${content}`,
+        `Here's what matters about "${title}": ${content}`,
+        `"${title}" — ${content}`,
+        `What's worth knowing: ${content}`,
       ],
       es: [
-        `"${title}" es significativo porque ${content}`,
-        `El significado aquí es que ${content}`,
+        `Esto es lo que importa de "${title}": ${content}`,
+        `"${title}" — ${content}`,
+        `Lo que vale la pena saber: ${content}`,
       ],
       he: [
-        `"${title}" משמעותית כי ${content}`,
-        `המשמעות כאן היא ש-${content}`,
+        `הנה מה שחשוב לדעת על "${title}": ${content}`,
+        `"${title}" — ${content}`,
+        `מה ששווה לדעת: ${content}`,
       ],
     };
     const pool = templates[language] || templates.en;
     return pool[Math.floor(Math.random() * pool.length)];
   }
   
+  // No interpretation data — offer what we can (culture/period) + next steps
+  const contextBits: string[] = [];
+  if (culture) contextBits.push(culture);
+  if (period) contextBits.push(period);
+  const contextHint = contextBits.length > 0
+    ? (language === "es" ? ` Sabemos que es de ${contextBits.join(", ")}.`
+       : language === "he" ? ` מה שידוע הוא שזה מ-${contextBits.join(", ")}.`
+       : ` What we know is it's from ${contextBits.join(", ")}.`)
+    : "";
+
   const unknownTemplates: Record<Language, string[]> = {
-    en: [`Our records don't have detailed interpretation of "${title}". But every piece in this collection was chosen for a reason — its visual impact, historical importance, or artistic innovation.`],
-    es: [`Nuestros registros no tienen una interpretación detallada de "${title}". Pero cada pieza en esta colección fue elegida por una razón.`],
-    he: [`אין לנו פרשנות מפורטת של "${title}". אבל כל יצירה באוסף הזה נבחרה מסיבה.`],
+    en: [
+      `Our records don't have a detailed interpretation of "${title}".${contextHint} The label next to it, or a gallery attendant, could fill in the story.`,
+      `I don't have the full story behind "${title}".${contextHint} For deeper context, the museum's catalog or website would be a good next step.`,
+    ],
+    es: [
+      `Nuestros registros no tienen una interpretación detallada de "${title}".${contextHint} La etiqueta junto a la pieza podría completar la historia.`,
+    ],
+    he: [
+      `אין לנו פרשנות מפורטת של "${title}".${contextHint} התווית ליד היצירה יכולה להשלים את הסיפור.`,
+    ],
   };
-  return unknownTemplates[language]?.[0] || unknownTemplates.en[0];
+  const pool = unknownTemplates[language] || unknownTemplates.en;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generateVisualAnswer(object?: GroundedObjectData, language: Language = "en"): string {
   if (!object) return "";
   
-  const { visualDetails, description, medium, title } = object;
+  const { visualDetails, description, medium, title, dimensions } = object;
   const content = visualDetails || description;
   
   if (content) {
     const templates: Record<Language, string[]> = {
       en: [
-        `Looking at "${title}", notice ${content}`,
-        `What you're seeing here — ${content}`,
+        `Looking at "${title}" — ${content}`,
+        `Here's what to watch for: ${content}`,
+        `"${title}". ${content}`,
       ],
       es: [
-        `Mirando "${title}", nota ${content}`,
-        `Lo que estás viendo aquí — ${content}`,
+        `Mirando "${title}" — ${content}`,
+        `Esto es lo que hay que observar: ${content}`,
+        `"${title}". ${content}`,
       ],
       he: [
-        `מסתכלים על "${title}", שימו לב ל-${content}`,
-        `מה שאתם רואים כאן — ${content}`,
+        `מסתכלים על "${title}" — ${content}`,
+        `הנה מה לשים לב אליו: ${content}`,
+        `"${title}". ${content}`,
       ],
     };
     const pool = templates[language] || templates.en;
@@ -643,18 +721,41 @@ function generateVisualAnswer(object?: GroundedObjectData, language: Language = 
   }
   
   if (medium) {
-    return language === "es" 
-      ? `Aunque no tengo detalles visuales específicos, puedo decir que está hecho con ${medium}, lo que afecta cómo la luz interactúa con la superficie.`
-      : language === "he"
-      ? `למרות שאין לי פרטים ויזואליים ספציפיים, אני יכול להגיד שזה עשוי מ-${medium}, מה שמשפיע על האופן שבו האור מקיים אינטראקציה עם פני השטח.`
-      : `While I don't have specific visual details recorded, I can tell you it's made with ${medium}, which affects how light interacts with the surface.`;
+    const dimNote = dimensions ? (
+      language === "es" ? ` Mide ${dimensions}.` :
+      language === "he" ? ` המידות הן ${dimensions}.` :
+      ` It measures ${dimensions}.`
+    ) : "";
+    const templates: Record<Language, string[]> = {
+      en: [
+        `I don't have recorded visual details, but it's ${medium}${dimNote} Step closer and notice how the material catches the light.`,
+        `This is ${medium}${dimNote} Look at the surface texture — that tells you something about how it was made.`,
+      ],
+      es: [
+        `No tengo detalles visuales registrados, pero es ${medium}${dimNote} Acércate y nota cómo el material atrapa la luz.`,
+      ],
+      he: [
+        `אין לי פרטים ויזואליים רשומים, אבל זה ${medium}${dimNote} התקרבו ושימו לב איך החומר תופס את האור.`,
+      ],
+    };
+    const pool = templates[language] || templates.en;
+    return pool[Math.floor(Math.random() * pool.length)];
   }
   
-  return language === "es"
-    ? `No tengo detalles visuales específicos registrados, pero te animo a tomar un momento para observar los detalles por ti mismo.`
-    : language === "he"
-    ? `אין לי פרטים ויזואליים ספציפיים רשומים, אבל אני ממליץ לקחת רגע להסתכל על הפרטים בעצמך.`
-    : `I don't have specific visual details recorded, but I encourage you to take a moment to observe the details yourself.`;
+  // Truly no data — don't fake it, redirect to looking
+  const templates: Record<Language, string[]> = {
+    en: [
+      `I don't have specific visual notes for "${title}". What catches your eye? Sometimes the most interesting detail is the one nobody points out.`,
+    ],
+    es: [
+      `No tengo notas visuales específicas de "${title}". ¿Qué te llama la atención? A veces el detalle más interesante es el que nadie señala.`,
+    ],
+    he: [
+      `אין לי הערות ויזואליות ספציפיות ל-"${title}". מה תופס את העין שלך? לפעמים הפרט המעניין ביותר הוא זה שאף אחד לא מצביע עליו.`,
+    ],
+  };
+  const pool = templates[language] || templates.en;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generateLocationAnswer(object?: GroundedObjectData, museum?: GroundedMuseumData, language: Language = "en"): string {
@@ -740,24 +841,41 @@ function generateDeeperGroundedAnswer(object?: GroundedObjectData, language: Lan
   
   const parts: string[] = [];
   
+  // Prioritize content that adds depth: description, significance, then artist bio
   if (object.description) {
     parts.push(object.description);
   }
   
-  if (object.significance) {
+  if (object.significance && !parts.some(p => p.includes(object.significance || ""))) {
     parts.push(object.significance);
   }
   
   if (object.artistBio && !parts.some(p => p.includes(object.artistBio || ""))) {
     parts.push(object.artistBio);
   }
+
+  // Add period/culture context if we have it and it's not already mentioned
+  if (object.period && !parts.some(p => p.includes(object.period || ""))) {
+    parts.push(language === "es" ? `Es del período ${object.period}.`
+      : language === "he" ? `זה מתקופת ${object.period}.`
+      : `It's from the ${object.period} period.`);
+  }
   
   if (parts.length === 0) {
-    return language === "es"
-      ? `No tengo información más profunda sobre "${object.title}" en nuestra base de datos. El sitio web del museo podría tener más detalles.`
-      : language === "he"
-      ? `אין לי מידע מעמיק יותר על "${object.title}" במאגר שלנו. אתר המוזיאון יכול להכיל פרטים נוספים.`
-      : `I don't have deeper information about "${object.title}" in our database. The museum's website might have more details.`;
+    const templates: Record<Language, string[]> = {
+      en: [
+        `I've shared what I have on "${object.title}". For more depth, the museum label or a gallery attendant can help.`,
+        `That's the extent of what I know about "${object.title}". The museum's catalog might go deeper.`,
+      ],
+      es: [
+        `He compartido lo que tengo sobre "${object.title}". Para más profundidad, la etiqueta o un asistente de galería pueden ayudar.`,
+      ],
+      he: [
+        `שיתפתי את מה שיש לי על "${object.title}". לעומק נוסף, התווית במוזיאון או מדריך בגלריה יכולים לעזור.`,
+      ],
+    };
+    const pool = templates[language] || templates.en;
+    return pool[Math.floor(Math.random() * pool.length)];
   }
   
   return parts.join(" ");
@@ -786,21 +904,57 @@ function generateComparisonAnswer(object?: GroundedObjectData, museum?: Grounded
 
 function generateGeneralGroundedAnswer(object?: GroundedObjectData, museum?: GroundedMuseumData, language: Language = "en"): string {
   if (object) {
-    const info = [object.description, object.shortDescription, object.significance].filter(Boolean).join(" ");
+    // Assemble whatever we have — prefer rich descriptions
+    const info = [object.description, object.shortDescription, object.significance]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
     if (info) {
-      return language === "es"
-        ? `Sobre "${object.title}": ${info}`
-        : language === "he"
-        ? `על "${object.title}": ${info}`
-        : `About "${object.title}": ${info}`;
+      const templates: Record<Language, string[]> = {
+        en: [
+          `Here's what I have on "${object.title}": ${info}`,
+          `About "${object.title}" — ${info}`,
+        ],
+        es: [
+          `Esto es lo que tengo sobre "${object.title}": ${info}`,
+          `Sobre "${object.title}" — ${info}`,
+        ],
+        he: [
+          `הנה מה שיש לי על "${object.title}": ${info}`,
+          `על "${object.title}" — ${info}`,
+        ],
+      };
+      const pool = templates[language] || templates.en;
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+    // Object exists but no text data — surface what we do have
+    const bits: string[] = [];
+    if (object.artist) bits.push(object.artist);
+    if (object.date) bits.push(object.date);
+    if (object.medium) bits.push(object.medium);
+    if (bits.length > 0) {
+      const factLine = bits.join(", ");
+      return language === "es" ? `"${object.title}": ${factLine}.`
+        : language === "he" ? `"${object.title}": ${factLine}.`
+        : `"${object.title}": ${factLine}.`;
     }
   }
-  
-  return language === "es"
-    ? "No tengo suficiente información específica para responder completamente a eso. ¿Hay algo más específico que pueda ayudar?"
-    : language === "he"
-    ? "אין לי מספיק מידע ספציפי כדי לענות על זה במלואו. יש משהו יותר ספציפי שאני יכול לעזור איתו?"
-    : "I don't have enough specific information to fully answer that. Is there something more specific I can help with?";
+
+  const museumName = museum?.name || (language === "es" ? "el museo" : language === "he" ? "המוזיאון" : "the museum");
+  const templates: Record<Language, string[]> = {
+    en: [
+      `I don't have enough information to answer that fully. What specifically are you curious about? I might be able to help with details about the artist, the date, or the material.`,
+      `That's outside what I know right now. Try narrowing the question — I might have the artist, date, or medium.`,
+    ],
+    es: [
+      `No tengo suficiente información para responder eso completamente. ¿Sobre qué tienes curiosidad? Puedo ayudar con detalles del artista, fecha o material.`,
+    ],
+    he: [
+      `אין לי מספיק מידע כדי לענות על זה במלואו. על מה ספציפית סקרן? אולי אוכל לעזור עם פרטים על האמן, התאריך או החומר.`,
+    ],
+  };
+  const pool = templates[language] || templates.en;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 // =============================================================================
@@ -808,22 +962,31 @@ function generateGeneralGroundedAnswer(object?: GroundedObjectData, museum?: Gro
 // =============================================================================
 
 function generateBeyondSourcesResponse(question: string, museum?: GroundedMuseumData, language: Language = "en"): string {
-  const museumName = museum?.name || "the museum";
+  const museumName = museum?.name || (language === "es" ? "el museo" : language === "he" ? "המוזיאון" : "the museum");
   const website = museum?.officialWebsite;
+  const staffHint = website
+    ? (language === "es" ? `Prueba ${website} o pregunta al personal.`
+      : language === "he" ? `נסה ${website} או שאל את הצוות.`
+      : `Try ${website} or ask staff.`)
+    : (language === "es" ? `Pregunta al personal de ${museumName}.`
+      : language === "he" ? `שאל את צוות ${museumName}.`
+      : `Ask staff at ${museumName}.`);
   
   const templates: Record<Language, string[]> = {
     en: [
-      `That's a great question, but it goes beyond what I have in my sources. ${website ? `You might find more at ${website}, or ` : ""}I'd suggest asking one of the museum curators or staff.`,
-      `I appreciate your curiosity, but I don't have reliable information on that. Rather than guess, I'd point you to ${website || `${museumName}'s resources`} or the information desk.`,
-      `Honestly, I'm not certain about that. My information comes from ${museumName}'s database, and that specific detail isn't there. The museum staff can definitely help with that.`,
+      `That goes beyond what I have. Rather than guess, I'd say: ${staffHint}`,
+      `I don't have reliable information on that. ${staffHint}`,
+      `Honestly, that's outside what my sources cover. ${staffHint}`,
     ],
     es: [
-      `Esa es una gran pregunta, pero va más allá de lo que tengo en mis fuentes. ${website ? `Podrías encontrar más en ${website}, o ` : ""}sugeriría preguntar a los curadores o al personal del museo.`,
-      `Aprecio tu curiosidad, pero no tengo información confiable sobre eso. En lugar de adivinar, te señalaría ${website || `los recursos de ${museumName}`}.`,
+      `Eso va más allá de lo que tengo. En lugar de adivinar: ${staffHint}`,
+      `No tengo información confiable sobre eso. ${staffHint}`,
+      `Sinceramente, eso está fuera de lo que cubren mis fuentes. ${staffHint}`,
     ],
     he: [
-      `זו שאלה מצוינת, אבל היא חורגת ממה שיש לי במקורות שלי. ${website ? `אולי תמצא עוד ב-${website}, או ` : ""}הייתי ממליץ לשאול את האוצרים או צוות המוזיאון.`,
-      `אני מעריך את הסקרנות שלך, אבל אין לי מידע אמין על זה. במקום לנחש, הייתי מפנה אותך ל-${website || `המשאבים של ${museumName}`}.`,
+      `זה מעבר למה שיש לי. במקום לנחש: ${staffHint}`,
+      `אין לי מידע אמין על זה. ${staffHint}`,
+      `בכנות, זה מחוץ למה שהמקורות שלי מכסים. ${staffHint}`,
     ],
   };
   
@@ -832,45 +995,92 @@ function generateBeyondSourcesResponse(question: string, museum?: GroundedMuseum
 }
 
 function generateMissingDataResponse(type: GroundedQuestionType, object?: GroundedObjectData, museum?: GroundedMuseumData, language: Language = "en"): string {
-  const objTitle = object?.title || "this piece";
-  const museumName = museum?.name || "the museum";
+  const objTitle = object?.title || (language === "es" ? "esta pieza" : language === "he" ? "היצירה הזו" : "this piece");
   const website = museum?.officialWebsite;
-  
+
+  // Type-specific helpful redirects
+  const typeHints: Record<string, Record<Language, string>> = {
+    artist: {
+      en: `The label next to the piece usually lists the maker.`,
+      es: `La etiqueta junto a la pieza suele indicar al creador.`,
+      he: `התווית ליד היצירה בדרך כלל מציינת את היוצר.`,
+    },
+    date: {
+      en: `The label or the museum catalog should have the date.`,
+      es: `La etiqueta o el catálogo del museo debería tener la fecha.`,
+      he: `התווית או קטלוג המוזיאון אמורים לכלול את התאריך.`,
+    },
+    medium: {
+      en: `You can often tell the material by stepping closer and looking at the surface.`,
+      es: `A menudo puedes distinguir el material acercándote y mirando la superficie.`,
+      he: `לעתים קרובות אפשר לזהות את החומר מקרוב על ידי מבט על פני השטח.`,
+    },
+    meaning: {
+      en: `A gallery attendant might share insights about the significance.`,
+      es: `Un asistente de galería podría compartir ideas sobre la importancia.`,
+      he: `מדריך בגלריה עשוי לשתף תובנות על המשמעות.`,
+    },
+  };
+  const hint = typeHints[type]?.[language] || typeHints[type]?.en || "";
+  const websiteHint = website ? (
+    language === "es" ? ` También puedes probar ${website}.` :
+    language === "he" ? ` אפשר גם לנסות ${website}.` :
+    ` You can also try ${website}.`
+  ) : "";
+
   const templates: Record<Language, string[]> = {
     en: [
-      `Our database doesn't have that specific information about "${objTitle}". ${website ? `Try ${website} for more details, or ` : ""}ask at the information desk.`,
-      `I wish I had that information, but it's not in my records for "${objTitle}". ${museumName}'s catalog or staff would be better sources.`,
+      `I don't have that for "${objTitle}". ${hint}${websiteHint}`,
+      `That specific detail isn't in my records for "${objTitle}". ${hint}${websiteHint}`,
     ],
     es: [
-      `Nuestra base de datos no tiene esa información específica sobre "${objTitle}". ${website ? `Prueba ${website} para más detalles, o ` : ""}pregunta en el mostrador de información.`,
+      `No tengo eso para "${objTitle}". ${hint}${websiteHint}`,
+      `Ese detalle específico no está en mis registros para "${objTitle}". ${hint}${websiteHint}`,
     ],
     he: [
-      `למאגר שלנו אין את המידע הספציפי הזה על "${objTitle}". ${website ? `נסה ${website} לפרטים נוספים, או ` : ""}שאל בדלפק המידע.`,
+      `אין לי את זה עבור "${objTitle}". ${hint}${websiteHint}`,
+      `הפרט הספציפי הזה לא נמצא ברשומות שלי ל-"${objTitle}". ${hint}${websiteHint}`,
     ],
   };
-  
+
   const pool = templates[language] || templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generatePartialDataNote(missingFields: string[], museum?: GroundedMuseumData, language: Language = "en"): string {
   const website = museum?.officialWebsite;
-  
-  const templates: Record<Language, string[]> = {
-    en: [
-      ` For more details, ${website ? `check ${website} or ` : ""}ask the museum staff.`,
-      ` I may not have the complete picture — ${website ? `${website} ` : "the museum's catalog "}would have more.`,
-    ],
-    es: [
-      ` Para más detalles, ${website ? `consulta ${website} o ` : ""}pregunta al personal del museo.`,
-    ],
-    he: [
-      ` לפרטים נוספים, ${website ? `בדוק ב-${website} או ` : ""}שאל את צוות המוזיאון.`,
-    ],
+  // Describe what's missing in human terms
+  const fieldLabels: Record<string, Record<Language, string>> = {
+    "object.artist": { en: "the artist", es: "el artista", he: "האמן" },
+    "object.artistBio": { en: "the artist's background", es: "el trasfondo del artista", he: "הרקע של האמן" },
+    "object.date": { en: "exact dates", es: "fechas exactas", he: "תאריכים מדויקים" },
+    "object.period": { en: "the period", es: "el período", he: "התקופה" },
+    "object.medium": { en: "the materials", es: "los materiales", he: "החומרים" },
+    "object.description": { en: "a full description", es: "una descripción completa", he: "תיאור מלא" },
+    "object.significance": { en: "its significance", es: "su importancia", he: "חשיבותה" },
+    "object.visualDetails": { en: "visual details", es: "detalles visuales", he: "פרטים ויזואליים" },
   };
-  
-  const pool = templates[language] || templates.en;
-  return pool[Math.floor(Math.random() * pool.length)];
+
+  const missingLabels = missingFields
+    .map(f => fieldLabels[f]?.[language] || fieldLabels[f]?.en)
+    .filter(Boolean)
+    .slice(0, 2); // Keep it short
+
+  const missingStr = missingLabels.length > 0
+    ? (language === "es" ? ` No tengo ${missingLabels.join(" ni ")}.`
+      : language === "he" ? ` חסר לי ${missingLabels.join(" ו-")}.`
+      : ` I'm missing ${missingLabels.join(" and ")}.`)
+    : "";
+
+  const redirect = website
+    ? (language === "es" ? ` ${website} puede tener más.`
+      : language === "he" ? ` ב-${website} יכול להיות עוד.`
+      : ` ${website} may have more.`)
+    : (language === "es" ? ` La etiqueta o el personal del museo pueden complementar.`
+      : language === "he" ? ` התווית או צוות המוזיאון יכולים להשלים.`
+      : ` The label or museum staff can fill in the rest.`);
+
+  return `${missingStr}${redirect}`;
 }
 
 // =============================================================================
@@ -924,26 +1134,32 @@ function selectGroundedReconnection(language: Language, beyondSources: boolean):
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
-function combineGroundedResponse(
+/**
+ * Build the spoken-only response (no source parenthetical — TTS shouldn't
+ * read out "(Based on information from…)").
+ */
+function buildSpokenResponse(
   acknowledgment: string,
   answer: string,
   reconnection: string,
-  sources: SourceCitation[],
-  language: Language
 ): string {
-  // Join with natural sentence breaks (no repetitive "..." separators)
-  let response = `${acknowledgment} ${answer} ${reconnection}`;
-  
-  // Add source attribution for high-confidence sources
-  const highConfidenceSources = sources.filter(s => s.confidence === "high");
-  if (highConfidenceSources.length > 0) {
-    const sourceNote = language === "es"
-      ? ` (Basado en información de ${highConfidenceSources.map(s => s.name).join(", ")})`
-      : language === "he"
-      ? ` (מבוסס על מידע מ-${highConfidenceSources.map(s => s.name).join(", ")})`
-      : ` (Based on information from ${highConfidenceSources.map(s => s.name).join(", ")})`;
-    response += sourceNote;
-  }
-  
-  return response;
+  return `${acknowledgment} ${answer} ${reconnection}`.replace(/\s{2,}/g, " ").trim();
+}
+
+/**
+ * Build a compact source note for UI display (transcript, share summary).
+ * Returns empty string when no usable source exists.
+ *
+ * Example outputs:
+ *   "Source: The Metropolitan Museum of Art collection database"
+ *   "Fuente: Base de datos del Museo Nacional del Prado"
+ */
+export function buildSourceNote(sources: SourceCitation[], language: Language): string {
+  const highConfidence = sources.filter(s => s.confidence === "high");
+  if (highConfidence.length === 0) return "";
+
+  const names = highConfidence.map(s => s.name).join(", ");
+  if (language === "es") return `Fuente: ${names}`;
+  if (language === "he") return `מקור: ${names}`;
+  return `Source: ${names}`;
 }

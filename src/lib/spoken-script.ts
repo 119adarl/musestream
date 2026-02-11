@@ -533,7 +533,7 @@ export const GUIDE_PRESENCE_INTROS: Record<Language, {
     first: [
       "Okay. Here we go.",
       "Ready? Let's start.",
-      "Alright... first one.",
+      "Alright, here's the first one.",
     ],
     middle: [
       "Now.",
@@ -546,7 +546,7 @@ export const GUIDE_PRESENCE_INTROS: Record<Language, {
       "Okay.",
     ],
     late: [
-      "Almost there...",
+      "Almost there, just a few more.",
       "Just a couple more.",
       "Okay. Stay with me.",
       "Here we go.",
@@ -561,27 +561,27 @@ export const GUIDE_PRESENCE_INTROS: Record<Language, {
     first: [
       "Bien. Aquí vamos.",
       "¿Listo? Empecemos.",
-      "Muy bien... la primera.",
+      "Muy bien, aquí va la primera.",
     ],
     middle: [
       "Tomemos esta con calma.",
       "Esta parte es especial.",
       "Esta es buena.",
-      "Bien...",
-      "Ahora...",
+      "Bien, vamos con esta.",
+      "Ahora, mira esto.",
       "Déjame mostrarte esto.",
       "Esta vale la pena.",
       "Oh, me gusta esta.",
     ],
     late: [
-      "Ya casi...",
+      "Ya casi terminamos, quédate conmigo.",
       "Una más que me encanta.",
       "Algo hermoso aquí.",
       "Quédate conmigo.",
       "Esta es una joya silenciosa.",
     ],
     final: [
-      "La última... y es especial.",
+      "La última, y es especial.",
       "Una más. La guardé para ti.",
       "Así terminamos.",
     ],
@@ -590,27 +590,27 @@ export const GUIDE_PRESENCE_INTROS: Record<Language, {
     first: [
       "בסדר. יאללה.",
       "מוכנים? נתחיל.",
-      "טוב... הראשונה.",
+      "טוב, הנה הראשונה.",
     ],
     middle: [
       "בואו ניקח את זה לאט.",
       "החלק הזה מיוחד.",
       "הנה אחת טובה.",
-      "טוב...",
-      "עכשיו...",
+      "טוב, בואו נראה את זו.",
+      "עכשיו, תסתכל על זה.",
       "תן לי להראות לך.",
       "זו שווה את הזמן.",
       "אוי, אני אוהב את זו.",
     ],
     late: [
-      "כמעט שם...",
+      "כמעט שם, עוד קצת.",
       "עוד אחת שאני אוהב.",
       "הנה משהו יפה.",
       "תישאר איתי.",
       "זו פנינה שקטה.",
     ],
     final: [
-      "אחרונה... והיא מיוחדת.",
+      "אחרונה, והיא מיוחדת.",
       "עוד אחת. שמרתי אותה בשבילך.",
       "ככה אנחנו מסיימים.",
     ],
@@ -672,7 +672,7 @@ const OPENERS: Record<Language, {
       "This is the one I wanted to show you —",
     ],
     deep: [
-      "Let's slow down here...",
+      "Let's slow down here for a moment.",
       "Okay. This is the good stuff.",
       "This one's special to me.",
       "Take a breath here. This one deserves it.",
@@ -864,24 +864,24 @@ const WALKING_TEMPLATES: Record<Language, {
 }> = {
   en: {
     straight: [
-      "Let's head straight through... you'll see it ahead.",
-      "Continue straight with me...",
-      "Keep walking forward... I'm right here with you.",
+      "Let's head straight through. You'll see it just ahead.",
+      "Continue straight with me, we're almost there.",
+      "Keep walking forward, I'm right here with you.",
     ],
     left: [
-      "Turn left with me... follow this way.",
-      "Let's take a left here... come along.",
-      "Turn left... I'll guide you.",
+      "Turn left with me and follow this way.",
+      "Let's take a left here, come along.",
+      "Turn left, I'll guide you from here.",
     ],
     right: [
-      "Turn right... it's just ahead.",
-      "Let's go right here... follow me.",
-      "Turn right with me... this way.",
+      "Turn right, it's just ahead.",
+      "Let's go right here, follow me.",
+      "Turn right with me, it's this way.",
     ],
     stairs: [
-      "Let's head up the stairs together...",
-      "Come with me up these stairs...",
-      "Let's go up one level... I'm with you.",
+      "Let's head up the stairs together.",
+      "Come with me up these stairs.",
+      "Let's go up one level, I'm with you.",
     ],
     nearby: [
       "A few steps forward, same wall.",
@@ -891,24 +891,24 @@ const WALKING_TEMPLATES: Record<Language, {
   },
   es: {
     straight: [
-      "Vamos directo... lo verás adelante.",
-      "Continúa directo conmigo...",
-      "Sigue caminando hacia adelante... estoy aquí contigo.",
+      "Vamos directo, lo verás adelante.",
+      "Continúa directo conmigo, ya casi llegamos.",
+      "Sigue caminando hacia adelante, estoy aquí contigo.",
     ],
     left: [
-      "Gira a la izquierda conmigo... sigue por aquí.",
-      "Tomemos la izquierda aquí... ven.",
-      "Gira a la izquierda... te guío.",
+      "Gira a la izquierda conmigo y sigue por aquí.",
+      "Tomemos la izquierda aquí, ven conmigo.",
+      "Gira a la izquierda, yo te guío.",
     ],
     right: [
-      "Gira a la derecha... está justo adelante.",
-      "Vamos a la derecha aquí... sígueme.",
-      "Gira a la derecha conmigo... por aquí.",
+      "Gira a la derecha, está justo adelante.",
+      "Vamos a la derecha aquí, sígueme.",
+      "Gira a la derecha conmigo, por aquí.",
     ],
     stairs: [
-      "Subamos las escaleras juntos...",
-      "Ven conmigo por estas escaleras...",
-      "Subamos un nivel... estoy contigo.",
+      "Subamos las escaleras juntos.",
+      "Ven conmigo por estas escaleras.",
+      "Subamos un nivel, estoy contigo.",
     ],
     nearby: [
       "Unos pasos hacia adelante, misma pared.",
@@ -918,24 +918,24 @@ const WALKING_TEMPLATES: Record<Language, {
   },
   he: {
     straight: [
-      "בואו נלך ישר... תראה את זה לפניך.",
-      "המשך ישר איתי...",
-      "המשך ללכת קדימה... אני כאן איתך.",
+      "בואו נלך ישר, תראה את זה ממש לפניך.",
+      "המשך ישר איתי, כמעט שם.",
+      "המשך ללכת קדימה, אני כאן איתך.",
     ],
     left: [
-      "סובב שמאלה איתי... לך בכיוון הזה.",
-      "נקח שמאלה כאן... בוא.",
-      "סובב שמאלה... אני אנחה אותך.",
+      "סובב שמאלה איתי ולך בכיוון הזה.",
+      "נקח שמאלה כאן, בוא איתי.",
+      "סובב שמאלה, אני אנחה אותך.",
     ],
     right: [
-      "סובב ימינה... זה ממש לפניך.",
-      "בואו נלך ימינה כאן... לך אחרי.",
-      "סובב ימינה איתי... בכיוון הזה.",
+      "סובב ימינה, זה ממש לפניך.",
+      "בואו נלך ימינה כאן, לך אחרי.",
+      "סובב ימינה איתי, בכיוון הזה.",
     ],
     stairs: [
-      "בואו נעלה במדרגות יחד...",
-      "בוא איתי במדרגות האלה...",
-      "נעלה קומה אחת... אני איתך.",
+      "בואו נעלה במדרגות יחד.",
+      "בוא איתי במדרגות האלה.",
+      "נעלה קומה אחת, אני איתך.",
     ],
     nearby: [
       "כמה צעדים קדימה, אותו קיר.",
@@ -1002,34 +1002,31 @@ const LOW_CONFIDENCE_DISCLAIMERS: Record<Language, string[]> = {
 };
 
 /**
- * Add breathing cues and pauses to make speech feel natural
- * Ellipses create natural pauses in speech synthesis
+ * Clean up text for TTS readability.
+ *
+ * Previously this injected "..." as breathing cues, but TTS engines
+ * either read them as "dot dot dot" or strip them inconsistently.
+ * Natural pauses are now handled by:
+ *   - Edge TTS: splitIntoBreathGroups() + silence buffer insertion
+ *   - ElevenLabs: native prosody from sentence boundaries
+ *
+ * This function now only sanitizes stray ellipses and ensures clean
+ * sentence boundaries so TTS engines can insert natural pauses.
  */
 function addBreathingCues(text: string): string {
-  // Normalize existing ellipses so we can add new ones cleanly
-  let result = text.replace(/\.{4,}/g, "...");
-  
-  result = result
-    // Add pause after questions (only if not already followed by ellipsis)
-    .replace(/\?(?!\.\.\.) ([A-Z])/g, "?... $1")
-    // Add pause between short sentences for breathing (only if not already present)
-    .replace(/\.(?!\.\.) ([A-Z][^.!?]{0,40})\./g, "... $1.")
-    // Ensure natural pauses in longer sentences (mid-sentence break)
-    .replace(/([^.!?]{60,})([.!?])/g, (match, before: string, punct: string) => {
-      // Skip if already has breathing pauses
-      if (before.includes("...")) return match;
-      const midPoint = Math.floor(before.length / 2);
-      const lastComma = before.lastIndexOf(",", midPoint);
-      const lastSpace = before.lastIndexOf(" ", midPoint);
-      const breakPoint = lastComma > 0 ? lastComma : lastSpace;
-      if (breakPoint > 20 && breakPoint < before.length - 20) {
-        return before.slice(0, breakPoint + 1) + "..." + before.slice(breakPoint + 1) + punct;
-      }
-      return match;
-    });
-  
-  // Clean up any quadruple+ ellipses created by stacking
-  return result.replace(/\.{4,}/g, "...");
+  let result = text;
+
+  // 1. Replace any remaining "..." with a proper sentence boundary.
+  //    A period + space gives TTS a clean cue to pause naturally.
+  result = result.replace(/\.{2,}/g, ".");
+
+  // 2. Ensure spacing after sentence-ending punctuation
+  result = result.replace(/([.!?])([A-ZÀ-ÖØ-Ý\u0590-\u05FF])/g, "$1 $2");
+
+  // 3. Collapse excessive whitespace
+  result = result.replace(/\s{2,}/g, " ");
+
+  return result.trim();
 }
 
 // ========== FALLBACK OBJECT-ANCHORED CONTENT GENERATORS ==========
@@ -1410,6 +1407,98 @@ function generateEntranceOrientation(
 }
 
 /**
+ * Build scholarly additions — provenance cues, uncertainty hedging,
+ * and source references for scholarly mode.
+ *
+ * Rules:
+ *   - Always hedge when data confidence is low
+ *   - Reference provenance source when available
+ *   - Use careful academic phrasing ("attributed to", "circa", "scholars suggest")
+ *   - Never claim certainty beyond what the data supports
+ */
+function buildScholarlyAdditions(
+  provenanceInfo: ProvenanceInfo | undefined,
+  artist: string | undefined,
+  year: string | undefined,
+  title: string,
+  language: Language,
+): string {
+  const parts: string[] = [];
+
+  // Attribution hedging
+  if (artist && provenanceInfo) {
+    if (provenanceInfo.confidence < 0.7) {
+      const hedges: Record<Language, string> = {
+        en: `The attribution to ${artist} is not universally agreed upon. Some scholars have proposed alternative attributions, and the question remains open.`,
+        es: `La atribuci\u00f3n a ${artist} no es universalmente aceptada. Algunos acad\u00e9micos han propuesto atribuciones alternativas, y la cuesti\u00f3n sigue abierta.`,
+        he: `\u05d4\u05d9\u05d9\u05d7\u05d5\u05e1 \u05dc${artist} \u05d0\u05d9\u05e0\u05d5 \u05de\u05d5\u05e1\u05db\u05dd \u05e2\u05dc\u05d9\u05d5. \u05d7\u05d5\u05e7\u05e8\u05d9\u05dd \u05d0\u05d7\u05d3\u05d9\u05dd \u05d4\u05e6\u05d9\u05e2\u05d5 \u05d9\u05d9\u05d7\u05d5\u05e1\u05d9\u05dd \u05d7\u05dc\u05d5\u05e4\u05d9\u05d9\u05dd, \u05d5\u05d4\u05e9\u05d0\u05dc\u05d4 \u05e0\u05d5\u05ea\u05e8\u05d4 \u05e4\u05ea\u05d5\u05d7\u05d4.`,
+      };
+      parts.push(hedges[language]);
+    } else {
+      const attributions: Record<Language, string> = {
+        en: `This work is attributed to ${artist}${year ? `, dating to approximately ${year}` : ""}. The attribution is considered well-supported by current scholarship.`,
+        es: `Esta obra se atribuye a ${artist}${year ? `, fechada aproximadamente en ${year}` : ""}. La atribuci\u00f3n est\u00e1 bien respaldada por la investigaci\u00f3n actual.`,
+        he: `\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d6\u05d5 \u05de\u05d9\u05d5\u05d7\u05e1\u05ea \u05dc${artist}${year ? `, \u05de\u05ea\u05d5\u05d0\u05e8\u05db\u05ea \u05dc\u05e1\u05d1\u05d9\u05d1\u05d5\u05ea ${year}` : ""}. \u05d4\u05d9\u05d9\u05d7\u05d5\u05e1 \u05e0\u05d7\u05e9\u05d1 \u05de\u05d1\u05d5\u05e1\u05e1 \u05d4\u05d9\u05d8\u05d1 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05d4\u05de\u05d7\u05e7\u05e8 \u05d4\u05e0\u05d5\u05db\u05d7\u05d9.`,
+      };
+      parts.push(attributions[language]);
+    }
+  }
+
+  // Provenance note
+  if (provenanceInfo?.note) {
+    const sourceLabels: Record<Language, string> = {
+      en: "A note on provenance:",
+      es: "Una nota sobre la procedencia:",
+      he: "\u05d4\u05e2\u05e8\u05d4 \u05dc\u05d2\u05d1\u05d9 \u05de\u05e7\u05d5\u05e8:",
+    };
+    parts.push(`${sourceLabels[language]} ${provenanceInfo.note}`);
+  }
+
+  // Source reference
+  if (provenanceInfo?.source) {
+    const sourceDescriptions: Record<string, Record<Language, string>> = {
+      "museum-verified": {
+        en: "This information comes from the museum's own verified records.",
+        es: "Esta informaci\u00f3n proviene de los registros verificados del propio museo.",
+        he: "\u05de\u05d9\u05d3\u05e2 \u05d6\u05d4 \u05de\u05d2\u05d9\u05e2 \u05de\u05d4\u05e8\u05e9\u05d5\u05de\u05d5\u05ea \u05d4\u05de\u05d0\u05d5\u05de\u05ea\u05d5\u05ea \u05e9\u05dc \u05d4\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df.",
+      },
+      "curated-verified": {
+        en: "This is drawn from curated scholarly sources, not the museum's own database.",
+        es: "Esto se basa en fuentes acad\u00e9micas curadas, no en la base de datos del museo.",
+        he: "\u05d6\u05d4 \u05de\u05d1\u05d5\u05e1\u05e1 \u05e2\u05dc \u05de\u05e7\u05d5\u05e8\u05d5\u05ea \u05d0\u05e7\u05d3\u05de\u05d9\u05d9\u05dd \u05de\u05d0\u05e6\u05e8\u05d9\u05dd, \u05dc\u05d0 \u05de\u05de\u05e1\u05d3 \u05d4\u05e0\u05ea\u05d5\u05e0\u05d9\u05dd \u05e9\u05dc \u05d4\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df.",
+      },
+    };
+    const desc = sourceDescriptions[provenanceInfo.source]?.[language];
+    if (desc) parts.push(desc);
+  }
+
+  // General uncertainty framing when no specific provenance
+  if (parts.length === 0) {
+    const generalHedges: Record<Language, string[]> = {
+      en: [
+        "Art historical interpretations naturally vary. What I share reflects a widely accepted reading, though alternative perspectives exist.",
+        "As with much in art history, our understanding continues to evolve as new research emerges.",
+      ],
+      es: [
+        "Las interpretaciones del arte naturalmente var\u00edan. Lo que comparto refleja una lectura ampliamente aceptada, aunque existen perspectivas alternativas.",
+        "Como ocurre con gran parte de la historia del arte, nuestra comprensi\u00f3n sigue evolucionando con nuevas investigaciones.",
+      ],
+      he: [
+        "\u05e4\u05e8\u05e9\u05e0\u05d5\u05d9\u05d5\u05ea \u05d1\u05d4\u05d9\u05e1\u05d8\u05d5\u05e8\u05d9\u05d4 \u05e9\u05dc \u05d4\u05d0\u05de\u05e0\u05d5\u05ea \u05de\u05e9\u05ea\u05e0\u05d5\u05ea \u05d1\u05d0\u05d5\u05e4\u05df \u05d8\u05d1\u05e2\u05d9. \u05de\u05d4 \u05e9\u05d0\u05e0\u05d9 \u05de\u05e9\u05ea\u05e3 \u05de\u05e9\u05e7\u05e3 \u05e7\u05e8\u05d9\u05d0\u05d4 \u05de\u05e7\u05d5\u05d1\u05dc\u05ea, \u05d0\u05dd \u05db\u05d9 \u05e7\u05d9\u05d9\u05de\u05d5\u05ea \u05e4\u05e8\u05e1\u05e4\u05e7\u05d8\u05d9\u05d1\u05d5\u05ea \u05d7\u05dc\u05d5\u05e4\u05d9\u05d5\u05ea.",
+        "\u05db\u05de\u05d5 \u05d1\u05d4\u05e8\u05d1\u05d4 \u05de\u05d4\u05d9\u05e1\u05d8\u05d5\u05e8\u05d9\u05d4 \u05e9\u05dc \u05d4\u05d0\u05de\u05e0\u05d5\u05ea, \u05d4\u05d4\u05d1\u05e0\u05d4 \u05e9\u05dc\u05e0\u05d5 \u05de\u05de\u05e9\u05d9\u05db\u05d4 \u05dc\u05d4\u05ea\u05e4\u05ea\u05d7 \u05e2\u05dd \u05de\u05d7\u05e7\u05e8\u05d9\u05dd \u05d7\u05d3\u05e9\u05d9\u05dd.",
+      ],
+    };
+    const hedgeSet = generalHedges[language];
+    // Add a general hedge every other stop
+    if (stopIndex % 2 === 1 && hedgeSet.length > 0) {
+      parts.push(hedgeSet[Math.floor(Math.random() * hedgeSet.length)]);
+    }
+  }
+
+  return parts.join(" ");
+}
+
+/**
  * Generate spoken content from stop data (embodied, spatial guide)
  * Creates a human companion feel with spatial language
  * 
@@ -1491,7 +1580,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
 
       if (isFirstTimer) {
         // First-timer: entrance orientation + etiquette
-        arrivalSpoken = `${entranceNarration}... ${generateEtiquetteReminder(language)}`;
+        arrivalSpoken = `${entranceNarration} ${generateEtiquetteReminder(language)}`;
       } else {
         // Returning visitor: entrance orientation (already includes story preview)
         arrivalSpoken = entranceNarration;
@@ -1499,7 +1588,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     } else if (isFirstTimer) {
       // First-timer but no entrance context — use legacy welcome
       arrivalSpoken = generateFirstTimerOpening(museumNameForIntro, language);
-      arrivalSpoken += `... ${generateEtiquetteReminder(language)}`;
+      arrivalSpoken += ` ${generateEtiquetteReminder(language)}`;
     } else {
       // No entrance context — fall back to narrative opening + credibility
       const narrativeOpening = generateNarrativeOpening(narrative, museumNameForIntro, language);
@@ -1512,7 +1601,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
       const credibilityIntro = generateCredibilityIntro(museumNameForIntro, language, credibilityTier);
       const credibilityScript = formatCredibilityIntro(credibilityIntro, language);
       
-      arrivalSpoken = `${narrativeOpening}... ${credibilityScript}`;
+      arrivalSpoken = `${narrativeOpening} ${credibilityScript}`;
     }
   } else if (data.isWarmUp) {
     // ─── WARM-UP STOP ARRIVAL ──────────────────────────────────────────
@@ -1589,10 +1678,67 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   if (data.isMasterpieceClimax && data.masterpieceClimaxArrival) {
     // Keep back-reference (continuous conversation), but replace everything else
     const backRef = data.backReference ? `${data.backReference} ` : "";
-    const pause = data.masterpieceClimaxPause || "...";
+    const pause = data.masterpieceClimaxPause || "";
     arrivalSpoken = `${backRef}${pause} ${data.masterpieceClimaxArrival}`;
   }
   
+  // ── Mode-specific arrival adjustments ───────────────────────────────
+  if (socialMode === "kids" && !isFirstStop) {
+    // Kids: replace formal arrivals with energy and curiosity
+    const kidsArrivals: Record<Language, string[]> = {
+      en: [
+        "Okay, ready for the next one?",
+        "Come look at this one, it is really cool.",
+        "Alright, next stop! You are going to like this.",
+        "Here we go! Check this out.",
+        "One more awesome thing to see.",
+      ],
+      es: [
+        "\u00bfListos para el siguiente?",
+        "Vengan a ver este, es genial.",
+        "\u00a1Siguiente parada! Les va a gustar.",
+        "\u00a1Aqu\u00ed vamos! Miren esto.",
+        "Una cosa m\u00e1s incre\u00edble por ver.",
+      ],
+      he: [
+        "\u05de\u05d5\u05db\u05e0\u05d9\u05dd \u05dc\u05d4\u05d1\u05d0?",
+        "\u05d1\u05d5\u05d0\u05d5 \u05ea\u05e8\u05d0\u05d5 \u05d0\u05ea \u05d6\u05d4, \u05d6\u05d4 \u05de\u05de\u05e9 \u05de\u05d2\u05e0\u05d9\u05d1.",
+        "\u05ea\u05d7\u05e0\u05d4 \u05d4\u05d1\u05d0\u05d4! \u05d0\u05ea\u05dd \u05ea\u05d0\u05d4\u05d1\u05d5 \u05d0\u05ea \u05d6\u05d4.",
+        "\u05d4\u05e0\u05d4 \u05d6\u05d4! \u05ea\u05e1\u05ea\u05db\u05dc\u05d5 \u05e2\u05dc \u05d6\u05d4.",
+        "\u05e2\u05d5\u05d3 \u05de\u05e9\u05d4\u05d5 \u05de\u05d3\u05d4\u05d9\u05dd \u05dc\u05e8\u05d0\u05d5\u05ea.",
+      ],
+    };
+    arrivalSpoken = randomFrom(kidsArrivals[language]);
+  }
+
+  if (socialMode === "scholarly" && !isFirstStop) {
+    // Scholarly: more measured, directing attention with analytical framing
+    const scholarlyArrivals: Record<Language, string[]> = {
+      en: [
+        "Let us turn our attention now to the next work.",
+        "Moving on to a significant piece in this collection.",
+        "The next work offers an interesting point of comparison.",
+        "Now, this next piece raises some notable questions.",
+        "Here is a work worth examining carefully.",
+      ],
+      es: [
+        "Dirijamos nuestra atenci\u00f3n a la siguiente obra.",
+        "Pasemos a una pieza significativa de esta colecci\u00f3n.",
+        "La siguiente obra ofrece un punto de comparaci\u00f3n interesante.",
+        "Ahora, esta pr\u00f3xima pieza plantea preguntas notables.",
+        "Aqu\u00ed hay una obra que vale la pena examinar cuidadosamente.",
+      ],
+      he: [
+        "\u05d1\u05d5\u05d0\u05d5 \u05e0\u05e4\u05e0\u05d4 \u05d0\u05ea \u05ea\u05e9\u05d5\u05de\u05ea \u05dc\u05d1\u05e0\u05d5 \u05dc\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05d1\u05d0\u05d4.",
+        "\u05e0\u05e2\u05d1\u05d5\u05e8 \u05dc\u05d9\u05e6\u05d9\u05e8\u05d4 \u05de\u05e9\u05de\u05e2\u05d5\u05ea\u05d9\u05ea \u05d1\u05d0\u05d5\u05e1\u05e3 \u05d6\u05d4.",
+        "\u05d4\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05d1\u05d0\u05d4 \u05de\u05e6\u05d9\u05e2\u05d4 \u05e0\u05e7\u05d5\u05d3\u05ea \u05d4\u05e9\u05d5\u05d5\u05d0\u05d4 \u05de\u05e2\u05e0\u05d9\u05d9\u05e0\u05ea.",
+        "\u05d4\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05d6\u05d5 \u05de\u05e2\u05dc\u05d4 \u05e9\u05d0\u05dc\u05d5\u05ea \u05e8\u05d0\u05d5\u05d9\u05d5\u05ea \u05dc\u05e6\u05d9\u05d5\u05df.",
+        "\u05db\u05d0\u05df \u05d9\u05e9 \u05d9\u05e6\u05d9\u05e8\u05d4 \u05e9\u05e9\u05d5\u05d5\u05d4 \u05dc\u05d4\u05ea\u05d1\u05d5\u05e0\u05df \u05d1\u05d4 \u05d1\u05e7\u05e4\u05d9\u05d3\u05d4.",
+      ],
+    };
+    arrivalSpoken = randomFrom(scholarlyArrivals[language]);
+  }
+
   // 2. LOOK AT SPOKEN - Directing attention spatially
   let lookAtSpoken = `${randomFrom(lookAtPhrases)} ${cleanTitle}${attribution ? `, ${attribution}` : ""}.`;
   
@@ -1685,71 +1831,65 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
       es: `Este es el tipo de pieza que recompensa una mirada más cercana. La mayoría pasa de largo, pero tiene una historia que vale la pena escuchar.`,
       he: `זה סוג היצירה שמתגמלת מבט מקרוב. רוב האנשים ממהרים לעבור, אבל יש לה סיפור ששווה לשמוע.`,
     };
-    contextSpoken = `${warmUpFraming[language]}... ${contextSpoken}`;
+    contextSpoken = `${warmUpFraming[language]} ${contextSpoken}`;
   }
 
   // Add periodic encouragement for first-timers
   if (isFirstTimer && stopIndex > 0 && stopIndex % 3 === 0) {
     const encouragement = getEncouragementMessage(language);
-    contextSpoken = `${encouragement}... ${contextSpoken}`;
+    contextSpoken = `${encouragement} ${contextSpoken}`;
   }
   
   // Add narrative elements to weave the story
   // Big picture reminder connects this stop to the overall theme
   if (stopNarrative.bigPictureReminder) {
-    contextSpoken = `${contextSpoken}... ${stopNarrative.bigPictureReminder}`;
+    contextSpoken = `${contextSpoken} ${stopNarrative.bigPictureReminder}`;
   }
   
   // Callback to earlier stops creates connections
   if (stopNarrative.callback) {
-    contextSpoken = `${stopNarrative.callback}... ${contextSpoken}`;
+    contextSpoken = `${stopNarrative.callback} ${contextSpoken}`;
   }
   
   // Tension setup foreshadows what's to come
   if (stopNarrative.tensionSetup) {
-    contextSpoken = `${contextSpoken}... ${stopNarrative.tensionSetup}`;
+    contextSpoken = `${contextSpoken} ${stopNarrative.tensionSetup}`;
   }
   
-  // Add natural pauses in the middle of longer descriptions
-  if (contextSpoken.length > 80) {
-    const midPoint = Math.floor(contextSpoken.length / 2);
-    const lastSpace = contextSpoken.lastIndexOf(" ", midPoint);
-    if (lastSpace > 0) {
-      contextSpoken = contextSpoken.slice(0, lastSpace) + "..." + contextSpoken.slice(lastSpace + 1);
-    }
-  }
+  // Natural pauses in longer descriptions are handled by the TTS engine:
+  // Edge TTS splits into breath-groups at sentence boundaries.
+  // ElevenLabs uses native prosody. No manual "..." injection needed.
   
-  // Add social mode specific content
+  // ── Social mode specific content ──────────────────────────────────────
+  // Each mode materially changes what the visitor hears.
+
   if (socialContext.adjustments.includeQuestions && socialMode === "kids") {
-    // Add kid-friendly questions
+    // Kids: interactive questions on ~60% of stops (was 30% — kids need engagement)
     const kidQuestions = generateKidQuestions(cleanTitle, cleanDesc, language);
-    if (kidQuestions.length > 0 && Math.random() < 0.3) {
-      // 30% chance to add a question
+    if (kidQuestions.length > 0 && Math.random() < 0.6) {
       const question = kidQuestions[Math.floor(Math.random() * kidQuestions.length)];
       contextSpoken = `${contextSpoken} ${question}`;
     }
   }
-  
+
   if (socialContext.adjustments.includeFunFacts) {
-    // Add fun facts for kids/friends
+    // Fun facts for kids/friends — 50% chance (was 25%)
     const facts = generateFunFacts(cleanTitle, cleanDesc, artist, language);
-    if (facts.length > 0 && Math.random() < 0.25) {
-      // 25% chance to add a fun fact
+    if (facts.length > 0 && Math.random() < 0.5) {
       const fact = facts[Math.floor(Math.random() * facts.length)];
       contextSpoken = `${contextSpoken} ${fact}`;
     }
   }
-  
+
   if (socialContext.adjustments.includeDebates && socialMode === "friends") {
-    // Add debate questions for friends
+    // Friends: debate prompts on ~40% of stops (was 20%)
     const debateQuestions = generateDebateQuestions(cleanTitle, cleanDesc, language);
-    if (debateQuestions.length > 0 && Math.random() < 0.2) {
-      // 20% chance to add a debate question
+    if (debateQuestions.length > 0 && Math.random() < 0.4) {
       const question = debateQuestions[Math.floor(Math.random() * debateQuestions.length)];
       contextSpoken = `${contextSpoken} ${question}`;
     }
   }
-  
+
   if (socialMode === "date") {
     // Apply couple POV: "you" → "you two" naturally
     arrivalSpoken = adjustPOVForCouple(arrivalSpoken, language);
@@ -1757,8 +1897,6 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     contextSpoken = adjustPOVForCouple(contextSpoken, language);
 
     // Inject a conversation starter every 2-3 stops (not during walking or first stop)
-    // Algorithm: inject on stops where (stopIndex % 3 === 1) or (stopIndex % 3 === 2 && random < 0.4)
-    // This avoids stop 0 (first impression) and ensures at least 1 gap between prompts.
     const shouldInjectStarter =
       !isFirstStop &&
       (stopIndex % 3 === 1 || (stopIndex % 3 === 2 && Math.random() < 0.4));
@@ -1767,9 +1905,23 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
       const starters = generateDateConversationStarters(cleanTitle, cleanDesc, language);
       if (starters.length > 0) {
         const starter = starters[Math.floor(Math.random() * starters.length)];
-        // Append after context narration — a natural pause point
         contextSpoken = `${contextSpoken} ${starter}`;
       }
+    }
+  }
+
+  if (socialMode === "scholarly") {
+    // Scholarly mode: add provenance cues, uncertainty hedging, and source references.
+    // This mode uses more careful language and always surfaces provenance data.
+    const scholarlyAdditions = buildScholarlyAdditions(
+      provenanceInfo,
+      artist,
+      year,
+      cleanTitle,
+      language,
+    );
+    if (scholarlyAdditions) {
+      contextSpoken = `${contextSpoken} ${scholarlyAdditions}`;
     }
   }
   
@@ -1853,15 +2005,9 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     if (delightMoment) {
       const formatted = formatDelightMoment(delightMoment, language);
       
-      // Insert delight moment after context, before transition
-      // Add a natural pause before it (represented by ellipsis)
-      contextSpoken = `${contextSpoken}... ${formatted.text}`;
-      
-      // Note: The pause will be handled by the TTS system via breathing cues
-      // We add extra ellipsis to indicate a longer pause
-      if (formatted.pauseAfter > 0) {
-        contextSpoken = `${contextSpoken}...`;
-      }
+      // Insert delight moment after context, before transition.
+      // TTS engines pause naturally at sentence boundaries.
+      contextSpoken = `${contextSpoken} ${formatted.text}`;
     }
   }
   
@@ -1897,7 +2043,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
       // If changing sections, add section transition
       transitionSpoken = generateSectionTransition(currentSectionName, nextSectionName, language);
       const walkingDir = generateWalkingDirection(sectionName, floor, language);
-      transitionSpoken = `${transitionSpoken}... ${walkingDir}`;
+      transitionSpoken = `${transitionSpoken} ${walkingDir}`;
     } else {
       // Generate thoughtful transition with summary, connection, and hint
       const transitionContent = generateTransition(
@@ -1920,7 +2066,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
       transitionSummary = transitionContent.summary;
       transitionHint = transitionContent.hint;
       const walkingDir = generateWalkingDirection(sectionName, floor, language);
-      transitionSpoken = `${transitionSpoken}... ${walkingDir}`;
+      transitionSpoken = `${transitionSpoken} ${walkingDir}`;
     }
   } else if (!isLastStop) {
     // Fallback to basic walking direction
@@ -1941,7 +2087,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     if (hook) {
       const hookText = formatHookForSpeech(hook);
       // Insert hook before the transition for better flow
-      transitionSpoken = `${hookText}... ${transitionSpoken}`;
+      transitionSpoken = `${hookText} ${transitionSpoken}`;
     }
   }
   
@@ -1975,7 +2121,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     contemplativePause = `${pauseContent.spokenIntro} ${pauseContent.silenceMarker} ${pauseContent.spokenResumption}`;
     
     // Add pause into context spoken for a natural flow
-    contextSpoken = `${contextSpoken}... ${contemplativePause}`;
+    contextSpoken = `${contextSpoken} ${contemplativePause}`;
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -2073,7 +2219,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   if (shouldAddAppreciation(stopIndex, totalStops) || data.isHighlight) {
     const appreciation = getAppreciationPhrase(language);
     // Insert appreciation after the lookAt segment
-    finalLookAt = `${finalLookAt}... ${appreciation}`;
+    finalLookAt = `${finalLookAt} ${appreciation}`;
   }
   
   // Add personal touch to context for highlights
@@ -2094,23 +2240,23 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   if (data.isMasterpieceClimax && data.masterpieceResonance) {
     const resonanceIntro: Record<Language, string[]> = {
       en: [
-        "But here's why this really matters...",
-        "Now, here's what I want you to take away from this...",
-        "But beyond the history...",
+        "But here's why this really matters.",
+        "Now, here's what I want you to take away from this.",
+        "But beyond the history, think about this.",
       ],
       es: [
-        "Pero esto es lo que realmente importa...",
-        "Ahora, esto es lo que quiero que te lleves...",
-        "Pero más allá de la historia...",
+        "Pero esto es lo que realmente importa.",
+        "Ahora, esto es lo que quiero que te lleves de aquí.",
+        "Pero más allá de la historia, piensa en esto.",
       ],
       he: [
-        "אבל הנה למה זה באמת חשוב...",
-        "עכשיו, הנה מה שאני רוצה שתיקח מפה...",
-        "אבל מעבר להיסטוריה...",
+        "אבל הנה למה זה באמת חשוב.",
+        "עכשיו, הנה מה שאני רוצה שתיקח מפה.",
+        "אבל מעבר להיסטוריה, חשוב על זה.",
       ],
     };
     const intro = randomFrom(resonanceIntro[language]);
-    finalContext = `${finalContext}... ${intro} ${data.masterpieceResonance}`;
+    finalContext = `${finalContext} ${intro} ${data.masterpieceResonance}`;
   }
 
   // ========== GENERATE FULL NARRATION FIRST ==========

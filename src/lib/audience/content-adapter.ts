@@ -1,11 +1,34 @@
 /**
  * Content Adapter
  * Adapts tour content based on audience type and preferences
+ *
+ * =============================================================================
+ * VOICE RULES (enforced across all audience modes)
+ * =============================================================================
+ *
+ * All modes share the MuseStream voice: calm, warm, human, non-marketing.
+ * Audience adaptation changes REGISTER (formality, sentence length, vocabulary)
+ * but never introduces hype, pressure, or fake authority.
+ *
+ * Banned regardless of mode:
+ *   - Hype / superlatives ("amazing", "incredible", "must-see")
+ *   - Pressure language ("you're going to love this", "don't miss")
+ *   - Fake citations / invented scholars ("the scholarly consensus suggests")
+ *   - Performative enthusiasm ("Okay kids, gather around!")
+ *   - Influencer tone ("This is one of my favorites to share")
+ *
+ * See src/lib/copy-style.ts for the full ban list.
+ * See src/lib/credibility.ts for authority/impersonation rules.
+ * =============================================================================
  */
 
 import type { Language } from "../i18n/languages";
 import type { AudienceType, AudienceProfile, AudienceConfig, FamilyOptions } from "./types";
 import { getAudienceProfile } from "./types";
+
+// =============================================================================
+// TYPES
+// =============================================================================
 
 /**
  * Content adaptation result
@@ -26,152 +49,284 @@ export interface AdaptedContent {
 }
 
 /**
- * Opening phrases by audience type and language
+ * Deterministic audience shaping configuration.
+ *
+ * Applied to any candidate text to make it sound appropriate for the audience
+ * WITHOUT violating the shared voice (no hype, no fake authority, no cringe).
  */
+export interface AudienceShapingConfig {
+  /** Target average sentence length in words */
+  sentenceLengthTarget: number;
+  /** Hard cap on sentence length in words */
+  sentenceLengthMax: number;
+  /** Allow technical / domain-specific vocabulary */
+  allowJargon: boolean;
+  /** Level of uncertainty hedging (0 = direct, 1 = moderate, 2 = careful) */
+  hedgingLevel: 0 | 1 | 2;
+  /** Include interactive questions / prompts */
+  includeQuestions: boolean;
+  /** Include fun facts or surprising details */
+  includeFunFacts: boolean;
+  /** Include hands-on / physical activities */
+  includeActivities: boolean;
+  /** Include source references or technique notes */
+  includeReferences: boolean;
+  /** Preferred vocabulary register */
+  register: "everyday" | "accessible-precise" | "precise" | "conversational";
+  /** Whether to use "notice..." / "look at..." spatial prompts */
+  useSpatialPrompts: boolean;
+}
+
+/**
+ * Get deterministic shaping config for an audience type.
+ */
+export function getAudienceShapingConfig(type: AudienceType): AudienceShapingConfig {
+  const configs: Record<AudienceType, AudienceShapingConfig> = {
+    family: {
+      sentenceLengthTarget: 8,
+      sentenceLengthMax: 14,
+      allowJargon: false,
+      hedgingLevel: 0,
+      includeQuestions: true,
+      includeFunFacts: true,
+      includeActivities: true,
+      includeReferences: false,
+      register: "everyday",
+      useSpatialPrompts: true,
+    },
+    expert: {
+      sentenceLengthTarget: 16,
+      sentenceLengthMax: 25,
+      allowJargon: true,
+      hedgingLevel: 2,
+      includeQuestions: false,
+      includeFunFacts: false,
+      includeActivities: false,
+      includeReferences: true,
+      register: "precise",
+      useSpatialPrompts: true,
+    },
+    casual: {
+      sentenceLengthTarget: 11,
+      sentenceLengthMax: 18,
+      allowJargon: false,
+      hedgingLevel: 1,
+      includeQuestions: true,
+      includeFunFacts: true,
+      includeActivities: false,
+      includeReferences: false,
+      register: "conversational",
+      useSpatialPrompts: true,
+    },
+    group: {
+      sentenceLengthTarget: 10,
+      sentenceLengthMax: 16,
+      allowJargon: false,
+      hedgingLevel: 1,
+      includeQuestions: true,
+      includeFunFacts: true,
+      includeActivities: true,
+      includeReferences: false,
+      register: "accessible-precise",
+      useSpatialPrompts: true,
+    },
+    student: {
+      sentenceLengthTarget: 12,
+      sentenceLengthMax: 18,
+      allowJargon: false,
+      hedgingLevel: 1,
+      includeQuestions: true,
+      includeFunFacts: true,
+      includeActivities: true,
+      includeReferences: true,
+      register: "accessible-precise",
+      useSpatialPrompts: true,
+    },
+    accessible: {
+      sentenceLengthTarget: 10,
+      sentenceLengthMax: 16,
+      allowJargon: false,
+      hedgingLevel: 0,
+      includeQuestions: true,
+      includeFunFacts: true,
+      includeActivities: false,
+      includeReferences: false,
+      register: "everyday",
+      useSpatialPrompts: true,
+    },
+  };
+  return configs[type];
+}
+
+// =============================================================================
+// OPENING PHRASES
+// =============================================================================
+//
+// Rules:
+//   - Never start with hype ("You're going to love this")
+//   - Never performative enthusiasm ("Okay kids, gather around!")
+//   - Never fake authority ("The scholarly consensus suggests...")
+//   - Family: gentle, inviting, curiosity-driven (not condescending)
+//   - Expert: direct, precise, observation-first (not stiff or fake-academic)
+//   - Casual: warm, conversational, unhurried (not influencer-ish)
+//   - Student: thoughtful, inquiry-based (not lecturing)
+//   - Group: clear, inclusive (not tour-bus loud)
+//   - Accessible: descriptive, patient, unhurried
+//
+// Translations: each language should be idiomatic, not word-for-word.
+// =============================================================================
+
 const OPENING_PHRASES: Record<AudienceType, Record<Language, string[]>> = {
   family: {
     en: [
-      "Hey everyone, look at this!",
-      "Okay kids, gather around!",
-      "Who can spot something special here?",
-      "Ready for a cool discovery?",
-      "Let's play a little game...",
+      "Take a look at this together.",
+      "Here's something worth a closer look.",
+      "See if you can spot what makes this one different.",
+      "There's a story here — let's find it.",
+      "Something happened here a long time ago.",
     ],
     es: [
-      "¡Miren todos esto!",
-      "¡Niños, vengan aquí!",
-      "¿Quién puede ver algo especial aquí?",
-      "¿Listos para un descubrimiento genial?",
-      "Vamos a jugar un juego...",
+      "Miren esto juntos.",
+      "Esto vale la pena verlo de cerca.",
+      "A ver si notan qué tiene de especial.",
+      "Aquí hay una historia — vamos a descubrirla.",
+      "Algo pasó aquí hace mucho tiempo.",
     ],
     he: [
-      "היי כולם, תסתכלו על זה!",
-      "בואו הנה ילדים!",
-      "מי יכול למצוא משהו מיוחד כאן?",
-      "מוכנים לגילוי מגניב?",
-      "בואו נשחק משחק קטן...",
+      "בואו נסתכל על זה ביחד.",
+      "שווה להתקרב ולהסתכל.",
+      "תראו אם אתם מזהים מה מיוחד כאן.",
+      "יש כאן סיפור — בואו נגלה אותו.",
+      "משהו קרה כאן לפני הרבה זמן.",
     ],
   },
   expert: {
     en: [
-      "This piece presents a particularly interesting case study.",
-      "Art historians have long debated...",
-      "The provenance of this work reveals...",
-      "From a technical standpoint, we observe...",
-      "The scholarly consensus suggests...",
+      "There's something worth noting about the technique here.",
+      "Look at how this was made.",
+      "The material choices tell a story.",
+      "Pay attention to the surface — it reveals the process.",
+      "This one repays close looking.",
     ],
     es: [
-      "Esta pieza presenta un caso de estudio particularmente interesante.",
-      "Los historiadores del arte han debatido durante mucho tiempo...",
-      "La procedencia de esta obra revela...",
-      "Desde un punto de vista técnico, observamos...",
-      "El consenso académico sugiere...",
+      "Vale la pena notar algo sobre la técnica aquí.",
+      "Mira cómo fue hecho esto.",
+      "La elección de materiales cuenta una historia.",
+      "Presta atención a la superficie — revela el proceso.",
+      "Esta pieza recompensa una mirada atenta.",
     ],
     he: [
-      "יצירה זו מציגה מקרה מחקר מעניין במיוחד.",
-      "היסטוריונים של אמנות דנו רבות...",
-      "מקור היצירה מגלה...",
-      "מבחינה טכנית, אנו רואים...",
-      "הקונצנזוס האקדמי מציע...",
+      "שווה לשים לב לטכניקה כאן.",
+      "תסתכלו איך זה נעשה.",
+      "בחירת החומרים מספרת סיפור.",
+      "שימו לב למשטח — הוא חושף את התהליך.",
+      "היצירה הזו שווה מבט ממושך.",
     ],
   },
   casual: {
     en: [
-      "So here's something really interesting...",
-      "You're going to love this one.",
-      "Let me tell you the story behind this...",
-      "This is one of my favorites to share.",
-      "Here's a piece with a fascinating history.",
+      "Here's something interesting.",
+      "There's a good story behind this one.",
+      "Take a moment with this.",
+      "This one's worth a pause.",
+      "Let me tell you what happened here.",
     ],
     es: [
-      "Aquí hay algo realmente interesante...",
-      "Te va a encantar esto.",
-      "Déjame contarte la historia detrás de esto...",
-      "Este es uno de mis favoritos para compartir.",
-      "Aquí hay una pieza con una historia fascinante.",
+      "Esto es interesante.",
+      "Hay una buena historia detrás de esto.",
+      "Tómate un momento con esto.",
+      "Esta pieza merece una pausa.",
+      "Déjame contarte qué pasó aquí.",
     ],
     he: [
-      "אז הנה משהו ממש מעניין...",
-      "אתם תאהבו את זה.",
-      "תנו לי לספר לכם את הסיפור מאחורי זה...",
-      "זה אחד האהובים עליי לשתף.",
-      "הנה יצירה עם היסטוריה מרתקת.",
+      "הנה משהו מעניין.",
+      "יש סיפור טוב מאחורי זה.",
+      "קחו רגע עם זה.",
+      "שווה לעצור כאן.",
+      "תנו לי לספר מה קרה פה.",
     ],
   },
   group: {
     en: [
-      "Everyone, let's take a moment to appreciate...",
-      "For those joining us, here we have...",
-      "This is a highlight of our collection...",
-      "Please gather around as we explore...",
-      "Let me share something remarkable with you all.",
+      "Let's take a moment with this one.",
+      "Here we have something worth seeing together.",
+      "This is a good place to pause.",
+      "Let me walk you through what we're looking at.",
+      "There's more to this than meets the eye.",
     ],
     es: [
-      "Todos, tomemos un momento para apreciar...",
-      "Para los que se nos unen, aquí tenemos...",
-      "Este es un punto destacado de nuestra colección...",
-      "Por favor, acérquense mientras exploramos...",
-      "Déjenme compartir algo notable con todos ustedes.",
+      "Detengámonos un momento aquí.",
+      "Aquí tenemos algo que vale la pena ver juntos.",
+      "Este es un buen lugar para hacer una pausa.",
+      "Les cuento qué estamos viendo.",
+      "Esto tiene más de lo que parece.",
     ],
     he: [
-      "כולם, בואו ניקח רגע להעריך...",
-      "למצטרפים אלינו, כאן יש לנו...",
-      "זו נקודת דגש באוסף שלנו...",
-      "אנא התקבצו בזמן שנחקור...",
-      "הרשו לי לשתף אתכם במשהו יוצא דופן.",
+      "בואו ניקח רגע עם זה.",
+      "כאן יש משהו ששווה לראות יחד.",
+      "זה מקום טוב לעצור.",
+      "אני אסביר מה אנחנו רואים.",
+      "יש כאן יותר ממה שנראה לעין.",
     ],
   },
   student: {
     en: [
-      "Let's analyze this together...",
-      "Think about this as you look...",
-      "Here's a learning moment...",
-      "Consider how the artist...",
-      "This connects to what we discussed about...",
+      "Look at this and think about how it was made.",
+      "Here's a question to consider as you look.",
+      "This connects to something larger.",
+      "Notice the choices the artist made here.",
+      "What do you think is happening in this piece?",
     ],
     es: [
-      "Analicemos esto juntos...",
-      "Piensa en esto mientras miras...",
-      "Aquí hay un momento de aprendizaje...",
-      "Considera cómo el artista...",
-      "Esto se conecta con lo que discutimos sobre...",
+      "Mira esto y piensa en cómo fue hecho.",
+      "Aquí hay una pregunta para considerar mientras miras.",
+      "Esto se conecta con algo más amplio.",
+      "Noten las decisiones que tomó el artista aquí.",
+      "¿Qué creen que está pasando en esta pieza?",
     ],
     he: [
-      "בואו ננתח את זה יחד...",
-      "חשבו על זה בזמן שאתם מסתכלים...",
-      "הנה רגע למידה...",
-      "חשבו איך האמן...",
-      "זה מתחבר למה שדיברנו על...",
+      "תסתכלו על זה וחשבו איך זה נעשה.",
+      "הנה שאלה לחשוב עליה בזמן שאתם מסתכלים.",
+      "זה מתחבר למשהו רחב יותר.",
+      "שימו לב לבחירות של האמן כאן.",
+      "מה לדעתכם קורה ביצירה הזו?",
     ],
   },
   accessible: {
     en: [
-      "Now I'll describe what's in front of us...",
-      "Taking our time, let me walk you through...",
-      "Here's a detailed look at...",
-      "I'll paint a picture for you...",
-      "Let me share what we're experiencing...",
+      "Let me describe what's in front of us.",
+      "I'll walk you through this one.",
+      "Here's what we're looking at.",
+      "Take your time — I'll paint a picture.",
+      "Let me share what we're seeing.",
     ],
     es: [
-      "Ahora describiré lo que tenemos delante...",
-      "Tomando nuestro tiempo, déjame guiarte...",
-      "Aquí hay una mirada detallada a...",
-      "Te pintaré una imagen...",
-      "Déjame compartir lo que estamos experimentando...",
+      "Déjame describir lo que tenemos delante.",
+      "Te voy a guiar por esta pieza.",
+      "Esto es lo que estamos viendo.",
+      "Tómate tu tiempo — te describo lo que hay aquí.",
+      "Déjame compartir lo que estamos viendo.",
     ],
     he: [
-      "עכשיו אתאר מה לפנינו...",
-      "לאט לאט, תנו לי להדריך אתכם...",
-      "הנה מבט מפורט על...",
-      "אצייר לכם תמונה...",
-      "הרשו לי לשתף מה שאנחנו חווים...",
+      "אני אתאר מה לפנינו.",
+      "אני אלווה אתכם דרך היצירה הזו.",
+      "הנה מה שאנחנו רואים.",
+      "קחו את הזמן — אצייר לכם תמונה.",
+      "אני אשתף מה שאנחנו רואים.",
     ],
   },
 };
 
-/**
- * Interactive questions for kids/families
- */
+// =============================================================================
+// INTERACTIVE QUESTIONS (families & students)
+// =============================================================================
+//
+// Rules:
+//   - Genuine curiosity, not performative ("Who can spot...?!" → too game-show)
+//   - Respectful of intelligence — even young children
+//   - Translations should feel natural in each language
+// =============================================================================
+
 const INTERACTIVE_QUESTIONS: Record<Language, {
   lookFor: string[];
   count: string[];
@@ -180,83 +335,94 @@ const INTERACTIVE_QUESTIONS: Record<Language, {
 }> = {
   en: {
     lookFor: [
-      "Can you find something blue in this painting?",
-      "How many animals can you spot?",
-      "Who can find the hidden symbol?",
-      "Look for the smallest detail you can find!",
-      "Can you spot what doesn't belong?",
+      "Can you find something blue in this?",
+      "What's the smallest detail you can spot?",
+      "Do you see any animals hidden here?",
+      "What part catches your eye first?",
+      "Is there something here that surprises you?",
     ],
     count: [
-      "Let's count how many people are in this scene.",
-      "How many different colors can you see?",
-      "Count the shapes you recognize!",
+      "How many different colors do you see?",
+      "How many people are in this scene?",
+      "What shapes can you recognize?",
     ],
     imagine: [
-      "If you could step into this painting, what would you do?",
-      "What do you think happens next in this story?",
-      "Imagine you're the artist - what would you add?",
-      "What sound do you think this scene would make?",
+      "If you could step into this, where would you go?",
+      "What do you think happens next?",
+      "What sound would this scene make?",
+      "If you made this, what would you change?",
     ],
     feel: [
-      "How does this artwork make you feel?",
-      "Is this a happy or sad picture? Why?",
-      "Would you want to visit this place?",
+      "How does this one make you feel?",
+      "Does this feel calm or busy to you?",
+      "Would you want to spend time in this place?",
     ],
   },
   es: {
     lookFor: [
-      "¿Pueden encontrar algo azul en esta pintura?",
-      "¿Cuántos animales pueden ver?",
-      "¿Quién puede encontrar el símbolo escondido?",
-      "¡Busquen el detalle más pequeño que puedan encontrar!",
+      "¿Pueden encontrar algo azul aquí?",
+      "¿Cuál es el detalle más pequeño que ven?",
+      "¿Ven algún animal escondido?",
+      "¿Qué parte les llama la atención primero?",
+      "¿Hay algo aquí que les sorprenda?",
     ],
     count: [
-      "Contemos cuántas personas hay en esta escena.",
-      "¿Cuántos colores diferentes pueden ver?",
+      "¿Cuántos colores diferentes ven?",
+      "¿Cuántas personas hay en esta escena?",
+      "¿Qué formas reconocen?",
     ],
     imagine: [
-      "Si pudieran entrar en esta pintura, ¿qué harían?",
-      "¿Qué creen que pasa después en esta historia?",
+      "Si pudieran entrar aquí, ¿adónde irían?",
+      "¿Qué creen que pasa después?",
+      "¿Qué sonido haría esta escena?",
+      "Si ustedes hicieran esto, ¿qué cambiarían?",
     ],
     feel: [
-      "¿Cómo les hace sentir esta obra de arte?",
-      "¿Es una imagen feliz o triste? ¿Por qué?",
+      "¿Cómo les hace sentir esta pieza?",
+      "¿Esto les parece tranquilo o movido?",
+      "¿Les gustaría pasar tiempo en este lugar?",
     ],
   },
   he: {
     lookFor: [
-      "האם אתם יכולים למצוא משהו כחול בציור הזה?",
-      "כמה חיות אתם יכולים לזהות?",
-      "מי יכול למצוא את הסמל המוסתר?",
-      "חפשו את הפרט הכי קטן שאתם יכולים למצוא!",
+      "אתם יכולים למצוא משהו כחול כאן?",
+      "מה הפרט הכי קטן שאתם מזהים?",
+      "רואים חיות מוסתרות כאן?",
+      "מה הדבר הראשון שתופס לכם את העין?",
+      "יש כאן משהו שמפתיע אתכם?",
     ],
     count: [
-      "בואו נספור כמה אנשים יש בסצנה הזו.",
       "כמה צבעים שונים אתם רואים?",
+      "כמה אנשים יש בסצנה?",
+      "אילו צורות אתם מזהים?",
     ],
     imagine: [
-      "אם הייתם יכולים להיכנס לציור הזה, מה הייתם עושים?",
-      "מה לדעתכם קורה אחר כך בסיפור הזה?",
+      "אם הייתם יכולים להיכנס לכאן, לאן הייתם הולכים?",
+      "מה לדעתכם קורה אחר כך?",
+      "איזה צליל הייתה עושה הסצנה הזו?",
+      "אם אתם הייתם יוצרים את זה, מה הייתם משנים?",
     ],
     feel: [
       "איך היצירה הזו גורמת לכם להרגיש?",
-      "האם זו תמונה עצובה או שמחה? למה?",
+      "זה מרגיש לכם שקט או עמוס?",
+      "הייתם רוצים לבלות זמן במקום הזה?",
     ],
   },
 };
 
-/**
- * Academic references templates
- *
- * IMPORTANT: These templates provide scholarly FRAMING, not specific CITATIONS.
- * The system does NOT have access to specific journal articles, DOIs, or page
- * numbers. Templates MUST NOT imply they cite a specific named scholar (the
- * {scholar} placeholder was removed — it would be filled with an invented name).
- *
- * Art History Professors flagged the previous "{scholar}" template as
- * intellectually dishonest: it created the appearance of citing a real
- * publication when no specific publication was actually referenced.
- */
+// =============================================================================
+// ACADEMIC REFERENCE TEMPLATES (expert & student modes)
+// =============================================================================
+//
+// CRITICAL:
+//   - These provide scholarly FRAMING, not specific CITATIONS.
+//   - NEVER imply citing a specific named scholar (no {scholar} placeholder).
+//   - NEVER use "The scholarly consensus suggests" — implies fabricated agreement.
+//   - Use hedged, honest framing: "published records indicate", "technique analysis
+//     suggests", "based on catalogued records".
+//   - See src/lib/credibility.ts for FORBIDDEN_AUTHORITY_PATTERNS.
+// =============================================================================
+
 const ACADEMIC_TEMPLATES: Record<Language, {
   attribution: string[];
   technique: string[];
@@ -267,223 +433,280 @@ const ACADEMIC_TEMPLATES: Record<Language, {
     attribution: [
       "According to the museum's collection records,",
       "Attribution research for this piece indicates",
-      "The provenance documentation indicates",
+      "The provenance documentation shows",
       "Based on catalogued records,",
     ],
     technique: [
-      "The artist employed a technique known as",
-      "Note the distinctive brushwork characteristic of",
-      "The medium and materials reveal",
-      "Technical analysis has shown",
+      "The technique used here is known as",
+      "Notice the brushwork —",
+      "The materials and method reveal",
+      "A closer look at the surface shows",
     ],
     historical: [
-      "In the context of the {period} period,",
-      "This work was created during a pivotal moment when",
-      "Contemporary accounts from the era describe",
-      "The historical significance lies in",
+      "In the context of this period,",
+      "This was made at a time when",
+      "Contemporary accounts from that era describe",
+      "The historical context matters:",
     ],
     comparative: [
       "Compare this with the artist's earlier work",
-      "In contrast to the {school} tradition,",
-      "This represents a departure from",
-      "Notice the stylistic influence of {influence}",
+      "In contrast to the tradition it came from,",
+      "This marks a shift from",
+      "The influence here is visible in",
     ],
   },
   es: {
     attribution: [
-      "Según las notas curatoriales del museo,",
-      "La atribución fue confirmada por",
-      "La investigación académica sugiere",
+      "Según los registros de la colección del museo,",
+      "La investigación de atribución indica",
+      "La documentación de procedencia muestra",
+      "Según los registros catalogados,",
     ],
     technique: [
-      "El artista empleó una técnica conocida como",
-      "Note el trabajo de pincel distintivo",
-      "El medio y los materiales revelan",
+      "La técnica usada aquí se conoce como",
+      "Nota el trabajo de pincel —",
+      "Los materiales y el método revelan",
+      "Una mirada más cercana a la superficie muestra",
     ],
     historical: [
-      "En el contexto del período {period},",
-      "Esta obra fue creada durante un momento crucial cuando",
+      "En el contexto de este período,",
+      "Esto se hizo en una época en que",
+      "Los relatos contemporáneos de esa era describen",
+      "El contexto histórico importa:",
     ],
     comparative: [
-      "Compare esto con el trabajo anterior del artista",
-      "En contraste con la tradición {school},",
+      "Compara esto con el trabajo anterior del artista",
+      "En contraste con la tradición de la que surgió,",
+      "Esto marca un cambio respecto a",
+      "La influencia aquí es visible en",
     ],
   },
   he: {
     attribution: [
-      "לפי הערות האוצר של המוזיאון,",
-      "הייחוס אושר על ידי",
-      "מחקר אקדמי מציע",
+      "לפי רשומות האוסף של המוזיאון,",
+      "מחקר הייחוס ליצירה זו מראה",
+      "תיעוד המקור מראה",
+      "לפי הרשומות המקוטלגות,",
     ],
     technique: [
-      "האמן השתמש בטכניקה הידועה כ",
-      "שימו לב למשיכות המכחול האופייניות",
-      "החומרים והמדיום מגלים",
+      "הטכניקה שנעשה בה שימוש כאן ידועה כ",
+      "שימו לב למשיכות המכחול —",
+      "החומרים והשיטה חושפים",
+      "מבט מקרוב על פני השטח מראה",
     ],
     historical: [
-      "בהקשר של תקופת {period},",
-      "יצירה זו נוצרה ברגע מכריע כאשר",
+      "בהקשר של תקופה זו,",
+      "זה נעשה בתקופה שבה",
+      "עדויות בנות הזמן מתארות",
+      "ההקשר ההיסטורי חשוב:",
     ],
     comparative: [
       "השוו זאת לעבודה המוקדמת של האמן",
-      "בניגוד למסורת {school},",
+      "בניגוד למסורת ממנה צמח,",
+      "זה מסמן שינוי מ",
+      "ההשפעה כאן נראית ב",
     ],
   },
 };
 
-/**
- * Fun facts templates for casual/family audiences
- */
+// =============================================================================
+// FUN FACT INTROS (casual, family, student)
+// =============================================================================
+//
+// Rules:
+//   - Warm curiosity, not hype ("Guess what?!" is too game-show)
+//   - No pressure ("You might not know this, but..." is fine; "You won't believe"
+//     is not)
+// =============================================================================
+
 const FUN_FACT_INTROS: Record<Language, string[]> = {
   en: [
-    "Here's a fun fact:",
-    "You might not know this, but...",
-    "Here's something surprising:",
-    "A little secret about this piece:",
-    "Guess what?",
+    "Here's something you might not know:",
+    "There's a detail here most people miss:",
+    "One thing worth knowing:",
+    "A small detail that changes how you see this:",
+    "Something surprising about this one:",
   ],
   es: [
-    "Un dato curioso:",
-    "Quizás no sepan esto, pero...",
-    "Algo sorprendente:",
-    "Un pequeño secreto sobre esta pieza:",
-    "¿Adivinen qué?",
+    "Algo que quizás no sabían:",
+    "Hay un detalle aquí que la mayoría no nota:",
+    "Algo que vale la pena saber:",
+    "Un detalle que cambia cómo ves esto:",
+    "Algo sorprendente de esta pieza:",
   ],
   he: [
-    "הנה עובדה מעניינת:",
-    "אולי לא ידעתם את זה, אבל...",
-    "הנה משהו מפתיע:",
-    "סוד קטן על היצירה הזו:",
-    "נחשו מה?",
+    "הנה משהו שאולי לא ידעתם:",
+    "יש פה פרט שרוב האנשים לא שמים לב אליו:",
+    "דבר אחד ששווה לדעת:",
+    "פרט קטן שמשנה את הדרך שבה רואים את זה:",
+    "משהו מפתיע על היצירה הזו:",
   ],
 };
 
-/**
- * Hands-on activities for families
- */
+// =============================================================================
+// HANDS-ON ACTIVITIES (family mode)
+// =============================================================================
+//
+// Rules:
+//   - Respectful of the museum space (no running, no touching art)
+//   - Genuine engagement, not forced fun
+//   - Short, clear instructions
+// =============================================================================
+
 const ACTIVITIES: Record<Language, string[]> = {
   en: [
-    "Try striking the same pose as the figure in the painting!",
-    "Close your eyes and describe what you remember.",
-    "Draw a quick sketch of your favorite part.",
-    "Find three things in this artwork that start with the same letter.",
-    "Take turns being the tour guide - what would YOU say about this?",
+    "Try standing in the same pose as the figure here.",
+    "Close your eyes for a moment, then look again. What do you notice now?",
+    "Pick your favorite part and describe it to someone else.",
+    "Look at this from a different angle — what changes?",
+    "If you had to give this a new title, what would it be?",
   ],
   es: [
-    "¡Intenten hacer la misma pose que la figura en la pintura!",
-    "Cierren los ojos y describan lo que recuerdan.",
-    "Hagan un boceto rápido de su parte favorita.",
-    "Encuentren tres cosas que empiecen con la misma letra.",
+    "Intenta ponerte en la misma postura que la figura.",
+    "Cierra los ojos un momento y después mira de nuevo. ¿Qué notas ahora?",
+    "Elige tu parte favorita y descríbela a alguien.",
+    "Míralo desde otro ángulo — ¿qué cambia?",
+    "Si tuvieras que darle un nuevo título, ¿cuál sería?",
   ],
   he: [
-    "נסו להעמיד את אותה תנוחה כמו הדמות בציור!",
-    "עצמו עיניים ותארו מה אתם זוכרים.",
-    "צרו סקיצה מהירה של החלק האהוב עליכם.",
-    "מצאו שלושה דברים שמתחילים באותה אות.",
+    "נסו לעמוד באותה תנוחה כמו הדמות כאן.",
+    "עצמו עיניים לרגע, ואז תסתכלו שוב. מה אתם שמים לב אליו עכשיו?",
+    "בחרו את החלק האהוב עליכם ותארו אותו למישהו.",
+    "תסתכלו מזווית אחרת — מה משתנה?",
+    "אם הייתם צריכים לתת לזה שם חדש, מה הוא היה?",
   ],
 };
 
-/**
- * Transition phrases by audience
- */
+// =============================================================================
+// TRANSITION PHRASES
+// =============================================================================
+//
+// Rules:
+//   - No hype ("Race you to the next one!" — cringe)
+//   - No pressure ("Who's excited?!" — performative)
+//   - Family: gentle, warm
+//   - Expert: direct, respectful of attention
+//   - Casual: unhurried
+//   - Accessible: patient, no rush
+// =============================================================================
+
 const TRANSITIONS: Record<AudienceType, Record<Language, string[]>> = {
   family: {
     en: [
-      "Ready for the next adventure?",
-      "Let's go see what's next!",
-      "Who's excited for the next stop?",
-      "Race you to the next one! (Just kidding, walk please!)",
+      "When you're ready, there's something else nearby.",
+      "Let's see what's next.",
+      "Ready to keep going?",
+      "There's more to see just ahead.",
     ],
     es: [
-      "¿Listos para la próxima aventura?",
-      "¡Vamos a ver qué sigue!",
-      "¿Quién está emocionado por la próxima parada?",
+      "Cuando estén listos, hay algo más cerca.",
+      "Veamos qué sigue.",
+      "¿Listos para seguir?",
+      "Hay más por ver justo adelante.",
     ],
     he: [
-      "מוכנים להרפתקה הבאה?",
-      "בואו נראה מה הבא!",
-      "מי מתרגש לתחנה הבאה?",
+      "כשאתם מוכנים, יש עוד משהו בקרבת מקום.",
+      "בואו נראה מה יש הלאה.",
+      "מוכנים להמשיך?",
+      "יש עוד מה לראות ממש כאן.",
     ],
   },
   expert: {
     en: [
-      "Shall we proceed to the next work?",
-      "The following piece provides an interesting contrast.",
-      "Moving on to examine...",
+      "The next piece offers a useful contrast.",
+      "There's a connection to something nearby.",
+      "When you're ready, let's continue.",
+      "Something just ahead builds on this.",
     ],
     es: [
-      "¿Procedemos a la siguiente obra?",
-      "La siguiente pieza proporciona un contraste interesante.",
+      "La siguiente pieza ofrece un buen contraste.",
+      "Hay una conexión con algo cercano.",
+      "Cuando estés listo, continuemos.",
+      "Algo adelante construye sobre esto.",
     ],
     he: [
-      "נמשיך ליצירה הבאה?",
-      "היצירה הבאה מספקת ניגוד מעניין.",
+      "היצירה הבאה מציעה ניגוד מועיל.",
+      "יש קשר למשהו בקרבת מקום.",
+      "כשאתם מוכנים, נמשיך.",
+      "משהו ממש כאן מרחיב את הנושא.",
     ],
   },
   casual: {
     en: [
-      "Ready when you are!",
-      "On to the next one?",
+      "Ready when you are.",
       "There's more to see this way.",
-      "Follow me!",
+      "Take your time — I'll be here.",
+      "On to the next one?",
     ],
     es: [
-      "¡Cuando estén listos!",
-      "¿Al siguiente?",
+      "Cuando estés listo.",
       "Hay más por ver por aquí.",
+      "Tómate tu tiempo — aquí estaré.",
+      "¿Seguimos al próximo?",
     ],
     he: [
-      "מוכנים כשאתם מוכנים!",
-      "נמשיך להבא?",
+      "כשאתם מוכנים.",
       "יש עוד מה לראות לכאן.",
+      "קחו את הזמן — אני כאן.",
+      "נמשיך להבא?",
     ],
   },
   group: {
     en: [
       "When everyone is ready, we'll continue.",
-      "Please follow along to our next stop.",
-      "Take your time, and we'll move on together.",
+      "Take your time — we'll move together.",
+      "The next stop is nearby.",
     ],
     es: [
-      "Cuando todos estén listos, continuaremos.",
-      "Por favor sígannos a nuestra próxima parada.",
+      "Cuando todos estén listos, continuamos.",
+      "Tómense su tiempo — seguimos juntos.",
+      "La próxima parada está cerca.",
     ],
     he: [
       "כשכולם מוכנים, נמשיך.",
-      "אנא עקבו אחרינו לתחנה הבאה.",
+      "קחו את הזמן — נמשיך יחד.",
+      "התחנה הבאה קרובה.",
     ],
   },
   student: {
     en: [
-      "Any questions before we move on?",
-      "Think about what we learned as we continue.",
-      "Let's take these insights to the next piece.",
+      "Any thoughts before we move on?",
+      "Keep that in mind as we continue.",
+      "Let's carry this idea to the next piece.",
     ],
     es: [
-      "¿Alguna pregunta antes de continuar?",
-      "Piensen en lo que aprendimos mientras continuamos.",
+      "¿Alguna idea antes de continuar?",
+      "Tengan eso en mente mientras seguimos.",
+      "Llevemos esta idea a la siguiente pieza.",
     ],
     he: [
-      "שאלות לפני שנמשיך?",
-      "חשבו על מה שלמדנו בזמן שממשיכים.",
+      "יש מחשבות לפני שנמשיך?",
+      "שמרו את זה בראש בזמן שממשיכים.",
+      "ניקח את הרעיון הזה ליצירה הבאה.",
     ],
   },
   accessible: {
     en: [
-      "Take your time. I'll wait until you're ready to continue.",
-      "No rush. Let me know when you're ready to move on.",
-      "When you're comfortable, we'll head to the next piece.",
+      "Take your time. I'll wait.",
+      "No rush — let me know when you're ready.",
+      "When you're comfortable, we'll continue.",
     ],
     es: [
-      "Tómate tu tiempo. Esperaré hasta que estés listo para continuar.",
-      "Sin prisa. Avísame cuando estés listo para seguir.",
+      "Tómate tu tiempo. Espero.",
+      "Sin prisa — avísame cuando estés listo.",
+      "Cuando estés cómodo, seguimos.",
     ],
     he: [
-      "קחו את הזמן. אני אחכה עד שתהיו מוכנים להמשיך.",
-      "אין לחץ. ספרו לי כשאתם מוכנים להמשיך.",
+      "קחו את הזמן. אני אחכה.",
+      "בלי לחץ — תגידו לי כשאתם מוכנים.",
+      "כשנוח לכם, נמשיך.",
     ],
   },
 };
+
+// =============================================================================
+// HELPERS
+// =============================================================================
 
 /**
  * Get a random item from an array
@@ -492,27 +715,63 @@ function randomChoice<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
+// =============================================================================
+// ADAPTATION FUNCTIONS
+// =============================================================================
+
 /**
- * Adapt content complexity for audience
+ * Adapt content complexity for audience.
+ *
+ * Uses AudienceShapingConfig for deterministic sentence-level adaptation:
+ * - Family/accessible: short sentences, everyday vocabulary, no jargon
+ * - Expert: longer sentences OK, technical terms OK, hedging present
+ * - Casual: moderate length, conversational, no jargon
+ * - Student: moderate length, accessible but precise, gentle hedging
  */
 export function adaptComplexity(
   text: string,
   profile: AudienceProfile,
   language: Language
 ): string {
-  // For low complexity (kids/family), simplify language
-  if (profile.content.complexity <= 2) {
-    // Remove parenthetical asides
-    text = text.replace(/\([^)]+\)/g, "");
-    // Shorten long sentences by splitting at "which" and "that"
-    if (text.length > 150) {
-      text = text.replace(/,?\s*which\s+/gi, ". It ");
-      text = text.replace(/,?\s*that\s+is\s+/gi, ". This is ");
-    }
+  const shaping = getAudienceShapingConfig(profile.type);
+
+  // Split into sentences
+  let sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
+
+  // For low-jargon modes: simplify parenthetical asides
+  if (!shaping.allowJargon) {
+    sentences = sentences.map((s) => s.replace(/\([^)]+\)/g, "").trim());
   }
-  
-  // For high complexity (expert), keep as-is or enhance
-  return text;
+
+  // For short-sentence modes: break long sentences at natural boundaries
+  if (shaping.sentenceLengthMax <= 16) {
+    const broken: string[] = [];
+    for (const sentence of sentences) {
+      const words = sentence.split(/\s+/);
+      if (words.length > shaping.sentenceLengthMax) {
+        // Split at "which", "that is", "and", "but" near the midpoint
+        const breakPoints = /,?\s*(which|that is|and|but|however|although)\s+/gi;
+        const parts = sentence.split(breakPoints).filter((p) => p.trim().length > 3);
+        for (let part of parts) {
+          part = part.trim();
+          // Ensure part ends with punctuation
+          if (!/[.!?]$/.test(part)) part += ".";
+          // Capitalize first letter
+          part = part.charAt(0).toUpperCase() + part.slice(1);
+          broken.push(part);
+        }
+      } else {
+        broken.push(sentence);
+      }
+    }
+    sentences = broken;
+  }
+
+  // Remove empty entries and rejoin
+  return sentences
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0)
+    .join(" ");
 }
 
 /**
@@ -527,7 +786,7 @@ export function getOpeningPhrase(
 }
 
 /**
- * Generate interactive question for kids/families
+ * Generate interactive question for families/students
  */
 export function getInteractiveQuestion(
   type: "lookFor" | "count" | "imagine" | "feel",
@@ -584,44 +843,44 @@ export function adaptContentForAudience(
   language: Language
 ): AdaptedContent {
   const profile = getAudienceProfile(audienceConfig.type);
-  
+  const shaping = getAudienceShapingConfig(audienceConfig.type);
+
   // Build adapted content
   const result: AdaptedContent = {
     narrative: "",
     transition: getTransition(audienceConfig.type, language),
   };
-  
+
   // Add opening phrase
   const opening = getOpeningPhrase(audienceConfig.type, language);
-  
+
   // Adapt base narrative complexity
   const adaptedNarrative = adaptComplexity(baseNarrative, profile, language);
-  
+
   // Combine opening and narrative
   result.narrative = `${opening} ${adaptedNarrative}`;
-  
-  // Add interactive question for families
-  if (profile.content.includeQuestions && (audienceConfig.type === "family" || audienceConfig.type === "student")) {
+
+  // Add interactive question for families/students
+  if (shaping.includeQuestions && (audienceConfig.type === "family" || audienceConfig.type === "student")) {
     const questionTypes: Array<"lookFor" | "count" | "imagine" | "feel"> = ["lookFor", "count", "imagine", "feel"];
     result.interactiveQuestion = getInteractiveQuestion(randomChoice(questionTypes), language);
   }
-  
-  // Add fun fact for casual/family
-  if (profile.content.includeFunFacts) {
+
+  // Add fun fact for casual/family/student
+  if (shaping.includeFunFacts) {
     result.funFact = getFunFactIntro(language);
-    // The actual fun fact would be generated/provided separately
   }
-  
+
   // Add activity for families
-  if (profile.content.includeInteractive && audienceConfig.type === "family") {
+  if (shaping.includeActivities && audienceConfig.type === "family") {
     result.activity = getActivity(language);
   }
-  
-  // Add academic reference for experts
-  if (profile.content.includeReferences && audienceConfig.type === "expert") {
+
+  // Add academic reference for experts/students
+  if (shaping.includeReferences && (audienceConfig.type === "expert" || audienceConfig.type === "student")) {
     result.reference = getAcademicTemplate("attribution", language);
   }
-  
+
   return result;
 }
 
@@ -637,11 +896,78 @@ export function getFamilyContentAdjustments(options: FamilyOptions): {
   // Determine based on youngest child
   const hasToddlers = options.childAgeRanges.includes("toddler");
   const hasYoungKids = options.childAgeRanges.includes("young");
-  
+
   return {
     maxSentenceLength: hasToddlers ? 10 : hasYoungKids ? 15 : 20,
     useSimpleWords: hasToddlers || hasYoungKids,
     addVisualPrompts: true, // Always good for families
     addPhysicalActivities: !options.hasStroller, // Skip if pushing stroller
   };
+}
+
+// =============================================================================
+// BANNED PHRASE AUDIT
+// =============================================================================
+//
+// These phrases must NEVER appear in any audience template output.
+// Used by tests to verify adapter output quality.
+// =============================================================================
+
+/**
+ * Phrases that violate audience adaptation tone goals.
+ * Tested in audience-adapter.test.ts — if any template contains one, the test fails.
+ */
+export const BANNED_AUDIENCE_PHRASES: Array<{ pattern: RegExp; reason: string }> = [
+  // Hype / pressure
+  { pattern: /you're going to love/i, reason: "Pressure / hype" },
+  { pattern: /must[- ]see/i, reason: "Pressure" },
+  { pattern: /don't miss/i, reason: "Pressure" },
+  { pattern: /you won't believe/i, reason: "Pressure" },
+  { pattern: /prepare to be/i, reason: "Hype" },
+  { pattern: /get ready for/i, reason: "Hype" },
+  { pattern: /mind[- ]?blowing/i, reason: "Hype" },
+  { pattern: /\b(amazing|incredible|awesome|spectacular)\b/i, reason: "Hype superlative" },
+
+  // Performative / cringe
+  { pattern: /okay kids,? gather around/i, reason: "Performative / condescending" },
+  { pattern: /who's? excited/i, reason: "Performative enthusiasm" },
+  { pattern: /race you to/i, reason: "Performative / cringe" },
+  { pattern: /just kidding/i, reason: "Performative / cringe" },
+  { pattern: /guess what\??/i, reason: "Game-show energy" },
+
+  // Fake authority
+  { pattern: /the scholarly consensus suggests/i, reason: "Fabricated academic authority" },
+  { pattern: /art historians have long debated/i, reason: "Fabricated academic authority" },
+  { pattern: /scholars have noted/i, reason: "Vague fabricated attribution" },
+
+  // Influencer tone
+  { pattern: /one of my favorites to share/i, reason: "Influencer tone" },
+  { pattern: /this is a highlight of our collection/i, reason: "Implies institutional affiliation" },
+
+  // Cringe multilingual (Spanish)
+  { pattern: /¡Niños, vengan aquí!/i, reason: "Performative / condescending (es)" },
+  { pattern: /Te va a encantar esto/i, reason: "Pressure / hype (es)" },
+  { pattern: /¿Adivinen qué\?/i, reason: "Game-show energy (es)" },
+
+  // Cringe multilingual (Hebrew)
+  { pattern: /בואו הנה ילדים/i, reason: "Performative / condescending (he)" },
+  { pattern: /אתם תאהבו את זה/i, reason: "Pressure / hype (he)" },
+  { pattern: /נחשו מה\?/i, reason: "Game-show energy (he)" },
+];
+
+/**
+ * Audit a text string against banned audience phrases.
+ * Returns violations found; empty array = clean.
+ */
+export function auditAudiencePhrases(text: string): Array<{ match: string; reason: string }> {
+  const violations: Array<{ match: string; reason: string }> = [];
+  for (const rule of BANNED_AUDIENCE_PHRASES) {
+    const matches = text.match(rule.pattern);
+    if (matches) {
+      for (const m of matches) {
+        violations.push({ match: m, reason: rule.reason });
+      }
+    }
+  }
+  return violations;
 }

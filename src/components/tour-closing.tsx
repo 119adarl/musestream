@@ -4,18 +4,134 @@
  * Tour Closing Component
  * A meaningful, reflective ending experience
  * Connects the visit to broader human themes
+ *
+ * ARCH-01: Dispatcher-only. All closing logic lives in tour-closing-dispatcher.ts.
+ * The TourJourney type is re-declared locally to remove the meaningful-closing dep.
  */
 
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Heart, ArrowRight, Share2, RotateCcw } from "lucide-react";
 import type { Language } from "@/lib/i18n/languages";
-import type { ClosingContent, TourJourney } from "@/lib/meaningful-closing";
 import {
-  generateMeaningfulClosing,
-  generateClosingQuestion,
-  generateReturnInvitation,
-} from "@/lib/meaningful-closing";
+  generateUnifiedClosing,
+  type ClosingContext,
+  type UnifiedClosing,
+} from "@/lib/tour-closing-dispatcher";
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// LOCAL TYPES (previously imported from meaningful-closing — now self-contained)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/** Tour journey data for personalized closing */
+export interface TourJourney {
+  museumName: string;
+  stopsVisited: string[];
+  lingeredStops: string[];
+  favorites: string[];
+  questionTopics: string[];
+  themesEncountered: string[];
+  totalMinutes: number;
+  narrativeCompleted: boolean;
+  narrativeTheme?: string;
+  isFirstVisit: boolean;
+  userName?: string;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// INLINE CLOSING HELPERS (migrated from meaningful-closing — small, self-contained)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const CLOSING_QUESTIONS: Record<Language, string[]> = {
+  en: [
+    "What will you remember from today?",
+    "Which piece surprised you the most?",
+    "Did anything change how you see things?",
+    "What would you want to see again?",
+    "Was there a moment that stood out?",
+  ],
+  es: [
+    "\u00bfQu\u00e9 recordar\u00e1s de hoy?",
+    "\u00bfQu\u00e9 pieza te sorprendi\u00f3 m\u00e1s?",
+    "\u00bfAlgo cambi\u00f3 c\u00f3mo ves las cosas?",
+  ],
+  he: [
+    "\u05de\u05d4 \u05ea\u05d6\u05db\u05d5\u05e8 \u05de\u05d4\u05d9\u05d5\u05dd?",
+    "\u05d0\u05d9\u05d6\u05d4 \u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05e4\u05ea\u05d9\u05e2\u05d4 \u05d0\u05d5\u05ea\u05da \u05d4\u05db\u05d9 \u05d4\u05e8\u05d1\u05d4?",
+    "\u05d4\u05d0\u05dd \u05de\u05e9\u05d4\u05d5 \u05e9\u05d9\u05e0\u05d4 \u05d0\u05ea \u05d4\u05d3\u05e8\u05da \u05e9\u05d1\u05d4 \u05d0\u05ea\u05d4 \u05e8\u05d5\u05d0\u05d4 \u05d3\u05d1\u05e8\u05d9\u05dd?",
+  ],
+};
+
+function generateClosingQuestion(language: Language): string {
+  const pool = CLOSING_QUESTIONS[language] ?? CLOSING_QUESTIONS.en;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+const RETURN_INVITATIONS: Record<Language, ((museum: string) => string)[]> = {
+  en: [
+    (m) => `Come back to ${m}. You\u2019ll see it differently.`,
+    () => `Next time, try a different route. The museum reveals itself slowly.`,
+    () => `There\u2019s always more to discover here. I\u2019ll be here when you return.`,
+  ],
+  es: [
+    (m) => `Vuelve a ${m}. Lo ver\u00e1s diferente.`,
+    () => `La pr\u00f3xima vez, prueba una ruta diferente. El museo se revela lentamente.`,
+  ],
+  he: [
+    (m) => `\u05ea\u05d7\u05d6\u05d5\u05e8 \u05dc${m}. \u05ea\u05e8\u05d0\u05d4 \u05d0\u05ea \u05d6\u05d4 \u05d0\u05d7\u05e8\u05ea.`,
+    () => `\u05d1\u05e4\u05e2\u05dd \u05d4\u05d1\u05d0\u05d4, \u05e0\u05e1\u05d4 \u05de\u05e1\u05dc\u05d5\u05dc \u05d0\u05d7\u05e8. \u05d4\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df \u05e0\u05d7\u05e9\u05e3 \u05dc\u05d0\u05d8.`,
+  ],
+};
+
+function generateReturnInvitation(museumName: string, language: Language): string {
+  const pool = RETURN_INVITATIONS[language] ?? RETURN_INVITATIONS.en;
+  return pool[Math.floor(Math.random() * pool.length)](museumName);
+}
+
+/** The sections displayed by the closing UI */
+interface ClosingSection {
+  content: string;
+  label: string;
+}
+
+/** Convert a TourJourney (legacy shape) into a ClosingContext for the dispatcher */
+function journeyToClosingContext(journey: TourJourney, language: Language): ClosingContext {
+  const stops = journey.stopsVisited;
+  return {
+    themeName: journey.narrativeTheme ?? journey.themesEncountered[0] ?? "",
+    themeId: journey.narrativeTheme ?? "",
+    firstStopTitle: stops[0] ?? "",
+    climaxStopTitle: stops[Math.floor(stops.length * 0.7)] ?? stops[0] ?? "",
+    lastStopTitle: stops[stops.length - 1] ?? "",
+    totalStops: stops.length,
+    museumName: journey.museumName,
+    language,
+    personalization: {
+      lingeredStops: journey.lingeredStops,
+      lovedStops: journey.favorites,
+      questionsAsked: journey.questionTopics.length,
+      durationMinutes: journey.totalMinutes,
+      isFirstVisit: journey.isFirstVisit,
+    },
+  };
+}
+
+/** Convert a UnifiedClosing to the section array the UI needs */
+function closingToSections(closing: UnifiedClosing): ClosingSection[] {
+  const sections: ClosingSection[] = [];
+  sections.push({ content: closing.reflectiveConclusion, label: "reflection" });
+  if (closing.humanConnection) {
+    sections.push({ content: closing.humanConnection, label: "connection" });
+  } else if (closing.personalizedMoment) {
+    sections.push({ content: closing.personalizedMoment, label: "connection" });
+  }
+  sections.push({ content: closing.afterYouLeave, label: "thanks" });
+  sections.push({
+    content: closing.guideSignature ?? closing.afterYouLeave,
+    label: "takeaway",
+  });
+  return sections;
+}
 
 interface TourClosingProps {
   journey: TourJourney;
@@ -55,47 +171,44 @@ export function TourClosing({
   onRestart,
   speakText,
 }: TourClosingProps) {
-  const [closing, setClosing] = useState<ClosingContent | null>(null);
+  const [unifiedClosing, setUnifiedClosing] = useState<UnifiedClosing | null>(null);
   const [currentSection, setCurrentSection] = useState(0);
   const [hasSpoken, setHasSpoken] = useState(false);
-  
-  // Generate closing on mount
+
+  // Generate unified closing on mount (ARCH-01: single source of truth)
   useEffect(() => {
-    const content = generateMeaningfulClosing(journey, language);
-    setClosing(content);
+    const ctx = journeyToClosingContext(journey, language);
+    const content = generateUnifiedClosing(ctx);
+    setUnifiedClosing(content);
   }, [journey, language]);
-  
+
   // Speak the closing when ready
   useEffect(() => {
-    if (closing && speakText && !hasSpoken) {
-      speakText(closing.spoken);
+    if (unifiedClosing && speakText && !hasSpoken) {
+      speakText(unifiedClosing.fullClosingText);
       setHasSpoken(true);
     }
-  }, [closing, speakText, hasSpoken]);
-  
+  }, [unifiedClosing, speakText, hasSpoken]);
+
   // Progress through sections with timing
+  const sections = unifiedClosing ? closingToSections(unifiedClosing) : [];
+  const maxSection = Math.max(0, sections.length - 1);
+
   useEffect(() => {
-    if (!closing) return;
-    
-    const timings = [4000, 4000, 3000, 4000]; // Time for each section
-    
-    if (currentSection < 3) {
+    if (!unifiedClosing) return;
+
+    const timings = [4000, 4000, 3000, 4000];
+
+    if (currentSection < maxSection) {
       const timer = setTimeout(() => {
         setCurrentSection((s) => s + 1);
-      }, timings[currentSection]);
-      
+      }, timings[currentSection] ?? 3000);
+
       return () => clearTimeout(timer);
     }
-  }, [currentSection, closing]);
-  
-  if (!closing) return null;
-  
-  const sections = [
-    { content: closing.reflection, label: "reflection" },
-    { content: closing.humanConnection, label: "connection" },
-    { content: closing.thanks, label: "thanks" },
-    { content: closing.takeaway, label: "takeaway" },
-  ];
+  }, [currentSection, unifiedClosing, maxSection]);
+
+  if (!unifiedClosing || sections.length === 0) return null;
 
   return (
     <motion.div
@@ -182,22 +295,22 @@ export function TourClosing({
         </div>
         
         {/* Tap to continue */}
-        {currentSection < 3 && (
+        {currentSection < maxSection && (
           <motion.button
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 1 }}
-            onClick={() => setCurrentSection((s) => Math.min(s + 1, 3))}
+            onClick={() => setCurrentSection((s) => Math.min(s + 1, maxSection))}
             className="absolute bottom-32 text-stone-500 text-sm flex items-center gap-2 hover:text-stone-300 transition-colors"
           >
-            <span>Tap to continue</span>
+            <span>{language === "es" ? "Toca para continuar" : language === "he" ? "לחץ להמשיך" : "Tap to continue"}</span>
             <ArrowRight className="w-4 h-4" />
           </motion.button>
         )}
         
         {/* Actions (show on last section) */}
         <AnimatePresence>
-          {currentSection >= 3 && (
+          {currentSection >= maxSection && (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -258,6 +371,7 @@ export function TourClosing({
 
 /**
  * Compact closing card (for embedding in summary)
+ * ARCH-01: Uses the unified closing dispatcher.
  */
 export function ClosingCard({
   journey,
@@ -266,7 +380,8 @@ export function ClosingCard({
   journey: TourJourney;
   language: Language;
 }) {
-  const closing = generateMeaningfulClosing(journey, language);
+  const ctx = journeyToClosingContext(journey, language);
+  const closing = generateUnifiedClosing(ctx);
   const question = generateClosingQuestion(language);
   const invitation = generateReturnInvitation(journey.museumName, language);
   
@@ -274,23 +389,25 @@ export function ClosingCard({
     <div className="bg-gradient-to-br from-stone-900 to-stone-950 rounded-2xl p-6 border border-white/10">
       {/* Reflection */}
       <p className="text-stone-300 leading-relaxed mb-4">
-        {closing.reflection}
+        {closing.reflectiveConclusion}
       </p>
       
       {/* Human connection */}
       <p className="text-white font-medium mb-4">
-        {closing.humanConnection}
+        {closing.humanConnection || closing.personalizedMoment || ""}
       </p>
       
       {/* Question for reflection */}
       <div className="bg-white/5 rounded-xl p-4 mb-4">
-        <p className="text-stone-400 text-sm mb-1">A question to carry with you:</p>
+        <p className="text-stone-400 text-sm mb-1">
+          {language === "es" ? "Una pregunta para llevar contigo:" : language === "he" ? ":שאלה לקחת איתך" : "A question to carry with you:"}
+        </p>
         <p className="text-white italic">{question}</p>
       </div>
       
-      {/* Thanks */}
+      {/* After you leave */}
       <p className="text-stone-300 text-sm mb-4">
-        {closing.thanks}
+        {closing.afterYouLeave}
       </p>
       
       {/* Return invitation */}

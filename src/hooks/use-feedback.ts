@@ -2,15 +2,25 @@
 
 /**
  * =============================================================================
- * USE FEEDBACK HOOK - Post-stop rating collection & real-time tour tuning
+ * USE FEEDBACK HOOK — DEPRECATED
  * =============================================================================
  *
- * After a stop finishes playing, the UI shows "Loved it / Meh / Skip".
- * This hook:
- *   - Tracks which stop is awaiting feedback
- *   - Calls the FeedbackEngine on submission
- *   - Exposes computed adjustments so the heartbeat and scriptwriter can adapt
- *   - Auto-dismisses if the visitor moves on without rating (treated as neutral)
+ * @deprecated — LEGACY HOOK (superseded by use-pacing.ts)
+ *
+ * This hook is retained for backward compatibility but is NOT used in the
+ * live tour flow. Use usePacing() from src/hooks/use-pacing.ts instead,
+ * which unifies feedback collection, heartbeat check-ins, and all pacing
+ * adaptation into a single hook wrapping the canonical PacingAdaptationEngine.
+ *
+ * See ARCH-02 in reports/tour_qa_report.md for context.
+ *
+ * Migration guide:
+ *   OLD: const { submitRating, pendingFeedback } = useFeedback({ ... });
+ *   NEW: const { submitRating, pendingFeedback } = usePacing({ ... });
+ *
+ * The underlying FeedbackEngine it creates now delegates to
+ * PacingAdaptationEngine internally, so even if this hook is used,
+ * all logic flows through the single source of truth.
  */
 
 import { useRef, useCallback, useState, useEffect, useMemo } from "react";

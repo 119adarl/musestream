@@ -1,4 +1,12 @@
 /**
+ * @deprecated — LEGACY HOOK (superseded by use-pacing.ts)
+ *
+ * This hook is retained for backward compatibility but is NOT used
+ * in the live tour flow. Use usePacing() from src/hooks/use-pacing.ts
+ * instead, which wraps the canonical PacingAdaptationEngine.
+ *
+ * See ARCH-02 in reports/tour_qa_report.md for context.
+ *
  * useAdaptivePacing Hook
  * Tracks visitor behavior and adjusts tour pacing in real-time
  */

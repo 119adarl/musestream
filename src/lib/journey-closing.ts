@@ -1,19 +1,19 @@
 /**
  * =============================================================================
- * JOURNEY CLOSING
+ * JOURNEY CLOSING — GENERATION-TIME MODULE (canonical closing at runtime
+ * is tour-closing-dispatcher.ts)
  * =============================================================================
  *
- * The tour must feel FINISHED, not cut off.
+ * @deprecated for runtime/visit-page use. The canonical closing system is
+ * src/lib/tour-closing-dispatcher.ts, which unifies all four closing modules
+ * and adds runtime personalization from pacing/feedback data.
  *
- * A great guide doesn't just stop talking. They:
- *   1. REFLECT on where you started and where you arrived
- *   2. NAME what changed — how the visitor's understanding shifted
- *   3. GIVE them something to carry — a single thought worth keeping
- *   4. SUGGEST where to go next — free wandering or a future visit
- *   5. FAREWELL — warm, personal, memorable
+ * This module is still used at GENERATION TIME by narrative-first-builder.ts
+ * to produce journey-aware closing text that is stored in the tour data.
+ * At RUNTIME, the closing dispatcher reads that pre-generated text and
+ * enhances it with personalization.
  *
- * The closing is JOURNEY-AWARE: it references actual stops the visitor saw,
- * the theme explored, and the emotional arc traversed. No generic endings.
+ * See ARCH-01 in reports/tour_qa_report.md for context.
  *
  * =============================================================================
  */

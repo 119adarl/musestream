@@ -4,7 +4,16 @@
  * =============================================================================
  * USE HEARTBEAT HOOK - Tour heartbeat integration
  * =============================================================================
- * 
+ *
+ * @deprecated — LEGACY HOOK (superseded by use-pacing.ts)
+ *
+ * This hook is retained for backward compatibility but is NOT used
+ * in the live tour flow. Use usePacing() from src/hooks/use-pacing.ts
+ * instead, which wraps the canonical PacingAdaptationEngine and includes
+ * heartbeat milestone logic internally.
+ *
+ * See ARCH-02 in reports/tour_qa_report.md for context.
+ *
  * Provides periodic guide check-ins and adaptive adjustments.
  * No explicit controls - just a guide who's paying attention.
  */

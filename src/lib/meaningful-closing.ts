@@ -1,7 +1,19 @@
 /**
- * Meaningful Tour Closing System
- * Creates a reflective, personal ending that connects art to life
- * Avoids generic summaries - instead offers genuine reflection
+ * =============================================================================
+ * MEANINGFUL CLOSING — DEPRECATED
+ * =============================================================================
+ *
+ * @deprecated — The canonical closing system is src/lib/tour-closing-dispatcher.ts,
+ * which unifies all four closing modules and adds runtime personalization.
+ *
+ * This module is retained for backward compatibility (the TourClosing UI
+ * component still imports from it). New code should use
+ * generateUnifiedClosing() from tour-closing-dispatcher.ts instead.
+ *
+ * See ARCH-01 in reports/tour_qa_report.md for context.
+ *
+ * Original purpose: Creates a reflective, personal ending that connects
+ * art to life. Avoids generic summaries — offers genuine reflection.
  */
 
 import type { Language } from "./i18n/languages";

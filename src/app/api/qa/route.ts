@@ -63,26 +63,66 @@ interface QAResponse {
 }
 
 /**
- * Generate conversational return phrases (multilingual)
+ * Generate conversational return phrases (multilingual).
+ *
+ * Rules:
+ *   - Sound like a person resuming a conversation, not a robot.
+ *   - Never hype. Never apologize for the interruption.
+ *   - When we have the stop title, reference it to ground the return.
  */
 const RETURN_PHRASES: Record<string, string[]> = {
   en: [
-    "As I was saying...",
-    "Let me continue...",
-    "Back to what we were looking at...",
-    "Where were we? Right...",
+    "Now, where were we.",
+    "Right — back to what we were looking at.",
+    "Anyway. Let's keep going.",
+    "Okay, back to the piece.",
   ],
   es: [
-    "Como decía...",
-    "Déjame continuar...",
-    "Volvamos a lo que estábamos viendo...",
-    "¿Dónde estábamos? Ah sí...",
+    "Bueno, ¿dónde estábamos?",
+    "Bien — volvamos a lo que estábamos viendo.",
+    "En fin. Sigamos.",
+    "Bueno, de vuelta a la pieza.",
+  ],
+  he: [
+    "אז, איפה היינו.",
+    "נכון — חזרה למה שהסתכלנו עליו.",
+    "בכל מקרה. נמשיך.",
+    "אוקיי, חזרה ליצירה.",
   ],
 };
 
 /**
- * Generate contextual answer based on question and current tour context
- * In production, this would use an LLM with the museum data as context
+ * Return phrases that reference the specific stop title.
+ * Used when currentStopTitle is available to make the transition grounded.
+ */
+const RETURN_PHRASES_WITH_TITLE: Record<string, ((title: string) => string)[]> = {
+  en: [
+    (t) => `Back to "${t}".`,
+    (t) => `Right — we were looking at "${t}".`,
+    (t) => `So, "${t}". Where were we.`,
+  ],
+  es: [
+    (t) => `De vuelta a "${t}".`,
+    (t) => `Bien — estábamos viendo "${t}".`,
+    (t) => `Entonces, "${t}". ¿Dónde estábamos?`,
+  ],
+  he: [
+    (t) => `חזרה ל"${t}".`,
+    (t) => `נכון — הסתכלנו על "${t}".`,
+    (t) => `אז, "${t}". איפה היינו.`,
+  ],
+};
+
+/**
+ * Generate contextual answer based on question and current tour context.
+ *
+ * This is the FALLBACK generator used when we have no grounded object data
+ * from the database.  It must:
+ *   - Never produce generic filler ("Every artwork has a story behind it.")
+ *   - Cite provenance tier attributively, never impersonate museum staff.
+ *   - Use uncertainty handling when data is thin, directing the visitor to
+ *     the museum label, staff, or website rather than inventing facts.
+ *   - Support en / es / he.
  */
 function generateAnswer(
   question: string,
@@ -90,38 +130,43 @@ function generateAnswer(
   currentStop: VisitPlanStop | null,
   visitPlan: VisitPlan | null,
   conversationHistory: Array<{ role: "user" | "assistant"; content: string }> = [],
-  language: "en" | "es" = "en"
+  language: "en" | "es" | "he" = "en"
 ): string {
   const lowerQuestion = question.toLowerCase();
   
-  // Check if this is a follow-up question
-  const isFollowUp = conversationHistory.length > 0;
-  
-  // Get museum context
+  // Museum context
   const museum = getSyncedMuseum(museumId);
-  const museumName = museum?.name || visitPlan?.museumName || "this museum";
+  const museumName = museum?.name || visitPlan?.museumName || (
+    language === "es" ? "este museo" : language === "he" ? "המוזיאון הזה" : "this museum"
+  );
   
-  // Determine provenance for authoritative phrasing
+  // Provenance + confidence
   const provenance = currentStop?.provenanceInfo?.provenance || "web-sourced";
   const confidence = currentStop?.provenanceInfo?.confidence || 0.5;
   
-  // Check if question asks for specific details
+  // Specific-detail analysis
   const specificQuestion = asksForSpecifics(question, language);
   
-  // Check if we should use uncertainty handling
-  const hasSpecificDetails = currentStop?.title && currentStop?.contextSpoken;
+  // Uncertainty gate
+  const contextText = currentStop?.contextSpoken || currentStop?.shortSpokenText || "";
+  const hasUsefulContext = contextText.length > 40; // more than a stub
   const useUncertainty = shouldUseUncertaintyHandling(
     confidence,
     provenance,
-    !hasSpecificDetails || specificQuestion.asksForSpecifics
+    !hasUsefulContext || specificQuestion.asksForSpecifics
   );
   
-  // Add authoritative phrase if appropriate (probabilistic, but not if using uncertainty)
+  // Provenance-attributive phrase (never impersonating)
   const { getAuthoritativePhrase, shouldAddAuthoritativePhrase } = require("@/lib/credibility");
   const shouldAddAuth = !useUncertainty && shouldAddAuthoritativePhrase(provenance);
   const authPhrase = shouldAddAuth ? getAuthoritativePhrase(provenance, language) : "";
+
+  // Helper: build a useful-next-steps string
+  const nextStepsHint = buildNextStepsHint(museumName, museum?.website, language);
   
-  // Handle uncertainty if needed
+  // ────────────────────────────────────────────────────────────────
+  //  UNCERTAINTY PATH: express what we don't know, give next steps
+  // ────────────────────────────────────────────────────────────────
   if (useUncertainty) {
     const generalContext = generateGeneralContextForType(
       specificQuestion.type,
@@ -134,147 +179,216 @@ function generateAnswer(
       confidence,
       provenance,
       museumName,
-      false, // TODO: Check if there are related objects in the same section
+      false,
       language
     );
     
     return formatUncertaintyResponse(uncertaintyResponse, generalContext, language);
   }
 
-  // Common question patterns and responses
-  if (lowerQuestion.includes("what does that mean") || lowerQuestion.includes("qué significa")) {
-    if (currentStop) {
-      const baseAnswer = language === "es"
-        ? `"${currentStop.title}" se refiere a ${currentStop.contextSpoken || currentStop.shortSpokenText}. Es una pieza importante en la colección de ${museumName}.`
-        : `"${currentStop.title}" refers to ${currentStop.contextSpoken || currentStop.shortSpokenText}. It's an important piece in ${museumName}'s collection.`;
-      return authPhrase ? `${authPhrase} ${baseAnswer}` : baseAnswer;
+  // ────────────────────────────────────────────────────────────────
+  //  QUESTION-TYPE ROUTING
+  //  Each branch uses whatever real data we have and avoids filler.
+  // ────────────────────────────────────────────────────────────────
+
+  // ── "What does that mean?" ──
+  if (/what does.*mean|qué significa|מה (זה|זאת) אומר/i.test(lowerQuestion)) {
+    if (currentStop && hasUsefulContext) {
+      return prefixAuth(authPhrase, i18nAnswer(language, {
+        en: `"${currentStop.title}" — ${contextText}`,
+        es: `"${currentStop.title}" — ${contextText}`,
+        he: `"${currentStop.title}" — ${contextText}`,
+      }));
     }
-    return language === "es"
-      ? "Me refiero a la pieza que estamos viendo ahora. ¿Hay algo específico que te gustaría saber más?"
-      : "I'm referring to the piece we're looking at now. Is there something specific you'd like to know more about?";
+    return i18nAnswer(language, {
+      en: `I don't have detailed background on this piece right now. ${nextStepsHint}`,
+      es: `No tengo información detallada sobre esta pieza ahora mismo. ${nextStepsHint}`,
+      he: `אין לי מידע מפורט על היצירה הזו כרגע. ${nextStepsHint}`,
+    });
   }
   
-  if (lowerQuestion.includes("who") || lowerQuestion.includes("quién")) {
-    if (currentStop?.title) {
-      // Check if we have specific artist information
-      const hasArtistInfo = currentStop.contextSpoken?.includes("by") || currentStop.contextSpoken?.includes("de");
-      
-      if (!hasArtistInfo && useUncertainty) {
-        const uncertaintyResponse = generateUncertaintyResponse(
-          question,
-          confidence,
-          provenance,
-          museumName,
-          false,
-          language
-        );
-        const generalContext = generateGeneralContextForType("name", currentStop.title, language);
-        return formatUncertaintyResponse(uncertaintyResponse, generalContext, language);
+  // ── "Who made/created this?" ──
+  if (/who|quién|מי (?:יצר|צייר|עשה)/i.test(lowerQuestion)) {
+    if (currentStop?.title && hasUsefulContext) {
+      // Extract artist info from context if present
+      const artistMatch = contextText.match(/\bby\s+([A-Z][^\.,]+)/i)
+        || contextText.match(/\bde\s+([A-Z][^\.,]+)/i);
+      if (artistMatch) {
+        return prefixAuth(authPhrase, i18nAnswer(language, {
+          en: `"${currentStop.title}" is by ${artistMatch[1].trim()}.`,
+          es: `"${currentStop.title}" es de ${artistMatch[1].trim()}.`,
+          he: `"${currentStop.title}" נוצרה על ידי ${artistMatch[1].trim()}.`,
+        }));
       }
-      
-      return language === "es"
-        ? `Esta pieza, "${currentStop.title}", ${currentStop.contextSpoken || "es parte de la colección permanente."}`
-        : `This piece, "${currentStop.title}", ${currentStop.contextSpoken || "is part of the permanent collection."}`;
+      // Have context but no artist name in it
+      return i18nAnswer(language, {
+        en: `The artist behind "${currentStop.title}" isn't in the information I have. The label next to the piece, or the museum's website, should have that. ${nextStepsHint}`,
+        es: `El artista detrás de "${currentStop.title}" no está en la información que tengo. La etiqueta junto a la pieza o el sitio web del museo deberían tenerlo. ${nextStepsHint}`,
+        he: `האמן מאחורי "${currentStop.title}" לא נמצא במידע שיש לי. התווית ליד היצירה, או אתר המוזיאון, אמורים לכלול את זה. ${nextStepsHint}`,
+      });
     }
+    return i18nAnswer(language, {
+      en: `I don't have the artist information right now. ${nextStepsHint}`,
+      es: `No tengo la información del artista ahora mismo. ${nextStepsHint}`,
+      he: `אין לי את פרטי האמן כרגע. ${nextStepsHint}`,
+    });
   }
   
-  if (lowerQuestion.includes("when") || lowerQuestion.includes("cuándo")) {
-    if (currentStop?.title) {
-      // Check if we have specific date information
-      const hasDateInfo = currentStop.contextSpoken?.match(/\d{4}/) || currentStop.contextSpoken?.includes("century");
-      
-      if (!hasDateInfo && useUncertainty) {
-        const uncertaintyResponse = generateUncertaintyResponse(
-          question,
-          confidence,
-          provenance,
-          museumName,
-          false,
-          language
-        );
-        const generalContext = generateGeneralContextForType("date", currentStop.title, language);
-        return formatUncertaintyResponse(uncertaintyResponse, generalContext, language);
+  // ── "When was this made?" ──
+  if (/when|cuándo|מתי|באיזו שנה/i.test(lowerQuestion)) {
+    if (currentStop?.title && hasUsefulContext) {
+      const dateMatch = contextText.match(/\b(\d{4})\b/)
+        || contextText.match(/\b(\d+(?:st|nd|rd|th)?\s*century)\b/i)
+        || contextText.match(/\b(siglo\s+[XVILCM]+)\b/i);
+      if (dateMatch) {
+        return prefixAuth(authPhrase, i18nAnswer(language, {
+          en: `"${currentStop.title}" dates to ${dateMatch[1]}.`,
+          es: `"${currentStop.title}" data de ${dateMatch[1]}.`,
+          he: `"${currentStop.title}" מתוארכת ל-${dateMatch[1]}.`,
+        }));
       }
-      
-      return language === "es"
-        ? `"${currentStop.title}" ${currentStop.contextSpoken || "fue creado en un período histórico significativo."}`
-        : `"${currentStop.title}" ${currentStop.contextSpoken || "was created during a significant historical period."}`;
+      return i18nAnswer(language, {
+        en: `I don't have a specific date for "${currentStop.title}". The museum label should have the year — or check the museum's online catalog. ${nextStepsHint}`,
+        es: `No tengo una fecha específica para "${currentStop.title}". La etiqueta del museo debería tener el año. ${nextStepsHint}`,
+        he: `אין לי תאריך ספציפי ל"${currentStop.title}". התווית במוזיאון אמורה לכלול את השנה. ${nextStepsHint}`,
+      });
     }
+    return i18nAnswer(language, {
+      en: `I don't have dating information for this piece right now. ${nextStepsHint}`,
+      es: `No tengo información sobre la fecha de esta pieza ahora mismo. ${nextStepsHint}`,
+      he: `אין לי מידע על תאריך היצירה הזו כרגע. ${nextStepsHint}`,
+    });
   }
   
-  if (lowerQuestion.includes("why") || lowerQuestion.includes("por qué")) {
-    if (useUncertainty && !currentStop?.contextSpoken) {
-      const uncertaintyResponse = generateUncertaintyResponse(
-        question,
-        confidence,
-        provenance,
-        museumName,
-        false,
-        language
-      );
-      const generalContext = generateGeneralContextForType("meaning", currentStop?.title || "", language);
-      return formatUncertaintyResponse(uncertaintyResponse, generalContext, language);
+  // ── "Why is this important / what does it mean?" ──
+  if (/why|por qué|למה|מדוע/i.test(lowerQuestion)) {
+    if (hasUsefulContext) {
+      return prefixAuth(authPhrase, contextText);
     }
-    
-    return language === "es"
-      ? `Es una excelente pregunta. ${currentStop?.contextSpoken || "Esta pieza es importante porque representa un momento clave en la historia del arte."}`
-      : `That's a great question. ${currentStop?.contextSpoken || "This piece is important because it represents a key moment in art history."}`;
+    return i18nAnswer(language, {
+      en: `I don't have enough context to explain why right now. ${nextStepsHint}`,
+      es: `No tengo suficiente contexto para explicar por qué ahora mismo. ${nextStepsHint}`,
+      he: `אין לי מספיק הקשר כדי להסביר למה כרגע. ${nextStepsHint}`,
+    });
   }
   
-  if (lowerQuestion.includes("tell me more") || lowerQuestion.includes("cuéntame más") || lowerQuestion.includes("go deeper") || lowerQuestion.includes("más profundo")) {
+  // ── "Tell me more / go deeper" ──
+  if (/tell me more|cuéntame más|go deeper|más profundo|ספר לי עוד|העמק/i.test(lowerQuestion)) {
     if (currentStop?.contextSpoken) {
       const deeperExplanation = createDeeperExplanation(
         currentStop.contextSpoken,
         currentStop.title,
-        undefined, // Artist info not always available
+        undefined,
         language
       );
       return deeperExplanation;
     }
-    return language === "es"
-      ? "Hay mucho más que explorar aquí. ¿Qué te interesa más?"
-      : "There's so much more to explore here. What interests you most?";
+    return i18nAnswer(language, {
+      en: `I've shared what I have on this piece. For more depth, the museum label or a gallery attendant can fill in the gaps.`,
+      es: `He compartido lo que tengo sobre esta pieza. Para más profundidad, la etiqueta del museo o un asistente de galería pueden complementar.`,
+      he: `שיתפתי את מה שיש לי על היצירה הזו. לעומק נוסף, התווית במוזיאון או מדריך בגלריה יכולים להשלים.`,
+    });
   }
   
-  if (lowerQuestion.includes("simpler") || lowerQuestion.includes("más simple") || lowerQuestion.includes("explica más simple")) {
+  // ── "Explain it simpler" ──
+  if (/simpler|más simple|explica más simple|יותר פשוט|הסבר בפשטות/i.test(lowerQuestion)) {
     if (currentStop?.contextSpoken) {
-      const simplerExplanation = createSimplerExplanation(currentStop.contextSpoken, language);
-      return simplerExplanation;
+      return createSimplerExplanation(currentStop.contextSpoken, language);
     }
-    return language === "es"
-      ? "En términos simples, esta pieza es importante en la historia del arte."
-      : "In simple terms, this piece is important in art history.";
+    return i18nAnswer(language, {
+      en: `I don't have enough detail to simplify right now. Try asking about something specific you see.`,
+      es: `No tengo suficiente detalle para simplificar ahora mismo. Intenta preguntar sobre algo específico que veas.`,
+      he: `אין לי מספיק פרטים כדי לפשט כרגע. נסה לשאול על משהו ספציפי שאתה רואה.`,
+    });
   }
   
-  if (lowerQuestion.includes("recap") || lowerQuestion.includes("resumen") || lowerQuestion.includes("resumir")) {
+  // ── "Recap" ──
+  if (/recap|resumen|resumir|סיכום|תסכם/i.test(lowerQuestion)) {
     if (currentStop?.contextSpoken) {
       const mainIdea = currentStop.contextSpoken.split(".")[0] || currentStop.contextSpoken;
-      return language === "es"
-        ? `Para resumir: ${mainIdea}`
-        : `To recap: ${mainIdea}`;
+      return i18nAnswer(language, {
+        en: `In short: ${mainIdea}.`,
+        es: `En resumen: ${mainIdea}.`,
+        he: `בקיצור: ${mainIdea}.`,
+      });
     }
-    return language === "es"
-      ? "No hay mucho que resumir en este momento. ¿Hay algo específico que te gustaría que repasara?"
-      : "There's not much to recap right now. Is there something specific you'd like me to go over?";
+    return i18nAnswer(language, {
+      en: `There isn't much to recap yet. What specifically caught your eye?`,
+      es: `No hay mucho que resumir todavía. ¿Qué llamó tu atención específicamente?`,
+      he: `אין הרבה מה לסכם עדיין. מה ספציפית תפס את תשומת לבך?`,
+    });
   }
   
-  // Default contextual response
-  if (currentStop) {
-    const baseAnswer = language === "es"
-      ? `Sobre "${currentStop.title}"... ${currentStop.contextSpoken || currentStop.shortSpokenText}. ¿Hay algo más específico que te gustaría saber?`
-      : `About "${currentStop.title}"... ${currentStop.contextSpoken || currentStop.shortSpokenText}. Is there something more specific you'd like to know?`;
-    return authPhrase ? `${authPhrase} ${baseAnswer}` : baseAnswer;
+  // ── DEFAULT: contextual response using whatever we have ──
+  if (currentStop && hasUsefulContext) {
+    return prefixAuth(authPhrase, i18nAnswer(language, {
+      en: `About "${currentStop.title}" — ${contextText}`,
+      es: `Sobre "${currentStop.title}" — ${contextText}`,
+      he: `על "${currentStop.title}" — ${contextText}`,
+    }));
   }
   
-  return language === "es"
-    ? "Estoy aquí para ayudarte. ¿Qué te gustaría saber sobre la colección?"
-    : "I'm here to help. What would you like to know about the collection?";
+  if (currentStop?.title) {
+    // We have a title but no real context — be honest
+    return i18nAnswer(language, {
+      en: `I don't have detailed information on "${currentStop.title}" right now. ${nextStepsHint}`,
+      es: `No tengo información detallada sobre "${currentStop.title}" ahora mismo. ${nextStepsHint}`,
+      he: `אין לי מידע מפורט על "${currentStop.title}" כרגע. ${nextStepsHint}`,
+    });
+  }
+  
+  // No stop at all
+  return i18nAnswer(language, {
+    en: `I'm not sure which piece you're asking about. Could you tell me what you're looking at?`,
+    es: `No estoy seguro de qué pieza estás preguntando. ¿Puedes decirme qué estás viendo?`,
+    he: `אני לא בטוח על איזו יצירה אתה שואל. אפשר לספר לי על מה אתה מסתכל?`,
+  });
+}
+
+// ── Utility helpers for generateAnswer ──
+
+/** Pick the correct language string. */
+function i18nAnswer(
+  language: string,
+  texts: Record<"en" | "es" | "he", string>,
+): string {
+  return texts[language as "en" | "es" | "he"] || texts.en;
+}
+
+/** Prefix an authoritative-source phrase when available. */
+function prefixAuth(authPhrase: string, answer: string): string {
+  return authPhrase ? `${authPhrase} ${answer}` : answer;
+}
+
+/** Build a "useful next steps" string pointing to label/staff/website. */
+function buildNextStepsHint(museumName: string, website?: string, language: string = "en"): string {
+  if (language === "es") {
+    return website
+      ? `Puedes consultar la etiqueta junto a la pieza, preguntar al personal, o visitar ${website}.`
+      : `Puedes consultar la etiqueta junto a la pieza o preguntar al personal de ${museumName}.`;
+  }
+  if (language === "he") {
+    return website
+      ? `אפשר לבדוק את התווית ליד היצירה, לשאול את הצוות, או לבקר ב-${website}.`
+      : `אפשר לבדוק את התווית ליד היצירה או לשאול את צוות ${museumName}.`;
+  }
+  return website
+    ? `Check the label next to the piece, ask a staff member, or visit ${website}.`
+    : `Check the label next to the piece, or ask a staff member at ${museumName}.`;
 }
 
 /**
- * Get return phrase for smooth transition back to tour
+ * Get return phrase for smooth transition back to tour.
+ * When stopTitle is provided, ~50 % of the time we use a title-grounded phrase.
  */
-function getReturnPhrase(language: "en" | "es" = "en"): string {
+function getReturnPhrase(language: string = "en", stopTitle?: string): string {
+  // Optionally use a title-grounded variant
+  if (stopTitle && Math.random() < 0.5) {
+    const pool = RETURN_PHRASES_WITH_TITLE[language] || RETURN_PHRASES_WITH_TITLE.en;
+    const fn = pool[Math.floor(Math.random() * pool.length)];
+    return fn(stopTitle);
+  }
+
   const phrases = RETURN_PHRASES[language] || RETURN_PHRASES.en;
   return phrases[Math.floor(Math.random() * phrases.length)];
 }
@@ -411,15 +525,17 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
               confidence: dbStop.provenanceConfidence,
               note: dbStop.provenanceNote || undefined,
             },
+            // Build narrative from actual data — never use generic filler.
+            // If we have no data, leave fields empty rather than inventing content.
             narrative: {
-              whyThisStopMatters: dbStop.shortSpokenText || "This piece is significant.",
-              whatToNotice: "Take a moment to observe the details.",
-              humanStory: "Every artwork has a story behind it.",
-              emotionalHook: "Consider how this makes you feel.",
+              whyThisStopMatters: dbStop.shortSpokenText || "",
+              whatToNotice: "",    // populated by grounded-qa when real visualDetails exist
+              humanStory: "",     // populated by grounded-qa when real description exists
+              emotionalHook: "",  // not synthesized without real content
               spokenNarration: dbStop.shortSpokenText || "",
               emotionalTone: {
                 primaryTone: "curiosity",
-                expressionPhrase: "Let me share something fascinating with you...",
+                expressionPhrase: "",
               },
             },
           };
@@ -676,11 +792,13 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
 
 /**
  * GET /api/qa/return-phrase
- * Get a random return phrase for smooth tour continuation
+ * Get a random return phrase for smooth tour continuation.
+ * Optional query params: language (en|es|he), stopTitle (grounds the phrase).
  */
 export async function GET(request: NextRequest): Promise<NextResponse<{ phrase: string }>> {
-  const language = (request.nextUrl.searchParams.get("language") || "en") as "en" | "es";
-  const phrase = getReturnPhrase(language);
+  const language = request.nextUrl.searchParams.get("language") || "en";
+  const stopTitle = request.nextUrl.searchParams.get("stopTitle") || undefined;
+  const phrase = getReturnPhrase(language, stopTitle);
   
   return NextResponse.json({ phrase });
 }

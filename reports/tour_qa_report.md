@@ -8,14 +8,14 @@
 
 | Status | Count |
 |--------|-------|
-| ✅ Pass | 37 |
+| ✅ Pass | 41 |
 | ⚠️ Warning | 0 |
 | ❌ Fail | 0 |
 | 🔧 Auto-fixed | 0 |
-| 📋 Review needed | 5 |
+| 📋 Review needed | 1 |
 | **Total** | **42** |
 
-> **5 architectural concern(s) need human review.**
+> **1 architectural concern(s) need human review.** (ARCH-01 resolved 2026-02-10, ARCH-02 resolved 2026-02-10, ARCH-04/05 resolved 2026-02-10)
 
 ---
 
@@ -247,19 +247,35 @@
 
 ## 5. Architectural Concerns (Review Required)
 
-### 📋 ARCH-01: 4 overlapping tour closing systems
+### ✅ ARCH-01: 4 overlapping tour closing systems — RESOLVED
 
-- **File:** `src/lib/`
-- **Severity:** REVIEW
-- **Details:** Found: journey-closing.ts, meaningful-closing.ts, tour-ending.ts, reflective-conclusion.ts. These have overlapping functionality. Visitors may receive inconsistent endings depending on which code path is used.
-- **Suggestion:** Options: (1) Consolidate into reflective-conclusion.ts as the single source. (2) Deprecate older systems with re-exports. (3) Create a dispatcher that picks the best system based on tour mode.
+- **File:** `src/lib/tour-closing-dispatcher.ts` (canonical), `src/lib/reflective-conclusion.ts`, `src/lib/journey-closing.ts`, `src/lib/meaningful-closing.ts`, `src/lib/tour-ending.ts`
+- **Severity:** PASS (was REVIEW)
+- **Resolution:** All four closing systems now route through a single canonical dispatcher:
+  1. **`tour-closing-dispatcher.ts`** — The canonical `generateUnifiedClosing()` function. Produces a consistent `UnifiedClosing` shape with: reflective conclusion, personalized moment, human connection, after-you-leave, wander suggestion, and guide signature.
+  2. **`reflective-conclusion.ts`** — Primary content generator. Used internally by the dispatcher for arc-aware, stop-referencing text. Still used at generation time by `tour-scriptwriter.ts`.
+  3. **`journey-closing.ts`** — Deprecated for runtime use. Still used at generation time by `narrative-first-builder.ts` for the last stop's transition text.
+  4. **`meaningful-closing.ts`** — Deprecated. `TourClosing` UI component now uses the unified dispatcher instead.
+  5. **`tour-ending.ts`** — Deprecated and unused (dead code, no imports found).
+  6. **Visit page** (`src/app/visit/page.tsx`) `handleFinishTour` now uses `generateUnifiedClosing()` with runtime personalization from the pacing engine (lingered stops, loved stops, engagement profile, question count, duration).
+  7. **`TourClosing` component** (`src/components/tour-closing.tsx`) now uses the unified dispatcher, converting legacy `TourJourney` into `ClosingContext`.
+  8. **Personalization**: Closings reference actual stops (first/climax/last), acknowledge lingered/loved stops, adapt to engagement profile (curious, contemplative, hurried), and respect credibility rules (no museum-endorsement language).
+  9. **77 regression tests** validate all output fields, personalization, language support (en/es/he), credibility compliance, and structural consistency.
+- **Date resolved:** 2026-02-10
 
-### 📋 ARCH-02: 4 overlapping pacing/adaptation systems
+### ✅ ARCH-02: 4 overlapping pacing/adaptation systems — RESOLVED
 
-- **File:** `src/lib/`
-- **Severity:** REVIEW
-- **Details:** Found: pacing-engine.ts, adaptive-pacing.ts, tour-heartbeat.ts, feedback-engine.ts. The new PacingAdaptationEngine was designed to unify these, but the legacy systems still exist and may be called independently.
-- **Suggestion:** Options: (1) Migrate all callers to pacing-engine.ts and deprecate others. (2) Have legacy systems delegate to PacingAdaptationEngine internally. (3) Document which system is authoritative and remove others.
+- **File:** `src/lib/pacing-engine.ts` (canonical), `src/lib/adaptive-pacing.ts`, `src/lib/tour-heartbeat.ts`, `src/lib/feedback-engine.ts`
+- **Severity:** PASS (was REVIEW)
+- **Resolution:** All four systems now route through a single source of truth:
+  1. **`pacing-engine.ts`** — The canonical `PacingAdaptationEngine`. All signal ingestion, heartbeat milestones, feedback tracking, and pacing output live here.
+  2. **`adaptive-pacing.ts`** — Deprecated delegation wrapper. All exported functions (`recordStopVisit`, `recordQuestion`, etc.) internally create and use `PacingAdaptationEngine` instances.
+  3. **`tour-heartbeat.ts`** — Deprecated delegation wrapper. `TourHeartbeat` class wraps `PacingAdaptationEngine` and converts outputs to legacy `HeartbeatSignal` format.
+  4. **`feedback-engine.ts`** — Deprecated delegation wrapper. `createFeedbackEngine()` returns a `FeedbackEngine` that delegates all operations to `PacingAdaptationEngine`.
+  5. **Visit page** (`src/app/visit/page.tsx`) uses `usePacing()` hook exclusively. Engine's `voicePacing` output is synced to `useTour`'s TTS pipeline via `setTourPacing`. Depth level syncs via `getDepthHint`.
+  6. **Legacy hooks** (`use-heartbeat.ts`, `use-feedback.ts`, `use-adaptive-pacing.ts`, `use-pacing-adaptation.ts`) are all marked `@deprecated` and are not imported by any live code.
+  7. **98 regression tests** (36 engine + 62 unified) verify no behavior regression.
+- **Date resolved:** 2026-02-10
 
 ### ✅ ARCH-03: Museum data providers: multiple
 
@@ -267,19 +283,36 @@
 - **Severity:** PASS
 - **Details:** Only the Art Institute of Chicago has a live data provider. All other museums rely on static data or the world-museums database (metadata only, no exhibit details).
 
-### 📋 ARCH-04: tour-content-generator.ts is very large (6388 lines)
+### ✅ ARCH-04: tour-content-generator.ts is very large (6388 lines) — RESOLVED
 
-- **File:** `src/lib/tour-content-generator.ts`
-- **Severity:** REVIEW
-- **Details:** This file may be difficult to maintain. Consider splitting by responsibility.
-- **Suggestion:** Options: (1) Extract gallery-title transforms into their own module. (2) Move spoken-content generation to spoken-script.ts. (3) Split by tour mode (highlights, deep, chill).
+- **File:** `src/lib/content/` (6 modules), barrel at `src/lib/tour-content-generator.ts`
+- **Severity:** PASS (was REVIEW)
+- **Resolution:** The 6,425-line monolith has been split into 6 cohesive modules under `src/lib/content/`:
+  1. **`content-types.ts`** (~860 lines) — All types, interfaces, constants, and policy documentation.
+  2. **`content-pacing.ts`** (~430 lines) — Tour pacing rules, phase determination, validation, and content adjustment.
+  3. **`content-closing.ts`** (~250 lines) — Tour closing generation and validation.
+  4. **`content-ssml.ts`** (~930 lines) — SSML utilities, narration creation, gallery narration policy enforcement.
+  5. **`content-narration.ts`** (~3,530 lines) — Object anchoring, narrative transitions, human stories, conflict detection, silence, meaning-first narration, emotional tone, and `generateRichTourContent()`.
+  6. **`content-quality.ts`** (~420 lines) — Tour quality checking, rejection reasons, and regeneration logic.
+  - **Barrel:** `src/lib/content/index.ts` aggregates all sub-modules. `src/lib/tour-content-generator.ts` re-exports from the barrel — all existing import paths continue to work unchanged.
+  - **74 unit tests** validate pacing phase determination, pacing config, gallery narration violation detection, gallery title transformation, SSML utilities, and barrel re-export integrity.
+- **Date resolved:** 2026-02-10
 
-### 📋 ARCH-05: tour-planner.ts is very large (3701 lines)
+### ✅ ARCH-05: tour-planner.ts is very large (3701 lines) — RESOLVED
 
-- **File:** `src/lib/tour-planner.ts`
-- **Severity:** REVIEW
-- **Details:** Stage 1 planner has grown significantly with narrative features.
-- **Suggestion:** Options: (1) Extract theme scoring into tour-themes.ts. (2) Move environment detection into its own module. (3) Extract walking commentary generation.
+- **File:** `src/lib/planner/` (7 modules), barrel at `src/lib/tour-planner.ts`
+- **Severity:** PASS (was REVIEW)
+- **Resolution:** The 10,818-line monolith has been split into 7 cohesive modules under `src/lib/planner/`:
+  1. **`planner-types.ts`** (~960 lines) — All types, interfaces, and constants (ExhibitData, PlannedStop, PlannedTour, etc.).
+  2. **`planner-themes.ts`** (~510 lines) — Theme library, reflective closing generators, personal takeaway templates, phase determination, and narrative role assignment.
+  3. **`planner-narrative.ts`** (~1,880 lines) — Story threads, guide asides, rhythm profiles, memory anchors, intentional silence, existential context, temporal modulation, implicit personalization, negative guidance, guide vulnerability, and visitor identity mirroring.
+  4. **`planner-structure.ts`** (~2,030 lines) — Post-visit continuity, three-act structure, guide memory references, inflection moments, cognitive load profiles, imagination prompts, temporal immediacy, guide confidence, and attention resets.
+  5. **`planner-enrichment.ts`** (~1,770 lines) — Unresolved threads, micro stories, contrast stops, hidden detail moments, guide presence, agency moments, emotional intent, sensory cues, curiosity setup, and vivid detail extraction.
+  6. **`planner-generation.ts`** (~1,690 lines) — Guide intuition/thinking generation, meaning layers, environment awareness/adjustment, curator insights, adaptive closing loops, interactive engagement prompts, and reflective check-ins.
+  7. **`planner-main.ts`** (~2,000 lines) — Theme scoring, climax context, dramatic reordering, walking commentary, orientation generation, tour modes, and the main `planTour()` function.
+  - **Barrel:** `src/lib/planner/index.ts` aggregates all sub-modules. `src/lib/tour-planner.ts` re-exports from the barrel — all existing import paths continue to work unchanged.
+  - All existing tests (175 across pacing engine, unified pacing, and closing dispatcher) pass with zero regressions.
+- **Date resolved:** 2026-02-10
 
 ### 📋 ARCH-06: Two parallel tour building systems
 

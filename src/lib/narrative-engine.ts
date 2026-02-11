@@ -264,9 +264,11 @@ export function generateNarrativeBeats(
   stopIndex: number,
   totalStops: number,
   previousBeats: NarrativeBeats | null,
+  /** All previously generated beats (for stronger anti-repetition) */
+  allPreviousBeats?: NarrativeBeats[],
 ): NarrativeBeats {
   // ── HOOK ───────────────────────────────────────────────────────────────
-  const hookType = pickHookType(phase, stopIndex, previousBeats);
+  const hookType = pickHookType(phase, stopIndex, previousBeats, allPreviousBeats);
   const hook = generateHook(hookType, exhibit, phase);
 
   // ── CONFLICT ───────────────────────────────────────────────────────────
@@ -298,16 +300,47 @@ function pickHookType(
   phase: NarrativePhase,
   stopIndex: number,
   prev: NarrativeBeats | null,
+  allPreviousBeats?: NarrativeBeats[],
 ): HookType {
   const types: HookType[] = ["question", "scene", "tension", "counter-intuitive", "human-moment"];
-  // Avoid repeating the same hook type as the previous stop
-  const avoid = prev?.hook.type;
-  const filtered = types.filter(t => t !== avoid);
-  // Bias by phase
-  if (phase === "orientation") return filtered.includes("scene") ? "scene" : filtered[0];
-  if (phase === "climax") return filtered.includes("tension") ? "tension" : filtered[0];
-  if (phase === "reflection") return filtered.includes("human-moment") ? "human-moment" : filtered[0];
-  return filtered[stopIndex % filtered.length];
+
+  // ── Anti-repetition: avoid recently used hook types ──────────────────
+  // Look at ALL previous hooks (not just the immediately previous one)
+  // to prevent patterns like A-B-A-B or over-use of any single type.
+  const recentTypes: HookType[] = [];
+  if (allPreviousBeats && allPreviousBeats.length > 0) {
+    // Consider the last 3 hooks for variety enforcement
+    const lookback = allPreviousBeats.slice(-3);
+    for (const b of lookback) {
+      recentTypes.push(b.hook.type);
+    }
+  } else if (prev) {
+    recentTypes.push(prev.hook.type);
+  }
+
+  // Count how many times each type was used recently
+  const recentCounts = new Map<HookType, number>();
+  for (const t of recentTypes) {
+    recentCounts.set(t, (recentCounts.get(t) || 0) + 1);
+  }
+
+  // Filter out types that were used in the last 2 consecutive stops
+  // or used 2+ times in the last 3 stops
+  const filtered = types.filter(t => {
+    // Never repeat the immediately previous hook type
+    if (recentTypes.length > 0 && recentTypes[recentTypes.length - 1] === t) return false;
+    // Don't use a type that appeared 2+ times in recent 3 stops
+    if ((recentCounts.get(t) || 0) >= 2) return false;
+    return true;
+  });
+
+  const pool = filtered.length > 0 ? filtered : types;
+
+  // Bias by phase (prefer certain types but pick from the available pool)
+  if (phase === "orientation") return pool.includes("scene") ? "scene" : pool[0];
+  if (phase === "climax") return pool.includes("tension") ? "tension" : pool[0];
+  if (phase === "reflection") return pool.includes("human-moment") ? "human-moment" : pool[0];
+  return pool[stopIndex % pool.length];
 }
 
 function generateHook(
@@ -432,18 +465,24 @@ function generateConnection(
   const explicitTemplates = [
     `You can see it here too — ${facet}.`,
     `This is about ${facet}. You'll see why in a second.`,
+    `Here's how this speaks to ${facet}.`,
+    `This is where ${facet} becomes real.`,
   ];
   const implicitTemplates = [
     `Here it comes down to ${facet}.`,
     `Different piece, but look — ${facet} again.`,
     `This one's about ${facet}. Quietly, but it's there.`,
     `See how this is also about ${facet}?`,
+    `There it is again — ${facet}.`,
+    `The thread continues: ${facet}.`,
   ];
   // Stops 0 and last: explicit. Middle stops: implicit.
   const isExplicit = stopIndex === 0 || stopIndex >= 4;
   const pool = isExplicit ? explicitTemplates : implicitTemplates;
+  // Use random selection instead of deterministic index to avoid same template
+  // at the same position across different tours
   return {
-    text: pool[stopIndex % pool.length],
+    text: pool[Math.floor(Math.random() * pool.length)],
     facet,
   };
 }

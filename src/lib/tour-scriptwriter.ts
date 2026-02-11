@@ -88,6 +88,7 @@ import {
   type GuideCharacter,
   getGuideSignatureEnding,
 } from "./tts/guide-characters";
+import { VariationTracker } from "./variation-engine";
 
 // =============================================================================
 // TYPES
@@ -1827,6 +1828,162 @@ function getRandomFromArray<T>(arr: T[]): T {
 }
 
 // =============================================================================
+// VARIATION-AWARE PHRASE SELECTORS
+// =============================================================================
+//
+// These functions wrap the original random-choice selectors and route
+// decisions through the VariationTracker to enforce diversity budgets.
+// The original functions are preserved for backward compatibility.
+// =============================================================================
+
+/**
+ * Choose hook type using the variation tracker to avoid repeating
+ * the same type or scaffold across consecutive stops.
+ */
+function chooseHookTypeWithTracker(
+  stop: PlannedStop,
+  tracker: VariationTracker,
+  stopIndex: number,
+): keyof typeof STORY_HOOK_TEMPLATES.en {
+  const allTypes: (keyof typeof STORY_HOOK_TEMPLATES.en)[] = [
+    "timeTravel", "question", "tension", "sensory",
+    "humanMoment", "stakes", "twist",
+  ];
+  const phase = stop.phase;
+
+  // Build a phase-appropriate candidate set (same logic as chooseHookType)
+  let candidates: (keyof typeof STORY_HOOK_TEMPLATES.en)[];
+  switch (phase) {
+    case "orientation":
+      candidates = ["sensory", "question", "stakes", "humanMoment"];
+      break;
+    case "rising":
+      candidates = ["tension", "timeTravel", "twist", "question"];
+      break;
+    case "climax":
+      candidates = ["stakes", "humanMoment", "tension", "twist"];
+      break;
+    case "reflection":
+      candidates = ["question", "sensory", "twist", "humanMoment"];
+      break;
+    default:
+      candidates = allTypes;
+  }
+
+  // Use the tracker to pick a type that respects the budget
+  const chosen = tracker.pickHookType(candidates, stopIndex);
+  return (chosen as keyof typeof STORY_HOOK_TEMPLATES.en) || candidates[0];
+}
+
+/**
+ * Get a story hook using the variation tracker to avoid repeating
+ * the same scaffold pattern (e.g. "Imagine…", "Close your eyes…").
+ */
+function getStoryHookWithTracker(
+  type: keyof typeof STORY_HOOK_TEMPLATES.en,
+  language: Language,
+  tracker: VariationTracker,
+  stopIndex: number,
+  variables?: { year?: string; artist?: string; emotion?: string },
+): string {
+  const templates = STORY_HOOK_TEMPLATES[language]?.[type] || STORY_HOOK_TEMPLATES.en[type];
+
+  // Pick from pool, avoiding recently used scaffolds
+  const chosen = tracker.pickFromPool("hook-scaffold", templates, stopIndex);
+  let hook = chosen || templates[Math.floor(Math.random() * templates.length)];
+
+  // Replace variables
+  if (variables?.year)    hook = hook.replace("{year}", variables.year);
+  if (variables?.artist)  hook = hook.replace("{artist}", variables.artist);
+  if (variables?.emotion) hook = hook.replace("{emotion}", variables.emotion);
+
+  return hook;
+}
+
+/**
+ * Get a spatial phrase using the variation tracker.
+ */
+function getSpatialPhraseWithTracker(
+  type: "standWithMe" | "noticeThis" | "lookHere" | "comeCloser",
+  language: Language,
+  tracker: VariationTracker,
+  stopIndex: number,
+): string {
+  const phrases = SPATIAL_PHRASES[language]?.[type] || SPATIAL_PHRASES.en[type];
+  const chosen = tracker.pickFromPool("spatial", phrases, stopIndex);
+  tracker.record("spatial", chosen, stopIndex);
+  return chosen;
+}
+
+/**
+ * Pick a stop reflection using the variation tracker.
+ */
+function pickStopReflectionWithTracker(
+  phase: import("./tour-planner").NarrativePhase,
+  language: Language,
+  tracker: VariationTracker,
+  stopIndex: number,
+): string {
+  const pool = STOP_REFLECTIONS[language]?.[phase] || STOP_REFLECTIONS.en[phase];
+  const chosen = tracker.pickFromPool("reflection", pool, stopIndex);
+  tracker.record("reflection", chosen, stopIndex);
+  return chosen;
+}
+
+/**
+ * Generate an intuition phrase using the variation tracker.
+ */
+function generateIntuitionPhraseWithTracker(
+  stop: PlannedStop,
+  language: Language,
+  tracker: VariationTracker,
+  stopIndex: number,
+): string | undefined {
+  const intuition = stop.guideIntuition;
+  if (!intuition) return undefined;
+
+  const phrases = INTUITION_PHRASES[language] || INTUITION_PHRASES.en;
+
+  switch (intuition.intuitionType) {
+    case "linger": {
+      if (intuition.lingerSuggestion) {
+        tracker.record("intuition", intuition.lingerSuggestion, stopIndex);
+        return intuition.lingerSuggestion;
+      }
+      const chosen = tracker.pickFromPool("intuition", phrases.linger, stopIndex);
+      tracker.record("intuition", chosen, stopIndex);
+      return chosen;
+    }
+    case "optional": {
+      if (intuition.optionalDepth) {
+        tracker.record("intuition", intuition.optionalDepth, stopIndex);
+        return intuition.optionalDepth;
+      }
+      const chosen = tracker.pickFromPool("intuition", phrases.optional, stopIndex);
+      tracker.record("intuition", chosen, stopIndex);
+      return chosen;
+    }
+    case "skippable": {
+      if (Math.random() > 0.6) {
+        const chosen = tracker.pickFromPool("intuition", phrases.skippable, stopIndex);
+        tracker.record("intuition", chosen, stopIndex);
+        return chosen;
+      }
+      return undefined;
+    }
+    case "hidden-gem": {
+      const chosen = tracker.pickFromPool("intuition", phrases.hiddenGem, stopIndex);
+      tracker.record("intuition", chosen, stopIndex);
+      return chosen;
+    }
+    case "essential":
+      return undefined;
+    default:
+      return undefined;
+  }
+}
+
+// =============================================================================
 // GUIDE THINKING SECTION
 // =============================================================================
 
@@ -2043,7 +2200,13 @@ function generateDeclineSSML(declineText: string): { ssml: string; plainText: st
  * - First sentence must NOT contain object title or gallery number
  * - If validation fails, regenerate with different hook
  */
-function generateStopScript(stop: PlannedStop, language: Language, modeConfig: TourModeConfig): {
+function generateStopScript(
+  stop: PlannedStop,
+  language: Language,
+  modeConfig: TourModeConfig,
+  variationTracker?: VariationTracker,
+  stopIndex?: number,
+): {
   ssml: string;
   plainText: string;
   durationSec: number;
@@ -2051,6 +2214,7 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   deeperLayerSSML?: string;
   deeperLayerPlainText?: string;
 } {
+  const _stopIdx = stopIndex ?? 0;
   const exhibit = stop.exhibit;
   const title = exhibit.title;
   const artist = exhibit.artist;
@@ -2121,23 +2285,32 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   // SSML: dramatic pacing driven by the stop's emotional tone.
   // ══════════════════════════════════════════════════════════════════════════
   if (beats) {
+    // Record the hook in the variation tracker for cross-stop deduplication
+    if (variationTracker) {
+      variationTracker.recordHook(beats.hook.type, beats.hook.text, _stopIdx);
+    }
     acts.push(buildAct(
       beats.hook.text,
       emotionProsody(emphasis(enrichSSML(beats.hook.text), "strong"), tone) + phasePause(phase),
     ));
   } else {
     // FALLBACK: No narrative beats available — use template hooks.
-    // These are generic by design. Prefer sensory or humanMoment hooks
-    // (which invite observation) over timeTravel/tension hooks (which
-    // are atmospheric filler). A real guide would improvise from the
-    // piece itself, but without beats we at least direct the eye.
+    // Use the variation tracker to avoid repeating the same hook type
+    // or scaffold pattern across consecutive stops.
     console.warn(`[TourScriptwriter] No narrative beats for "${title}" — using fallback hook`);
-    const hookType = chooseHookType(stop);
+    const hookType = variationTracker
+      ? chooseHookTypeWithTracker(stop, variationTracker, _stopIdx)
+      : chooseHookType(stop);
     // Bias toward observation-grounded hook types when no beats exist
     const preferredType = (hookType === "timeTravel" || hookType === "tension")
       ? "sensory"
       : hookType;
-    const storyHook = getStoryHook(preferredType, language, { year: yearsAgo, artist });
+    const storyHook = variationTracker
+      ? getStoryHookWithTracker(preferredType, language, variationTracker, _stopIdx, { year: yearsAgo, artist })
+      : getStoryHook(preferredType, language, { year: yearsAgo, artist });
+    if (variationTracker) {
+      variationTracker.recordHook(preferredType, storyHook, _stopIdx);
+    }
     acts.push(buildAct(
       storyHook,
       emotionProsody(emphasis(enrichSSML(storyHook), "strong"), tone) + phasePause(phase),
@@ -2207,8 +2380,11 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   const vividDetailShort = shortenToMaxWords(stop.vividDetail, 15);
   // 50% spatial prefix, 50% direct delivery for variety
   const useSpatialPrefix = Math.random() > 0.5;
+  const spatialPhrase = variationTracker
+    ? getSpatialPhraseWithTracker("noticeThis", language, variationTracker, _stopIdx)
+    : getSpatialPhrase("noticeThis", language);
   const detailText = useSpatialPrefix
-    ? `${getSpatialPhrase("noticeThis", language)} ${vividDetailShort}.`
+    ? `${spatialPhrase} ${vividDetailShort}.`
     : `${vividDetailShort}.`;
 
   acts.push(buildAct(
@@ -2251,12 +2427,17 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   // ══════════════════════════════════════════════════════════════════════════
   if (modeConfig.includeReflectionAct && !isLightTreatment) {
     if (beats?.reflection) {
+      if (variationTracker) {
+        variationTracker.record("reflection", beats.reflection.text, _stopIdx);
+      }
       acts.push(buildAct(
         beats.reflection.text,
         contemplative(emphasis(enrichSSML(beats.reflection.text), "moderate")) + pause(1000),
       ));
     } else {
-      const reflection = pickStopReflection(phase, language);
+      const reflection = variationTracker
+        ? pickStopReflectionWithTracker(phase, language, variationTracker, _stopIdx)
+        : pickStopReflection(phase, language);
       acts.push(buildAct(
         reflection,
         contemplative(emphasis(enrichSSML(reflection), "moderate")) + pause(1000),
@@ -2306,7 +2487,9 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   }
 
   // Guide intuition (spoken naturally, not as options)
-  const intuitionPhrase = generateIntuitionPhrase(stop, language);
+  const intuitionPhrase = variationTracker
+    ? generateIntuitionPhraseWithTracker(stop, language, variationTracker, _stopIdx)
+    : generateIntuitionPhrase(stop, language);
   if (intuitionPhrase) {
     acts.push(buildAct(
       intuitionPhrase,
@@ -2333,6 +2516,9 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   // Transition to next stop
   if (stop.transitionToNext) {
     const transitionShort = shortenToMaxWords(stop.transitionToNext, 12);
+    if (variationTracker) {
+      variationTracker.record("transition", transitionShort, _stopIdx);
+    }
     acts.push(buildAct(
       transitionShort,
       breathPause() + lively(enrichSSML(transitionShort)),
@@ -2380,6 +2566,11 @@ function generateStopScript(stop: PlannedStop, language: Language, modeConfig: T
   const finalSSML = wrapSSML(acts.map(a => a.ssml).join(" "));
   const finalWordCount = finalPlainText.split(/\s+/).length;
   const finalDurationSec = Math.round((finalWordCount / 150) * 60);
+
+  // Record the full script for n-gram analysis
+  if (variationTracker) {
+    variationTracker.recordScript(finalPlainText);
+  }
 
   return {
     ssml: finalSSML,
@@ -3061,6 +3252,12 @@ export function writeScripts(
 
   // Set module-level language so enrichSSML() uses the correct locale
   _activeLanguage = language;
+
+  // ── Variation engine — tracks repetition across the entire tour ──────
+  // Creates a stateful tracker that enforces lexical diversity budgets.
+  // Passed to every stop-level generator so phrase selection avoids
+  // recently used scaffolds, hook types, transitions, etc.
+  const variationTracker = new VariationTracker(plannedTour.stops.length);
   
   console.log(`[TourScriptwriter] Writing scripts for ${plannedTour.stops.length} stops (mode=${plannedTour.tourMode})`);
 
@@ -3083,7 +3280,7 @@ export function writeScripts(
 
   // Generate stop scripts
   const scriptedStops: ScriptedStop[] = plannedTour.stops.map((stop, index) => {
-    const script = generateStopScript(stop, language, modeConfig);
+    const script = generateStopScript(stop, language, modeConfig, variationTracker, index);
     
     const layerInfo = script.spokenLayers.deeper 
       ? "all-layers" 
@@ -3179,7 +3376,16 @@ export function writeScripts(
       imaginationPromptPlainText,
     };
   });
-  
+
+  // ── Variation audit — log diversity metrics ─────────────────────────
+  const variationAudit = variationTracker.audit();
+  console.log(`[TourScriptwriter] Variation: score=${variationAudit.score}/100 (${variationAudit.passes ? "PASS" : "REVIEW"}) | ${variationTracker.summary()}`);
+  if (variationAudit.violations.length > 0) {
+    for (const v of variationAudit.violations.slice(0, 5)) {
+      console.warn(`[TourScriptwriter] Variation violation: ${v.category} "${v.value}" — ${v.reason}`);
+    }
+  }
+
   // Generate closing script
   const closing = generateClosingScript(plannedTour, modeConfig);
   console.log(`[TourScriptwriter] Closing: ${closing.plainText.split(/\s+/).length} words`);
