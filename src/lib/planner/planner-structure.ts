@@ -1616,6 +1616,8 @@ const VISUAL_PROMPT_TEMPLATES: { pattern: RegExp; prompts: string[] }[] = [
       "Let your eyes rest on the colour. Nothing else matters right now.",
       "Follow one brushstroke from edge to edge. That's all.",
       "Look at the lightest part of the painting. Stay there a second.",
+      "Find the thickest bit of paint. That's where the artist slowed down or changed their mind.",
+      "Look at the edges — where one colour meets another. That boundary is where technique lives.",
     ],
   },
   {
@@ -1625,15 +1627,19 @@ const VISUAL_PROMPT_TEMPLATES: { pattern: RegExp; prompts: string[] }[] = [
       "Follow the curve with your eyes. Don't think — just trace.",
       "Notice where the light hits first. Stay with that.",
       "Look at the surface from this angle. See how it catches light.",
+      "Walk around it if you can. The form changes from every angle — that's the point.",
+      "Find the smoothest part, then find the roughest. That contrast tells you about the sculptor's decisions.",
     ],
   },
   {
-    pattern: /photograph|photo|print|lithograph/i,
+    pattern: /photograph|photo|print|lithograph|woodblock|ink and colo/i,
     prompts: [
       "Look at the edges of the frame. What's almost out of view?",
       "Focus on the darkest area. Let your eyes adjust.",
       "Notice the grain. That's the texture of the moment.",
       "Just sit with the image. No reading, no labels. Just looking.",
+      "Trace the sharpest line you can find. Follow where it leads your eye.",
+      "Look at the negative space — what's empty. That emptiness is as designed as what's filled.",
     ],
   },
   {
@@ -1643,6 +1649,35 @@ const VISUAL_PROMPT_TEMPLATES: { pattern: RegExp; prompts: string[] }[] = [
       "Let your eyes follow the pattern without trying to decode it.",
       "Notice the colour changes in the weave. Just notice.",
       "Step close enough to see the individual threads. That's all.",
+      "Look at where the pattern repeats. Then look for where it breaks. That break is intentional.",
+      "See the density of the weave? Each inch represents hours of careful work.",
+    ],
+  },
+  {
+    pattern: /steel|iron|metal|armor|armour|gold|silver/i,
+    prompts: [
+      "Look at the reflections on the metal surface. They shift as you move.",
+      "Find the most detailed etching. Stay with it. Someone spent hours on just that small area.",
+      "Notice the joints — where one piece meets another. That's engineering as much as art.",
+      "See the gold against the steel? That contrast was designed to catch exactly this kind of light.",
+    ],
+  },
+  {
+    pattern: /ceramic|pottery|clay|terracotta|porcelain/i,
+    prompts: [
+      "Look at the glaze. See how it catches light differently in different spots? That's the kiln's signature.",
+      "Notice the shape. Someone turned this on a wheel or shaped it by hand. Look for the trace of that process.",
+      "Look at the thickness of the walls. Thinner means more skill — and more risk in the firing.",
+      "Find the lip or the rim. That's often where the maker's hand is most visible.",
+    ],
+  },
+  {
+    pattern: /sandstone|limestone|temple/i,
+    prompts: [
+      "Look at the grain of the stone. You're seeing compressed time — millions of years of sediment.",
+      "Notice where the edges have softened. Time has been at work here, and what you see now is a collaboration between the carver and the centuries.",
+      "Find the deepest carved line. That's where the tool pressed hardest — and where the maker's intention is most clear.",
+      "Look at the colour of the stone. It's not uniform — each block has its own character.",
     ],
   },
 ];

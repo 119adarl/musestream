@@ -20,6 +20,35 @@
 import type { Language } from "./i18n/languages";
 
 // =============================================================================
+// DETERMINISTIC SELECTION
+// =============================================================================
+
+/**
+ * Deterministic selection from an array based on a seed string.
+ * Uses a simple hash to produce consistent, reproducible results for the same
+ * question + object combination, avoiding randomness in answers.
+ */
+function deterministicChoice<T>(arr: T[], seed: string): T {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
+  }
+  return arr[Math.abs(hash) % arr.length];
+}
+
+/** Current seed for deterministic selection — set per question processing */
+let _currentSeed = "";
+
+function setAnswerSeed(question: string, objectTitle?: string): void {
+  _currentSeed = `${question}|${objectTitle || ""}`;
+}
+
+function pickTemplate<T>(arr: T[]): T {
+  if (arr.length === 1) return arr[0];
+  return deterministicChoice(arr, _currentSeed);
+}
+
+// =============================================================================
 // TYPES
 // =============================================================================
 
@@ -163,6 +192,8 @@ export type GroundedQuestionType =
   | "comparison"    // May need related objects
   | "deeper"        // Needs: rich object data
   | "practical"     // Needs: museum info
+  | "provenance"    // Needs: object.significance, object.description (provenance/authenticity)
+  | "controversial" // Sensitive questions — answer from data or redirect carefully
   | "beyond";       // Cannot be answered from sources
 
 /**
@@ -174,19 +205,37 @@ export function analyzeGroundingNeeds(question: string, language: Language): {
   canBeGrounded: boolean;
 } {
   const lowerQ = question.toLowerCase();
-  
-  // Artist questions
-  if (/who (made|created|painted|sculpted)|artist|by whom|quién (hizo|creó|pintó)|מי (יצר|צייר|עשה)/i.test(lowerQ)) {
+
+  // ─── Controversial / sensitive questions (test FIRST to catch edge cases) ───
+  // These need careful handling: answer from data if possible, redirect if not.
+  if (/\b(stolen|looted|repatriat|return.*(?:country|origin)|cultural appropriation|coloni|imperial|should.*(?:be|go) back|ethical|controversy|controversial|overrated|propaganda)\b/i.test(lowerQ)) {
+    return {
+      type: "controversial",
+      requiredData: ["object.description", "object.significance"],
+      canBeGrounded: true, // We can ground in the object's documented history
+    };
+  }
+
+  // ─── Provenance / authenticity questions ───
+  if (/\b(original|authentic|real|copy|replica|reproduc|restored|restorat|conserv|damaged|repaired|condition|where.*found|how.*(?:get|end up|arrive|come to)|provenance|ownership|acquired|donated)\b/i.test(lowerQ)) {
+    return {
+      type: "provenance",
+      requiredData: ["object.description", "object.significance"],
+      canBeGrounded: true, // Partially groundable from significance/description
+    };
+  }
+
+  // ─── Artist questions ───
+  if (/who (made|created|painted|sculpted|designed|built)|who.*the (artist|maker|creator|sculptor|painter)|artist'?s?\b|by whom|quién (hizo|creó|pintó)|מי (יצר|צייר|עשה)/i.test(lowerQ)) {
     return {
       type: "artist",
       requiredData: ["object.artist", "object.artistBio"],
       canBeGrounded: true,
     };
   }
-  
-  // Museum info questions — tested BEFORE date so "מתי סוגרים?" (when do
-  // they close) doesn't get captured by the date regex via "מתי".
-  if (/open|clos(?:e|ing)|hour|ticket|bathroom|cafe|exit|entrance|abre|cierra|hora|boleto|baño|café|salida|פתוח|סגור|סוגר|שעות|כרטיס/i.test(lowerQ)) {
+
+  // ─── Museum info questions — tested BEFORE date ───
+  if (/\b(open|clos(?:e|ing)|hour|ticket|bathroom|cafe|exit|entrance|gift shop|coat check)\b|abre|cierra|hora|boleto|baño|café|salida|פתוח|סגור|סוגר|שעות|כרטיס/i.test(lowerQ)) {
     return {
       type: "museum-info",
       requiredData: ["museum.openingHours", "museum.entranceInfo", "museum.address"],
@@ -194,70 +243,74 @@ export function analyzeGroundingNeeds(question: string, language: Language): {
     };
   }
 
-  // Date questions  
-  if (/when|what year|what century|how old|cuándo|qué año|qué siglo|מתי|באיזו שנה/i.test(lowerQ)) {
+  // ─── Date questions ───
+  if (/\b(when was|what year|what century|how old|what date|what era|what period)\b|cuándo|qué año|qué siglo|מתי|באיזו שנה/i.test(lowerQ)) {
     return {
       type: "date",
       requiredData: ["object.date", "object.period"],
       canBeGrounded: true,
     };
   }
-  
-  // Medium/material questions
-  if (/what.*(made of|material)|medium|paint|canvas|marble|qué.*(hecho de|material)|medio|מה.*(עשוי|חומר)/i.test(lowerQ)) {
+
+  // ─── Medium / material / technique questions ───
+  if (/\b(made of|material|medium|technique|method|process|how.*(?:made|creat|paint|built|carved|printed))\b|what kind of|what type of|how big|dimension|size|how tall|how large|qué.*(hecho de|material)|medio|מה.*(עשוי|חומר)/i.test(lowerQ)) {
     return {
       type: "medium",
       requiredData: ["object.medium", "object.dimensions"],
       canBeGrounded: true,
     };
   }
-  
-  // Meaning/significance questions
-  if (/what does.*mean|why.*important|significance|symbolize|qué significa|por qué.*importante|מה זה אומר|למה.*חשוב/i.test(lowerQ)) {
+
+  // ─── Meaning / significance / "why" questions ───
+  // Expanded to catch broad why-questions that can be answered from significance/description
+  if (/\b(what does.*mean|why.*(?:important|famous|matter|significant|special|considered|smile|mysterious|stiff|decorative|standing|look like|wave|pose|moved|chosen))\b|significance|symbolize/i.test(lowerQ) ||
+      /\bwhy\b.*\?/i.test(question) ||  // Any "why...?" question
+      /por qué|qué significa|מה זה אומר|למה/i.test(lowerQ)) {
     return {
       type: "meaning",
       requiredData: ["object.description", "object.significance"],
       canBeGrounded: true,
     };
   }
-  
-  // Visual detail questions
-  if (/look at|notice|see.*detail|what.*seeing|mira|nota|ver.*detalle|תראה|שים לב/i.test(lowerQ)) {
+
+  // ─── Visual detail questions ───
+  if (/\b(look at|notice|see.*detail|what.*seeing|what.*look|spot|hidden)\b|mira|nota|ver.*detalle|תראה|שים לב/i.test(lowerQ)) {
     return {
       type: "visual",
       requiredData: ["object.visualDetails", "object.description"],
       canBeGrounded: true,
     };
   }
-  
-  // Location questions
-  if (/where.*find|which gallery|floor|location|dónde.*encontrar|qué galería|piso|איפה.*למצוא|באיזו גלריה/i.test(lowerQ)) {
+
+  // ─── Location questions ───
+  if (/\b(where.*find|which gallery|what floor|location|where is)\b|dónde.*encontrar|qué galería|piso|איפה.*למצוא|באיזו גלריה/i.test(lowerQ)) {
     return {
       type: "location",
       requiredData: ["object.galleryLocation", "museum.layoutNotes"],
       canBeGrounded: true,
     };
   }
-  
-  // Comparison questions (harder to ground)
-  if (/compare|similar|different|other.*like|comparar|similar|diferente|otro.*como|להשוות|דומה|שונה/i.test(lowerQ)) {
+
+  // ─── Comparison questions (partially groundable) ───
+  // Note: prefix patterns like "compar" must not have trailing \b (would reject "compare")
+  if (/\bcompar|\bsimilar\b|\bdifferent|\bother.*like\b|\bversus\b|\bvs\.?\b|\bremind|\blooks? like\b|\brelated\b|\bconnection.*between\b|comparar|similar|diferente|otro.*como|להשוות|דומה|שונה/i.test(lowerQ)) {
     return {
       type: "comparison",
       requiredData: ["object.period", "object.culture", "object.objectType"],
-      canBeGrounded: false, // Would need related objects
+      canBeGrounded: true, // Now partially groundable — can describe this piece's context
     };
   }
-  
-  // Deep dive requests
-  if (/tell me more|go deeper|more about|cuéntame más|profundizar|ספר לי עוד|העמק/i.test(lowerQ)) {
+
+  // ─── Deep dive requests ───
+  if (/\b(tell me more|go deeper|more about|elaborate|more detail|keep going)\b|cuéntame más|profundizar|ספר לי עוד|העמק/i.test(lowerQ)) {
     return {
       type: "deeper",
       requiredData: ["object.description", "object.significance", "object.artistBio"],
       canBeGrounded: true,
     };
   }
-  
-  // Default: may be beyond our sources
+
+  // ─── Default: may be beyond our sources ───
   return {
     type: "beyond",
     requiredData: [],
@@ -314,6 +367,9 @@ export function canGroundAnswer(
  */
 export function generateGroundedAnswer(input: GroundedQAInput): GroundedQAResponse {
   const { question, language, object, museum, narrativeContext } = input;
+  
+  // Set deterministic seed for template selection
+  setAnswerSeed(question, object?.title);
   
   // Analyze what we need
   const needs = analyzeGroundingNeeds(question, language);
@@ -434,6 +490,8 @@ function selectGroundedAcknowledgment(type: GroundedQuestionType, language: Lang
       "museum-info": ["Practical stuff \u2014 I\u2019ve got you.", "Let me check.", "Sure, here\u2019s what I know."],
       comparison: ["Interesting angle.", "Comparing pieces \u2014 that\u2019s how you learn a museum.", "Let me connect the dots."],
       deeper: ["You want to go deeper? Let\u2019s go.", "Okay \u2014 let\u2019s really look at this.", "More? Absolutely."],
+      provenance: ["That's a question about its history.", "The story of how this got here matters.", "Good question — the journey of this piece is part of its story."],
+      controversial: ["That's a fair question to ask.", "I appreciate you raising that.", "That's something worth thinking about."],
       beyond: ["Interesting question.", "Let me see what I can tell you.", "Hmm, let me think about that."],
     },
     es: {
@@ -446,6 +504,8 @@ function selectGroundedAcknowledgment(type: GroundedQuestionType, language: Lang
       "museum-info": ["Informaci\u00f3n pr\u00e1ctica \u2014 aqu\u00ed la tengo.", "D\u00e9jame revisar.", "Claro, esto es lo que s\u00e9."],
       comparison: ["\u00c1ngulo interesante.", "Comparar piezas \u2014 as\u00ed se aprende un museo.", "D\u00e9jame conectar los puntos."],
       deeper: ["\u00bfQuieres profundizar? Vamos.", "Okay \u2014 miremos esto bien.", "\u00bfM\u00e1s? Por supuesto."],
+      provenance: ["Una pregunta sobre su historia.", "El viaje de esta pieza importa.", "C\u00f3mo lleg\u00f3 aqu\u00ed es parte de la historia."],
+      controversial: ["Es una pregunta justa.", "Aprecio que lo plantees.", "Es algo que vale la pena pensar."],
       beyond: ["Pregunta interesante.", "Veamos qu\u00e9 puedo decirte.", "Hmm, d\u00e9jame pensar."],
     },
     he: {
@@ -458,12 +518,14 @@ function selectGroundedAcknowledgment(type: GroundedQuestionType, language: Lang
       "museum-info": ["\u05de\u05d9\u05d3\u05e2 \u05de\u05e2\u05e9\u05d9 \u2014 \u05d9\u05e9 \u05dc\u05d9.", "\u05ea\u05df \u05dc\u05d9 \u05dc\u05d1\u05d3\u05d5\u05e7.", "\u05d1\u05d8\u05d7, \u05d4\u05e0\u05d4 \u05de\u05d4 \u05e9\u05d0\u05e0\u05d9 \u05d9\u05d5\u05d3\u05e2."],
       comparison: ["\u05d6\u05d5\u05d5\u05d9\u05ea \u05de\u05e2\u05e0\u05d9\u05d9\u05e0\u05ea.", "\u05dc\u05d4\u05e9\u05d5\u05d5\u05ea \u05d9\u05e6\u05d9\u05e8\u05d5\u05ea \u2014 \u05d6\u05d5 \u05d4\u05d3\u05e8\u05da \u05dc\u05dc\u05de\u05d5\u05d3 \u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df.", "\u05ea\u05df \u05dc\u05d9 \u05dc\u05d7\u05d1\u05e8 \u05d0\u05ea \u05d4\u05e0\u05e7\u05d5\u05d3\u05d5\u05ea."],
       deeper: ["\u05e8\u05d5\u05e6\u05d4 \u05dc\u05d4\u05e2\u05de\u05d9\u05e7? \u05d9\u05d0\u05dc\u05dc\u05d4.", "\u05d0\u05d5\u05e7\u05d9\u05d9 \u2014 \u05d1\u05d5\u05d0\u05d5 \u05e0\u05e1\u05ea\u05db\u05dc \u05d1\u05d0\u05de\u05ea.", "\u05e2\u05d5\u05d3? \u05d1\u05d4\u05d7\u05dc\u05d8."],
+      provenance: ["\u05e9\u05d0\u05dc\u05d4 \u05e2\u05dc \u05d4\u05d4\u05d9\u05e1\u05d8\u05d5\u05e8\u05d9\u05d4 \u05e9\u05dc\u05d4.", "\u05d4\u05de\u05e1\u05e2 \u05e9\u05dc \u05d4\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d7\u05e9\u05d5\u05d1.", "\u05d0\u05d9\u05da \u05d4\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05d6\u05d5 \u05d4\u05d2\u05d9\u05e2\u05d4 \u05dc\u05db\u05d0\u05df."],
+      controversial: ["\u05d6\u05d5 \u05e9\u05d0\u05dc\u05d4 \u05d4\u05d5\u05d2\u05e0\u05ea.", "\u05de\u05e2\u05e8\u05d9\u05da \u05e9\u05d0\u05ea\u05d4 \u05de\u05e2\u05dc\u05d4 \u05d0\u05ea \u05d6\u05d4.", "\u05d6\u05d4 \u05de\u05e9\u05d4\u05d5 \u05e9\u05e9\u05d5\u05d5\u05d4 \u05dc\u05d7\u05e9\u05d5\u05d1 \u05e2\u05dc\u05d9\u05d5."],
       beyond: ["\u05e9\u05d0\u05dc\u05d4 \u05de\u05e2\u05e0\u05d9\u05d9\u05e0\u05ea.", "\u05ea\u05df \u05dc\u05d9 \u05dc\u05e8\u05d0\u05d5\u05ea \u05de\u05d4 \u05d0\u05e0\u05d9 \u05d9\u05db\u05d5\u05dc \u05dc\u05d4\u05d2\u05d9\u05d3.", "\u05d4\u05de\u05dd, \u05ea\u05df \u05dc\u05d9 \u05dc\u05d7\u05e9\u05d5\u05d1 \u05e2\u05dc \u05d6\u05d4."],
     },
   };
   
   const pool = acks[language]?.[type] || acks.en[type] || acks.en.beyond;
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pickTemplate(pool);
 }
 
 // =============================================================================
@@ -500,6 +562,10 @@ function generateAnswerFromData(
       return generateDeeperGroundedAnswer(object, language);
     case "comparison":
       return generateComparisonAnswer(object, museum, language);
+    case "provenance":
+      return generateProvenanceAnswer(object, museum, language);
+    case "controversial":
+      return generateControversialAnswer(object, museum, language);
     default:
       return generateGeneralGroundedAnswer(object, museum, language);
   }
@@ -537,7 +603,7 @@ function generateArtistAnswer(object?: GroundedObjectData, language: Language = 
       ],
     };
     const pool = templates[language] || templates.en;
-    return pool[Math.floor(Math.random() * pool.length)];
+    return pickTemplate(pool);
   }
   
   // No artist info — offer next steps, not a dead end
@@ -562,7 +628,7 @@ function generateArtistAnswer(object?: GroundedObjectData, language: Language = 
     ],
   };
   const pool = unknownTemplates[language] || unknownTemplates.en;
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pickTemplate(pool);
 }
 
 function generateDateAnswer(object?: GroundedObjectData, language: Language = "en"): string {
@@ -586,7 +652,7 @@ function generateDateAnswer(object?: GroundedObjectData, language: Language = "e
       ],
     };
     const pool = templates[language] || templates.en;
-    return pool[Math.floor(Math.random() * pool.length)];
+    return pickTemplate(pool);
   }
   
   if (period) {
@@ -606,28 +672,75 @@ function generateDateAnswer(object?: GroundedObjectData, language: Language = "e
   return unknownTemplates[language]?.[0] || unknownTemplates.en[0];
 }
 
+/**
+ * Extract technique-relevant context from description or visual details.
+ * Pulls sentences that mention technique keywords.
+ */
+function extractTechniqueContext(description?: string, visualDetails?: string, medium?: string): string {
+  const sources = [description, visualDetails].filter(Boolean).join(" ");
+  if (!sources) return "";
+
+  // Look for sentences that mention technique-related words
+  const sentences = sources.split(/(?<=[.!?])\s+/);
+  const techniqueKeywords = /technique|sfumato|chiaroscuro|impasto|glaze|carved|etched|brushwork|woodblock|composition|brushstroke|cross-hatch|underpainting|gilded|relief|inlaid|cast|forged|engraved|innovative|process|method/i;
+
+  for (const sentence of sentences) {
+    if (techniqueKeywords.test(sentence)) {
+      return sentence.trim();
+    }
+  }
+
+  // Fallback: if description mentions the medium's technique implicitly, use the first sentence
+  if (medium) {
+    const mediumLower = medium.toLowerCase();
+    for (const sentence of sentences) {
+      if (sentence.toLowerCase().includes(mediumLower.split(/[,;]/)[0]?.trim() || "")) {
+        return sentence.trim();
+      }
+    }
+  }
+
+  return "";
+}
+
 function generateMediumAnswer(object?: GroundedObjectData, language: Language = "en"): string {
   if (!object) return "";
   
-  const { medium, dimensions, title } = object;
+  const { medium, dimensions, title, description, visualDetails } = object;
   
   if (medium) {
+    const dimNote = dimensions ? (
+      language === "es" ? ` Mide ${dimensions}.` :
+      language === "he" ? ` \u05d4\u05de\u05d9\u05d3\u05d5\u05ea \u05d4\u05df ${dimensions}.` :
+      ` It measures ${dimensions}.`
+    ) : (
+      // No dimensions: note it so we don't silently skip a possible dimension question
+      language === "es" ? ` No tengo las dimensiones exactas en mis registros.` :
+      language === "he" ? ` \u05d0\u05d9\u05df \u05dc\u05d9 \u05d0\u05ea \u05d4\u05de\u05d9\u05d3\u05d5\u05ea \u05d4\u05de\u05d3\u05d5\u05d9\u05e7\u05d5\u05ea \u05d1\u05e8\u05e9\u05d5\u05de\u05d5\u05ea.` :
+      ` I don't have exact dimensions in my records.`
+    );
+
+    // Pull technique-related context from description or visual details
+    const techniqueContext = extractTechniqueContext(description, visualDetails, medium);
+    const techNote = techniqueContext ? ` ${techniqueContext}` : "";
+    
     const templates: Record<Language, string[]> = {
       en: [
-        `"${title}" is ${medium}.${dimensions ? ` It measures ${dimensions}.` : ""}`,
-        `This piece was made with ${medium}.${dimensions ? ` The dimensions are ${dimensions}.` : ""}`,
+        `"${title}" is made with ${medium}.${dimNote}${techNote}`,
+        `This piece was created with ${medium}.${dimNote}${techNote}`,
+        `The material here is ${medium}.${dimNote}${techNote}`,
       ],
       es: [
-        `"${title}" es ${medium}.${dimensions ? ` Mide ${dimensions}.` : ""}`,
-        `Esta pieza fue hecha con ${medium}.${dimensions ? ` Las dimensiones son ${dimensions}.` : ""}`,
+        `"${title}" es ${medium}.${dimNote}${techNote}`,
+        `Esta pieza fue hecha con ${medium}.${dimNote}${techNote}`,
       ],
       he: [
-        `"${title}" עשויה מ-${medium}.${dimensions ? ` המידות הן ${dimensions}.` : ""}`,
-        `היצירה הזו נעשתה עם ${medium}.${dimensions ? ` הממדים הם ${dimensions}.` : ""}`,
+        `"${title}" \u05e2\u05e9\u05d5\u05d9\u05d4 \u05de-${medium}.${dimNote}${techNote}`,
+        `\u05d4\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05d6\u05d5 \u05e0\u05e2\u05e9\u05ea\u05d4 \u05e2\u05dd ${medium}.${dimNote}${techNote}`,
       ],
     };
     const pool = templates[language] || templates.en;
-    return pool[Math.floor(Math.random() * pool.length)];
+    return pickTemplate(pool);
   }
   
   const unknownTemplates: Record<Language, string[]> = {
@@ -641,29 +754,49 @@ function generateMediumAnswer(object?: GroundedObjectData, language: Language = 
 function generateMeaningAnswer(object?: GroundedObjectData, language: Language = "en"): string {
   if (!object) return "";
   
-  const { description, significance, shortDescription, title, culture, period } = object;
-  const content = significance || description || shortDescription;
+  const { description, significance, shortDescription, title, culture, period, medium, visualDetails } = object;
+  
+  // Build a richer, more direct answer by combining significance + description
+  // instead of using one OR the other
+  const parts: string[] = [];
+  if (significance) parts.push(significance);
+  if (description && description !== significance) parts.push(description);
+  const content = parts.join(" ") || shortDescription || "";
+  
+  // Add visual or material context when available for richer directness
+  const enrichment: string[] = [];
+  if (medium) enrichment.push(medium);
+  if (visualDetails && !content.includes(visualDetails)) {
+    // Pull first sentence of visual details to add specificity
+    const firstVisual = visualDetails.split(/\.\s/)[0];
+    if (firstVisual && firstVisual.length < 100) enrichment.push(firstVisual);
+  }
+  const enrichStr = enrichment.length > 0
+    ? (language === "es" ? ` Esta pieza es ${enrichment[0]}.`
+      : language === "he" ? ` \u05d4\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05d9\u05d0 ${enrichment[0]}.`
+      : ` This piece is ${enrichment[0]}.`)
+    : "";
   
   if (content) {
     const templates: Record<Language, string[]> = {
       en: [
-        `Here's what matters about "${title}": ${content}`,
-        `"${title}" — ${content}`,
-        `What's worth knowing: ${content}`,
+        `Here's what matters about "${title}": ${content}${enrichStr}`,
+        `The reason "${title}" is significant: ${content}${enrichStr}`,
+        `"${title}" matters because: ${content}${enrichStr}`,
       ],
       es: [
-        `Esto es lo que importa de "${title}": ${content}`,
-        `"${title}" — ${content}`,
-        `Lo que vale la pena saber: ${content}`,
+        `Esto es lo que importa de "${title}": ${content}${enrichStr}`,
+        `La raz\u00f3n por la que "${title}" es significativa: ${content}${enrichStr}`,
+        `"${title}" importa porque: ${content}${enrichStr}`,
       ],
       he: [
-        `הנה מה שחשוב לדעת על "${title}": ${content}`,
-        `"${title}" — ${content}`,
-        `מה ששווה לדעת: ${content}`,
+        `\u05d4\u05e0\u05d4 \u05de\u05d4 \u05e9\u05d7\u05e9\u05d5\u05d1 \u05dc\u05d3\u05e2\u05ea \u05e2\u05dc "${title}": ${content}${enrichStr}`,
+        `\u05d4\u05e1\u05d9\u05d1\u05d4 \u05e9"${title}" \u05de\u05e9\u05de\u05e2\u05d5\u05ea\u05d9\u05ea: ${content}${enrichStr}`,
+        `"${title}" \u05d7\u05e9\u05d5\u05d1\u05d4 \u05db\u05d9: ${content}${enrichStr}`,
       ],
     };
     const pool = templates[language] || templates.en;
-    return pool[Math.floor(Math.random() * pool.length)];
+    return pickTemplate(pool);
   }
   
   // No interpretation data — offer what we can (culture/period) + next steps
@@ -689,7 +822,7 @@ function generateMeaningAnswer(object?: GroundedObjectData, language: Language =
     ],
   };
   const pool = unknownTemplates[language] || unknownTemplates.en;
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pickTemplate(pool);
 }
 
 function generateVisualAnswer(object?: GroundedObjectData, language: Language = "en"): string {
@@ -717,7 +850,7 @@ function generateVisualAnswer(object?: GroundedObjectData, language: Language = 
       ],
     };
     const pool = templates[language] || templates.en;
-    return pool[Math.floor(Math.random() * pool.length)];
+    return pickTemplate(pool);
   }
   
   if (medium) {
@@ -739,7 +872,7 @@ function generateVisualAnswer(object?: GroundedObjectData, language: Language = 
       ],
     };
     const pool = templates[language] || templates.en;
-    return pool[Math.floor(Math.random() * pool.length)];
+    return pickTemplate(pool);
   }
   
   // Truly no data — don't fake it, redirect to looking
@@ -755,7 +888,7 @@ function generateVisualAnswer(object?: GroundedObjectData, language: Language = 
     ],
   };
   const pool = templates[language] || templates.en;
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pickTemplate(pool);
 }
 
 function generateLocationAnswer(object?: GroundedObjectData, museum?: GroundedMuseumData, language: Language = "en"): string {
@@ -839,67 +972,239 @@ function generateMuseumInfoAnswer(museum?: GroundedMuseumData, language: Languag
 function generateDeeperGroundedAnswer(object?: GroundedObjectData, language: Language = "en"): string {
   if (!object) return "";
   
-  const parts: string[] = [];
+  // Build a structured deep-dive: Lead → Detail → Significance → Context
+  const sections: string[] = [];
   
-  // Prioritize content that adds depth: description, significance, then artist bio
+  // 1. Lead: description (what it is)
   if (object.description) {
-    parts.push(object.description);
+    sections.push(object.description);
   }
   
-  if (object.significance && !parts.some(p => p.includes(object.significance || ""))) {
-    parts.push(object.significance);
+  // 2. Detail: visual details or artist bio (what makes it special)
+  if (object.visualDetails && !sections.some(s => s.includes(object.visualDetails || ""))) {
+    sections.push(object.visualDetails);
+  } else if (object.artistBio && !sections.some(s => s.includes(object.artistBio || ""))) {
+    sections.push(object.artistBio);
   }
   
-  if (object.artistBio && !parts.some(p => p.includes(object.artistBio || ""))) {
-    parts.push(object.artistBio);
+  // 3. Significance: why it matters
+  if (object.significance && !sections.some(s => s.includes(object.significance || ""))) {
+    sections.push(object.significance);
   }
 
-  // Add period/culture context if we have it and it's not already mentioned
-  if (object.period && !parts.some(p => p.includes(object.period || ""))) {
-    parts.push(language === "es" ? `Es del período ${object.period}.`
-      : language === "he" ? `זה מתקופת ${object.period}.`
-      : `It's from the ${object.period} period.`);
+  // 4. Context: period and culture framing
+  const contextBits: string[] = [];
+  if (object.period && !sections.some(s => s.includes(object.period || ""))) {
+    contextBits.push(object.period);
+  }
+  if (object.culture && !sections.some(s => s.includes(object.culture || ""))) {
+    contextBits.push(object.culture);
+  }
+  if (object.medium && !sections.some(s => s.includes(object.medium || ""))) {
+    contextBits.push(object.medium);
+  }
+  if (contextBits.length > 0) {
+    sections.push(language === "es" ? `Contexto: ${contextBits.join(", ")}.`
+      : language === "he" ? `\u05d4\u05e7\u05e9\u05e8: ${contextBits.join(", ")}.`
+      : `For context: ${contextBits.join(", ")}.`);
   }
   
-  if (parts.length === 0) {
+  if (sections.length === 0) {
     const templates: Record<Language, string[]> = {
       en: [
         `I've shared what I have on "${object.title}". For more depth, the museum label or a gallery attendant can help.`,
         `That's the extent of what I know about "${object.title}". The museum's catalog might go deeper.`,
       ],
       es: [
-        `He compartido lo que tengo sobre "${object.title}". Para más profundidad, la etiqueta o un asistente de galería pueden ayudar.`,
+        `He compartido lo que tengo sobre "${object.title}". Para m\u00e1s profundidad, la etiqueta o un asistente de galer\u00eda pueden ayudar.`,
       ],
       he: [
-        `שיתפתי את מה שיש לי על "${object.title}". לעומק נוסף, התווית במוזיאון או מדריך בגלריה יכולים לעזור.`,
+        `\u05e9\u05d9\u05ea\u05e4\u05ea\u05d9 \u05d0\u05ea \u05de\u05d4 \u05e9\u05d9\u05e9 \u05dc\u05d9 \u05e2\u05dc "${object.title}". \u05dc\u05e2\u05d5\u05de\u05e7 \u05e0\u05d5\u05e1\u05e3, \u05d4\u05ea\u05d5\u05d5\u05d9\u05ea \u05d1\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df \u05d0\u05d5 \u05de\u05d3\u05e8\u05d9\u05da \u05d1\u05d2\u05dc\u05e8\u05d9\u05d4 \u05d9\u05db\u05d5\u05dc\u05d9\u05dd \u05dc\u05e2\u05d6\u05d5\u05e8.`,
       ],
     };
     const pool = templates[language] || templates.en;
-    return pool[Math.floor(Math.random() * pool.length)];
+    return pickTemplate(pool);
   }
   
-  return parts.join(" ");
+  return sections.join(" ");
 }
 
 function generateComparisonAnswer(object?: GroundedObjectData, museum?: GroundedMuseumData, language: Language = "en"): string {
   if (!object) return "";
   
-  const context = [object.period, object.culture, object.objectType, object.department].filter(Boolean);
+  const { title, period, culture, objectType, significance, description, medium, artist, date } = object;
+  const museumName = museum?.name || "the museum";
+
+  // Build a richer answer: describe THIS piece's distinctive qualities
+  // that would be relevant for comparison, then note our limitations
+  const contextBits: string[] = [];
+  if (period) contextBits.push(period);
+  if (culture) contextBits.push(culture);
+  if (date) contextBits.push(date);
+  const contextStr = contextBits.join(", ");
+
+  const content = significance || description;
   
-  if (context.length > 0) {
-    const contextStr = context.join(", ");
-    return language === "es"
-      ? `"${object.title}" es parte de ${contextStr}. Para comparaciones específicas con otras obras, necesitaría información sobre piezas relacionadas que no tengo disponible ahora mismo.`
-      : language === "he"
-      ? `"${object.title}" היא חלק מ-${contextStr}. להשוואות ספציפיות עם עבודות אחרות, הייתי צריך מידע על יצירות קשורות שאינו זמין לי כרגע.`
-      : `"${object.title}" is part of ${contextStr}. For specific comparisons with other works, I'd need information about related pieces that I don't have readily available.`;
+  if (content && contextStr) {
+    const templates: Record<Language, string[]> = {
+      en: [
+        `I can tell you what makes "${title}" distinctive. It's ${contextStr}${medium ? `, made with ${medium}` : ""}${artist ? ` by ${artist}` : ""}. ${content} For direct comparisons with other works, I'd need their records too — but what I can say is what sets this one apart.`,
+        `"${title}" (${contextStr}) stands out because: ${content}${medium ? ` The medium is ${medium}.` : ""} I don't have other works loaded to compare side by side, but a gallery attendant at ${museumName} could point out related pieces nearby.`,
+      ],
+      es: [
+        `Puedo decirte qu\u00e9 hace distintiva a "${title}". Es ${contextStr}${medium ? `, hecha con ${medium}` : ""}. ${content} Para comparaciones directas con otras obras, necesitar\u00eda sus registros tambi\u00e9n.`,
+      ],
+      he: [
+        `\u05d0\u05e0\u05d9 \u05d9\u05db\u05d5\u05dc \u05dc\u05e1\u05e4\u05e8 \u05dc\u05da \u05de\u05d4 \u05de\u05d9\u05d9\u05d7\u05d3 \u05d0\u05ea "${title}". \u05d6\u05d4 ${contextStr}${medium ? `, \u05e2\u05e9\u05d5\u05d9\u05d4 \u05de-${medium}` : ""}. ${content} \u05dc\u05d4\u05e9\u05d5\u05d5\u05d0\u05d5\u05ea \u05d9\u05e9\u05d9\u05e8\u05d5\u05ea \u05d4\u05d9\u05d9\u05ea\u05d9 \u05e6\u05e8\u05d9\u05da \u05d2\u05dd \u05d0\u05ea \u05d4\u05e8\u05e9\u05d5\u05de\u05d5\u05ea \u05e9\u05dc\u05d4\u05df.`,
+      ],
+    };
+    const pool = templates[language] || templates.en;
+    return pickTemplate(pool);
   }
   
+  // Minimal context
+  if (contextStr) {
+    const templates: Record<Language, string[]> = {
+      en: [
+        `"${title}" is from ${contextStr}${medium ? `, made with ${medium}` : ""}. I can speak to what makes this piece notable, though I'd need records of other works for a direct comparison.`,
+      ],
+      es: [
+        `"${title}" es de ${contextStr}${medium ? `, hecha con ${medium}` : ""}. Puedo hablar de lo que hace notable esta pieza.`,
+      ],
+      he: [
+        `"${title}" \u05de-${contextStr}${medium ? `, \u05e2\u05e9\u05d5\u05d9\u05d4 \u05de-${medium}` : ""}. \u05d0\u05e0\u05d9 \u05d9\u05db\u05d5\u05dc \u05dc\u05d3\u05d1\u05e8 \u05e2\u05dc \u05de\u05d4 \u05e9\u05de\u05d9\u05d9\u05d7\u05d3 \u05d0\u05ea \u05d4\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05d6\u05d5.`,
+      ],
+    };
+    return templates[language]?.[0] || templates.en[0];
+  }
+
   return language === "es"
-    ? "Comparar obras requiere información detallada sobre múltiples piezas. Puedo hablar sobre esta pieza específicamente si te interesa."
+    ? "Puedo hablar sobre esta pieza espec\u00edficamente si te interesa."
     : language === "he"
-    ? "להשוות עבודות דורש מידע מפורט על מספר יצירות. אני יכול לדבר על היצירה הזו ספציפית אם מעניין אותך."
-    : "Comparing works requires detailed information about multiple pieces. I can speak to this specific piece if you're interested.";
+    ? "\u05d0\u05e0\u05d9 \u05d9\u05db\u05d5\u05dc \u05dc\u05d3\u05d1\u05e8 \u05e2\u05dc \u05d4\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05d6\u05d5 \u05e1\u05e4\u05e6\u05d9\u05e4\u05d9\u05ea \u05d0\u05dd \u05de\u05e2\u05e0\u05d9\u05d9\u05df."
+    : "I can speak to this specific piece if you're interested.";
+}
+
+function generateProvenanceAnswer(object?: GroundedObjectData, museum?: GroundedMuseumData, language: Language = "en"): string {
+  if (!object) return "";
+
+  const { title, significance, description, date, culture, period, medium } = object;
+  const museumName = museum?.name || "the museum";
+
+  // Build answer from available grounded data: significance often contains
+  // provenance-relevant information (how it was found, acquired, saved).
+  const content = significance || description;
+  if (content) {
+    const templates: Record<Language, string[]> = {
+      en: [
+        `Here's what the records say about "${title}": ${content}`,
+        `What we know about the history of "${title}": ${content}`,
+        `The documented story of this piece: ${content}`,
+      ],
+      es: [
+        `Esto es lo que dicen los registros sobre "${title}": ${content}`,
+        `Lo que sabemos sobre la historia de "${title}": ${content}`,
+      ],
+      he: [
+        `\u05d4\u05e0\u05d4 \u05de\u05d4 \u05e9\u05d4\u05e8\u05e9\u05d5\u05de\u05d5\u05ea \u05d0\u05d5\u05de\u05e8\u05d5\u05ea \u05e2\u05dc "${title}": ${content}`,
+        `\u05de\u05d4 \u05e9\u05d9\u05d3\u05d5\u05e2 \u05e2\u05dc \u05d4\u05d4\u05d9\u05e1\u05d8\u05d5\u05e8\u05d9\u05d4 \u05e9\u05dc "${title}": ${content}`,
+      ],
+    };
+    const pool = templates[language] || templates.en;
+    let answer = pickTemplate(pool);
+
+    // Add context about dating/culture/medium to enrich provenance
+    const extras: string[] = [];
+    if (date) extras.push(language === "es" ? `Data de ${date}` : language === "he" ? `\u05de\u05ea\u05d5\u05d0\u05e8\u05db\u05ea \u05dc-${date}` : `It dates to ${date}`);
+    if (culture && period) {
+      extras.push(language === "es" ? `de tradici\u00f3n ${culture}, per\u00edodo ${period}`
+        : language === "he" ? `\u05de\u05de\u05e1\u05d5\u05e8\u05ea ${culture}, \u05ea\u05e7\u05d5\u05e4\u05ea ${period}`
+        : `from the ${culture} tradition, ${period} period`);
+    }
+    if (extras.length > 0) {
+      answer += ` ${extras.join(". ")}.`;
+    }
+
+    return answer;
+  }
+
+  // No detailed content — surface what little we know and redirect
+  const bits: string[] = [];
+  if (date) bits.push(date);
+  if (culture) bits.push(culture);
+  if (period) bits.push(period);
+  const context = bits.length > 0 ? bits.join(", ") : "";
+
+  const templates: Record<Language, string[]> = {
+    en: [
+      `I don't have detailed provenance records for "${title}"${context ? ` — what I can tell you is it's ${context}` : ""}. For the full acquisition story, ${museumName}'s catalog or a gallery attendant would have more.`,
+    ],
+    es: [
+      `No tengo registros detallados de procedencia para "${title}"${context ? ` — lo que s\u00ed puedo decirte es que es ${context}` : ""}. Para la historia completa, el cat\u00e1logo del museo tendr\u00eda m\u00e1s.`,
+    ],
+    he: [
+      `\u05d0\u05d9\u05df \u05dc\u05d9 \u05e8\u05e9\u05d5\u05de\u05d5\u05ea \u05de\u05e4\u05d5\u05e8\u05d8\u05d5\u05ea \u05e2\u05dc \u05de\u05d5\u05e6\u05d0 "${title}"${context ? ` \u2014 \u05de\u05d4 \u05e9\u05db\u05df \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d5\u05de\u05e8 \u05d6\u05d4 ${context}` : ""}. \u05dc\u05e1\u05d9\u05e4\u05d5\u05e8 \u05d4\u05de\u05dc\u05d0, \u05e7\u05d8\u05dc\u05d5\u05d2 \u05d4\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df \u05d9\u05db\u05d5\u05dc \u05dc\u05e2\u05d6\u05d5\u05e8.`,
+    ],
+  };
+  const pool = templates[language] || templates.en;
+  return pickTemplate(pool);
+}
+
+function generateControversialAnswer(object?: GroundedObjectData, museum?: GroundedMuseumData, language: Language = "en"): string {
+  if (!object) return "";
+
+  const { title, significance, description, culture, period, date } = object;
+  const museumName = museum?.name || "the museum";
+
+  // Controversial questions get a structured answer:
+  // 1. Acknowledge the concern is valid
+  // 2. Share what documented facts we have (anchor to THIS piece)
+  // 3. Note the complexity without taking sides
+  // 4. Direct to authoritative sources for the broader debate
+  const content = significance || description;
+  const contextBits: string[] = [];
+  if (culture) contextBits.push(culture);
+  if (period) contextBits.push(period);
+  if (date) contextBits.push(date);
+  const contextStr = contextBits.join(", ");
+
+  if (content) {
+    const templates: Record<Language, string[]> = {
+      en: [
+        `That's a question people genuinely debate, and it matters. What I can tell you about "${title}" specifically: ${content}${contextStr ? ` This piece is ${contextStr}.` : ""} The broader ethical and cultural questions you're raising are important and deserve more than a quick answer — ${museumName}'s website discusses how they approach acquisition and cultural heritage, and a gallery attendant could share the documented history of this particular piece.`,
+        `You're raising something significant. Let me ground this in what we know about the piece in front of us: "${title}" — ${content}${contextStr ? ` (${contextStr}).` : "."} These are real questions that museums themselves are reckoning with. ${museumName} has published on their collection practices and provenance research — their website or a gallery attendant can point you to those discussions.`,
+      ],
+      es: [
+        `Es una pregunta que la gente realmente debate, y es importante. Lo que puedo decirte sobre "${title}" espec\u00edficamente: ${content}${contextStr ? ` Esta pieza es ${contextStr}.` : ""} Las cuestiones \u00e9ticas y culturales m\u00e1s amplias que planteas son importantes — el sitio web del museo discute c\u00f3mo abordan la adquisici\u00f3n y el patrimonio cultural.`,
+      ],
+      he: [
+        `\u05d6\u05d5 \u05e9\u05d0\u05dc\u05d4 \u05e9\u05d0\u05e0\u05e9\u05d9\u05dd \u05d1\u05d0\u05de\u05ea \u05de\u05ea\u05d3\u05d9\u05d9\u05e0\u05d9\u05dd \u05e2\u05dc\u05d9\u05d4, \u05d5\u05d4\u05d9\u05d0 \u05d7\u05e9\u05d5\u05d1\u05d4. \u05de\u05d4 \u05e9\u05d0\u05e0\u05d9 \u05d9\u05db\u05d5\u05dc \u05dc\u05e1\u05e4\u05e8 \u05e2\u05dc "${title}" \u05e1\u05e4\u05e6\u05d9\u05e4\u05d9\u05ea: ${content}${contextStr ? ` \u05d4\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05d9\u05d0 ${contextStr}.` : ""} \u05d4\u05e9\u05d0\u05dc\u05d5\u05ea \u05d4\u05e8\u05d7\u05d1\u05d5\u05ea \u05d9\u05d5\u05ea\u05e8 \u05e8\u05d0\u05d5\u05d9\u05d5\u05ea \u05dc\u05e9\u05d9\u05d7\u05d4 \u05de\u05e2\u05de\u05d9\u05e7\u05d4 \u05d9\u05d5\u05ea\u05e8 \u2014 \u05d0\u05ea\u05e8 \u05d4\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df \u05d3\u05df \u05d1\u05e0\u05d5\u05e9\u05d0\u05d9\u05dd \u05d0\u05dc\u05d4.`,
+      ],
+    };
+    const pool = templates[language] || templates.en;
+    return pickTemplate(pool);
+  }
+
+  // No content — acknowledge, note limits, redirect with available context
+  const contextNote = contextStr
+    ? (language === "es" ? ` Lo que s\u00ed sabemos: esta pieza es ${contextStr}.`
+      : language === "he" ? ` \u05de\u05d4 \u05e9\u05db\u05df \u05d9\u05d3\u05d5\u05e2: \u05d4\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05d9\u05d0 ${contextStr}.`
+      : ` What we do know: this piece is ${contextStr}.`)
+    : "";
+
+  const templates: Record<Language, string[]> = {
+    en: [
+      `That's a real question that deserves a real answer.${contextNote} I don't have enough documented information about "${title}" to address the specifics, but ${museumName} has published on their collection practices and provenance research — their website or a gallery attendant can share the documented history of this piece.`,
+    ],
+    es: [
+      `Es una pregunta real que merece una respuesta real.${contextNote} No tengo suficiente informaci\u00f3n documentada sobre "${title}" para abordar los detalles. El sitio web del museo discute sus pr\u00e1cticas de colecci\u00f3n.`,
+    ],
+    he: [
+      `\u05d6\u05d5 \u05e9\u05d0\u05dc\u05d4 \u05d0\u05de\u05d9\u05ea\u05d9\u05ea \u05e9\u05e8\u05d0\u05d5\u05d9\u05d4 \u05dc\u05ea\u05e9\u05d5\u05d1\u05d4 \u05d0\u05de\u05d9\u05ea\u05d9\u05ea.${contextNote} \u05d0\u05d9\u05df \u05dc\u05d9 \u05de\u05e1\u05e4\u05d9\u05e7 \u05de\u05d9\u05d3\u05e2 \u05de\u05ea\u05d5\u05e2\u05d3 \u05e2\u05dc "${title}" \u05db\u05d3\u05d9 \u05dc\u05e2\u05e9\u05d5\u05ea \u05dc\u05d6\u05d4 \u05e6\u05d3\u05e7. \u05d0\u05ea\u05e8 \u05d4\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df \u05d3\u05df \u05d1\u05e0\u05d5\u05e9\u05d0\u05d9\u05dd \u05d0\u05dc\u05d4.`,
+    ],
+  };
+  const pool = templates[language] || templates.en;
+  return pickTemplate(pool);
 }
 
 function generateGeneralGroundedAnswer(object?: GroundedObjectData, museum?: GroundedMuseumData, language: Language = "en"): string {
@@ -925,7 +1230,7 @@ function generateGeneralGroundedAnswer(object?: GroundedObjectData, museum?: Gro
         ],
       };
       const pool = templates[language] || templates.en;
-      return pool[Math.floor(Math.random() * pool.length)];
+      return pickTemplate(pool);
     }
     // Object exists but no text data — surface what we do have
     const bits: string[] = [];
@@ -954,7 +1259,7 @@ function generateGeneralGroundedAnswer(object?: GroundedObjectData, museum?: Gro
     ],
   };
   const pool = templates[language] || templates.en;
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pickTemplate(pool);
 }
 
 // =============================================================================
@@ -991,60 +1296,77 @@ function generateBeyondSourcesResponse(question: string, museum?: GroundedMuseum
   };
   
   const pool = templates[language] || templates.en;
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pickTemplate(pool);
 }
 
 function generateMissingDataResponse(type: GroundedQuestionType, object?: GroundedObjectData, museum?: GroundedMuseumData, language: Language = "en"): string {
-  const objTitle = object?.title || (language === "es" ? "esta pieza" : language === "he" ? "היצירה הזו" : "this piece");
+  const objTitle = object?.title || (language === "es" ? "esta pieza" : language === "he" ? "\u05d4\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05d6\u05d5" : "this piece");
   const website = museum?.officialWebsite;
+
+  // Surface whatever related data we DO have, so the answer isn't a dead end
+  const availableBits: string[] = [];
+  if (object) {
+    if (type === "artist" && object.culture) availableBits.push(`from the ${object.culture} tradition`);
+    if (type === "artist" && object.period) availableBits.push(`${object.period} period`);
+    if (type === "artist" && object.date) availableBits.push(`created ${object.date}`);
+    if (type === "date" && object.period) availableBits.push(`from the ${object.period} period`);
+    if (type === "medium" && object.description) {
+      const firstSentence = object.description.split(/[.!?]/)[0];
+      if (firstSentence) availableBits.push(firstSentence.trim());
+    }
+    if (type === "meaning" && object.culture) availableBits.push(`${object.culture} origin`);
+  }
+  const availableNote = availableBits.length > 0
+    ? (language === "es" ? ` Lo que s\u00ed puedo decirte: ${availableBits.join(", ")}.`
+      : language === "he" ? ` \u05de\u05d4 \u05e9\u05db\u05df \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d5\u05de\u05e8: ${availableBits.join(", ")}.`
+      : ` What I can tell you: ${availableBits.join(", ")}.`)
+    : "";
 
   // Type-specific helpful redirects
   const typeHints: Record<string, Record<Language, string>> = {
     artist: {
       en: `The label next to the piece usually lists the maker.`,
       es: `La etiqueta junto a la pieza suele indicar al creador.`,
-      he: `התווית ליד היצירה בדרך כלל מציינת את היוצר.`,
+      he: `\u05d4\u05ea\u05d5\u05d5\u05d9\u05ea \u05dc\u05d9\u05d3 \u05d4\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d1\u05d3\u05e8\u05da \u05db\u05dc\u05dc \u05de\u05e6\u05d9\u05d9\u05e0\u05ea \u05d0\u05ea \u05d4\u05d9\u05d5\u05e6\u05e8.`,
     },
     date: {
       en: `The label or the museum catalog should have the date.`,
-      es: `La etiqueta o el catálogo del museo debería tener la fecha.`,
-      he: `התווית או קטלוג המוזיאון אמורים לכלול את התאריך.`,
+      es: `La etiqueta o el cat\u00e1logo del museo deber\u00eda tener la fecha.`,
+      he: `\u05d4\u05ea\u05d5\u05d5\u05d9\u05ea \u05d0\u05d5 \u05e7\u05d8\u05dc\u05d5\u05d2 \u05d4\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df \u05d0\u05de\u05d5\u05e8\u05d9\u05dd \u05dc\u05db\u05dc\u05d5\u05dc \u05d0\u05ea \u05d4\u05ea\u05d0\u05e8\u05d9\u05da.`,
     },
     medium: {
       en: `You can often tell the material by stepping closer and looking at the surface.`,
-      es: `A menudo puedes distinguir el material acercándote y mirando la superficie.`,
-      he: `לעתים קרובות אפשר לזהות את החומר מקרוב על ידי מבט על פני השטח.`,
+      es: `A menudo puedes distinguir el material acerc\u00e1ndote y mirando la superficie.`,
+      he: `\u05dc\u05e2\u05ea\u05d9\u05dd \u05e7\u05e8\u05d5\u05d1\u05d5\u05ea \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d6\u05d4\u05d5\u05ea \u05d0\u05ea \u05d4\u05d7\u05d5\u05de\u05e8 \u05de\u05e7\u05e8\u05d5\u05d1 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05de\u05d1\u05d8 \u05e2\u05dc \u05e4\u05e0\u05d9 \u05d4\u05e9\u05d8\u05d7.`,
     },
     meaning: {
       en: `A gallery attendant might share insights about the significance.`,
-      es: `Un asistente de galería podría compartir ideas sobre la importancia.`,
-      he: `מדריך בגלריה עשוי לשתף תובנות על המשמעות.`,
+      es: `Un asistente de galer\u00eda podr\u00eda compartir ideas sobre la importancia.`,
+      he: `\u05de\u05d3\u05e8\u05d9\u05da \u05d1\u05d2\u05dc\u05e8\u05d9\u05d4 \u05e2\u05e9\u05d5\u05d9 \u05dc\u05e9\u05ea\u05e3 \u05ea\u05d5\u05d1\u05e0\u05d5\u05ea \u05e2\u05dc \u05d4\u05de\u05e9\u05de\u05e2\u05d5\u05ea.`,
     },
   };
   const hint = typeHints[type]?.[language] || typeHints[type]?.en || "";
   const websiteHint = website ? (
-    language === "es" ? ` También puedes probar ${website}.` :
-    language === "he" ? ` אפשר גם לנסות ${website}.` :
+    language === "es" ? ` Tambi\u00e9n puedes probar ${website}.` :
+    language === "he" ? ` \u05d0\u05e4\u05e9\u05e8 \u05d2\u05dd \u05dc\u05e0\u05e1\u05d5\u05ea ${website}.` :
     ` You can also try ${website}.`
   ) : "";
 
   const templates: Record<Language, string[]> = {
     en: [
-      `I don't have that for "${objTitle}". ${hint}${websiteHint}`,
-      `That specific detail isn't in my records for "${objTitle}". ${hint}${websiteHint}`,
+      `I don't have that specific detail for "${objTitle}".${availableNote} ${hint}${websiteHint}`,
+      `That isn't in my records for "${objTitle}".${availableNote} ${hint}${websiteHint}`,
     ],
     es: [
-      `No tengo eso para "${objTitle}". ${hint}${websiteHint}`,
-      `Ese detalle específico no está en mis registros para "${objTitle}". ${hint}${websiteHint}`,
+      `No tengo ese detalle espec\u00edfico para "${objTitle}".${availableNote} ${hint}${websiteHint}`,
     ],
     he: [
-      `אין לי את זה עבור "${objTitle}". ${hint}${websiteHint}`,
-      `הפרט הספציפי הזה לא נמצא ברשומות שלי ל-"${objTitle}". ${hint}${websiteHint}`,
+      `\u05d0\u05d9\u05df \u05dc\u05d9 \u05d0\u05ea \u05d4\u05e4\u05e8\u05d8 \u05d4\u05e1\u05e4\u05e6\u05d9\u05e4\u05d9 \u05d4\u05d6\u05d4 \u05e2\u05d1\u05d5\u05e8 "${objTitle}".${availableNote} ${hint}${websiteHint}`,
     ],
   };
 
   const pool = templates[language] || templates.en;
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pickTemplate(pool);
 }
 
 function generatePartialDataNote(missingFields: string[], museum?: GroundedMuseumData, language: Language = "en"): string {
@@ -1107,7 +1429,7 @@ function selectGroundedReconnection(language: Language, beyondSources: boolean):
       ],
     };
     const pool = templates[language] || templates.en;
-    return pool[Math.floor(Math.random() * pool.length)];
+    return pickTemplate(pool);
   }
   
   const templates: Record<Language, string[]> = {
@@ -1131,7 +1453,7 @@ function selectGroundedReconnection(language: Language, beyondSources: boolean):
     ],
   };
   const pool = templates[language] || templates.en;
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pickTemplate(pool);
 }
 
 /**

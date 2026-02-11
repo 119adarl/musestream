@@ -796,7 +796,7 @@ export function generateHiddenDetail(
 const PRESENCE_LINES: Record<PresenceTrigger, string[]> = {
   footsteps: [
     "Let's pause here a second — this room changes when you stop moving.",
-    "Listen to our footsteps. The floor itself is part of the exhibit.",
+    "Listen to our footsteps. Even the floor was designed with this in mind.",
     "Hear that echo? These halls were designed for exactly this sound.",
     "Slow your steps for a moment. Let the space catch up.",
   ],
@@ -809,7 +809,7 @@ const PRESENCE_LINES: Record<PresenceTrigger, string[]> = {
   "crowd-noise": [
     "Ignore the noise for a second and just look.",
     "Funny — all these people, and the painting still feels like it's speaking only to you.",
-    "The crowd is part of the experience. This work was always meant for a room full of people.",
+    "The crowd belongs here. This work was always meant for a room full of people.",
   ],
   "light-change": [
     "See how the light falls here? That's not accidental.",
@@ -1205,36 +1205,59 @@ const SENSORY_TEMPLATES: Record<SensoryChannel, string[]> = {
     "Notice the {detail} — let your eye follow it across the surface.",
     "Look at how the {detail} draws your attention before anything else.",
     "The {detail} here is deliberate. The artist wanted your eye to land there first.",
+    "Start with the {detail}. See how it organizes everything else around it? That's the visual structure at work.",
+    "Find the {detail} and then look away. When you look back, your eye goes right to it — that's by design.",
+    "Observe the {detail} closely. What you're seeing is a choice — the artist could have done this differently, and the work would feel completely different.",
+    "The {detail} is where the work reveals its logic. Every other element is arranged in relation to this.",
   ],
   sound: [
     "If you pause for a moment, listen to the space around you. {detail}.",
     "Imagine the sounds that once surrounded this — {detail}.",
     "Stand still and feel the quiet here. {detail}.",
+    "Close your eyes for a second and then open them. The silence of a museum changes how you see — {detail}.",
+    "Think about the contrast between the gallery's quiet and the world this object came from. {detail}.",
+    "In its original context, this would have had a soundtrack. Imagine it: {detail}.",
   ],
   scale: [
     "Step back and take in the sheer {detail} of this piece.",
     "Notice how {detail} it feels compared to what we just saw.",
-    "The {detail} is part of the message — it's meant to make you feel something.",
+    "The {detail} carries a message — it's meant to make you feel something.",
+    "Consider the scale. Something this {detail} demands a specific physical relationship — try stepping closer, then further away, and notice what changes.",
+    "The {detail} of this work is information. It tells you about ambition, resources, and intended audience.",
+    "Stand at the distance where this fills your whole field of vision. That feeling of {detail} was designed into the experience by the maker.",
   ],
   texture: [
     "Look closely at the surface — you can almost feel the {detail}.",
     "Imagine running your fingers across this. The {detail} tells its own story.",
     "The {detail} gives this piece a physical presence that a photograph can't capture.",
+    "Lean in and look at the {detail}. This is something you can only see in person — no reproduction captures surface quality.",
+    "Notice the {detail} of the surface. The material remembers the process — every tool mark, every decision is recorded here.",
+    "The {detail} is evidence. It tells you about the maker's hand, the tools available, and the time invested.",
+    "See the {detail}? That's the difference between seeing art on a screen and standing in front of it.",
   ],
   light: [
     "Watch how the {detail} plays across the surface right now.",
     "The way the {detail} falls here changes how you read the whole piece.",
     "Stand where you are and notice the {detail}. It's doing half the work.",
+    "Move slightly to your left or right and watch the {detail} shift. The surface responds to your position.",
+    "Notice the {detail}. The gallery's lighting is curated — what you see right now is a collaboration between the artwork and the space.",
+    "See how the {detail} creates depth? Light is a sculptor's and a painter's most important tool — it shapes how you perceive form.",
   ],
   movement: [
     "There's a sense of {detail} here — your eye wants to follow it.",
     "Even though this is still, there's {detail} built into the composition.",
     "Look at the {detail}. The artist captured a split second of motion.",
+    "Follow the {detail} with your gaze — notice how your eye moves in a particular direction. That movement is composed, not accidental.",
+    "The {detail} creates a kind of visual rhythm. Your eye traces a path the artist designed — observe where it leads.",
+    "See the {detail}? The challenge of representing movement in a still medium is one of the oldest problems in art. This is one answer.",
   ],
   space: [
     "Feel the {detail} of this gallery for a moment before we look closer.",
-    "The {detail} of this room is part of the experience — it was designed that way.",
+    "The {detail} of this room contributes to the experience — it was designed that way.",
     "Step to the side and notice how the {detail} changes what you see.",
+    "Before we look at the object, consider the {detail} around it. Museums use space as a frame — what you see is shaped by what surrounds it.",
+    "The {detail} here affects how you approach this work. You arrive in a particular mood because of how the space receives you.",
+    "Notice the {detail}. The relationship between an artwork and its surrounding space is never neutral — it's always telling you something about how to look.",
   ],
 };
 
@@ -1305,9 +1328,10 @@ export function extractSensoryDetail(exhibit: ExhibitData, channel: SensoryChann
     }
   }
 
-  // Fallback
+  // Fallback — deterministic selection based on exhibit title
   const fallbacks = SENSORY_FALLBACK_DETAILS[channel];
-  return fallbacks[Math.floor(Math.random() * fallbacks.length)];
+  const titleSeed = (exhibit.title || "").split("").reduce((a, c) => a + c.charCodeAt(0), 0);
+  return fallbacks[Math.abs(titleSeed) % fallbacks.length];
 }
 
 /**
@@ -1339,7 +1363,9 @@ export function generateSensoryCue(exhibit: ExhibitData): SensoryCue {
   const detail = extractSensoryDetail(exhibit, channel);
 
   const templates = SENSORY_TEMPLATES[channel];
-  const template = templates[Math.floor(Math.random() * templates.length)];
+  // Deterministic selection based on exhibit title + channel
+  const cueSeed = (exhibit.title + channel).split("").reduce((a, c) => a + c.charCodeAt(0), 0);
+  const template = templates[Math.abs(cueSeed) % templates.length];
   const spokenCue = template.replace("{detail}", detail);
 
   return {
@@ -1624,45 +1650,84 @@ export function assignCuriosityPayoffs(stops: PlannedStop[]): void {
  * This is what the scriptwriter will highlight
  */
 export function extractVividDetail(exhibit: ExhibitData): string {
-  // Priority: visualDetails > description > medium
-  
-  if (exhibit.visualDetails) {
-    // Extract first specific observation
-    const sentences = exhibit.visualDetails.split(/[.!?]+/).filter(s => s.trim());
-    if (sentences.length > 0) {
-      return sentences[0].trim();
-    }
-  }
-  
-  if (exhibit.description) {
-    // Look for visual language
-    const visualPatterns = [
-      /look at|notice|see|observe/i,
-      /color|texture|light|shadow|detail/i,
-      /hand|eye|face|gesture/i,
-    ];
-    
-    const sentences = exhibit.description.split(/[.!?]+/).filter(s => s.trim());
-    for (const sentence of sentences) {
-      for (const pattern of visualPatterns) {
-        if (pattern.test(sentence)) {
-          return sentence.trim();
-        }
+  // Priority:
+  //   1. Visual details with material/technique language (highest educational value)
+  //   2. Visual details with compositional language
+  //   3. Any visual details sentence
+  //   4. Description with observational language
+  //   5. Medium-based observation
+  //   6. Fallback
+
+  const allSources = [exhibit.visualDetails, exhibit.description]
+    .filter(Boolean)
+    .join(". ");
+  const sentences = allSources.split(/[.!?]+/).filter(s => s.trim().length > 10);
+
+  // Tier 1: Material/technique details (highest educational value)
+  const materialPatterns = [
+    /brushstroke|pigment|glaze|patina|chisel|carved|impasto|sfumato|gilded|etched/i,
+    /marble|bronze|sandstone|oil paint|ink|woodblock|canvas|panel|ceramic|porcelain/i,
+    /technique|surface|texture|grain|polish|rough|smooth|translucen/i,
+  ];
+  for (const sentence of sentences) {
+    for (const pattern of materialPatterns) {
+      if (pattern.test(sentence)) {
+        return sentence.trim();
       }
     }
-    
-    // Fallback: first sentence
-    if (sentences.length > 0) {
-      return sentences[0].trim();
+  }
+
+  // Tier 2: Compositional/formal language
+  const compositionPatterns = [
+    /composit|balance|symmetr|asymmetr|proportion|arrangement|perspective|foreshorten/i,
+    /contrast|juxtapos|tension|harmony|rhythm|repetition|pattern/i,
+    /focal point|foreground|background|horizon|vanishing point/i,
+  ];
+  for (const sentence of sentences) {
+    for (const pattern of compositionPatterns) {
+      if (pattern.test(sentence)) {
+        return sentence.trim();
+      }
     }
   }
-  
-  // Last resort: medium/materials
-  if (exhibit.medium) {
-    return `Made with ${exhibit.medium}`;
+
+  // Tier 3: Visual/observational language
+  const visualPatterns = [
+    /look at|notice|see|observe|appears|visible/i,
+    /colo[u]?r|light|shadow|glow|dark|bright|luminous|pale/i,
+    /hand|eye|face|gaze|gesture|expression|figure|drap/i,
+    /scale|monumental|tiny|enormous|towering|intimate/i,
+  ];
+  for (const sentence of sentences) {
+    for (const pattern of visualPatterns) {
+      if (pattern.test(sentence)) {
+        return sentence.trim();
+      }
+    }
   }
-  
-  return `The craftsmanship of ${exhibit.title}`;
+
+  // Tier 4: First sentence of visual details
+  if (exhibit.visualDetails) {
+    const vdSentences = exhibit.visualDetails.split(/[.!?]+/).filter(s => s.trim().length > 10);
+    if (vdSentences.length > 0) {
+      return vdSentences[0].trim();
+    }
+  }
+
+  // Tier 5: Medium-based observation (not just "Made with X")
+  if (exhibit.medium) {
+    const med = exhibit.medium.toLowerCase();
+    if (/oil/.test(med)) return "The oil paint builds up in visible layers on the canvas surface";
+    if (/marble/.test(med)) return "The marble surface shifts between smooth and rough where the chisel marks remain";
+    if (/bronze/.test(med)) return "The bronze surface carries a patina that has developed over centuries";
+    if (/sandstone/.test(med)) return "The sandstone surface shows the grain of the stone and the marks of the carving tools";
+    if (/wood/.test(med)) return "The wood surface has aged in ways that add to the character of the piece";
+    if (/print|ink/.test(med)) return "The printed lines show the precision of the carving tool that created the original block";
+    if (/steel|iron/.test(med)) return "The metal surface shows the marks of hammering and finishing by hand";
+    return `Look at the material — ${exhibit.medium.toLowerCase()} — and consider what it tells you about how this was made`;
+  }
+
+  return `The craftsmanship of ${exhibit.title} rewards close attention — look for details that surprise you`;
 }
 
 /**

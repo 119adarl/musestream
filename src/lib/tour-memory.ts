@@ -456,10 +456,28 @@ function updateAdaptiveSettings(memory: TourMemory): TourMemory["adaptive"] {
 // =============================================================================
 
 /**
- * Get a random phrase from an array
+ * Module-level phrase counter for deterministic selection.
+ * Increments each time a phrase is picked, ensuring variety across
+ * subsequent calls within the same session.
+ */
+let _phraseCounter = 0;
+
+/**
+ * Reset the phrase counter (useful for testing reproducibility).
+ */
+export function resetPhraseCounter(seed?: number): void {
+  _phraseCounter = seed ?? 0;
+}
+
+/**
+ * Pick a phrase from an array using a deterministic rotating index.
+ * This ensures that consecutive calls don't repeat the same phrase
+ * while still being reproducible within a session.
  */
 function randomPhrase(phrases: string[]): string {
-  return phrases[Math.floor(Math.random() * phrases.length)];
+  const idx = _phraseCounter % phrases.length;
+  _phraseCounter++;
+  return phrases[idx];
 }
 
 /**
@@ -480,8 +498,8 @@ export function generateThinkingAloud(
       .filter(s => s.engagement.lingered || s.engagement.askedQuestion);
     
     if (recentEngaged.length > 0) {
-      // Sometimes switch to noticing phrases
-      if (Math.random() > 0.5) {
+      // Switch to noticing phrases based on engagement count (deterministic)
+      if (recentEngaged.length >= 2 || memory.visitedStops.length % 2 === 0) {
         const noticingPhrases = THINKING_ALOUD_PHRASES[language]?.noticing || THINKING_ALOUD_PHRASES.en.noticing;
         phrase = randomPhrase(noticingPhrases);
       }
@@ -539,6 +557,9 @@ export function findRelevantPastStop(
 
 /**
  * Should we add a thinking-aloud moment at this stop?
+ * 
+ * Uses a mix of deterministic scheduling (every other stop in the middle)
+ * and randomness to feel natural but consistent.
  */
 export function shouldThinkAloud(
   stopIndex: number,
@@ -551,8 +572,10 @@ export function shouldThinkAloud(
   
   const baseChance = isEngaged ? 0.6 : 0.3;
   
-  // Don't think aloud at every stop
-  if (Math.random() > baseChance) {
+  // Don't think aloud at every stop — but use a seeded approach
+  // to ensure at least some thinking-aloud per tour
+  const seed = (stopIndex * 13 + totalStops * 7) % 100;
+  if (seed / 100 > baseChance) {
     return { should: false, type: "showingNext" };
   }
   
@@ -563,11 +586,11 @@ export function shouldThinkAloud(
     // Early: "I want to show you this because..."
     return { should: true, type: "showingNext" };
   } else if (position < 0.6) {
-    // Middle: Connect to earlier or wonder aloud
-    return { should: true, type: Math.random() > 0.5 ? "connecting" : "wondering" };
+    // Middle: Connect to earlier or wonder aloud — alternate based on index
+    return { should: true, type: stopIndex % 2 === 0 ? "connecting" : "wondering" };
   } else if (position < 0.85) {
-    // Late: More connecting and noticing
-    return { should: true, type: Math.random() > 0.5 ? "connecting" : "noticing" };
+    // Late: More connecting and noticing — alternate
+    return { should: true, type: stopIndex % 2 === 0 ? "connecting" : "noticing" };
   } else {
     // Near end: Reflecting
     return { should: true, type: "reflecting" };
@@ -576,10 +599,15 @@ export function shouldThinkAloud(
 
 /**
  * Should we add a back-reference to a past stop?
+ * 
+ * Guarantees at least one back-reference per tour (when there are 4+ stops)
+ * by using a "safety net" at the last eligible stop if none have fired yet.
+ * Also uses stopIndex-based seeding for more consistent (yet varied) results.
  */
 export function shouldBackReference(
   stopIndex: number,
-  memory: TourMemory
+  memory: TourMemory,
+  totalStops?: number,
 ): { should: boolean; stop?: RememberedStop; type: keyof typeof BACK_REFERENCE_PHRASES.en } {
   // Need at least 2 visited stops to reference
   if (memory.visitedStops.length < 2) {
@@ -591,9 +619,16 @@ export function shouldBackReference(
     s => s.engagement.lingered || s.engagement.askedQuestion
   );
   
-  const chance = hasEngagedStops ? 0.4 : 0.2;
+  const chance = hasEngagedStops ? 0.45 : 0.25;
   
-  if (Math.random() > chance) {
+  // Safety net: if we're at the last 2 stops and haven't back-referenced yet,
+  // guarantee one so the tour always feels connected.
+  const total = totalStops || (memory.visitedStops.length + 2);
+  const hasExistingBackRef = memory.keyMoments.some(m => m.moment.startsWith("referenced"));
+  const isNearEnd = stopIndex >= total - 2;
+  const forceBackRef = isNearEnd && !hasExistingBackRef && memory.visitedStops.length >= 3;
+  
+  if (!forceBackRef && Math.random() > chance) {
     return { should: false, type: "remember" };
   }
   
@@ -602,11 +637,13 @@ export function shouldBackReference(
     return { should: false, type: "remember" };
   }
   
-  // Choose type based on whether we're connecting similar or contrasting
+  // Choose type based on position and context
   const types: (keyof typeof BACK_REFERENCE_PHRASES.en)[] = [
     "remember", "earlier", "continuation"
   ];
-  const type = types[Math.floor(Math.random() * types.length)];
+  // Use a deterministic seed based on stop index for consistent variety
+  const typeSeed = (stopIndex * 7 + memory.visitedStops.length * 3) % types.length;
+  const type = types[typeSeed];
   
   return { should: true, stop: relevantStop, type };
 }

@@ -23,6 +23,7 @@
     "test:invariants": "tsx tests/invariants.test.ts",
     "test:regressions": "tsx tests/regressions.test.ts",
     "qa:tour": "tsx scripts/tour-qa-agent.ts",
+    "qa:narrative": "tsx tests/narrative-intelligence-qa.test.ts",
     "tts:quality-gate": "tsx scripts/tts-quality-gate.ts && tsx tests/tts-quality-gate.test.ts",
     "invariant-gate": "tsx tests/invariants.test.ts",
     "regression-gate": "tsx tests/regressions.test.ts",

@@ -34,6 +34,8 @@ export type QuestionCategory =
   | "historical"       // About the time period, historical events
   | "artist"           // About the artist's life, other works
   | "comparison"       // "How does this compare to…?"
+  | "provenance"       // "Is this the original?" / "How did the museum get this?"
+  | "controversial"    // "Was this stolen?" / sensitive ethical questions
   | "navigation"       // "Where is the bathroom?" / "How do I get to…?"
   | "personal"         // "What's your favourite piece?"
   | "deeper"           // "Tell me more" / "Go deeper"
@@ -212,6 +214,30 @@ const CLASSIFICATION_RULES: ClassificationRule[] = [
     patternsHe: [/השוואה/i, /שונה/i, /דומה/i, /קשר.*בין/i],
   },
   {
+    category: "provenance",
+    patterns: [
+      /\b(original|authentic|real)\b/i, /is this (the|a) (real|original)/i,
+      /\b(copy|replica|reproduc|fake|forgery)\b/i,
+      /\b(restored|restorat|conserv|damaged|repaired|condition)\b/i,
+      /how did.*(?:get|end up|arrive|come to)/i, /where.*found/i,
+      /\b(provenance|ownership|acquired|donated)\b/i,
+    ],
+    patternsEs: [/original|auténtic|copia|restaurad/i, /cómo llegó/i],
+    patternsHe: [/מקורי|אותנטי|העתק|שוחזר/i, /איך הגיע/i],
+  },
+  {
+    category: "controversial",
+    patterns: [
+      /\b(stolen|looted|repatriat)\b/i, /return.*(?:country|origin)/i,
+      /cultural appropriation/i, /\b(coloni|imperial)\b/i,
+      /should.*(?:be|go) back/i, /\b(ethical|controversy|controversial)\b/i,
+      /\boverrated\b/i, /\bpropaganda\b/i,
+      /\bmuseums? (?:just|only|are)\b.*\b(stolen|looted|theft)/i,
+    ],
+    patternsEs: [/robad|saquead|devolver|apropiación cultural/i],
+    patternsHe: [/גנוב|שדוד|להחזיר|ניכוס תרבותי/i],
+  },
+  {
     category: "personal",
     patterns: [
       /your (fav|opinion|thought)/i, /do you (like|think|prefer)/i,
@@ -299,6 +325,16 @@ const ACKNOWLEDGMENTS: Record<Language, Record<QuestionCategory, string[]>> = {
       "Sharp eye — let me compare.",
       "That's exactly the kind of thing a guide notices.",
     ],
+    provenance: [
+      "The story of how this got here matters.",
+      "Good question — the history of the piece is part of the piece.",
+      "That's worth knowing about.",
+    ],
+    controversial: [
+      "That's a fair question to ask.",
+      "I appreciate you raising that.",
+      "That's something worth thinking about.",
+    ],
     navigation: [
       "Sure, let me help with that.",
       "No problem.",
@@ -335,9 +371,11 @@ const ACKNOWLEDGMENTS: Record<Language, Record<QuestionCategory, string[]>> = {
     technique: ["Esa es una pregunta de conocedor.", "La técnica aquí es fascinante."],
     historical: ["Buena pregunta — el contexto lo es todo.", "Déjame ponerlo en perspectiva."],
     artist: ["La historia del artista vale la pena.", "Hay mucho que decir."],
-    comparison: ["Me encanta que notaras esa conexión.", "Buen ojo."],
-    navigation: ["Claro, déjame ayudarte.", "Sin problema."],
-    personal: ["Aprecio que preguntes.", "Si me permites compartir mi perspectiva…"],
+    comparison: ["Me encanta que notaras esa conexi\u00f3n.", "Buen ojo."],
+    provenance: ["La historia de c\u00f3mo lleg\u00f3 aqu\u00ed importa.", "Buena pregunta \u2014 la procedencia es parte de la pieza."],
+    controversial: ["Es una pregunta justa.", "Aprecio que lo plantees."],
+    navigation: ["Claro, d\u00e9jame ayudarte.", "Sin problema."],
+    personal: ["Aprecio que preguntes.", "Si me permites compartir mi perspectiva\u2026"],
     deeper: ["Esperaba que dijeras eso.", "Hay más sobre esto."],
     simpler: ["Claro — déjame simplificar.", "Sin jerga, lo prometo."],
     general: ["Buena pregunta.", "Déjame pensar en eso."],
@@ -348,9 +386,11 @@ const ACKNOWLEDGMENTS: Record<Language, Record<QuestionCategory, string[]>> = {
     technique: ["זו שאלה של מכיר.", "הטכניקה כאן מרתקת."],
     historical: ["שאלה טובה — ההקשר חשוב.", "תנו לי לשים את זה בפרספקטיבה."],
     artist: ["סיפור האמן שווה הכרה.", "יש הרבה מה לספר."],
-    comparison: ["אני אוהב שהבחנת בקשר.", "עין חדה."],
-    navigation: ["בטח, תנו לי לעזור.", "אין בעיה."],
-    personal: ["מעריך את השאלה.", "אם תרשו לי לשתף…"],
+    comparison: ["\u05d0\u05e0\u05d9 \u05d0\u05d5\u05d4\u05d1 \u05e9\u05d4\u05d1\u05d7\u05e0\u05ea \u05d1\u05e7\u05e9\u05e8.", "\u05e2\u05d9\u05df \u05d7\u05d3\u05d4."],
+    provenance: ["\u05d4\u05e1\u05d9\u05e4\u05d5\u05e8 \u05e9\u05dc \u05d0\u05d9\u05da \u05d4\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05d6\u05d5 \u05d4\u05d2\u05d9\u05e2\u05d4 \u05dc\u05db\u05d0\u05df \u05d7\u05e9\u05d5\u05d1.", "\u05e9\u05d0\u05dc\u05d4 \u05d8\u05d5\u05d1\u05d4 \u2014 \u05d4\u05de\u05d5\u05e6\u05d0 \u05e9\u05dc \u05d4\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05d5\u05d0 \u05d7\u05dc\u05e7 \u05de\u05de\u05e0\u05d4."],
+    controversial: ["\u05d6\u05d5 \u05e9\u05d0\u05dc\u05d4 \u05d4\u05d5\u05d2\u05e0\u05ea.", "\u05de\u05e2\u05e8\u05d9\u05da \u05e9\u05d0\u05ea\u05d4 \u05de\u05e2\u05dc\u05d4 \u05d0\u05ea \u05d6\u05d4."],
+    navigation: ["\u05d1\u05d8\u05d7, \u05ea\u05e0\u05d5 \u05dc\u05d9 \u05dc\u05e2\u05d6\u05d5\u05e8.", "\u05d0\u05d9\u05df \u05d1\u05e2\u05d9\u05d4."],
+    personal: ["\u05de\u05e2\u05e8\u05d9\u05da \u05d0\u05ea \u05d4\u05e9\u05d0\u05dc\u05d4.", "\u05d0\u05dd \u05ea\u05e8\u05e9\u05d5 \u05dc\u05d9 \u05dc\u05e9\u05ea\u05e3\u2026"],
     deeper: ["קיוויתי שתגידו את זה.", "יש עוד."],
     simpler: ["בטח — אפשט.", "בלי ז׳רגון, מבטיח."],
     general: ["שאלה טובה.", "תנו לי לחשוב על זה."],
@@ -413,7 +453,8 @@ const RECONNECTION_STRATEGIES: ReconnectionPhrase[] = [
   {
     // Question was related to the object → weave the answer INTO the narrative
     condition: (_, cat) =>
-      cat === "current-object" || cat === "technique" || cat === "artist",
+      cat === "current-object" || cat === "technique" || cat === "artist" ||
+      cat === "provenance" || cat === "controversial",
     phrases: {
       en: [
         "That's actually connected to what I was about to say —",
@@ -593,7 +634,7 @@ export class VoiceQAEngine {
 
     // 9. Pacing signals
     const pacingSignals: QAResponse["pacingSignals"] = ["question-asked"];
-    if (category === "deeper" || category === "technique" || category === "historical") {
+    if (category === "deeper" || category === "technique" || category === "historical" || category === "provenance") {
       pacingSignals.push("deeper-requested");
     }
 
@@ -645,6 +686,27 @@ export class VoiceQAEngine {
     if (category === "navigation") return "";
     if (category === "repeat") return "";
     if (category === "simpler") return "";
+
+    // Provenance questions — anchor to the piece's journey
+    if (category === "provenance") {
+      const title = context.stopTitle;
+      const bridges: Record<Language, string[]> = {
+        en: [`About the history of "${title}" —`, `Regarding its provenance —`],
+        es: [`Sobre la historia de "${title}" —`, `Respecto a su procedencia —`],
+        he: [`\u05e2\u05dc \u05d4\u05d4\u05d9\u05e1\u05d8\u05d5\u05e8\u05d9\u05d4 \u05e9\u05dc "${title}" \u2014`, `\u05dc\u05d2\u05d1\u05d9 \u05d4\u05de\u05d5\u05e6\u05d0 \u05e9\u05dc\u05d4 \u2014`],
+      };
+      return randomChoice(bridges[language] || bridges.en);
+    }
+
+    // Controversial questions — acknowledge the weight
+    if (category === "controversial") {
+      const bridges: Record<Language, string[]> = {
+        en: [`You're raising an important point —`, `That's a real question —`],
+        es: [`Est\u00e1s planteando un punto importante —`, `Esa es una pregunta real —`],
+        he: [`\u05d0\u05ea\u05d4 \u05de\u05e2\u05dc\u05d4 \u05e0\u05e7\u05d5\u05d3\u05d4 \u05d7\u05e9\u05d5\u05d1\u05d4 \u2014`, `\u05d6\u05d5 \u05e9\u05d0\u05dc\u05d4 \u05d0\u05de\u05d9\u05ea\u05d9\u05ea \u2014`],
+      };
+      return randomChoice(bridges[language] || bridges.en);
+    }
 
     // If asking about the current object, reference it
     if (category === "current-object" || category === "technique") {
@@ -755,6 +817,8 @@ export class VoiceQAEngine {
       historical: 80,
       artist: 70,
       comparison: 60,
+      provenance: 80,
+      controversial: 90, // Needs room for nuance + redirect
       navigation: 30,
       personal: 50,
       deeper: 100,

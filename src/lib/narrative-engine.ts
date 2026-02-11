@@ -170,39 +170,98 @@ import type { ExhibitData, TourTheme, NarrativePhase } from "./tour-planner";
 export function generateEmotionalArc(theme: TourTheme): EmotionalArc {
   // Emotional arcs should sound like a guide briefing — warm and direct,
   // not like a novel. Never tell the visitor what they'll feel.
-  const ARCS: Record<string, EmotionalArc> = {
-    "human-condition": {
-      startingPoint: "We'll start with something unfamiliar. Give it a minute.",
-      trajectory: "As we go, you might start recognizing something in these faces.",
-      peak: "There's one piece here that tends to stop people. We'll see if it stops you.",
-      resolution: "By the end, you'll have a sense of how much hasn't changed in a few thousand years.",
-    },
-    "power-and-resistance": {
-      startingPoint: "We're starting with power — who had it, who displayed it.",
-      trajectory: "But keep an eye on the edges. The interesting stuff is in the cracks.",
-      peak: "There's a turning point in this tour. You'll feel the shift.",
-      resolution: "We end with a question about where power actually sits. No easy answers.",
-    },
-    "beauty-and-truth": {
-      startingPoint: "We start with something beautiful. Simple as that.",
-      trajectory: "But beauty gets complicated here. Not everything pretty is honest.",
-      peak: "There's one piece that puts beauty and truth in direct conflict.",
-      resolution: "By the end, you might look at beautiful things a little differently.",
-    },
-    "innovation-and-tradition": {
-      startingPoint: "Everything here started by following a rule.",
-      trajectory: "Watch what happens when someone decides to break one.",
-      peak: "There's a piece here that changed the rules for everyone who came after.",
-      resolution: "We end with a question about which rules are worth keeping.",
-    },
+  //
+  // Each theme has multiple arc variants to prevent repetition across tours.
+  // The variant is chosen using a hash of the theme ID + current timestamp
+  // modulo the pool size, ensuring variety across runs.
+  const ARCS: Record<string, EmotionalArc[]> = {
+    "human-condition": [
+      {
+        startingPoint: "We'll start with something unfamiliar. Give it a minute.",
+        trajectory: "As we go, you might start recognizing something in these faces.",
+        peak: "There's one piece here that tends to stop people. We'll see if it stops you.",
+        resolution: "By the end, you'll have a sense of how much hasn't changed in a few thousand years.",
+      },
+      {
+        startingPoint: "We begin with a question: what do humans make when they're afraid of being forgotten?",
+        trajectory: "Each stop adds a different answer. See which one resonates.",
+        peak: "There's a moment coming where the distance between then and now collapses completely.",
+        resolution: "We end where we started — with a human need that hasn't changed since the first cave painting.",
+      },
+      {
+        startingPoint: "First things first: these aren't objects. They're messages from people who couldn't talk to you any other way.",
+        trajectory: "As we move through, the messages get more personal. More urgent.",
+        peak: "One of these messages was meant for exactly this moment. You'll know it when you find it.",
+        resolution: "When we're done, you'll carry a piece of someone else's life with you. That's the deal.",
+      },
+    ],
+    "power-and-resistance": [
+      {
+        startingPoint: "We're starting with power — who had it, who displayed it.",
+        trajectory: "But keep an eye on the edges. The interesting stuff is in the cracks.",
+        peak: "There's a turning point in this tour. You'll feel the shift.",
+        resolution: "We end with a question about where power actually sits. No easy answers.",
+      },
+      {
+        startingPoint: "Every empire builds monuments. We're about to walk through what they built — and ask why.",
+        trajectory: "Notice who's missing. The absences tell you as much as the presence.",
+        peak: "There's a piece here that talks back to power. It's the most dangerous thing in the room.",
+        resolution: "Power fades. But the resistance? It echoes. You'll hear it in the silence after we're done.",
+      },
+    ],
+    "beauty-and-truth": [
+      {
+        startingPoint: "We start with something beautiful. Simple as that.",
+        trajectory: "But beauty gets complicated here. Not everything pretty is honest.",
+        peak: "There's one piece that puts beauty and truth in direct conflict.",
+        resolution: "By the end, you might look at beautiful things a little differently.",
+      },
+      {
+        startingPoint: "Here's the thing about beauty: everyone agrees it matters, and nobody agrees on what it is.",
+        trajectory: "Each room redefines it. See if your definition shifts along the way.",
+        peak: "There's a moment where beauty and discomfort sit side by side. That's the peak.",
+        resolution: "We end not with an answer, but with sharper eyes. That's the real takeaway.",
+      },
+    ],
+    "innovation-and-tradition": [
+      {
+        startingPoint: "Everything here started by following a rule.",
+        trajectory: "Watch what happens when someone decides to break one.",
+        peak: "There's a piece here that changed the rules for everyone who came after.",
+        resolution: "We end with a question about which rules are worth keeping.",
+      },
+      {
+        startingPoint: "We start with the old guard. The masters. The rule-followers.",
+        trajectory: "Then comes the restlessness. You'll see the cracks forming stop by stop.",
+        peak: "One piece in here is the earthquake. Everything after it had to be rebuilt.",
+        resolution: "We end by asking: now that the rules are broken, what do we build on?",
+      },
+    ],
   };
 
-  return ARCS[theme.id] ?? {
-    startingPoint: "We start with curiosity. That's enough.",
-    trajectory: "Each piece adds something. See if you notice the thread.",
-    peak: "There's a moment in this tour that tends to land. We'll get there.",
-    resolution: "By the end, you might have a question you didn't come in with.",
-  };
+  const pool = ARCS[theme.id];
+  if (pool && pool.length > 0) {
+    // Use a simple hash for deterministic-per-run variety
+    const seed = Date.now() % pool.length;
+    return pool[seed];
+  }
+
+  // Fallback pool for unknown themes
+  const fallbacks: EmotionalArc[] = [
+    {
+      startingPoint: "We start with curiosity. That's enough.",
+      trajectory: "Each piece adds something. See if you notice the thread.",
+      peak: "There's a moment in this tour that tends to land. We'll get there.",
+      resolution: "By the end, you might have a question you didn't come in with.",
+    },
+    {
+      startingPoint: "No agenda. Just a starting point and a willingness to look.",
+      trajectory: "The pattern will emerge on its own. Trust the sequence.",
+      peak: "There's one stop that ties everything together. It's not the most famous — it's the most honest.",
+      resolution: "We end with more questions than answers. That means it worked.",
+    },
+  ];
+  return fallbacks[Date.now() % fallbacks.length];
 }
 
 /**
@@ -285,7 +344,7 @@ export function generateNarrativeBeats(
 
   // ── REFLECTION ─────────────────────────────────────────────────────────
   const isLastStop = stopIndex === totalStops - 1;
-  const reflection = generateReflection(exhibit, phase, isLastStop);
+  const reflection = generateReflection(exhibit, phase, isLastStop, stopIndex);
 
   return { hook, conflict, connection, reflection };
 }
@@ -338,8 +397,25 @@ function pickHookType(
 
   // Bias by phase (prefer certain types but pick from the available pool)
   if (phase === "orientation") return pool.includes("scene") ? "scene" : pool[0];
-  if (phase === "climax") return pool.includes("tension") ? "tension" : pool[0];
+  if (phase === "climax") {
+    // Climax needs dramatic hooks — tension first, then counter-intuitive
+    if (pool.includes("tension")) return "tension";
+    if (pool.includes("counter-intuitive")) return "counter-intuitive";
+    if (pool.includes("question")) return "question";
+    return pool[0];
+  }
   if (phase === "reflection") return pool.includes("human-moment") ? "human-moment" : pool[0];
+  // Rising phase: alternate between question (plants foreshadowing) and other types
+  // to ensure at least some rising hooks raise questions the climax can answer
+  if (phase === "rising") {
+    // Every other rising stop should be a question hook (foreshadowing)
+    if (stopIndex % 2 === 1 && pool.includes("question")) return "question";
+    // Otherwise pick from remaining pool for variety
+    const nonQuestion = pool.filter(t => t !== "question");
+    return nonQuestion.length > 0
+      ? nonQuestion[stopIndex % nonQuestion.length]
+      : pool[stopIndex % pool.length];
+  }
   return pool[stopIndex % pool.length];
 }
 
@@ -353,27 +429,140 @@ function generateHook(
   const period = exhibit.period || "";
   const desc = exhibit.description || exhibit.shortDescription || "";
 
+  // ── Pool index: deterministic variety using exhibit + stop data ───────
+  // Avoid Math.random() which causes flaky tests; use a hash of exhibit
+  // title + stopIndex to pick from pools deterministically but differently
+  // across stops and exhibits.
+  const poolSeed = (exhibit.title || "").split("").reduce(
+    (acc, ch, i) => acc + ch.charCodeAt(0) * (i + 1), 0,
+  );
+  const pick = (arr: string[]) => arr[Math.abs(poolSeed) % arr.length];
+
   const templates: Record<HookType, () => string> = {
     question: () => {
-      if (desc.includes("death") || desc.includes("battle")) return "What does it cost to stand your ground?";
-      if (desc.includes("love") || desc.includes("beauty")) return "What would you risk for something beautiful?";
-      if (date) return `What was the world like when this was made in ${date}?`;
-      return "Why is this one still here?";
+      const pool: string[] = [];
+      if (desc.includes("death") || desc.includes("battle") || desc.includes("war")) {
+        pool.push("What does it cost to stand your ground?");
+        pool.push("When everything is on the line, what do you protect?");
+        pool.push("How do you make something beautiful out of violence?");
+      }
+      if (desc.includes("love") || desc.includes("beauty") || desc.includes("desire")) {
+        pool.push("What would you risk for something beautiful?");
+        pool.push("Is there a difference between wanting something and loving it?");
+        pool.push("When does beauty become dangerous?");
+      }
+      if (desc.includes("power") || desc.includes("authority") || desc.includes("empire")) {
+        pool.push("Who decided this face deserved to last forever?");
+        pool.push("What does power look like when nobody's watching?");
+        pool.push("If this room could talk, whose story would it tell first?");
+      }
+      if (desc.includes("identity") || desc.includes("portrait") || desc.includes("self")) {
+        pool.push("How do you show someone who you really are — in a single image?");
+        pool.push("What if this face is lying? What if the truth is in what's left out?");
+      }
+      if (desc.includes("nature") || desc.includes("landscape")) {
+        pool.push("What were they really seeing when they painted this sky?");
+        pool.push("Can you own a landscape by painting it?");
+      }
+      // Date-aware but richer
+      if (date && pool.length === 0) {
+        pool.push(`In ${date}, what was worth making? And what does that tell us about right now?`);
+        pool.push(`Something happened in ${date} that made ${artist} need to create this. What was it?`);
+      }
+      // Universal fallbacks
+      if (pool.length === 0) {
+        pool.push("Why is this one still here — when so much else was lost?");
+        pool.push("What was the question this piece was trying to answer?");
+        pool.push("If you could ask ${artist} one thing about this, what would it be?".replace("${artist}", artist));
+      }
+      return pick(pool);
     },
     scene: () => {
-      if (date) return `Picture this: it's ${date}. The world is changing faster than anyone can understand. And ${artist} picks up a tool and begins.`;
-      return `Close your eyes for a second. Imagine the room where this was created. The silence. The doubt. The first mark.`;
+      const pool: string[] = [];
+      if (date && artist !== "someone whose name we've lost") {
+        pool.push(`It's ${date}. ${artist} is standing in a room, alone, staring at a surface that isn't anything yet. The first mark changes everything. Imagine what that felt like — the risk of beginning.`);
+        pool.push(`Picture ${date}. The world outside is loud. But in ${artist}'s workspace, there's only silence and this. A person struggling to make something that would still matter centuries later.`);
+        pool.push(`Imagine the moment: ${date}. ${artist} steps back, looks at what they've made, and decides — this is it. This is the one. That courage — to commit — is real.`);
+      }
+      if (exhibit.galleryLocation) {
+        pool.push(`You're standing in ${exhibit.galleryLocation}. A hundred years of footsteps have worn this floor. And every one of those people paused right about here — felt what you're about to feel. Look.`);
+      }
+      if (desc.includes("monumental") || desc.includes("enormous") || desc.includes("massive") || desc.includes("large")) {
+        pool.push(`Stand back for a second. Let the size of this hit you before the details do. Someone made this — a human being — with their hands.`);
+        pool.push(`The scale is the first thing that gets you. Before your brain makes sense of it, your body already knows: this is big in every way. Notice how you feel standing in front of it.`);
+      }
+      // Fallbacks
+      if (pool.length === 0) {
+        pool.push(`Close your eyes for a second. Imagine the room where this was created. The silence. The doubt. The first mark. A person needed this to exist — and that need still echoes here.`);
+        pool.push(`Before the crowds, before the label, before the fame — there was just a person and a surface. Someone struggling with something real. That's where this starts.`);
+        pool.push(`Imagine the dust. The light through a window. Someone working in silence on something they felt the world needed. That's the real story behind what you're about to see.`);
+      }
+      return pick(pool);
     },
     tension: () => {
-      if (exhibit.significance) return `This piece almost didn't survive. ${exhibit.significance.split(".")[0]}.`;
-      return `There's something unsettling about this one. You might not see it at first. But once you do, you can't un-see it.`;
+      const pool: string[] = [];
+      if (exhibit.significance) {
+        const firstSentence = exhibit.significance.split(".")[0];
+        pool.push(`This piece almost didn't survive. ${firstSentence}. Take a moment with that — everything we're about to see could have been lost.`);
+        pool.push(`What you're looking at almost never made it here. Against all odds — ${firstSentence.toLowerCase()}. Ask yourself why it endured.`);
+        pool.push(`Stop for a second. ${firstSentence}. But the real question is: what made someone risk everything to keep this alive?`);
+      }
+      if (desc.includes("scandal") || desc.includes("controversy") || desc.includes("debate")) {
+        pool.push(`This one started a fight. And honestly? The fight isn't over. Look at it and see which side you're on.`);
+        pool.push(`When people first saw this, some of them walked out of the room. See if you can figure out why — and whether you'd have stayed.`);
+      }
+      if (desc.includes("mystery") || desc.includes("unknown") || desc.includes("uncertain")) {
+        pool.push(`Nobody knows the full story here. That gap — that mystery — is part of what makes it magnetic. Sit with the not-knowing.`);
+        pool.push(`There's a question embedded in this piece that no one has answered in centuries. You'll feel it. That unease? That's the question working.`);
+      }
+      // Fallbacks with stronger emotional stakes
+      if (pool.length === 0) {
+        pool.push(`There's something unsettling about this one. You might not see it at first. But once you do, you can't un-see it. That's what real tension feels like in art.`);
+        pool.push(`Look carefully. There's a detail here that changes the whole meaning — and most people walk right past it. Don't be most people.`);
+        pool.push(`This isn't what it appears to be. Give it a moment. Let the real story surface — it's worth the wait.`);
+      }
+      return pick(pool);
     },
     "counter-intuitive": () => {
-      if (period) return `Most ${period} art you've seen looks nothing like this.`;
-      return `This one's not what it seems. Give it a second.`;
+      const pool: string[] = [];
+      if (period) {
+        pool.push(`Most ${period} art you've seen looks nothing like this. That's the point.`);
+        pool.push(`You'd expect ${period} work to be predictable by now. This one breaks the pattern.`);
+      }
+      if (desc.includes("small") || desc.includes("tiny") || desc.includes("miniature")) {
+        pool.push(`It's one of the smallest things in this museum. It might be one of the most powerful.`);
+        pool.push(`Don't let the size fool you. This tiny object punches way above its weight.`);
+      }
+      if (desc.includes("abstract") || desc.includes("modern") || desc.includes("drip")) {
+        pool.push(`Your first instinct might be to say "I could do that." Sit with it for thirty seconds and see if you still think so.`);
+        pool.push(`This looks simple. The skill it took to make it look simple? That's the part you can't see.`);
+      }
+      // Fallbacks
+      if (pool.length === 0) {
+        pool.push(`This one's not what it seems. Give it a second.`);
+        pool.push(`Everything you think you know about this? Set it aside. Start fresh.`);
+        pool.push(`The obvious reading is wrong. The interesting one takes a minute to find.`);
+      }
+      return pick(pool);
     },
     "human-moment": () => {
-      return `Before this was famous, before it was in a museum — it was just ${artist}, alone, trying to say something that words couldn't.`;
+      const pool: string[] = [];
+      if (artist !== "someone whose name we've lost") {
+        pool.push(`Before this was famous, before it was in a museum — it was just ${artist}, alone, trying to say something that words couldn't. That struggle still lives in the surface.`);
+        pool.push(`${artist} didn't make this for us. They made it because they had to. The audience came later. But the honesty — that was always there.`);
+        pool.push(`Imagine ${artist} putting this down and walking away. Not knowing if anyone would ever see it. That moment of letting go — that vulnerability — is still in here.`);
+      }
+      if (desc.includes("portrait") || desc.includes("face") || desc.includes("person")) {
+        pool.push(`This person sat for hours while someone studied every line in their face. That's an act of trust most of us never experience. Can you feel it?`);
+        pool.push(`The person in this frame had a life that continued after the sitting ended. We only get this one frozen moment. But what a moment to carry forward.`);
+      }
+      // Fallbacks
+      if (pool.length === 0) {
+        pool.push(`Someone made this with their hands. Slowly. Over days, maybe months. Every mark was a choice. Every choice was a risk. That human courage endures.`);
+        pool.push(`Behind the glass and the label, there's a person who needed this to exist. That need — honest and real — is still in the work.`);
+        pool.push(`This was someone's obsession. Their late nights. Their doubt. Their defiance. All of it still echoes here, centuries later.`);
+      }
+      return pick(pool);
     },
   };
 
@@ -408,19 +597,46 @@ function generateConflict(
   const artist = exhibit.artist || "the artist";
   const desc = exhibit.description || exhibit.shortDescription || "";
 
+  // Deterministic pick using exhibit data
+  const conflictSeed = (exhibit.title || "").split("").reduce(
+    (acc, ch, i) => acc + ch.charCodeAt(0) * (i + 1), 0,
+  );
+  const conflictPick = (arr: string[]) => arr[Math.abs(conflictSeed) % arr.length];
+
   const templates: Record<ConflictType, () => string> = {
-    contradiction: () =>
-      `What you're looking at didn't come easy. ${artist} was going through something real when they made this.`,
-    debate: () =>
+    contradiction: () => conflictPick([
+      `What you're looking at didn't come easy. ${artist} was going through something real when they made this. The beauty you see is a struggle made visible.`,
+      `Here's the contradiction: ${artist} made something that looks serene — but the story behind it is anything but. That tension between surface and truth? That's where the meaning lives.`,
+      `The surface says one thing. The history says another. Both are true, and holding both at once — that's what looking at art really demands.`,
+      `This was meant to reassure. Instead, it raises more questions than it answers. And maybe that's the most honest thing it could do.`,
+    ]),
+    debate: () => conflictPick([
       `Scholars still argue about what this really means. Some say it's a celebration. Others see a warning. The truth might be both.`,
-    surprise: () =>
+      `There's a debate about this piece that's been going for decades. Both sides have a point. Neither has won.`,
+      `The meaning of this hasn't settled. Every generation reads it differently — and each reading reveals something about the reader.`,
+      `Art historians can't agree on this. That's a sign it's doing something right.`,
+    ]),
+    surprise: () => conflictPick([
       `What most people miss is this: look closer. There's a detail here that changes everything about how you read this piece.`,
-    irony: () =>
+      `There's a surprise buried in this work. Most visitors walk by without seeing it. You won't.`,
+      `The surface reading is fine. But there's a layer underneath that rewrites the whole story.`,
+      `Look at what's not in the centre. The real message is hiding at the edges.`,
+    ]),
+    irony: () => conflictPick([
       `The irony is sharp. ${artist} created this for one purpose — and history turned it into something completely different.`,
-    "unresolved-mystery": () =>
+      `What's ironic is that this was never meant to be admired. It was meant to be used. Now it sits behind glass.`,
+      `${artist} would be surprised by what we see in this. The meaning has flipped entirely.`,
+    ]),
+    "unresolved-mystery": () => conflictPick([
       `No one knows for certain why this was made. That mystery is part of its power.`,
-    "personal-cost": () =>
+      `We've studied this for centuries and still can't agree on the basics. Who made it? Why? The silence is the story.`,
+      `There's a gap in the record here. We don't know the answer, and that not-knowing makes the piece resonate differently.`,
+    ]),
+    "personal-cost": () => conflictPick([
       `What it cost ${artist} to make this is the part no one talks about. The sacrifice was real.`,
+      `${artist} paid a price for this. Not just time — but reputation, health, relationships. You can feel it in the work.`,
+      `Behind the beauty is a story of struggle. ${artist} didn't make this from comfort. They made it from necessity.`,
+    ]),
   };
 
   return { text: templates[type](), type };
@@ -436,20 +652,110 @@ function deriveFacet(
   question: NarrativeQuestion,
 ): string {
   const desc = (exhibit.description || "") + " " + (exhibit.significance || "");
-  // Try to extract a thematic facet from the exhibit
-  if (/power|authority|control/i.test(desc)) return "the nature of power";
-  if (/beauty|ideal|form/i.test(desc)) return "the pursuit of beauty";
-  if (/identity|self|portrait/i.test(desc)) return "the search for identity";
-  if (/death|mortality|loss/i.test(desc)) return "facing mortality";
-  if (/love|desire|passion/i.test(desc)) return "the force of desire";
-  if (/change|revolution|break/i.test(desc)) return "the courage to change";
-  if (/nature|landscape|earth/i.test(desc)) return "our relationship with nature";
-  if (/faith|god|spirit/i.test(desc)) return "the need for meaning";
-  // Fallback: derive from phase
-  if (phase === "orientation") return "a first glimpse of the question";
-  if (phase === "rising") return "a deepening complexity";
-  if (phase === "climax") return "the heart of the matter";
-  return "a final perspective";
+  const title = exhibit.title || "";
+  const seed = title.split("").reduce((a, c, i) => a + c.charCodeAt(0) * (i + 1), 0);
+
+  // Extended facet library: each theme maps to multiple phrasings
+  // to prevent the same facet string across multiple stops.
+  const facetPools: [RegExp, string[]][] = [
+    [/power|authority|control|ruler|emperor|king|queen|crown|empire/i, [
+      "the nature of power",
+      "who gets to decide what lasts",
+      "the cost of authority",
+      "what power demands of those who wield it",
+    ]],
+    [/beauty|ideal|form|elegance|grace|harmony/i, [
+      "the pursuit of beauty",
+      "what beauty costs",
+      "the tension between beauty and honesty",
+      "whether perfection is possible — or desirable",
+    ]],
+    [/identity|self|portrait|face|person|figure/i, [
+      "the search for identity",
+      "how we choose to be remembered",
+      "the gap between who we are and how we're seen",
+      "the performance of selfhood",
+    ]],
+    [/death|mortality|loss|fallen|grief|mourning/i, [
+      "facing mortality",
+      "what we do in the shadow of death",
+      "the human need to outlast the body",
+      "how loss shapes what we make",
+    ]],
+    [/love|desire|passion|intimacy|embrace/i, [
+      "the force of desire",
+      "what we risk for connection",
+      "the intersection of love and vulnerability",
+    ]],
+    [/change|revolution|break|radical|avant|modern|abstract|drip|experiment/i, [
+      "the courage to change",
+      "what happens when the rules no longer hold",
+      "the price of breaking convention",
+      "the moment tradition splits open",
+    ]],
+    [/nature|landscape|earth|sky|sea|garden|tree/i, [
+      "our relationship with nature",
+      "what we see when we look at the land",
+      "nature as mirror and as other",
+    ]],
+    [/faith|god|spirit|sacred|prayer|divine|temple|church/i, [
+      "the need for meaning",
+      "building toward the unknowable",
+      "faith made visible",
+    ]],
+    [/war|battle|conflict|soldier|sword|struggle/i, [
+      "the human cost of conflict",
+      "what we fight for — and what it costs",
+      "violence and the art that survives it",
+    ]],
+    [/commission|patron|propaganda|display|monumental/i, [
+      "art as a tool of persuasion",
+      "the deal between money and meaning",
+      "who pays for beauty — and what they expect in return",
+    ]],
+    [/technique|innovation|skill|mastery|virtuos|brushstroke/i, [
+      "the relentless pursuit of craft",
+      "what mastery actually looks like up close",
+      "the tension between skill and expression",
+    ]],
+    [/mystery|enigma|unknown|uncertain|unresolved/i, [
+      "the power of what we don't know",
+      "uncertainty as a creative force",
+      "the questions that refuse to close",
+    ]],
+  ];
+
+  for (const [pattern, pool] of facetPools) {
+    if (pattern.test(desc)) {
+      return pool[Math.abs(seed) % pool.length];
+    }
+  }
+
+  // Fallback: derive from phase (expanded)
+  const phaseFallbacks: Record<NarrativePhase, string[]> = {
+    orientation: [
+      "a first glimpse of the question",
+      "the opening frame of the story",
+      "where the inquiry begins",
+    ],
+    rising: [
+      "a deepening complexity",
+      "a new dimension of the question",
+      "the thread as it tightens",
+    ],
+    climax: [
+      "the heart of the matter",
+      "where the question becomes undeniable",
+      "the fullest expression of the theme",
+    ],
+    reflection: [
+      "a final perspective",
+      "the view from the other side",
+      "what remains when the drama settles",
+    ],
+  };
+  const pool = phaseFallbacks[phase];
+  return pool[Math.abs(seed) % pool.length];
 }
 
 function generateConnection(
@@ -459,30 +765,46 @@ function generateConnection(
   stopIndex: number,
 ): NarrativeBeats["connection"] {
   const qShort = question.shortForm;
+  const artist = exhibit.artist || "the artist";
+  const period = exhibit.period || "";
+
+  // Deterministic pick using exhibit + stopIndex to avoid repetition
+  const seed = (exhibit.title || "").split("").reduce(
+    (acc, ch, i) => acc + ch.charCodeAt(0) * (i + 1), 0,
+  ) + stopIndex * 17;
+  const pick = (arr: string[]) => arr[Math.abs(seed) % arr.length];
+
   // Only quote the central question explicitly on the first and last references.
   // For middle stops, allude to "our thread" or "the question" without repeating
   // the exact wording — the visitor remembers it, and over-quoting is patronizing.
   const explicitTemplates = [
-    `You can see it here too — ${facet}.`,
-    `This is about ${facet}. You'll see why in a second.`,
-    `Here's how this speaks to ${facet}.`,
-    `This is where ${facet} becomes real.`,
+    `You can see it here too — ${facet}. ${artist} was working through the same question, whether they knew it or not.`,
+    `This is about ${facet}. And once you see it, the whole piece changes.`,
+    `Here's how this speaks to ${facet}. It's not subtle — but it's honest.`,
+    `This is where ${facet} becomes real. Not abstract, not theory — right here in the material.`,
+    `Our question — ${qShort} — shows up here as ${facet}. Look for it in the details.`,
+    `${facet}. That's the thread. And ${artist} pulled it tighter than anyone else in this room.`,
+    `Everything about this piece points to ${facet}. The composition, the scale, the choice of moment.`,
   ];
   const implicitTemplates = [
-    `Here it comes down to ${facet}.`,
-    `Different piece, but look — ${facet} again.`,
-    `This one's about ${facet}. Quietly, but it's there.`,
-    `See how this is also about ${facet}?`,
-    `There it is again — ${facet}.`,
-    `The thread continues: ${facet}.`,
+    `Here it comes down to ${facet}. Same thread, different voice. Notice how the meaning deepens each time.`,
+    `Different piece, different century — but look: ${facet} again. It doesn't let go. Ask yourself why it echoes.`,
+    `This one's about ${facet}. Quietly, but it's there if you know where to look. And now you do.`,
+    `See how this is also about ${facet}? The question keeps finding new shapes — and each one reveals something.`,
+    `There it is again — ${facet}. Running underneath everything like a bass note. Feel it building.`,
+    `The thread continues: ${facet}. But here it carries a different weight. Heavier. More honest.`,
+    `Same question, different answer: ${facet} shows up here, but ${artist} reads it differently. Who's closer to the truth?`,
+    `You might not expect ${facet} in something like this. But that's what makes the connection real — and surprising.`,
+    `Here the story of ${facet} gets complicated. That's where it gets interesting — when the easy answers break down.`,
+    `${facet} — but not the version you saw two stops ago. This one talks back. And it has a point.`,
   ];
+
   // Stops 0 and last: explicit. Middle stops: implicit.
   const isExplicit = stopIndex === 0 || stopIndex >= 4;
   const pool = isExplicit ? explicitTemplates : implicitTemplates;
-  // Use random selection instead of deterministic index to avoid same template
-  // at the same position across different tours
+
   return {
-    text: pool[Math.floor(Math.random() * pool.length)],
+    text: pick(pool),
     facet,
   };
 }
@@ -495,36 +817,68 @@ function generateReflection(
   exhibit: ExhibitData,
   phase: NarrativePhase,
   isLast: boolean,
+  stopIndex: number = 0,
 ): NarrativeBeats["reflection"] {
   if (isLast) {
+    const lastPool = [
+      "That's the last one. Take a moment if you want. Let the meaning settle — how far we've come.",
+      "We end here. No rush — let it sit. Carry what resonates. Leave what doesn't.",
+      "That's where we leave it. One last look. Carry whatever stayed with you — that's the real takeaway.",
+      "This is where the tour ends — but the looking doesn't have to. You'll see differently now. That's what this journey was for.",
+    ];
+    const seed = (exhibit.title || "").length;
     return {
-      text: "That's the last one. Take a moment if you want.",
+      text: lastPool[seed % lastPool.length],
       bridgesToNext: false,
     };
   }
 
+  // Deterministic pick using exhibit title hash + stopIndex for variety
+  const seed = (exhibit.title || "").split("").reduce(
+    (acc, ch, i) => acc + ch.charCodeAt(0) * (i + 1), 0,
+  ) + stopIndex * 31;
+
   const PHASE_REFLECTIONS: Record<NarrativePhase, string[]> = {
     orientation: [
-      "Hold that thought.",
-      "That's just the start.",
+      "Hold that thought. It'll come back around.",
+      "That's just the opening. The thread starts here.",
+      "Remember this one. You'll see why in a few minutes.",
+      "Let that settle. We're building toward something.",
+      "Keep that image in mind. It's going to matter later.",
+      "First piece of the puzzle. The picture gets clearer from here.",
     ],
     rising: [
-      "It gets more interesting from here.",
-      "There's more to this. Come on.",
+      "It gets more interesting from here. Something's building — can you feel it?",
+      "There's more to this thread. We're getting closer to the heart of it.",
+      "See how that connects? It deepens from here. Keep that question in mind.",
+      "We're getting somewhere. The next one pushes further into the mystery.",
+      "That one opened a door. Let's walk through it — what's waiting is worth it.",
+      "Notice the pattern forming? It keeps going. And it leads somewhere real.",
+      "Something's building. You'll feel it at the next stop. Trust the thread.",
+      "Hold onto that tension. It's going somewhere — and the answer is close.",
     ],
     climax: [
-      "Take a moment with that one.",
-      "This is the one I wanted to show you.",
+      "Take a moment with that one. This is the peak — everything we saw before was building toward this.",
+      "This is the one I wanted to show you. The reason we took the journey to get here.",
+      "Stay here a second. Let it land. This is the heart of what we came to see.",
+      "That's the heart of it. Everything led here. Feel the weight of that.",
+      "No rush. This one deserves the pause. Let the meaning settle before we move on.",
+      "Everything we saw before was setting up this moment. Notice how it all connects now.",
+      "Breathe. That was the peak. We come down from here — but you'll carry this with you.",
     ],
     reflection: [
-      "One last look before we go.",
-      "No rush here.",
+      "One last look before we go. Notice how you feel now compared to when we started.",
+      "No rush here. This is the unwinding. Let the meaning settle — take a moment.",
+      "We're easing out. Let the meaning settle. What will you carry with you?",
+      "Almost done. But there's one more thought — one last connection to make.",
+      "The pieces are all in place now. See how they fit? That's the real revelation.",
+      "We've come a long way. This is where it starts to make sense. Feel the full circle.",
     ],
   };
 
   const options = PHASE_REFLECTIONS[phase];
   return {
-    text: options[Math.floor(Math.random() * options.length)],
+    text: options[Math.abs(seed) % options.length],
     bridgesToNext: phase !== "reflection",
   };
 }
@@ -639,10 +993,54 @@ export function scoreNarrativeContinuity(
   // ── 5. Hook variety (10%) ───────────────────────────────────────────
   const hookTypes = beats.map(b => b.hook.type);
   const uniqueHooks = new Set(hookTypes);
-  const hookVariety = Math.min(100, Math.round((uniqueHooks.size / Math.min(n, 5)) * 100));
+  let hookVariety = Math.min(100, Math.round((uniqueHooks.size / Math.min(n, 5)) * 100));
   if (uniqueHooks.size <= 1 && n > 2) {
     issues.push("All hooks are the same type — tour openings feel repetitive");
     suggestions.push("Mix question hooks with scene-setting and tension hooks");
+  }
+  // Penalize identical hook *text* (not just type)
+  const hookTexts = beats.map(b => b.hook.text);
+  const uniqueHookTexts = new Set(hookTexts);
+  if (uniqueHookTexts.size < n) {
+    const repeats = n - uniqueHookTexts.size;
+    hookVariety = Math.max(0, hookVariety - repeats * 10);
+    issues.push(`${repeats} duplicate hook text(s) — same words repeated at different stops`);
+    suggestions.push("Expand hook template pools to prevent textual repetition");
+  }
+  // Penalize identical reflection text
+  const reflTexts = beats.map(b => b.reflection.text);
+  const uniqueReflTexts = new Set(reflTexts);
+  if (uniqueReflTexts.size < n) {
+    const repeats = n - uniqueReflTexts.size;
+    hookVariety = Math.max(0, hookVariety - repeats * 8);
+    issues.push(`${repeats} duplicate reflection text(s) — reflections feel copy-pasted`);
+    suggestions.push("Expand reflection template pools per phase");
+  }
+  // Penalize identical connection text
+  const connTexts = beats.map(b => b.connection.text);
+  const uniqueConnTexts = new Set(connTexts);
+  if (uniqueConnTexts.size < n) {
+    const repeats = n - uniqueConnTexts.size;
+    hookVariety = Math.max(0, hookVariety - repeats * 8);
+    issues.push(`${repeats} duplicate connection text(s)`);
+    suggestions.push("Use exhibit-specific seeds for connection template selection");
+  }
+
+  // ── 5b. Foreshadow-payoff check (bonus within hook variety) ────────
+  // Rising-phase hooks should plant questions (foreshadowing) that the
+  // climax phase addresses. Check that at least one rising hook is a
+  // "question" type — if so, bonus; if not, mild penalty.
+  const risingIndices = phases
+    .map((p, i) => (p === "rising" ? i : -1))
+    .filter(i => i >= 0);
+  const risingQuestionHooks = risingIndices.filter(
+    i => i < beats.length && beats[i].hook.type === "question",
+  );
+  if (risingIndices.length > 0 && risingQuestionHooks.length === 0) {
+    hookVariety = Math.max(0, hookVariety - 10);
+    suggestions.push("Place at least one question hook in the rising phase for foreshadowing");
+  } else if (risingQuestionHooks.length >= 2) {
+    hookVariety = Math.min(100, hookVariety + 5); // bonus for strong foreshadowing
   }
 
   // ── 6. Climax strength (15%) ───────────────────────────────────────

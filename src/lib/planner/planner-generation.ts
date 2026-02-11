@@ -371,12 +371,392 @@ const DEEPER_LAYER_OFFER_PHRASES: Record<Language, string[]> = {
   ],
 };
 
+// =============================================================================
+// OBSERVATIONAL SCAFFOLDING — Teaches the visitor HOW to look
+// =============================================================================
+
+/**
+ * Material observation templates — connect medium to what the visitor can see.
+ * Patterns match the lowercased medium string.
+ *
+ * GROUNDING RULE: All statements are general truths about the medium,
+ * NOT claims about this specific artwork. Use "notice", "look at" language.
+ */
+const MATERIAL_OBSERVATION_TEMPLATES: { pattern: RegExp; templates: string[] }[] = [
+  {
+    pattern: /oil on canvas|oil paint/i,
+    templates: [
+      "Notice the surface — oil paint builds up in layers, and you can often see the texture where the artist pushed the brush harder. The material itself records the process.",
+      "Look at how the oil catches the gallery light. The surface isn't flat — it has its own landscape of ridges and valleys. This technique of layering is what gives oil painting its depth.",
+      "Oil on canvas allowed artists to rework areas over days or weeks. This technique gave painters the freedom to reconsider — look for places where the paint sits thicker; those are the parts that were revised.",
+    ],
+  },
+  {
+    pattern: /oil on.*panel|poplar panel|wood panel/i,
+    templates: [
+      "This is painted on wood, not canvas. Notice how smooth the surface is — wood gives oil paint a luminous, almost glowing quality.",
+      "Look at the finish. Wood panels create a different surface than canvas — the paint sits on top rather than sinking in, which is why the colours can look so vivid after centuries.",
+      "Painting on wood was standard before canvas became common. The hard surface let artists achieve extraordinary fine detail — look for it in the faces and hands.",
+    ],
+  },
+  {
+    pattern: /marble/i,
+    templates: [
+      "This is marble. Notice how the light passes slightly into the surface before bouncing back — that translucency is what gives marble its lifelike quality.",
+      "Look at where the stone is polished smooth and where it's left rough. That contrast is a deliberate choice — the sculptor used texture to guide your eye.",
+      "Marble holds chisel marks the way paper holds handwriting. Look at the surface closely — you're seeing the trace of the tool that made this.",
+    ],
+  },
+  {
+    pattern: /bronze/i,
+    templates: [
+      "This is bronze — an alloy of copper and tin. Notice the patina on the surface. That colour developed over centuries of exposure, and it's now part of the work's character.",
+      "Bronze is cast, not carved. That means this form was first made in clay or wax, then transformed through fire and metal. Look at the surface for subtle seam lines from the casting process.",
+      "Look at how light moves across the bronze surface. The artist shaped this knowing that reflections and shadows would change with every angle.",
+    ],
+  },
+  {
+    pattern: /sandstone|limestone|aeolian/i,
+    templates: [
+      "This is carved from sandstone — a softer stone that erodes over time. Notice how the edges have softened. What you see now is not exactly what was carved — time has had its hand in this too.",
+      "Look at the stone surface. Sandstone has a visible grain — you can see the layers of compressed sediment. This material connects the object to geological time.",
+      "The texture of sandstone carries meaning. It's warm to the eye, porous, and it absorbs light differently than polished marble.",
+    ],
+  },
+  {
+    pattern: /steel|iron|metal|armor|armour|gold|silver|leather/i,
+    templates: [
+      "Look at the surface of the metalwork. The technique required heating, hammering, shaping, and polishing steel — each piece fitted to the one next to it. This process could take months.",
+      "Notice how the light plays across the metal surface. The etching and gilded decoration aren't just ornament — they tell you who this was made for and why the material was chosen.",
+      "The material here — steel — was both functional and symbolic. The craftsmanship you see on the surface was as much about identity as protection. Every decorative detail was achieved through a demanding technique.",
+    ],
+  },
+  {
+    pattern: /woodblock|woodcut|print|lithograph|ink and colo/i,
+    templates: [
+      "This is a print. The technique required carving the image in reverse into a block, then inking the surface and pressing it onto paper. Every line you see was a commitment — carved, not drawn.",
+      "Look at the surface closely. In a woodblock print, the ink sits on raised areas while the carved-away parts stay blank. The crispness of these lines tells you about the process and the tools.",
+      "The material here is ink on paper — fragile, thin, and reproducible. Unlike a painting, this image was designed to exist in many copies. That changes its relationship to the viewer entirely.",
+    ],
+  },
+  {
+    pattern: /ceramic|pottery|clay|terracotta|porcelain/i,
+    templates: [
+      "This was shaped from clay and transformed by fire. Notice the surface — the glaze tells you about the temperature of the kiln and the chemistry of the materials available.",
+      "Look at the form. Clay is shaped while wet and soft, then becomes permanent in the kiln. Every curve you see was held in someone's hands before it hardened.",
+      "Ceramics survive when almost nothing else does. The material is fragile but enduring — which is why so much of what we know about ancient cultures comes from their pottery.",
+    ],
+  },
+  {
+    pattern: /textile|tapestry|fabric|silk|wool|weav/i,
+    templates: [
+      "Look at the threads. Each one was placed by hand — or guided through a loom with precise intention. The pattern builds one row at a time.",
+      "Textiles are among the most labor-intensive art forms. What you see may represent months or years of continuous work. Notice the density of the weave.",
+      "Fabric is fragile — it fades, frays, and decays. The fact that this survived tells you it was valued enough to be preserved through centuries of handling and storage.",
+    ],
+  },
+  {
+    pattern: /naxian|parian|stone|granite/i,
+    templates: [
+      "This stone was quarried from a specific place — the material itself was a choice that connected the object to a particular landscape and tradition.",
+      "Look at the stone's surface. Different types of stone respond to carving tools in different ways — harder stone demands more precision and commitment with every stroke.",
+      "Stone sculpture is subtractive — you can only remove material, never add it back. What you see is what survived the process of elimination.",
+    ],
+  },
+];
+
+const MATERIAL_OBSERVATION_FALLBACK: string[] = [
+  "Look at the surface closely. The material tells its own story — how it was made, how it has aged, what it has survived.",
+  "Notice the material. Every medium has its own character — its own way of holding light, showing age, and carrying the maker's decisions.",
+  "The choice of material matters. It determined what the maker could do and what would survive. What you see is the result of that choice.",
+];
+
+/**
+ * Generate a material observation sentence for the surface layer.
+ * Connects the medium to what the visitor can observe.
+ */
+function generateMaterialObservation(mediumLower: string, exhibit: ExhibitData): string {
+  const match = MATERIAL_OBSERVATION_TEMPLATES.find(t => t.pattern.test(mediumLower));
+  const pool = match ? match.templates : MATERIAL_OBSERVATION_FALLBACK;
+  // Deterministic selection based on exhibit title
+  const seed = exhibit.title.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0);
+  return pool[Math.abs(seed) % pool.length];
+}
+
+/**
+ * Observational scaffolding templates — teach the visitor WHERE to look first.
+ * Keyed by visual detail content patterns.
+ *
+ * GROUNDING RULE: These direct the eye to observable features described in the
+ * exhibit's own visual details, description, or medium. They NEVER fabricate
+ * details that aren't in the source data.
+ */
+const SCAFFOLDING_TEMPLATES: { pattern: RegExp; templates: string[] }[] = [
+  {
+    pattern: /light|illuminat|glow|shadow|dark/i,
+    templates: [
+      "Find the brightest point first. That's where the artist wanted your eye to land.",
+      "Follow the light across the surface. The way it falls isn't accidental — it's the artist's way of telling you where to look.",
+      "See where the shadows fall. Light and shadow are the artist's grammar — they structure what you see before you read a single label.",
+    ],
+  },
+  {
+    pattern: /face|gaze|eye|expression|smile|portrait/i,
+    templates: [
+      "Look at the face first. Then step to the side and look again — does the expression change? That shift was built into the work deliberately.",
+      "Notice the eyes. In portraiture, the gaze is everything — it decides whether the subject is looking at you, past you, or inward.",
+      "Look at the hands before the face. Artists often put as much character in the hands as in the expression.",
+    ],
+  },
+  {
+    pattern: /colour|color|palette|hue|pigment|prussian blue|red|blue|green|gold/i,
+    templates: [
+      "Notice the colours first. Before you read the label, just take in the palette — it tells you something about the mood, the era, and the materials available.",
+      "Look at the colour contrasts. Where two colours meet, the artist made a deliberate choice. Follow those boundaries across the surface.",
+      "See the dominant colour? Now find its opposite somewhere in the composition. That tension between colours holds the whole structure together.",
+    ],
+  },
+  {
+    pattern: /composition|balance|symmetry|asymmetry|arrangi/i,
+    templates: [
+      "Step back far enough to take in the whole composition. Notice what's in the centre and what's pushed to the edges — that arrangement tells a story.",
+      "Look at the balance. Is it symmetrical or does one side carry more visual weight? That's a compositional choice, and it changes how you read the image.",
+    ],
+  },
+  {
+    pattern: /texture|brushstroke|surface|rough|smooth|polish|impasto/i,
+    templates: [
+      "Look at the surface texture. From a distance, you see the image; up close, you see the hand that made it. That shift is one of the pleasures of seeing the real thing.",
+      "Notice the texture — the way the surface catches light tells you about the process. Rough surfaces were often deliberate, not careless.",
+    ],
+  },
+  {
+    pattern: /scale|monumental|enormous|tiny|miniature|size|feet tall|foot/i,
+    templates: [
+      "Take in the scale. Stand at the distance where the whole work fills your field of vision — that's roughly where the artist expected you to be.",
+      "Notice how the scale affects you physically. Something this size changes the room — it demands a different kind of attention than something you'd hold in your hands.",
+    ],
+  },
+  {
+    pattern: /drap|cloth|fabric|wing|wind|movement|motion|dynamic|frozen|flowing/i,
+    templates: [
+      "Look at the sense of movement. Even though this is completely still, your eye wants to follow it — that's the energy the maker built into the form.",
+      "Notice how the forms suggest motion. The way fabric falls, the way a figure leans — these are the artist's way of making something still feel alive.",
+    ],
+  },
+  {
+    pattern: /carv|relief|engrav|etch|gilt|inscription|graffiti/i,
+    templates: [
+      "Look at the carved details. Each mark was removed from the surface with intention. In carving, there's no adding back — every cut was a commitment.",
+      "Notice the incised lines. These details reward close looking — step in and trace them with your eyes, the way a finger would.",
+    ],
+  },
+];
+
+const SCAFFOLDING_FALLBACK: string[] = [
+  "Before you read the label, just look. Let your eye settle on whatever catches it first — that's usually where the work wants you to start.",
+  "Take a moment to just observe. Notice what draws your attention before anything else — the artist designed this with that first impression in mind.",
+  "Look at this the way you'd look at a view from a window — take in the whole thing before focusing on details.",
+];
+
+/**
+ * Generate observational scaffolding for the surface layer.
+ * Teaches the visitor where to direct their attention first.
+ */
+function generateObservationalScaffolding(exhibit: ExhibitData): string {
+  const searchable = [
+    exhibit.visualDetails,
+    exhibit.description,
+    exhibit.medium,
+  ].filter(Boolean).join(" ");
+
+  const match = SCAFFOLDING_TEMPLATES.find(t => t.pattern.test(searchable));
+  const pool = match ? match.templates : SCAFFOLDING_FALLBACK;
+  // Deterministic selection based on exhibit title + "scaffold"
+  const seed = (exhibit.title + "scaffold").split("").reduce((acc, c) => acc + c.charCodeAt(0), 0);
+  return pool[Math.abs(seed) % pool.length];
+}
+
+// =============================================================================
+// MATERIAL REASONING BRIDGES — Connect medium to purpose in the deeper layer
+// =============================================================================
+
+/**
+ * Material-reasoning bridge templates.
+ * These connect the choice of medium to the work's historical purpose.
+ *
+ * GROUNDING RULE: All statements are general truths about the medium/period,
+ * NOT specific claims about this artwork. Use "at the time", "in that era" phrasing.
+ */
+const MATERIAL_REASONING_BRIDGE_TEMPLATES: { pattern: RegExp; templates: string[] }[] = [
+  {
+    pattern: /oil on canvas|oil paint/i,
+    templates: [
+      "The choice of oil paint was significant — it allowed for richer colour and more subtle gradation than the tempera that came before, and it meant the artist could rework passages over time.",
+      "Oil paint dries slowly, which gave artists the freedom to blend, adjust, and reconsider. What you see is the result of a process that unfolded over weeks or months.",
+    ],
+  },
+  {
+    pattern: /oil on.*panel|poplar panel|wood panel/i,
+    templates: [
+      "Painting on wood panel was the standard in this era. The smooth, rigid surface allowed for the kind of fine detail that canvas couldn't yet match.",
+      "Wood panels were expensive and carefully prepared. The choice to paint on panel tells you this was made with deliberation and investment — not improvisation.",
+    ],
+  },
+  {
+    pattern: /marble/i,
+    templates: [
+      "Marble was chosen for its translucency — light enters the surface slightly before reflecting back, which is why marble figures can look almost alive. No other stone does this.",
+      "The choice of marble tells you about ambition. It's hard to carve, expensive to transport, and any mistake is permanent. The material itself is a statement of confidence.",
+    ],
+  },
+  {
+    pattern: /bronze/i,
+    templates: [
+      "Bronze was a material of power and permanence. Casting it required foundries, skilled labour, and significant resources — which is why bronze was reserved for important commissions.",
+      "The use of bronze tells you something about the patron as much as the artist. This material was expensive and durable — it was meant to last.",
+    ],
+  },
+  {
+    pattern: /sandstone|limestone|aeolian/i,
+    templates: [
+      "Sandstone was a practical choice — it's soft enough to carve with relative ease but durable enough to survive outdoors for millennia. The material shaped what was possible.",
+      "The choice of stone connects this to its landscape. Sandstone was quarried locally, which means the raw material came from the same earth as the people who shaped it.",
+    ],
+  },
+  {
+    pattern: /steel|iron|metal|gold|silver|leather/i,
+    templates: [
+      "The technique of working metal at this level required a chain of specialized skills — smelting, forging, hammering, etching the surface, and finishing. Each stage involved different craftspeople and different tools.",
+      "The material choice — metal — was both functional and symbolic. The craftsmanship visible on the surface was a display of wealth and identity, achieved through a process that could span months of painstaking work.",
+    ],
+  },
+  {
+    pattern: /woodblock|woodcut|print|ink and colo/i,
+    templates: [
+      "The technique of printmaking was revolutionary — the surface of a carved block became a reusable template. This process meant images could be reproduced and distributed widely, making art accessible beyond the wealthy.",
+      "The material and method matter here: every line was carved in reverse, then the surface was inked and pressed. This technique required foresight that painting didn't — there was no room for improvisation once the block was cut.",
+    ],
+  },
+  {
+    pattern: /naxian|parian|stone|granite/i,
+    templates: [
+      "The choice of stone — quarried from a specific island — was itself a statement. Different quarries produced different qualities of marble, and the choice affected what was possible.",
+      "Stone sculpture is about commitment. Every mark is subtractive — you can only remove material, never add it back. The result is what survived the process of elimination.",
+    ],
+  },
+  {
+    pattern: /leather|textile|gold.*leather|steel.*gold/i,
+    templates: [
+      "The combination of materials tells you about the maker's ambition — different skills were required for metal, leather, and textile, often from different workshops.",
+      "Mixing materials at this level of craftsmanship required coordination between specialists. Each material brought its own constraints and possibilities.",
+    ],
+  },
+];
+
+/**
+ * Generate a material-reasoning bridge for the deeper layer.
+ */
+function generateMaterialReasoningBridge(exhibit: ExhibitData): string | undefined {
+  if (!exhibit.medium) return undefined;
+  const med = exhibit.medium.toLowerCase();
+  const match = MATERIAL_REASONING_BRIDGE_TEMPLATES.find(t => t.pattern.test(med));
+  if (!match) return undefined;
+  const seed = (exhibit.title + "matbridge").split("").reduce((acc, c) => acc + c.charCodeAt(0), 0);
+  return match.templates[Math.abs(seed) % match.templates.length];
+}
+
+// =============================================================================
+// CONTEXT FRAMING QUESTIONS — Invite the visitor to think about WHY
+// =============================================================================
+
+/**
+ * Context-framing question templates.
+ * These pose questions that connect the work's context to the visitor's experience.
+ *
+ * GROUNDING RULE: Questions are invitations to consider, NOT assertions.
+ * They must be phrased as questions or invitations ("consider", "ask yourself").
+ */
+const CONTEXT_FRAMING_QUESTIONS: { pattern: RegExp; questions: string[] }[] = [
+  {
+    pattern: /revolution|resistance|uprising|protest|political|freedom/i,
+    questions: [
+      "Consider what it meant to make something like this at that moment in history — was it an act of courage, propaganda, or both?",
+      "Ask yourself: why was this image powerful enough to survive while so much else was forgotten?",
+    ],
+  },
+  {
+    pattern: /sacred|divine|prayer|religion|saint|madonna|christ|temple|worship/i,
+    questions: [
+      "Consider: when this was made, art and faith were inseparable. How does knowing that change what you see?",
+      "What would it have been like to encounter this in its original setting — not a museum, but a place of worship?",
+    ],
+  },
+  {
+    pattern: /portrait|likeness|sitter|identity|self-portrait/i,
+    questions: [
+      "Why do people commission portraits? Think about what this person wanted the world to remember about them.",
+      "Consider the gap between how this person wanted to be seen and who they actually were. That gap tells its own story.",
+    ],
+  },
+  {
+    pattern: /war|battle|soldier|conflict|military/i,
+    questions: [
+      "Why do we make art about conflict? Consider whether this was made to commemorate, to protest, or to process.",
+      "Ask yourself: is this a celebration of power, or a record of loss? The answer may be both.",
+    ],
+  },
+  {
+    pattern: /landscape|nature|garden|sea|mountain|river/i,
+    questions: [
+      "Why would someone choose to capture this particular view? Consider what this landscape meant to the people who lived in it.",
+      "How did the artist decide what to include and what to leave out? The editing itself carries meaning.",
+    ],
+  },
+  {
+    pattern: /daily|everyday|domestic|kitchen|market|street|still life/i,
+    questions: [
+      "Why elevate the ordinary to art? Consider what it means to say: this moment is worth preserving.",
+      "Ask yourself what we're losing right now that someone in the future might wish had been recorded.",
+    ],
+  },
+  {
+    pattern: /technique|innovation|experiment|new|invention|pioneer/i,
+    questions: [
+      "Why did the artist choose this approach when easier methods existed? Consider what they were trying to achieve that conventional techniques couldn't.",
+      "What problem was this technique solving? Technical innovation in art is almost always a response to a creative need.",
+    ],
+  },
+];
+
+const CONTEXT_FRAMING_FALLBACK: string[] = [
+  "Consider why this particular object ended up in a museum — what made it worth preserving while so much else was lost?",
+  "Ask yourself: what would it have been like to see this when it was new, before centuries of interpretation shaped how we read it?",
+  "Why does this still hold our attention? That question is worth sitting with for a moment.",
+];
+
+/**
+ * Generate a context-framing question for the deeper layer.
+ */
+function generateContextFramingQuestion(exhibit: ExhibitData): string {
+  const searchable = [
+    exhibit.description,
+    exhibit.significance,
+    exhibit.visualDetails,
+  ].filter(Boolean).join(" ");
+
+  const match = CONTEXT_FRAMING_QUESTIONS.find(t => t.pattern.test(searchable));
+  const pool = match ? match.questions : CONTEXT_FRAMING_FALLBACK;
+  const seed = (exhibit.title + "ctxq").split("").reduce((acc, c) => acc + c.charCodeAt(0), 0);
+  return pool[Math.abs(seed) % pool.length];
+}
+
 /**
  * Generate meaning layers for a stop
- * 
- * Layer 1 (Surface): What it is - short and accessible
- * Layer 2 (Deeper): Why it exists - historical/cultural context
- * Layer 3 (Human): What it reveals about people - universal meaning
+ *
+ * Layer 1 (Surface): What it is + observational scaffolding (how to look)
+ * Layer 2 (Deeper): Why it exists — material reasoning + context framing
+ * Layer 3 (Human): What it reveals about people — question-led engagement
  */
 export function generateMeaningLayers(
   exhibit: ExhibitData,
@@ -387,83 +767,156 @@ export function generateMeaningLayers(
   modeDefault?: TourModeConfig["defaultLayerRecommendation"],
 ): MeaningLayers {
   // ==========================================================================
-  // LAYER 1: SURFACE - What it is (short)
+  // LAYER 1: SURFACE - What it is + observational scaffolding
+  // Teaches the visitor HOW to look, not just WHAT they're seeing.
   // ==========================================================================
   let surfaceText = "";
+
+  // --- Identification sentence ---
+  // Use varied openings to prevent "This is..." repetition across stops.
+  // The phase and object type determine the template pool.
+  // Seed from title + medium + date for maximum variety across stops
+  const identSeed = (exhibit.title + (exhibit.medium || "") + (exhibit.date || ""))
+    .split("").reduce((acc, c) => acc + c.charCodeAt(0), 0);
   
   if (exhibit.artist && exhibit.date) {
-    surfaceText = `This is ${exhibit.title}, created by ${exhibit.artist} around ${exhibit.date}.`;
+    const templates = [
+      `This is ${exhibit.title}, created by ${exhibit.artist} around ${exhibit.date}.`,
+      `${exhibit.artist} made this — ${exhibit.title} — around ${exhibit.date}.`,
+      `You're looking at ${exhibit.title}. ${exhibit.artist} created it around ${exhibit.date}.`,
+      `Meet ${exhibit.title}, by ${exhibit.artist}, dating to around ${exhibit.date}.`,
+      `Here's ${exhibit.title}. It was made by ${exhibit.artist} around ${exhibit.date}.`,
+    ];
+    surfaceText = templates[Math.abs(identSeed) % templates.length];
   } else if (exhibit.artist) {
-    surfaceText = `This is ${exhibit.title} by ${exhibit.artist}.`;
+    const templates = [
+      `This is ${exhibit.title} by ${exhibit.artist}.`,
+      `You're looking at ${exhibit.title}, the work of ${exhibit.artist}.`,
+      `Here's ${exhibit.title}. ${exhibit.artist} made this.`,
+    ];
+    surfaceText = templates[Math.abs(identSeed) % templates.length];
   } else if (exhibit.date) {
-    surfaceText = `This is ${exhibit.title}, from around ${exhibit.date}.`;
+    // Handle "ca." dates — use the full date when the template already says "around"
+    const hasCa = /^ca\./i.test(exhibit.date);
+    const cleanDate = hasCa ? exhibit.date.replace(/^ca\.\s*/i, "").trim() : exhibit.date;
+    const templates = [
+      `This is ${exhibit.title}, dating to around ${cleanDate}.`,
+      `You're looking at ${exhibit.title}, from around ${cleanDate}.`,
+      `Here's ${exhibit.title}. It dates to roughly ${cleanDate}.`,
+      `This is ${exhibit.title} — going back to about ${cleanDate}.`,
+    ];
+    surfaceText = templates[Math.abs(identSeed) % templates.length];
   } else {
     surfaceText = `This is ${exhibit.title}.`;
   }
-  
-  // Add medium/material if interesting
+
+  // --- Material sentence: connect medium to observation ---
   if (exhibit.medium && exhibit.medium.length < 50) {
-    surfaceText += ` It's made with ${exhibit.medium.toLowerCase()}.`;
+    const med = exhibit.medium.toLowerCase();
+    const materialObservation = generateMaterialObservation(med, exhibit);
+    surfaceText += ` ${materialObservation}`;
   }
-  
+
+  // --- Observational scaffolding: teach the visitor where to look first ---
+  const scaffolding = generateObservationalScaffolding(exhibit);
+  if (scaffolding) {
+    surfaceText += ` ${scaffolding}`;
+  }
+
   const surfaceDuration = Math.round(surfaceText.split(/\s+/).length / 2.5); // ~150 wpm
   
   // ==========================================================================
-  // LAYER 2: DEEPER - Why it exists (historical/cultural) - OPTIONAL
+  // LAYER 2: DEEPER - Why it exists + material reasoning + context framing
+  // Connects form, material, and context to deepen understanding.
   // ==========================================================================
   let deeperText: string | undefined;
   let deeperDuration = 0;
-  
+
   // Extract historical/cultural context from description or significance
   const contextSource = exhibit.significance || exhibit.description || "";
-  
+
   if (contextSource.length > 50) {
     // Extract 1-3 sentences of context
     const sentences = contextSource.split(/[.!?]+/).filter(s => s.trim().length > 20);
     const contextSentences = sentences.slice(0, 2).map(s => s.trim());
-    
+
     if (contextSentences.length > 0) {
       deeperText = contextSentences.join(". ") + ".";
-      
+
       // Add cultural context if available
       if (exhibit.culture && !deeperText.toLowerCase().includes(exhibit.culture.toLowerCase())) {
         deeperText = `In ${exhibit.culture}, ` + deeperText.charAt(0).toLowerCase() + deeperText.slice(1);
       }
-      
-      // Add period context if available
+
+      // Add period context if available — vary the phrasing to avoid
+      // "This was during the [period]" repeating at every stop.
       if (exhibit.period && !deeperText.toLowerCase().includes(exhibit.period.toLowerCase())) {
-        deeperText += ` This was during the ${exhibit.period}.`;
+        const periodSeed = exhibit.title.length + (exhibit.period?.length || 0);
+        const periodPhrases = [
+          `This was during the ${exhibit.period}.`,
+          `It comes from the ${exhibit.period}.`,
+          `The ${exhibit.period} shaped everything about this.`,
+          `We're in the ${exhibit.period} here.`,
+          `Context matters: this is ${exhibit.period}.`,
+        ];
+        deeperText += ` ${periodPhrases[Math.abs(periodSeed) % periodPhrases.length]}`;
       }
-      
+
+      // Add material-reasoning bridge: connect medium to the work's purpose
+      const materialBridge = generateMaterialReasoningBridge(exhibit);
+      if (materialBridge) {
+        deeperText += ` ${materialBridge}`;
+      }
+
+      // Add context-framing question: invite the visitor to consider WHY
+      const contextQuestion = generateContextFramingQuestion(exhibit);
+      if (contextQuestion) {
+        deeperText += ` ${contextQuestion}`;
+      }
+
       deeperDuration = Math.round(deeperText.split(/\s+/).length / 2.5);
     }
   }
-  
+
   // Get offer phrase for layer 2
   const offerPhrases = DEEPER_LAYER_OFFER_PHRASES[language] || DEEPER_LAYER_OFFER_PHRASES.en;
   const offerPhrase = offerPhrases[Math.floor(Math.random() * offerPhrases.length)];
-  
+
   // ==========================================================================
-  // LAYER 3: HUMAN - What it reveals about people (universal)
+  // LAYER 3: HUMAN - What it reveals about people (question-led engagement)
+  // Uses questions to invite the visitor into deeper thinking, not just
+  // declarative statements.
   // ==========================================================================
   let humanText = humanConnection;
-  
-  // Enhance with universal framing
-  const universalFramings = [
-    "This tells us something about all of us: ",
-    "What this reveals about people is simple: ",
-    "The human story here is: ",
-    "What connects this to us today: ",
-    "This is really about: ",
+
+  // Enhance with question-led engagement framings
+  const questionFramings = [
+    "What does this tell us about ourselves? Consider: ",
+    "Ask yourself — why does this still resonate? ",
+    "Here's the question this raises: ",
+    "Why does something made so long ago still feel relevant? Because ",
+    "What would you have done in their place? Think about it: ",
+    "Imagine being the first person to see this. What would you feel? ",
   ];
-  
+
+  const declarativeFramings = [
+    "This tells us something about all of us: ",
+    "What connects this to us today: ",
+    "The human story here is: ",
+  ];
+
   // Only add framing if humanConnection doesn't already have one
-  const hasFraming = /this (tells|reveals|shows|is about)/i.test(humanConnection);
+  const hasFraming = /this (tells|reveals|shows|is about)|ask yourself|imagine|consider|what would/i.test(humanConnection);
   if (!hasFraming && humanConnection.length > 20) {
-    const framing = universalFramings[Math.floor(Math.random() * universalFramings.length)];
+    // Alternate between question-led and declarative framings
+    // Use question-led more often (2:1 ratio) to boost engagement
+    const titleSeed = exhibit.title.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0);
+    const useQuestion = (titleSeed % 3) !== 0; // ~67% question-led
+    const pool = useQuestion ? questionFramings : declarativeFramings;
+    const framing = pool[Math.abs(titleSeed) % pool.length];
     humanText = framing + humanConnection.charAt(0).toLowerCase() + humanConnection.slice(1);
   }
-  
+
   const humanDuration = Math.round(humanText.split(/\s+/).length / 2.5);
   
   // ==========================================================================
