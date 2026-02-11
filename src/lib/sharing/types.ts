@@ -204,3 +204,46 @@ export const DEFAULT_PRIVACY: SharingPrivacy = {
   includePersonalNotes: false, // Private by default
   shareExpirationDays: 30,
 };
+
+// =============================================================================
+// SHARE ETHICS (Museum-controlled)
+// =============================================================================
+// Museums can configure these to control sharing behavior.
+// Defaults are privacy-first and respectful of museum spaces.
+
+export interface ShareEthicsPolicy {
+  /** Zones where sharing prompts are suppressed (e.g., memorial halls) */
+  suppressedZones: string[];
+  /** Never include GPS/location data in shares */
+  stripLocationData: boolean;
+  /** Require explicit opt-in before first share */
+  requireOptIn: boolean;
+  /** Strip EXIF metadata from shared images */
+  stripImageMetadata: boolean;
+  /** Museum has disabled all sharing features */
+  sharingDisabledByMuseum: boolean;
+  /** Custom share CTA text (museum-branded) */
+  customShareCTA?: string;
+}
+
+export const DEFAULT_SHARE_ETHICS: ShareEthicsPolicy = {
+  suppressedZones: [],
+  stripLocationData: true,     // Privacy-first default
+  requireOptIn: false,
+  stripImageMetadata: true,    // No EXIF leaks
+  sharingDisabledByMuseum: false,
+};
+
+/**
+ * Check if sharing should be suppressed at the current stop.
+ * Used before showing any share prompt / CTA.
+ */
+export function shouldSuppressSharing(
+  stopSection: string | undefined,
+  policy: ShareEthicsPolicy
+): boolean {
+  if (policy.sharingDisabledByMuseum) return true;
+  if (!stopSection || policy.suppressedZones.length === 0) return false;
+  const normalized = stopSection.toLowerCase();
+  return policy.suppressedZones.some(zone => normalized.includes(zone.toLowerCase()));
+}

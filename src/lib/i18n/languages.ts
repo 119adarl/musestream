@@ -82,6 +82,11 @@ export interface Translations {
   start: {
     title: string;
     subtitle: string;
+    betaBadge: string;
+    aiPowered: string;
+    availableMuseums: string;
+    moreMuseumsSoon: string;
+    orSearchBelow: string;
     nearMe: string;
     searchPlaceholder: string;
     durationLabel: string;
@@ -214,7 +219,12 @@ export const translations: Record<UILanguage, Translations> = {
     },
     start: {
       title: "Start Your Tour",
-      subtitle: "Find a museum and we'll create a personalized audio guide",
+      subtitle: "AI-powered audio tours for museum visitors",
+      betaBadge: "Beta",
+      aiPowered: "AI-Powered",
+      availableMuseums: "Available museums",
+      moreMuseumsSoon: "More museums coming soon",
+      orSearchBelow: "Or search for a museum",
       nearMe: "Use my location",
       searchPlaceholder: "Search museums...",
       durationLabel: "Duration",
@@ -331,7 +341,12 @@ export const translations: Record<UILanguage, Translations> = {
     },
     start: {
       title: "Inicia Tu Recorrido",
-      subtitle: "Encuentra un museo y crearemos una guía de audio personalizada",
+      subtitle: "Recorridos de audio con IA para visitantes de museos",
+      betaBadge: "Beta",
+      aiPowered: "Con IA",
+      availableMuseums: "Museos disponibles",
+      moreMuseumsSoon: "Más museos próximamente",
+      orSearchBelow: "O busca un museo",
       nearMe: "Usar mi ubicación",
       searchPlaceholder: "Buscar museos...",
       durationLabel: "Duración",
@@ -448,7 +463,12 @@ export const translations: Record<UILanguage, Translations> = {
     },
     start: {
       title: "התחל את הסיור שלך",
-      subtitle: "מצא מוזיאון ונייצר לך מדריך אודיו מותאם אישית",
+      subtitle: "סיורי אודיו מונעים בינה מלאכותית למבקרי מוזיאונים",
+      betaBadge: "בטא",
+      aiPowered: "מונע ב-AI",
+      availableMuseums: "מוזיאונים זמינים",
+      moreMuseumsSoon: "עוד מוזיאונים בקרוב",
+      orSearchBelow: "או חפש מוזיאון",
       nearMe: "השתמש במיקום שלי",
       searchPlaceholder: "חפש מוזיאונים...",
       durationLabel: "משך",
@@ -565,7 +585,12 @@ export const translations: Record<UILanguage, Translations> = {
     },
     start: {
       title: "Commencez Votre Visite",
-      subtitle: "Trouvez un musée et nous créerons un audioguide personnalisé",
+      subtitle: "Audioguides alimentés par l'IA pour les visiteurs de musées",
+      betaBadge: "Bêta",
+      aiPowered: "Propulsé par l'IA",
+      availableMuseums: "Musées disponibles",
+      moreMuseumsSoon: "Plus de musées bientôt",
+      orSearchBelow: "Ou recherchez un musée",
       nearMe: "Utiliser ma position",
       searchPlaceholder: "Rechercher des musées...",
       durationLabel: "Durée",

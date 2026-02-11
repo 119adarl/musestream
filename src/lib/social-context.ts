@@ -4,7 +4,71 @@
  * Kids Mode, Date Mode, Friends Mode
  */
 
-export type SocialMode = "solo" | "kids" | "date" | "friends";
+export type SocialMode = "solo" | "kids" | "date" | "friends" | "scholarly";
+
+/** Kids age bracket — affects vocabulary, sentence length, themes */
+export type KidsAgeRange = "4-6" | "7-10" | "11-14";
+
+/** Family-specific options stored alongside SocialMode */
+export interface FamilyOptions {
+  ageRange: KidsAgeRange;
+  /** Stroller or wheelchair routing needed */
+  accessibleRouting: boolean;
+  /** Avoid violence / scary / graphic themes */
+  avoidGraphicContent: boolean;
+  /**
+   * Optional second language for bilingual families.
+   * When set, key phrases are spoken once in parent language,
+   * then a simple version in kid language — without doubling tour length.
+   * null = same language for everyone.
+   */
+  kidLanguage: "en" | "es" | "he" | null;
+}
+
+export const DEFAULT_FAMILY_OPTIONS: FamilyOptions = {
+  ageRange: "7-10",
+  accessibleRouting: false,
+  avoidGraphicContent: true,
+  kidLanguage: null,
+};
+
+/** Persist family options in sessionStorage */
+export function saveFamilyOptions(opts: FamilyOptions): void {
+  if (typeof window === "undefined") return;
+  sessionStorage.setItem("familyOptions", JSON.stringify(opts));
+}
+
+/** Load family options from sessionStorage */
+export function loadFamilyOptions(): FamilyOptions {
+  if (typeof window === "undefined") return DEFAULT_FAMILY_OPTIONS;
+  try {
+    const stored = sessionStorage.getItem("familyOptions");
+    if (stored) return { ...DEFAULT_FAMILY_OPTIONS, ...JSON.parse(stored) };
+  } catch { /* ignore */ }
+  return DEFAULT_FAMILY_OPTIONS;
+}
+
+/**
+ * Age-adapted narration rules:
+ *   4-6:  ≤ 8 words/sentence, playful, sensory ("feel/see/touch"), no abstract
+ *   7-10: ≤ 12 words/sentence, curious tone, "did you know" facts, mild drama OK
+ *   11-14: ≤ 18 words/sentence, treat as young adult, behind-the-scenes, humor OK
+ */
+export function getAgeAdaptation(age: KidsAgeRange): {
+  maxWordsPerSentence: number;
+  tone: "silly" | "curious" | "teen";
+  includeScaryContent: boolean;
+  vocabularyLevel: "simple" | "mid" | "young-adult";
+} {
+  switch (age) {
+    case "4-6":
+      return { maxWordsPerSentence: 8, tone: "silly", includeScaryContent: false, vocabularyLevel: "simple" };
+    case "7-10":
+      return { maxWordsPerSentence: 12, tone: "curious", includeScaryContent: false, vocabularyLevel: "mid" };
+    case "11-14":
+      return { maxWordsPerSentence: 18, tone: "teen", includeScaryContent: true, vocabularyLevel: "young-adult" };
+  }
+}
 
 export interface SocialContext {
   mode: SocialMode;
@@ -48,7 +112,7 @@ export function getSocialContext(mode: SocialMode): SocialContext {
       adjustments: {
         sentenceLength: "normal",
         tone: "light",
-        includeQuestions: false,
+        includeQuestions: true,   // conversation starters every 2-3 stops
         includeDebates: false,
         includeFunFacts: false,
       },
@@ -61,6 +125,16 @@ export function getSocialContext(mode: SocialMode): SocialContext {
         includeQuestions: false,
         includeDebates: true,
         includeFunFacts: true,
+      },
+    },
+    scholarly: {
+      mode: "scholarly",
+      adjustments: {
+        sentenceLength: "long",
+        tone: "scholarly",
+        includeQuestions: false,
+        includeDebates: true,
+        includeFunFacts: false,
       },
     },
   };
@@ -108,7 +182,16 @@ export function generateKidQuestions(
 }
 
 /**
- * Generate conversation starters for date mode
+ * Generate conversation starters for date mode.
+ *
+ * Design rules for couple prompts:
+ *   DO: Use "you two", "both of you", "the two of you" naturally.
+ *   DO: Ask open-ended questions that invite shared discovery.
+ *   DON'T: Say "you and your partner" (too clinical).
+ *   DON'T: Be romantic/cheesy — many couples are early-stage or just friends.
+ *   DON'T: Assume gender or relationship type.
+ *   Museum-owner-safe: Nothing that embarrasses, distracts other visitors,
+ *   or trivializes the collection.
  */
 export function generateDateConversationStarters(
   title: string,
@@ -119,28 +202,73 @@ export function generateDateConversationStarters(
 
   if (language === "he") {
     starters.push(
-      `מה אתה חושב על היצירה הזו?`,
-      `מעניין איך האמן תפס את זה. מה מושך את עינך?`,
-      `אני תוהה איזה סיפור מאחורי זה. מה אתה חושב?`,
-      `ליצירה הזו יש משהו מיוחד. אתה גם מרגיש את זה?`
+      "קחו רגע ותסתכלו על זה ביחד. מה שונה במה שכל אחד מכם רואה?",
+      "אם הייתם יכולים לשאול את האמן שאלה אחת — מה הייתם שואלים?",
+      "מעניין — מה הדבר הראשון שתפס לכם את העין? תשוו.",
+      "האם זה גורם לכם לחשוב על משהו מחייכם? שתפו אחד את השני.",
+      "דמיינו שאתם רואים את זה בפעם הראשונה. מה הייתם חושבים?",
+      "לפני שנמשיך — האם אתם מסכימים לגבי היצירה הזו, או יש ויכוח?",
     );
   } else if (language === "es") {
     starters.push(
-      `¿Qué opinas de esta pieza?`,
-      `Es interesante cómo el artista capturó esto. ¿Qué te llama la atención?`,
-      `Me pregunto qué historia hay detrás de esto. ¿Qué crees tú?`,
-      `Esta obra tiene algo especial. ¿Lo sientes también?`
+      "Tómense un momento y miren esto juntos. \u00bfVen lo mismo?",
+      "Si pudieran hacerle una pregunta al artista, \u00bfcu\u00e1l ser\u00eda?",
+      "Interesante — \u00bfqu\u00e9 fue lo primero que les llam\u00f3 la atenci\u00f3n? Comparen.",
+      "\u00bfLes recuerda algo de su propia vida? Comp\u00e1rtanlo.",
+      "Imaginen que lo ven por primera vez. \u00bfQu\u00e9 pensar\u00edan?",
+      "Antes de seguir — \u00bfest\u00e1n de acuerdo sobre esta obra o hay debate?",
     );
   } else {
     starters.push(
-      `What do you think of this piece?`,
-      `It's interesting how the artist captured this. What catches your eye?`,
-      `I wonder what story is behind this. What do you think?`,
-      `This work has something special. Do you feel it too?`
+      "Take a moment and look at this together. Do you see the same thing?",
+      "If you could ask the artist one question, what would it be?",
+      "What caught your eye first? Compare notes.",
+      "Does this remind either of you of something from your own life?",
+      "Imagine seeing this for the first time. What would you think?",
+      "Before we move on — do you two agree about this one, or is there a debate?",
     );
   }
 
   return starters;
+}
+
+/**
+ * Couple-specific narration POV transforms.
+ *
+ * Rewrites singular "you" address to natural couple address
+ * WITHOUT sounding forced or clinical.
+ */
+export function adjustPOVForCouple(
+  text: string,
+  language: "en" | "es" | "he" = "en"
+): string {
+  if (language === "he") {
+    return text
+      .replace(/\bתסתכל\b/g, "תסתכלו")
+      .replace(/\bתראה\b/g, "תראו")
+      .replace(/\bדמיין\b/g, "דמיינו")
+      .replace(/\bתחשוב על\b/g, "חשבו על")
+      .replace(/\bשים לב\b/g, "שימו לב")
+      .replace(/\bעמוד\b/g, "עמדו")
+      .replace(/\bתן לי\b/g, "תנו לי")
+      .replace(/\bאתה\b/g, "אתם");
+  }
+  if (language === "es") {
+    return text
+      .replace(/\bMira\b/g, "Miren")
+      .replace(/\bmira\b/g, "miren")
+      .replace(/\bImagina\b/g, "Imaginen")
+      .replace(/\bimagina\b/g, "imaginen")
+      .replace(/\bPiensa\b/g, "Piensen")
+      .replace(/\bpiensa\b/g, "piensen")
+      .replace(/\bFíjate\b/g, "Fíjense")
+      .replace(/\bfíjate\b/g, "fíjense");
+  }
+  // English: selective, natural
+  return text
+    .replace(/\bStand here\b/g, "Stand here together")
+    .replace(/\bClose your eyes\b/g, "Close your eyes — both of you")
+    .replace(/\bThink about\b/g, "Think about this together —");
 }
 
 /**
@@ -322,15 +450,29 @@ export function adjustToneForSocialMode(
   }
 
   if (mode === "date") {
-    // Make it lighter, more conversational
+    // Date-mode tone filter: warm + museum-owner-safe.
+    //
+    // Rules:
+    //   ✓ Lighter, conversational — "Here's what I find lovely about this…"
+    //   ✓ Inclusive — "you two" or "both of you" (never "you and your date/partner")
+    //   ✓ Gallery-appropriate — nothing romantic, suggestive, or cringe
+    //   ✗ No "romantic vibes", "perfect for a date", or "kiss under the painting"
+    //   ✗ No pet names, no references to the relationship
+    //
     if (language === "he") {
       return text
-        .replace(/שים לב/g, "שים לב ל")
-        .replace(/חשוב על/g, "חשבו על");
+        .replace(/שימו לב ל/g, "תראו את")
+        .replace(/חשוב על/g, "חשבו ביחד על")
+        .replace(/עכשיו תסתכל/g, "תסתכלו ביחד");
+    }
+    if (language === "es") {
+      return text
+        .replace(/\bObserva\b/g, "Miren juntos")
+        .replace(/\bConsidera\b/g, "Piensen en");
     }
     return text
-      .replace(/Notice/g, language === "es" ? "Observa" : "Notice")
-      .replace(/Consider/g, language === "es" ? "Piensa en" : "Think about");
+      .replace(/\bNotice\b/g, "Take a look together at")
+      .replace(/\bConsider\b/g, "Think about");
   }
 
   if (mode === "friends") {
@@ -343,6 +485,23 @@ export function adjustToneForSocialMode(
     return text
       .replace(/Notice how/g, language === "es" ? "Mira cómo" : "Check out how")
       .replace(/Consider the/g, language === "es" ? "Piensa en el" : "Think about the");
+  }
+
+  if (mode === "scholarly") {
+    // Scholarly mode: precise, hedged, referencing interpretations
+    if (language === "he") {
+      return text
+        .replace(/זה מראה/g, "על סמך המקורות הזמינים, נראה ש")
+        .replace(/\bזה\b/g, "יצירה זו");
+    }
+    if (language === "es") {
+      return text
+        .replace(/\bEsto muestra\b/g, "Según las fuentes disponibles, esto parece mostrar")
+        .replace(/\bEsto es\b/g, "Esta obra es");
+    }
+    return text
+      .replace(/\bThis shows\b/g, "Based on available scholarship, this appears to show")
+      .replace(/\bThis is\b/g, "This work is");
   }
 
   return text;

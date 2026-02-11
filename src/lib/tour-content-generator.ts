@@ -5049,85 +5049,115 @@ function generateSpokenNarration(
   humanStory: string,
   emotionalHook: string
 ): string {
-  const { title, artist, objectName, language } = input;
+  const { title, artist, objectName, language, description, whyItExists, whyItSurvived, whyItIsHere, isFirstStop, isLastStop } = input;
   const displayName = objectName || title;
   
-  // Build natural prose - NOT a list of disconnected sentences.
-  // Each part should flow into the next with natural transitions.
+  // Build natural, full-bodied prose — the kind a real guide would speak.
+  // Each section flows into the next with conversational bridges.
+  // We are NOT building a summary; this IS the narration the visitor hears.
   const proseParts: string[] = [];
+
+  // ── Conversational bridge phrases (trilingual) ──────────────────────
+  const bridges: Record<string, { storyLead: string; noticeLead: string; hookLead: string; existsLead: string; survivedLead: string; hereLead: string }> = {
+    en: { storyLead: "Here's what I find fascinating —", noticeLead: "Now, take a closer look.", hookLead: "And honestly?", existsLead: "It was made because", survivedLead: "The fact that it's still here is remarkable —", hereLead: "And why is it in this museum?" },
+    es: { storyLead: "Lo que me parece fascinante es esto —", noticeLead: "Ahora, mira más de cerca.", hookLead: "Y la verdad?", existsLead: "Se creó porque", survivedLead: "El hecho de que aún esté aquí es notable —", hereLead: "¿Y por qué está en este museo?" },
+    he: { storyLead: "הנה מה שמרתק אותי —", noticeLead: "עכשיו, תסתכל מקרוב.", hookLead: "ובכנות?", existsLead: "היצירה נוצרה כי", survivedLead: "העובדה שהיא עדיין כאן מדהימה —", hereLead: "ולמה היא דווקא במוזיאון הזה?" },
+  };
+  const b = bridges[language] || bridges.en;
   
-  // Opening - Name the piece clearly (audio-first: name it, don't point at it)
+  // ── OPENING — Name the piece with warmth ─────────────────────────────
   if (language === "he") {
-    if (artist) {
-      proseParts.push(`${displayName}, של ${artist}.`);
-    } else {
-      proseParts.push(`${displayName}.`);
-    }
+    proseParts.push(artist ? `${displayName}, של ${artist}.` : `${displayName}.`);
   } else if (language === "es") {
-    if (artist) {
-      proseParts.push(`${displayName}, de ${artist}.`);
-    } else {
-      proseParts.push(`${displayName}.`);
-    }
+    proseParts.push(artist ? `${displayName}, de ${artist}.` : `${displayName}.`);
   } else {
-    if (artist) {
-      proseParts.push(`${displayName}, by ${artist}.`);
-    } else {
-      proseParts.push(`${displayName}.`);
-    }
+    proseParts.push(artist ? `${displayName}, by ${artist}.` : `${displayName}.`);
   }
   
-  // Why it matters - flows from the opening naturally
-  // Don't start with a jarring topic change
+  // ── WHY IT MATTERS — set the stakes with a full thought, not a stub ──
   const mattersSentences = whyThisStopMatters.match(/[^.!?]+[.!?]+/g) || [whyThisStopMatters];
-  if (mattersSentences[0] && mattersSentences[0].length > 15) {
-    proseParts.push(mattersSentences[0].trim());
+  // Take up to 3 sentences — enough to land the idea
+  const mattersCore = mattersSentences.slice(0, Math.min(3, mattersSentences.length)).join(" ").trim();
+  if (mattersCore.length > 15) {
+    proseParts.push(mattersCore);
+  }
+
+  // ── WHY IT EXISTS — purpose and intent ───────────────────────────────
+  if (whyItExists && whyItExists.length > 20) {
+    const existsSentences = whyItExists.match(/[^.!?]+[.!?]+/g) || [whyItExists];
+    const existsCore = existsSentences.slice(0, 2).join(" ").trim();
+    proseParts.push(`${b.existsLead} ${existsCore}`);
   }
   
-  // Human story - The emotional core of the narration
-  // This is where the prose comes alive with human connection
+  // ── HUMAN STORY — the emotional core, told fully ─────────────────────
   const storySentences = humanStory.match(/[^.!?]+[.!?]+/g) || [humanStory];
-  const storyCore = storySentences.slice(0, 2).join(" ").trim();
+  // Include up to 4 sentences — the story deserves room to breathe
+  const storyCore = storySentences.slice(0, Math.min(4, storySentences.length)).join(" ").trim();
   if (storyCore.length > 30) {
-    proseParts.push(storyCore);
+    proseParts.push(`${b.storyLead} ${storyCore}`);
   }
-  
-  // What to notice - Give them something specific to look for
-  // This grounds the abstract in the concrete, visual detail
+
+  // ── WHY IT SURVIVED — the preservation angle adds depth ──────────────
+  if (whyItSurvived && whyItSurvived.length > 20) {
+    const survivedSentences = whyItSurvived.match(/[^.!?]+[.!?]+/g) || [whyItSurvived];
+    const survivedCore = survivedSentences.slice(0, 2).join(" ").trim();
+    proseParts.push(`${b.survivedLead} ${survivedCore}`);
+  }
+
+  // ── WHAT TO NOTICE — ground the abstract in the visual ───────────────
   const noticeSentences = whatToNotice.match(/[^.!?]+[.!?]+/g) || [whatToNotice];
-  if (noticeSentences[0] && noticeSentences[0].length > 15) {
-    proseParts.push(noticeSentences[0].trim());
+  // Take up to 2 sentences — specific enough to direct the eye
+  const noticeCore = noticeSentences.slice(0, Math.min(2, noticeSentences.length)).join(" ").trim();
+  if (noticeCore.length > 15) {
+    proseParts.push(`${b.noticeLead} ${noticeCore}`);
+  }
+
+  // ── WHY IT'S HERE — the museum's choice tells a story ────────────────
+  if (whyItIsHere && whyItIsHere.length > 20 && !isFirstStop) {
+    const hereSentences = whyItIsHere.match(/[^.!?]+[.!?]+/g) || [whyItIsHere];
+    proseParts.push(`${b.hereLead} ${hereSentences[0]?.trim() || ""}`);
   }
   
-  // Emotional landing - Why they should care
-  // This is the resonance that stays with them after they move on
+  // ── EMOTIONAL LANDING — the resonance that stays ─────────────────────
   const hookSentences = emotionalHook.match(/[^.!?]+[.!?]+/g) || [emotionalHook];
-  if (hookSentences[0] && hookSentences[0].length > 15) {
-    proseParts.push(hookSentences[0].trim());
+  // Take up to 2 sentences — let the emotion land fully
+  const hookCore = hookSentences.slice(0, Math.min(2, hookSentences.length)).join(" ").trim();
+  if (hookCore.length > 15) {
+    proseParts.push(`${b.hookLead} ${hookCore}`);
   }
   
-  // Combine into flowing prose with natural pauses between sections.
-  // Ellipses between major parts give TTS engines breathing room and
-  // help audio-only listeners distinguish the opening, story, and detail.
+  // ── Combine into flowing prose with natural pauses ───────────────────
+  // Ellipses create breathing room for TTS and for reading.
   let narration = proseParts.join("... ");
-  const words = narration.split(/\s+/);
+  const wordCount = narration.split(/\s+/).length;
   
-  // If too short (under 60 words), expand the human story
-  if (words.length < 60 && storySentences.length > 2) {
-    const additionalStory = storySentences.slice(2, 3).join(" ").trim();
-    narration = narration.replace(storyCore, storyCore + " " + additionalStory);
-  }
-  
-  // If too long (over 120 words), trim aggressively — shorter is warmer
-  if (words.length > 120) {
-    // Remove the notice section to shorten
-    if (noticeSentences[0]) {
-      narration = narration.replace(noticeSentences[0].trim(), "");
+  // If still thin (under 80 words), pull extra from description itself
+  if (wordCount < 80 && description && description.length > 50) {
+    const descSentences = description.match(/[^.!?]+[.!?]+/g) || [];
+    const extra = descSentences.slice(0, 2).join(" ").trim();
+    if (extra.length > 30) {
+      narration += `... ${extra}`;
     }
   }
   
-  // Clean up any double spaces
-  return narration.replace(/\s+/g, " ").trim();
+  // If still short (under 60 words), expand the human story further
+  const recount = narration.split(/\s+/).length;
+  if (recount < 60 && storySentences.length > 4) {
+    const additionalStory = storySentences.slice(4, 6).join(" ").trim();
+    if (additionalStory.length > 20) {
+      narration += ` ${additionalStory}`;
+    }
+  }
+  
+  // Only trim if extremely long (over 250 words) — generous budget
+  const finalWords = narration.split(/\s+/).length;
+  if (finalWords > 250 && noticeSentences.length > 2) {
+    // Trim the notice section to the first sentence only
+    narration = narration.replace(noticeCore, noticeSentences[0].trim());
+  }
+  
+  // Clean up any double spaces or stray ellipses
+  return narration.replace(/\.\.\.\s*\.\.\./g, "...").replace(/\s+/g, " ").trim();
 }
 
 // ========== EMOTIONAL TONE GENERATOR ==========

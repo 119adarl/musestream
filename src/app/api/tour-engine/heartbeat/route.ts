@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTourEngine, type HeartbeatState, type PacingConfig } from "@/lib/tour-engine";
-import { checkRateLimit, RATE_LIMIT_GENERAL } from "@/lib/rate-limit";
+import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_GENERAL } from "@/lib/rate-limit";
 
 /**
  * POST /api/tour-engine/heartbeat
@@ -9,8 +9,9 @@ import { checkRateLimit, RATE_LIMIT_GENERAL } from "@/lib/rate-limit";
  * Called periodically by the frontend to get guide check-ins.
  */
 export async function POST(req: NextRequest) {
-  const rateLimited = checkRateLimit(req, RATE_LIMIT_GENERAL);
-  if (rateLimited) return rateLimited;
+  const rlResult = checkRateLimit(req, RATE_LIMIT_GENERAL);
+  if (isRateLimited(rlResult)) return rlResult;
+  const rateLimitTicket = rlResult;
 
   try {
     const body = await req.json();
@@ -42,6 +43,7 @@ export async function POST(req: NextRequest) {
     // Get pacing signal
     const pacingSignal = engine.getPacingSignal(state, config);
     
+    commitRateLimitTicket(rateLimitTicket);
     return NextResponse.json({
       success: true,
       heartbeat,

@@ -31,6 +31,10 @@ export interface VisitSummary {
   personality: MuseumPersonalityProfile;
   memorableFacts: string[];
   language: "en" | "es" | "he";
+  /** Social mode for couple / group text */
+  socialMode?: "solo" | "date" | "kids" | "friends";
+  /** Couple's favorite stop (from loved ratings) */
+  favoriteStopTitle?: string;
 }
 
 /**
@@ -284,7 +288,61 @@ export function extractMemorableFacts(
  * Generate shareable text for social media
  */
 export function generateShareText(summary: VisitSummary): string {
-  const { museumName, personality, memorableFacts, language } = summary;
+  const { museumName, personality, memorableFacts, language, socialMode, favoriteStopTitle } = summary;
+  const isCouple = socialMode === "date";
+  const hashtag = `#MuseStream #MuseumVisit #${museumName.replace(/\s+/g, "")}`;
+
+  // Couple-centric share text: "We explored…" instead of "My…"
+  if (isCouple) {
+    const favLine = favoriteStopTitle
+      ? language === "es"
+        ? `\n❤️ Nuestra parada favorita: ${favoriteStopTitle}`
+        : language === "he"
+          ? `\n❤️ התחנה האהובה עלינו: ${favoriteStopTitle}`
+          : `\n❤️ Our favorite stop: ${favoriteStopTitle}`
+      : "";
+
+    if (language === "he") {
+      return `🎨 גילינו ביחד את ${museumName} ${personality.emoji}
+
+${personality.description}
+
+✨ 3 דברים שלמדנו:
+${memorableFacts.map((fact, i) => `${i + 1}. ${fact}`).join("\n")}${favLine}
+
+${hashtag}`;
+    }
+    if (language === "es") {
+      return `🎨 Exploramos juntos ${museumName} ${personality.emoji}
+
+${personality.description}
+
+✨ 3 cosas que descubrimos:
+${memorableFacts.map((fact, i) => `${i + 1}. ${fact}`).join("\n")}${favLine}
+
+${hashtag}`;
+    }
+    return `🎨 We explored ${museumName} together ${personality.emoji}
+
+${personality.description}
+
+✨ 3 things we discovered:
+${memorableFacts.map((fact, i) => `${i + 1}. ${fact}`).join("\n")}${favLine}
+
+${hashtag}`;
+  }
+
+  // Solo / other modes
+  if (language === "he") {
+    return `🎨 אישיות המוזיאון שלי: ${personality.type} ${personality.emoji}
+
+${personality.description}
+
+✨ 3 דברים שלמדתי ב${museumName}:
+${memorableFacts.map((fact, i) => `${i + 1}. ${fact}`).join("\n")}
+
+${hashtag}`;
+  }
 
   if (language === "es") {
     return `🎨 Mi personalidad de museo: ${personality.type} ${personality.emoji}
@@ -294,7 +352,7 @@ ${personality.description}
 ✨ 3 cosas que aprendí en ${museumName}:
 ${memorableFacts.map((fact, i) => `${i + 1}. ${fact}`).join("\n")}
 
-#MuseStream #MuseumVisit #${museumName.replace(/\s+/g, "")}`;
+${hashtag}`;
   }
 
   return `🎨 My Museum Personality: ${personality.type} ${personality.emoji}
@@ -304,5 +362,5 @@ ${personality.description}
 ✨ 3 things I learned at ${museumName}:
 ${memorableFacts.map((fact, i) => `${i + 1}. ${fact}`).join("\n")}
 
-#MuseStream #MuseumVisit #${museumName.replace(/\s+/g, "")}`;
+${hashtag}`;
 }

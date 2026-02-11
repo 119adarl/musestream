@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkRateLimit, RATE_LIMIT_QA } from "@/lib/rate-limit";
+import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_QA } from "@/lib/rate-limit";
 import { getSyncedMuseum } from "@/lib/providers";
 import { prisma } from "@/lib/db";
 import type { VisitPlan, VisitPlanStop } from "@/types/tour";
@@ -297,8 +297,9 @@ function getReturnPhrase(language: "en" | "es" = "en"): string {
  */
 export async function POST(request: NextRequest): Promise<NextResponse<QAResponse>> {
   // ── Rate limiting ──
-  const rateLimited = checkRateLimit(request, RATE_LIMIT_QA);
-  if (rateLimited) return rateLimited as NextResponse<QAResponse>;
+  const rlResult = checkRateLimit(request, RATE_LIMIT_QA);
+  if (isRateLimited(rlResult)) return rlResult as NextResponse<QAResponse>;
+  const rateLimitTicket = rlResult;
 
   try {
     const body: QARequest = await request.json();
@@ -591,6 +592,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
       console.log(`  Uncertainty expressed: ${groundedResponse.uncertaintyExpressed}`);
       console.log(`  Beyond sources: ${groundedResponse.beyondSources}`);
       
+      commitRateLimitTicket(rateLimitTicket);
       return NextResponse.json({
         success: true,
         answer: groundedResponse.fullResponse,
@@ -627,6 +629,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
         console.warn("[/api/qa] Live guide response validation warnings:", validation.violations);
       }
       
+      commitRateLimitTicket(rateLimitTicket);
       return NextResponse.json({
         success: true,
         answer: liveGuideResponse.fullResponse,
@@ -650,6 +653,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
       validatedLanguage as "en" | "es"
     );
 
+    commitRateLimitTicket(rateLimitTicket);
     return NextResponse.json({
       success: true,
       answer,

@@ -4,7 +4,7 @@ import { useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Camera, X, Loader2, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { RateLimitBanner } from "@/components/rate-limit-banner";
 
 interface ScanMatch {
   type: "stop" | "exhibit" | "section";
@@ -25,6 +25,8 @@ interface ScanButtonProps {
   museumId: string;
   /** Visit plan ID for matching against stops */
   visitPlanId?: string;
+  /** Kids mode — playful confirmations + scan guidance */
+  isKidsMode?: boolean;
   /** Callback when a match is selected to speak */
   onMatchSelect: (match: ScanMatch) => void;
   /** Whether scanning is disabled */
@@ -37,6 +39,7 @@ interface ScanButtonProps {
 export function ScanButton({
   museumId,
   visitPlanId,
+  isKidsMode = false,
   onMatchSelect,
   disabled = false,
 }: ScanButtonProps) {
@@ -44,6 +47,7 @@ export function ScanButton({
   const [isProcessing, setIsProcessing] = useState(false);
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [rateLimitSec, setRateLimitSec] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleScanClick = () => {
@@ -74,6 +78,14 @@ export function ScanButton({
       });
 
       const data = await response.json();
+
+      // Detect rate limiting (429)
+      if (response.status === 429 && data.retryAfterSec) {
+        setRateLimitSec(data.retryAfterSec);
+        setIsProcessing(false);
+        setIsScanning(false);
+        return;
+      }
 
       if (!data.success) {
         throw new Error(data.error || "Scan failed");
@@ -122,6 +134,7 @@ export function ScanButton({
     setIsScanning(false);
     setScanResult(null);
     setError(null);
+    setRateLimitSec(0);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -160,7 +173,41 @@ export function ScanButton({
             result={scanResult}
             onMatchSelect={handleMatchSelect}
             onClose={handleClose}
+            isKidsMode={isKidsMode}
           />
+        )}
+      </AnimatePresence>
+
+      {/* Rate-limit modal for scanner */}
+      <AnimatePresence>
+        {rateLimitSec > 0 && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+            onClick={handleClose}
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="bg-card rounded-2xl max-w-sm w-full shadow-xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <RateLimitBanner
+                active={true}
+                context="scan"
+                retryAfterSec={rateLimitSec}
+                onExpired={() => setRateLimitSec(0)}
+              />
+              <div className="p-4">
+                <Button onClick={handleClose} variant="outline" className="w-full">
+                  OK
+                </Button>
+              </div>
+            </motion.div>
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -206,8 +253,10 @@ function ScanResultsModal({
   result,
   onMatchSelect,
   onClose,
+  isKidsMode = false,
 }: {
   result: ScanResult;
+  isKidsMode?: boolean;
   onMatchSelect: (match: ScanMatch) => void;
   onClose: () => void;
 }) {
@@ -255,13 +304,25 @@ function ScanResultsModal({
           {/* Matches */}
           {matches.length > 0 ? (
             <div>
-              <p className="text-sm font-medium text-foreground mb-1">
-                Found {matches.length} possible match{matches.length !== 1 ? "es" : ""}
-              </p>
-              {matches[0].confidence < 0.7 && (
-                <p className="text-xs text-muted-foreground mb-3">
-                  These are our best guesses based on the label text. Please confirm which one you&apos;re looking at.
+              {matches[0].confidence >= 0.7 ? (
+                <p className="text-sm font-medium text-foreground mb-2">
+                  {isKidsMode
+                    ? (matches.length === 1
+                        ? "🎯 I think I found it! Is this the one?"
+                        : `🔍 I found ${matches.length} things it could be. Which one do you see?`)
+                    : (matches.length === 1
+                        ? "I think this is it \u2014 tap to confirm."
+                        : `Found ${matches.length} possible matches. Tap the right one.`)}
                 </p>
+              ) : (
+                <div className="mb-3">
+                  <p className="text-sm font-medium text-foreground mb-1">
+                    {isKidsMode ? "🤔 Hmm, I\u2019m not sure. Is it one of these?" : "I\u2019m not 100% sure. Is it one of these?"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    If none of them look right, try scanning just the title line on the label \u2014 closer and straighter helps.
+                  </p>
+                </div>
               )}
               <div className="space-y-2">
                 {matches.map((match, i) => (
@@ -281,11 +342,12 @@ function ScanResultsModal({
                         )}
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-medium text-[var(--terracotta)]">
-                          {Math.round(match.confidence * 100)}%
-                        </span>
-                        {match.confidence >= 0.7 && (
+                        {match.confidence >= 0.7 ? (
                           <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            {match.confidence >= 0.5 ? "likely" : "maybe"}
+                          </span>
                         )}
                       </div>
                     </div>
@@ -299,14 +361,28 @@ function ScanResultsModal({
           ) : (
             <div className="text-center py-8">
               <p className="text-sm font-medium text-foreground mb-2">
-                No matches found
+                {isKidsMode ? "🤷 I couldn\u2019t figure out which one this is!" : "Couldn\u2019t match this one"}
               </p>
-              <p className="text-xs text-muted-foreground mb-1">
-                This could happen if the label text wasn&apos;t readable, or if this artwork isn&apos;t in our database yet.
+              <p className="text-xs text-muted-foreground mb-3">
+                {isKidsMode
+                  ? "No worries! Try holding the camera closer to just the title on the little sign."
+                  : "The label text wasn\u2019t clear enough, or this artwork isn\u2019t in our database yet."}
               </p>
-              <p className="text-xs text-muted-foreground">
-                Try scanning the artwork&apos;s title label directly, or ask your guide a question about what you&apos;re looking at.
-              </p>
+              <div className="space-y-2 text-xs text-muted-foreground">
+                {isKidsMode ? (
+                  <>
+                    <p>\u2022 Point at just the big words on the sign</p>
+                    <p>\u2022 Make sure it\u2019s not too dark</p>
+                    <p>\u2022 Or ask me: \u201CWhat am I looking at?\u201D</p>
+                  </>
+                ) : (
+                  <>
+                    <p>\u2022 Try getting closer to the title on the label</p>
+                    <p>\u2022 Make sure the text is well-lit and in focus</p>
+                    <p>\u2022 Or just ask your guide: \u201CWhat am I looking at?\u201D</p>
+                  </>
+                )}
+              </div>
             </div>
           )}
         </div>

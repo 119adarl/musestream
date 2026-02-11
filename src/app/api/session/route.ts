@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { safeJsonParse } from "@/lib/safe-json";
-import { checkRateLimit, RATE_LIMIT_GENERAL } from "@/lib/rate-limit";
+import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_GENERAL } from "@/lib/rate-limit";
 import type { VisitPlan, VisitPlanStop, DataProvenance } from "@/types/tour";
 
 interface SessionResponse {
@@ -167,8 +167,9 @@ interface UpdateSessionBody {
  * Update session state (current stop index, status)
  */
 export async function PUT(request: NextRequest): Promise<NextResponse<SessionResponse>> {
-  const rateLimited = checkRateLimit(request, RATE_LIMIT_GENERAL);
-  if (rateLimited) return rateLimited as NextResponse<SessionResponse>;
+  const rlResult = checkRateLimit(request, RATE_LIMIT_GENERAL);
+  if (isRateLimited(rlResult)) return rlResult as NextResponse<SessionResponse>;
+  const rateLimitTicket = rlResult;
 
   try {
     const visitorId = request.headers.get("x-visitor-id");
@@ -254,6 +255,7 @@ export async function PUT(request: NextRequest): Promise<NextResponse<SessionRes
       },
     });
 
+    commitRateLimitTicket(rateLimitTicket);
     return NextResponse.json({
       success: true,
       session: mapSessionToResponse(session),

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ttsService } from "@/lib/tts";
 import type { Language } from "@/lib/i18n/languages";
-import { checkRateLimit, RATE_LIMIT_TTS } from "@/lib/rate-limit";
+import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_TTS } from "@/lib/rate-limit";
 
 /**
  * =============================================================================
@@ -46,8 +46,9 @@ interface VoiceSampleResponse {
  */
 export async function POST(request: NextRequest): Promise<NextResponse<VoiceSampleResponse>> {
   // ── Rate limiting: sample generates TTS audio ──
-  const rateLimited = checkRateLimit(request, RATE_LIMIT_TTS);
-  if (rateLimited) return rateLimited as NextResponse<VoiceSampleResponse>;
+  const rlResult = checkRateLimit(request, RATE_LIMIT_TTS);
+  if (isRateLimited(rlResult)) return rlResult as NextResponse<VoiceSampleResponse>;
+  const rateLimitTicket = rlResult;
 
   try {
     const body: VoiceSampleRequest = await request.json();
@@ -86,6 +87,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<VoiceSamp
         console.log(`[VoiceSample] Generated ${result.audioFormat} audio, ~${durationSec}s`);
         
         // Return as base64 or URL depending on what we got
+        commitRateLimitTicket(rateLimitTicket);
         if (result.audio.startsWith("http")) {
           return NextResponse.json({
             success: true,
@@ -111,6 +113,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<VoiceSamp
     const wordCount = previewText.split(/\s+/).length;
     const durationSec = Math.round((wordCount / 150) * 60);
     
+    commitRateLimitTicket(rateLimitTicket);
     return NextResponse.json({
       success: true,
       durationSec,

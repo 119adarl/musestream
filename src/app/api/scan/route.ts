@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createWorker } from "tesseract.js";
 import { prisma } from "@/lib/db";
 import { getSyncedMuseum } from "@/lib/providers";
-import { checkRateLimit, RATE_LIMIT_SCAN } from "@/lib/rate-limit";
+import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_SCAN } from "@/lib/rate-limit";
 
 interface ScanMatch {
   /** Match type */
@@ -165,8 +165,9 @@ function matchAgainstMuseum(
  */
 export async function POST(request: NextRequest): Promise<NextResponse<ScanResponse>> {
   // ── Rate limiting ──
-  const rateLimited = checkRateLimit(request, RATE_LIMIT_SCAN);
-  if (rateLimited) return rateLimited as NextResponse<ScanResponse>;
+  const rlResult = checkRateLimit(request, RATE_LIMIT_SCAN);
+  if (isRateLimited(rlResult)) return rlResult as NextResponse<ScanResponse>;
+  const rateLimitTicket = rlResult;
 
   try {
     const formData = await request.formData();
@@ -231,6 +232,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ScanRespo
     const ocrText = text.trim();
     
     if (!ocrText || ocrText.length < 3) {
+      commitRateLimitTicket(rateLimitTicket);
       return NextResponse.json({
         success: true,
         ocrText: "",
@@ -285,6 +287,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ScanRespo
       .sort((a, b) => b.confidence - a.confidence)
       .slice(0, 3);
     
+    commitRateLimitTicket(rateLimitTicket);
     return NextResponse.json({
       success: true,
       ocrText,

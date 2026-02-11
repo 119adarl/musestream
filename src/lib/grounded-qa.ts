@@ -387,42 +387,44 @@ export function generateGroundedAnswer(input: GroundedQAInput): GroundedQARespon
 // =============================================================================
 
 function selectGroundedAcknowledgment(type: GroundedQuestionType, language: Language): string {
+  // Natural-sounding acknowledgments — each pool has 3-4 variants to prevent
+  // repetition across a tour with many Q&A interactions.
   const acks: Record<Language, Record<string, string[]>> = {
     en: {
-      artist: ["Good question about the artist.", "I'm glad you asked about who made this."],
-      date: ["Let me tell you about when this was created.", "Good timing question."],
-      medium: ["The materials here are interesting.", "Good eye for the technique."],
-      meaning: ["That's the kind of question that gets at the heart of it.", "I love that you're asking about meaning."],
-      visual: ["Let me point out what to notice.", "Good observation skills."],
-      location: ["Happy to help you navigate.", "Let me help with directions."],
-      "museum-info": ["Happy to help with museum info.", "Good practical question."],
-      comparison: ["That's an interesting comparison to consider.", "Comparing pieces is a great way to learn."],
-      deeper: ["You want to go deeper? I like that.", "Let's dig into this more."],
-      beyond: ["That's a great question.", "I appreciate your curiosity."],
+      artist: ["Ah, the artist.", "So, who made this\u2026", "Great \u2014 let me tell you about the maker."],
+      date: ["The dating is actually pretty interesting.", "Timing \u2014 yes.", "Here\u2019s what we know about when this was made."],
+      medium: ["Good eye.", "You noticed the material \u2014 that\u2019s worth talking about.", "The technique here is part of the story."],
+      meaning: ["That\u2019s the question, isn\u2019t it.", "You\u2019re digging into the meaning \u2014 I like it.", "Okay, meaning. Here goes."],
+      visual: ["Look closely.", "Let me show you what to watch for.", "There\u2019s more here than meets the eye."],
+      location: ["Sure \u2014 let me orient you.", "Directions. Got it.", "Here\u2019s where you need to be."],
+      "museum-info": ["Practical stuff \u2014 I\u2019ve got you.", "Let me check.", "Sure, here\u2019s what I know."],
+      comparison: ["Interesting angle.", "Comparing pieces \u2014 that\u2019s how you learn a museum.", "Let me connect the dots."],
+      deeper: ["You want to go deeper? Let\u2019s go.", "Okay \u2014 let\u2019s really look at this.", "More? Absolutely."],
+      beyond: ["Interesting question.", "Let me see what I can tell you.", "Hmm, let me think about that."],
     },
     es: {
-      artist: ["Buena pregunta sobre el artista.", "Me alegra que preguntes quién hizo esto."],
-      date: ["Déjame contarte sobre cuándo se creó esto.", "Buena pregunta sobre la fecha."],
-      medium: ["Los materiales aquí son interesantes.", "Buen ojo para la técnica."],
-      meaning: ["Esa es el tipo de pregunta que llega al corazón.", "Me encanta que preguntes sobre el significado."],
-      visual: ["Déjame señalar qué notar.", "Buenas habilidades de observación."],
-      location: ["Encantado de ayudarte a navegar.", "Déjame ayudar con las direcciones."],
-      "museum-info": ["Encantado de ayudar con información del museo.", "Buena pregunta práctica."],
-      comparison: ["Esa es una comparación interesante.", "Comparar piezas es una gran manera de aprender."],
-      deeper: ["¿Quieres profundizar? Me gusta eso.", "Vamos a explorar esto más."],
-      beyond: ["Esa es una gran pregunta.", "Aprecio tu curiosidad."],
+      artist: ["El artista\u2026", "A ver, qui\u00e9n hizo esto.", "D\u00e9jame hablarte del creador."],
+      date: ["La fecha es bastante interesante.", "Buena pregunta \u2014 sobre el cu\u00e1ndo.", "Esto es lo que sabemos de cu\u00e1ndo se hizo."],
+      medium: ["Buen ojo.", "Notaste el material \u2014 vale la pena hablar de eso.", "La t\u00e9cnica aqu\u00ed es parte de la historia."],
+      meaning: ["Esa es la pregunta, \u00bfno?", "Est\u00e1s llegando al fondo \u2014 me gusta.", "Significado. Ah\u00ed vamos."],
+      visual: ["Mira bien.", "D\u00e9jame mostrarte qu\u00e9 buscar.", "Hay m\u00e1s aqu\u00ed de lo que parece."],
+      location: ["Claro \u2014 te ubico.", "Indicaciones. Entendido.", "Aqu\u00ed es donde tienes que estar."],
+      "museum-info": ["Informaci\u00f3n pr\u00e1ctica \u2014 aqu\u00ed la tengo.", "D\u00e9jame revisar.", "Claro, esto es lo que s\u00e9."],
+      comparison: ["\u00c1ngulo interesante.", "Comparar piezas \u2014 as\u00ed se aprende un museo.", "D\u00e9jame conectar los puntos."],
+      deeper: ["\u00bfQuieres profundizar? Vamos.", "Okay \u2014 miremos esto bien.", "\u00bfM\u00e1s? Por supuesto."],
+      beyond: ["Pregunta interesante.", "Veamos qu\u00e9 puedo decirte.", "Hmm, d\u00e9jame pensar."],
     },
     he: {
-      artist: ["שאלה טובה על האמן.", "אני שמח שאתה שואל מי עשה את זה."],
-      date: ["תן לי לספר לך על מתי זה נוצר.", "שאלה טובה על התאריך."],
-      medium: ["החומרים כאן מעניינים.", "עין טובה לטכניקה."],
-      meaning: ["זו סוג השאלה שמגיעה ללב העניין.", "אני אוהב שאתה שואל על המשמעות."],
-      visual: ["תן לי להצביע על מה לשים לב.", "כישורי תצפית טובים."],
-      location: ["שמח לעזור לך לנווט.", "תן לי לעזור עם ההוראות."],
-      "museum-info": ["שמח לעזור עם מידע על המוזיאון.", "שאלה מעשית טובה."],
-      comparison: ["זו השוואה מעניינת.", "להשוות יצירות זו דרך מצוינת ללמוד."],
-      deeper: ["אתה רוצה להעמיק? אני אוהב את זה.", "בואו נחפור בזה יותר."],
-      beyond: ["זו שאלה מצוינת.", "אני מעריך את הסקרנות שלך."],
+      artist: ["\u05d4\u05d0\u05de\u05df\u2026", "\u05d0\u05d6, \u05de\u05d9 \u05e2\u05e9\u05d4 \u05d0\u05ea \u05d6\u05d4.", "\u05ea\u05df \u05dc\u05d9 \u05dc\u05e1\u05e4\u05e8 \u05dc\u05da \u05e2\u05dc \u05d4\u05d9\u05d5\u05e6\u05e8."],
+      date: ["\u05d4\u05ea\u05d9\u05d0\u05e8\u05d5\u05da \u05d3\u05d5\u05d5\u05e7\u05d0 \u05de\u05e2\u05e0\u05d9\u05d9\u05df.", "\u05e9\u05d0\u05dc\u05d4 \u05d8\u05d5\u05d1\u05d4 \u2014 \u05e2\u05dc \u05d4\u05de\u05ea\u05d9.", "\u05d4\u05e0\u05d4 \u05de\u05d4 \u05e9\u05d0\u05e0\u05d7\u05e0\u05d5 \u05d9\u05d5\u05d3\u05e2\u05d9\u05dd."],
+      medium: ["\u05e2\u05d9\u05df \u05d8\u05d5\u05d1\u05d4.", "\u05e9\u05de\u05ea \u05dc\u05d1 \u05dc\u05d7\u05d5\u05de\u05e8 \u2014 \u05e9\u05d5\u05d5\u05d4 \u05dc\u05d3\u05d1\u05e8 \u05e2\u05dc \u05d6\u05d4.", "\u05d4\u05d8\u05db\u05e0\u05d9\u05e7\u05d4 \u05db\u05d0\u05df \u05d4\u05d9\u05d0 \u05d7\u05dc\u05e7 \u05de\u05d4\u05e1\u05d9\u05e4\u05d5\u05e8."],
+      meaning: ["\u05d6\u05d5 \u05d4\u05e9\u05d0\u05dc\u05d4, \u05e0\u05db\u05d5\u05df?", "\u05d0\u05ea\u05d4 \u05d7\u05d5\u05e4\u05e8 \u05dc\u05de\u05e9\u05de\u05e2\u05d5\u05ea \u2014 \u05d0\u05d4\u05d1\u05ea\u05d9.", "\u05de\u05e9\u05de\u05e2\u05d5\u05ea. \u05d9\u05d0\u05dc\u05dc\u05d4."],
+      visual: ["\u05ea\u05e1\u05ea\u05db\u05dc \u05de\u05e7\u05e8\u05d5\u05d1.", "\u05ea\u05df \u05dc\u05d9 \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea \u05dc\u05da \u05e2\u05dc \u05de\u05d4 \u05dc\u05e9\u05d9\u05dd \u05dc\u05d1.", "\u05d9\u05e9 \u05db\u05d0\u05df \u05d9\u05d5\u05ea\u05e8 \u05de\u05de\u05d4 \u05e9\u05e0\u05e8\u05d0\u05d4."],
+      location: ["\u05d1\u05d8\u05d7 \u2014 \u05ea\u05df \u05dc\u05d9 \u05dc\u05db\u05d5\u05d5\u05df \u05d0\u05d5\u05ea\u05da.", "\u05d4\u05d5\u05e8\u05d0\u05d5\u05ea. \u05d4\u05d1\u05e0\u05ea\u05d9.", "\u05d4\u05e0\u05d4 \u05d0\u05d9\u05e4\u05d4 \u05d0\u05ea\u05d4 \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05d9\u05d5\u05ea."],
+      "museum-info": ["\u05de\u05d9\u05d3\u05e2 \u05de\u05e2\u05e9\u05d9 \u2014 \u05d9\u05e9 \u05dc\u05d9.", "\u05ea\u05df \u05dc\u05d9 \u05dc\u05d1\u05d3\u05d5\u05e7.", "\u05d1\u05d8\u05d7, \u05d4\u05e0\u05d4 \u05de\u05d4 \u05e9\u05d0\u05e0\u05d9 \u05d9\u05d5\u05d3\u05e2."],
+      comparison: ["\u05d6\u05d5\u05d5\u05d9\u05ea \u05de\u05e2\u05e0\u05d9\u05d9\u05e0\u05ea.", "\u05dc\u05d4\u05e9\u05d5\u05d5\u05ea \u05d9\u05e6\u05d9\u05e8\u05d5\u05ea \u2014 \u05d6\u05d5 \u05d4\u05d3\u05e8\u05da \u05dc\u05dc\u05de\u05d5\u05d3 \u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df.", "\u05ea\u05df \u05dc\u05d9 \u05dc\u05d7\u05d1\u05e8 \u05d0\u05ea \u05d4\u05e0\u05e7\u05d5\u05d3\u05d5\u05ea."],
+      deeper: ["\u05e8\u05d5\u05e6\u05d4 \u05dc\u05d4\u05e2\u05de\u05d9\u05e7? \u05d9\u05d0\u05dc\u05dc\u05d4.", "\u05d0\u05d5\u05e7\u05d9\u05d9 \u2014 \u05d1\u05d5\u05d0\u05d5 \u05e0\u05e1\u05ea\u05db\u05dc \u05d1\u05d0\u05de\u05ea.", "\u05e2\u05d5\u05d3? \u05d1\u05d4\u05d7\u05dc\u05d8."],
+      beyond: ["\u05e9\u05d0\u05dc\u05d4 \u05de\u05e2\u05e0\u05d9\u05d9\u05e0\u05ea.", "\u05ea\u05df \u05dc\u05d9 \u05dc\u05e8\u05d0\u05d5\u05ea \u05de\u05d4 \u05d0\u05e0\u05d9 \u05d9\u05db\u05d5\u05dc \u05dc\u05d4\u05d2\u05d9\u05d3.", "\u05d4\u05de\u05dd, \u05ea\u05df \u05dc\u05d9 \u05dc\u05d7\u05e9\u05d5\u05d1 \u05e2\u05dc \u05d6\u05d4."],
     },
   };
   
@@ -878,9 +880,21 @@ function generatePartialDataNote(missingFields: string[], museum?: GroundedMuseu
 function selectGroundedReconnection(language: Language, beyondSources: boolean): string {
   if (beyondSources) {
     const templates: Record<Language, string[]> = {
-      en: ["But let's get back to what we can see right here...", "Anyway, back to what's in front of us..."],
-      es: ["Pero volvamos a lo que podemos ver aquí...", "En fin, volvamos a lo que está frente a nosotros..."],
-      he: ["אבל בואו נחזור למה שאנחנו יכולים לראות כאן...", "בכל מקרה, חזרה למה שמולנו..."],
+      en: [
+        "Now, back to what we can actually see here.",
+        "Anyway \u2014 let\u2019s stay with what\u2019s in front of us.",
+        "But that\u2019s a tangent. Here\u2019s what I can show you.",
+      ],
+      es: [
+        "Pero bueno, volvamos a lo que tenemos aqu\u00ed.",
+        "En fin \u2014 quedémonos con lo que está frente a nosotros.",
+        "Eso es una tangente. Esto es lo que puedo mostrarte.",
+      ],
+      he: [
+        "\u05d0\u05d1\u05dc \u05d1\u05d5\u05d0\u05d5 \u05e0\u05d7\u05d6\u05d5\u05e8 \u05dc\u05de\u05d4 \u05e9\u05d0\u05e0\u05d7\u05e0\u05d5 \u05d9\u05db\u05d5\u05dc\u05d9\u05dd \u05dc\u05e8\u05d0\u05d5\u05ea \u05db\u05d0\u05df.",
+        "\u05d1\u05db\u05dc \u05de\u05e7\u05e8\u05d4 \u2014 \u05d1\u05d5\u05d0\u05d5 \u05e0\u05d9\u05e9\u05d0\u05e8 \u05e2\u05dd \u05de\u05d4 \u05e9\u05dc\u05e4\u05e0\u05d9\u05e0\u05d5.",
+        "\u05d6\u05d5 \u05e1\u05d8\u05d9\u05d9\u05d4. \u05d4\u05e0\u05d4 \u05de\u05d4 \u05e9\u05d0\u05e0\u05d9 \u05d9\u05db\u05d5\u05dc \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea \u05dc\u05da.",
+      ],
     };
     const pool = templates[language] || templates.en;
     return pool[Math.floor(Math.random() * pool.length)];
@@ -888,17 +902,22 @@ function selectGroundedReconnection(language: Language, beyondSources: boolean):
   
   const templates: Record<Language, string[]> = {
     en: [
-      "And that brings us back to what we're looking at...",
-      "So, continuing where we were...",
-      "Which connects to what I was showing you...",
+      "Which brings us right back here.",
+      "And that connects to what we\u2019re looking at.",
+      "So \u2014 where were we? Right here.",
+      "Okay, back to the piece.",
     ],
     es: [
-      "Y eso nos trae de vuelta a lo que estamos viendo...",
-      "Entonces, continuando donde estábamos...",
+      "Y eso nos trae de vuelta aqu\u00ed.",
+      "Lo cual conecta con lo que estamos viendo.",
+      "Entonces \u2014 \u00bfd\u00f3nde est\u00e1bamos? Justo aqu\u00ed.",
+      "Bueno, volvamos a la pieza.",
     ],
     he: [
-      "וזה מחזיר אותנו למה שאנחנו מסתכלים עליו...",
-      "אז, ממשיכים מאיפה שהיינו...",
+      "\u05d5\u05d6\u05d4 \u05de\u05d7\u05d6\u05d9\u05e8 \u05d0\u05d5\u05ea\u05e0\u05d5 \u05dc\u05db\u05d0\u05df.",
+      "\u05de\u05d4 \u05e9\u05de\u05ea\u05d7\u05d1\u05e8 \u05dc\u05de\u05d4 \u05e9\u05d0\u05e0\u05d7\u05e0\u05d5 \u05de\u05e1\u05ea\u05db\u05dc\u05d9\u05dd \u05e2\u05dc\u05d9\u05d5.",
+      "\u05d0\u05d6 \u2014 \u05d0\u05d9\u05e4\u05d4 \u05d4\u05d9\u05d9\u05e0\u05d5? \u05d1\u05d3\u05d9\u05d5\u05e7 \u05db\u05d0\u05df.",
+      "\u05d0\u05d5\u05e7\u05d9\u05d9, \u05d7\u05d6\u05e8\u05d4 \u05dc\u05d9\u05e6\u05d9\u05e8\u05d4.",
     ],
   };
   const pool = templates[language] || templates.en;
@@ -912,7 +931,8 @@ function combineGroundedResponse(
   sources: SourceCitation[],
   language: Language
 ): string {
-  let response = `${acknowledgment} ... ${answer} ... ${reconnection}`;
+  // Join with natural sentence breaks (no repetitive "..." separators)
+  let response = `${acknowledgment} ${answer} ${reconnection}`;
   
   // Add source attribution for high-confidence sources
   const highConfidenceSources = sources.filter(s => s.confidence === "high");

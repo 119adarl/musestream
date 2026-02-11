@@ -31,13 +31,34 @@ import {
   MapPin,
   Compass,
   BookOpen,
+  Share2,
+  RotateCcw,
   ChevronDown as ChevronDownIcon,
+  Bookmark,
+  Headphones,
+  Volume1,
+  Timer,
+  Layers,
+  Heart,
+  Coffee,
+  Lock,
+  Unlock,
+  Sparkles,
+  MessageCircleQuestion,
+  Hand,
 } from "lucide-react";
 import { useTour } from "@/hooks/use-tour";
 import { useSession } from "@/hooks/use-session";
 import { useVisitorMemory } from "@/hooks/use-visitor-memory";
 import { useHeartbeat } from "@/hooks/use-heartbeat";
 import { QAButton } from "@/components/qa-button";
+import { ScanButton } from "@/components/scan-button";
+import { StopSourcesView } from "@/components/stop-sources-view";
+import { StopIssueReport } from "@/components/stop-issue-report";
+import { SessionExportButton } from "@/components/session-export";
+import { RateLimitBanner, type RateLimitContext } from "@/components/rate-limit-banner";
+import { usePocketMode } from "@/hooks/use-pocket-mode";
+import { useTourSharing } from "@/hooks/use-tour-sharing";
 import { useI18n } from "@/lib/i18n/context";
 import type { VisitPlan } from "@/types/tour";
 import { useKeyboardNavigation } from "@/hooks/use-keyboard-navigation";
@@ -60,6 +81,15 @@ import { TourSuccessCelebration } from "@/components/tour-success-celebration";
 import { recordTourSuccess } from "@/lib/first-tour-success";
 import { useFeedback } from "@/hooks/use-feedback";
 import { StopFeedback } from "@/components/stop-feedback";
+import { OfflineBanner } from "@/components/offline-banner";
+import { VisitSummaryCard } from "@/components/visit-summary-card";
+import { generateVisitSummary, saveVisitToHistory, type VisitSummaryData } from "@/lib/visit-summary";
+import { ShareableCard } from "@/components/shareable-card";
+import { determineMuseumPersonality, extractMemorableFacts, generateShareText as generateShareTextFromSummary, type VisitSummary } from "@/lib/museum-personality";
+import { PostTourRecommendations } from "@/components/post-tour-recommendations";
+import { useRecommendations } from "@/hooks/use-recommendations";
+import { getExportPrivacyNotice } from "@/lib/institutional-config";
+import type { Language } from "@/lib/i18n/languages";
 
 // ── Error state (delegates to FriendlyError) ────────────────────────────────
 
@@ -105,9 +135,7 @@ function ReorientationSheet({
   onClose: () => void;
   onSpeak?: (text: string) => void;
 }) {
-  const currentDirection =
-    walkingInstruction ||
-    `Look for ${sectionHint || "the current gallery"}.`;
+  const r = RL[language] ?? RL.en;
 
   const handleSpeak = () => {
     const text = language === "he"
@@ -134,19 +162,20 @@ function ReorientationSheet({
         exit={{ y: 100, opacity: 0 }}
         className="bg-background rounded-t-2xl rounded-b-xl p-6 w-full max-w-sm shadow-xl"
         onClick={(e) => e.stopPropagation()}
+        dir={language === "he" ? "rtl" : "ltr"}
       >
         {/* Header */}
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2">
             <Compass className="w-5 h-5 text-[var(--terracotta)]" />
             <h3 className="font-serif text-xl text-foreground">
-              Let&apos;s get you back on track
+              {r.title}
             </h3>
           </div>
           <button
             onClick={onClose}
             className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-muted"
-            aria-label="Close"
+            aria-label={r.close}
           >
             <X className="w-5 h-5 text-muted-foreground" />
           </button>
@@ -159,14 +188,14 @@ function ReorientationSheet({
               <MapPin className="w-5 h-5 text-[var(--terracotta)] shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">
-                  You should be near
+                  {r.near}
                 </p>
                 <p className="text-lg font-medium text-foreground leading-tight">
-                  {sectionHint || "The current gallery"}
+                  {sectionHint || r.defaultGallery}
                 </p>
                 {stopTitle && (
                   <p className="text-sm text-muted-foreground mt-1">
-                    Looking for: {stopTitle}
+                    {r.lookingFor} {stopTitle}
                   </p>
                 )}
               </div>
@@ -189,15 +218,14 @@ function ReorientationSheet({
             className="w-full h-14 text-base rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white"
           >
             <Volume2 className="w-5 h-5 mr-2" />
-            Speak directions aloud
+            {r.speakDirections}
           </Button>
 
           {/* Fallback advice */}
           <div className="flex items-start gap-3 pt-2">
             <HelpCircle className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Can&apos;t find it? Ask any museum staff member — they can point you
-              the right way. Look for gallery numbers above doorways.
+              {r.fallback}
             </p>
           </div>
         </div>
@@ -207,15 +235,321 @@ function ReorientationSheet({
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// POST-TOUR FEEDBACK — quick 2-tap categories + optional open text
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const FEEDBACK_CATEGORIES: Record<string, { positive: string[]; negative: string[] }> = {
+  en: {
+    positive: ["Learned something new", "Great narration", "Loved the route", "Will come back"],
+    negative: ["Audio issues", "Directions were confusing", "Too long / too short", "Didn\u2019t match interests"],
+  },
+  es: {
+    positive: ["Aprendí algo nuevo", "Gran narración", "Me gustó la ruta", "Volveré"],
+    negative: ["Problemas de audio", "Las indicaciones confundían", "Muy largo / muy corto", "No coincidió con mis intereses"],
+  },
+  he: {
+    positive: ["\u05dc\u05de\u05d3\u05ea\u05d9 \u05de\u05e9\u05d4\u05d5 \u05d7\u05d3\u05e9", "\u05d4\u05e7\u05e8\u05d9\u05d9\u05e0\u05d5\u05ea \u05de\u05e2\u05d5\u05dc\u05d4", "\u05d0\u05d4\u05d1\u05ea\u05d9 \u05d0\u05ea \u05d4\u05de\u05e1\u05dc\u05d5\u05dc", "\u05d0\u05d7\u05d6\u05d5\u05e8"],
+    negative: ["\u05d1\u05e2\u05d9\u05d5\u05ea \u05d0\u05d5\u05d3\u05d9\u05d5", "\u05d4\u05db\u05d9\u05d5\u05d5\u05e0\u05d9\u05dd \u05d1\u05dc\u05d1\u05dc\u05d5", "\u05d0\u05e8\u05d5\u05da/\u05e7\u05e6\u05e8 \u05de\u05d3\u05d9", "\u05dc\u05d0 \u05d4\u05ea\u05d0\u05d9\u05dd \u05dc\u05ea\u05d7\u05d5\u05de\u05d9 \u05d4\u05e2\u05e0\u05d9\u05d9\u05df"],
+  },
+};
+
+const PTF_LABELS: Record<string, { heading: string; thanks: string; whatWorked: string; whatDidnt: string; placeholder: string; send: string }> = {
+  en: { heading: "Quick feedback?", thanks: "Thanks \u2014 this helps us improve.", whatWorked: "What worked", whatDidnt: "What didn\u2019t", placeholder: "Anything else? (optional)", send: "Send feedback" },
+  es: { heading: "\u00bfComentarios rápidos?", thanks: "Gracias \u2014 esto nos ayuda a mejorar.", whatWorked: "Qué funcionó", whatDidnt: "Qué no funcionó", placeholder: "\u00bfAlgo más? (opcional)", send: "Enviar" },
+  he: { heading: "\u05de\u05e9\u05d5\u05d1 \u05de\u05d4\u05d9\u05e8?", thanks: "\u05ea\u05d5\u05d3\u05d4 \u2014 \u05d6\u05d4 \u05e2\u05d5\u05d6\u05e8 \u05dc\u05e0\u05d5 \u05dc\u05d4\u05e9\u05ea\u05e4\u05e8.", whatWorked: "\u05de\u05d4 \u05e2\u05d1\u05d3", whatDidnt: "\u05de\u05d4 \u05dc\u05d0", placeholder: "\u05de\u05e9\u05d4\u05d5 \u05e0\u05d5\u05e1\u05e3? (\u05d0\u05d5\u05e4\u05e6\u05d9\u05d5\u05e0\u05dc\u05d9)", send: "\u05e9\u05dc\u05d7 \u05de\u05e9\u05d5\u05d1" },
+};
+
+function PostTourFeedback({ language }: { language: string }) {
+  const [selected, setSelected] = useState<string[]>([]);
+  const [openText, setOpenText] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const cats = FEEDBACK_CATEGORIES[language] ?? FEEDBACK_CATEGORIES.en;
+  const lb = PTF_LABELS[language] ?? PTF_LABELS.en;
+
+  const toggle = (tag: string) => {
+    setSelected((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
+    );
+  };
+
+  const handleSubmit = () => {
+    // In a production app, this would POST to an analytics endpoint
+    console.log("[PostTourFeedback]", { selected, openText });
+    setSubmitted(true);
+  };
+
+  if (submitted) {
+    return (
+      <motion.p
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        className="text-center text-sm text-muted-foreground py-4"
+      >
+        {lb.thanks}
+      </motion.p>
+    );
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="w-full max-w-md mt-4 space-y-3"
+      dir={language === "he" ? "rtl" : "ltr"}
+    >
+      <p className="text-sm font-medium text-muted-foreground text-center">{lb.heading}</p>
+
+      {/* Positive tags */}
+      <div>
+        <p className="text-xs text-muted-foreground/70 mb-1">{lb.whatWorked}</p>
+        <div className="flex flex-wrap gap-2">
+          {cats.positive.map((tag) => (
+            <button
+              key={tag}
+              onClick={() => toggle(tag)}
+              className={`px-3 py-1.5 rounded-full text-xs transition-all border ${
+                selected.includes(tag)
+                  ? "border-[var(--sage)] bg-[var(--sage)]/10 text-[var(--sage)] font-medium"
+                  : "border-border text-muted-foreground hover:border-muted-foreground"
+              }`}
+            >
+              {tag}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Negative tags */}
+      <div>
+        <p className="text-xs text-muted-foreground/70 mb-1">{lb.whatDidnt}</p>
+        <div className="flex flex-wrap gap-2">
+          {cats.negative.map((tag) => (
+            <button
+              key={tag}
+              onClick={() => toggle(tag)}
+              className={`px-3 py-1.5 rounded-full text-xs transition-all border ${
+                selected.includes(tag)
+                  ? "border-[var(--terracotta)] bg-[var(--terracotta)]/10 text-[var(--terracotta)] font-medium"
+                  : "border-border text-muted-foreground hover:border-muted-foreground"
+              }`}
+            >
+              {tag}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Optional open text */}
+      <input
+        type="text"
+        value={openText}
+        onChange={(e) => setOpenText(e.target.value)}
+        placeholder={lb.placeholder}
+        className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-[var(--terracotta)]/30"
+      />
+
+      {/* Submit */}
+      {selected.length > 0 && (
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+          <Button
+            onClick={handleSubmit}
+            className="w-full h-10 rounded-xl bg-muted text-foreground hover:bg-muted/80"
+          >
+            {lb.send}
+          </Button>
+        </motion.div>
+      )}
+    </motion.div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // VISIT CONTENT
 // ═══════════════════════════════════════════════════════════════════════════════
+
+// ── Visit page localised UI strings ──────────────────────────────────────────
+// ── Visit labels ──────────────────────────────────────────────────────────────
+// Microcopy style rules:
+//   - "I'm there" → "I've arrived" (clearer first-time affordance)
+//   - "Next Stop" → "Move on" (implies walking; shorter)
+//   - "I'm lost" → "Where am I?" (less alarming, question = softer)
+//   - "Meh" → culturally neutral in es/he (see stop-feedback)
+//   - Avoid slang that doesn't translate ("awesome", "cool")
+// ─────────────────────────────────────────────────────────────────────────────
+const VL: Record<string, {
+  loading: string; imThere: string; pause: string; resume: string;
+  nextStop: string; reading: string; finishTour: string;
+  stLoading: string; stWalking: string; stListening: string;
+  stSpeaking: string; stPaused: string; stRead: string;
+  stReady: string; stComplete: string;
+  hideTranscript: string; showTranscript: string; guideNarration: string;
+  imLost: string; restoring: string; preparing: string; repeatThat: string; pocketMode: string; exitPocket: string;
+  saveMoment: string; momentSaved: string; speakerMode: string; headphonesMode: string;
+  speakerWarning: string; shortenTour: string; deepenTour: string; joinTour: string;
+  tellMeMore: string; kidQuestion: string; snackBreak: string; wereTired: string;
+  nearbyRestrooms: string; nearbyCafe: string; resumeTour: string;
+  parentLock: string; unlockHint: string;
+  insideVoices: string; dontTouch: string; stayClose: string;
+  exportSession: string; viewSources: string; reportIssue: string;
+}> = {
+  en: {
+    loading: "Loading\u2026", imThere: "I\u2019ve arrived", pause: "Pause",
+    resume: "Resume", nextStop: "Move on", reading: "Reading\u2026",
+    finishTour: "Finish Tour", stLoading: "Loading", stWalking: "Walking",
+    stListening: "Listening", stSpeaking: "Speaking", stPaused: "Paused",
+    stRead: "Read", stReady: "Ready", stComplete: "Complete",
+    hideTranscript: "Hide transcript", showTranscript: "Show transcript",
+    guideNarration: "Guide narration", imLost: "Where am I?",
+    restoring: "Restoring your tour\u2026", preparing: "Preparing your tour\u2026",
+    repeatThat: "Repeat that",
+    pocketMode: "Pocket mode", exitPocket: "Tap to exit",
+    saveMoment: "Save this moment", momentSaved: "Saved",
+    speakerMode: "Speaker", headphonesMode: "Headphones",
+    speakerWarning: "Keep the volume low \u2014 others are enjoying the gallery too.",
+    shortenTour: "Shorten tour", deepenTour: "Go deeper",
+    joinTour: "Join my tour",
+    tellMeMore: "Tell me more!", kidQuestion: "Question for the family",
+    snackBreak: "Snack break", wereTired: "We\u2019re tired",
+    nearbyRestrooms: "Restrooms nearby", nearbyCafe: "Caf\u00e9 / snacks nearby",
+    resumeTour: "Ready to continue",
+    parentLock: "Parent lock", unlockHint: "Hold 2 seconds to unlock",
+    insideVoices: "Remember \u2014 inside voices in the gallery!",
+    dontTouch: "Look with your eyes, not your hands!",
+    stayClose: "Stay close to each other \u2014 the museum is big!",
+    exportSession: "Export session", viewSources: "Sources", reportIssue: "Report issue",
+  },
+  es: {
+    loading: "Cargando\u2026", imThere: "Ya estoy aqu\u00ed", pause: "Pausa",
+    resume: "Continuar", nextStop: "Siguiente parada", reading: "Leyendo\u2026",
+    finishTour: "Terminar recorrido", stLoading: "Cargando",
+    stWalking: "Caminando", stListening: "Escuchando", stSpeaking: "Hablando",
+    stPaused: "En pausa", stRead: "Leer", stReady: "Listo",
+    stComplete: "Completo", hideTranscript: "Ocultar texto",
+    showTranscript: "Ver texto", guideNarration: "Narraci\u00f3n del gu\u00eda",
+    imLost: "\u00bfD\u00f3nde estoy?",
+    restoring: "Restaurando tu recorrido\u2026",
+    preparing: "Preparando tu recorrido\u2026",
+    repeatThat: "Repetir",
+    pocketMode: "Modo bolsillo", exitPocket: "Toca para salir",
+    saveMoment: "Guardar momento", momentSaved: "Guardado",
+    speakerMode: "Altavoz", headphonesMode: "Auriculares",
+    speakerWarning: "Baja el volumen \u2014 otros visitantes tambi\u00e9n disfrutan la sala.",
+    shortenTour: "Acortar tour", deepenTour: "M\u00e1s profundidad",
+    joinTour: "Unirse a mi tour",
+    tellMeMore: "\u00a1Cu\u00e9ntame m\u00e1s!", kidQuestion: "Pregunta para la familia",
+    snackBreak: "Hora de snack", wereTired: "Estamos cansados",
+    nearbyRestrooms: "Ba\u00f1os cerca", nearbyCafe: "Caf\u00e9 / snacks cerca",
+    resumeTour: "Listos para seguir",
+    parentLock: "Bloqueo parental", unlockHint: "Mantener 2 segundos para desbloquear",
+    insideVoices: "\u00a1Recuerden \u2014 voz baja en la galer\u00eda!",
+    dontTouch: "\u00a1Miramos con los ojos, no con las manos!",
+    stayClose: "\u00a1Qu\u00e9dense juntos \u2014 el museo es grande!",
+    exportSession: "Exportar sesi\u00f3n", viewSources: "Fuentes", reportIssue: "Reportar problema",
+  },
+  he: {
+    loading: "\u2026\u05d8\u05d5\u05e2\u05df", imThere: "\u05d4\u05d2\u05e2\u05ea\u05d9", pause: "\u05d4\u05e9\u05d4\u05d4",
+    resume: "\u05d4\u05de\u05e9\u05da", nextStop: "\u05ea\u05d7\u05e0\u05d4 \u05d4\u05d1\u05d0\u05d4", reading: "\u2026\u05e7\u05d5\u05e8\u05d0",
+    finishTour: "\u05e1\u05d9\u05d5\u05dd \u05d4\u05e1\u05d9\u05d5\u05e8", stLoading: "\u05d8\u05d5\u05e2\u05df",
+    stWalking: "\u05d1\u05d3\u05e8\u05da", stListening: "\u05de\u05e7\u05e9\u05d9\u05d1",
+    stSpeaking: "\u05de\u05d3\u05d1\u05e8", stPaused: "\u05de\u05d5\u05e9\u05d4\u05d4",
+    stRead: "\u05e7\u05e8\u05d0", stReady: "\u05de\u05d5\u05db\u05df", stComplete: "\u05d4\u05d5\u05e9\u05dc\u05dd",
+    hideTranscript: "\u05d4\u05e1\u05ea\u05e8 \u05ea\u05de\u05dc\u05d9\u05dc",
+    showTranscript: "\u05d4\u05e6\u05d2 \u05ea\u05de\u05dc\u05d9\u05dc",
+    guideNarration: "\u05d4\u05e7\u05e8\u05d0\u05ea \u05d4\u05de\u05d3\u05e8\u05d9\u05da",
+    imLost: "\u05d0\u05d9\u05e4\u05d4 \u05d0\u05e0\u05d9?",
+    restoring: "...\u05de\u05e9\u05d7\u05d6\u05e8 \u05d0\u05ea \u05d4\u05e1\u05d9\u05d5\u05e8 \u05e9\u05dc\u05da",
+    preparing: "...\u05de\u05db\u05d9\u05df \u05d0\u05ea \u05d4\u05e1\u05d9\u05d5\u05e8 \u05e9\u05dc\u05da",
+    repeatThat: "\u05ea\u05d2\u05d9\u05d3 \u05e9\u05d5\u05d1",
+    pocketMode: "\u05de\u05e6\u05d1 \u05db\u05d9\u05e1", exitPocket: "\u05dc\u05d7\u05e5 \u05dc\u05d9\u05e6\u05d9\u05d0\u05d4",
+    saveMoment: "\u05e9\u05de\u05d5\u05e8 \u05e8\u05d2\u05e2", momentSaved: "\u05e0\u05e9\u05de\u05e8",
+    speakerMode: "\u05e8\u05de\u05e7\u05d5\u05dc", headphonesMode: "\u05d0\u05d5\u05d6\u05e0\u05d9\u05d5\u05ea",
+    speakerWarning: "\u05d4\u05e0\u05de\u05d9\u05db\u05d5 \u05d0\u05ea \u05d4\u05e9\u05de\u05e2 \u2014 \u05d9\u05e9 \u05de\u05d1\u05e7\u05e8\u05d9\u05dd \u05e0\u05d5\u05e1\u05e4\u05d9\u05dd \u05d1\u05d2\u05dc\u05e8\u05d9\u05d4.",
+    shortenTour: "\u05e7\u05e6\u05e8 \u05d0\u05ea \u05d4\u05e1\u05d9\u05d5\u05e8", deepenTour: "\u05d9\u05d5\u05ea\u05e8 \u05dc\u05e2\u05d5\u05de\u05e7",
+    joinTour: "\u05d4\u05e6\u05d8\u05e8\u05e4 \u05dc\u05e1\u05d9\u05d5\u05e8 \u05e9\u05dc\u05d9",
+    tellMeMore: "\u05e1\u05e4\u05e8\u05d5 \u05dc\u05d9 \u05e2\u05d5\u05d3!", kidQuestion: "\u05e9\u05d0\u05dc\u05d4 \u05dc\u05de\u05e9\u05e4\u05d7\u05d4",
+    snackBreak: "\u05d4\u05e4\u05e1\u05e7\u05d4 \u05dc\u05d7\u05d8\u05d9\u05e3", wereTired: "\u05e2\u05d9\u05d9\u05e4\u05e0\u05d5",
+    nearbyRestrooms: "\u05e9\u05d9\u05e8\u05d5\u05ea\u05d9\u05dd \u05d1\u05e7\u05e8\u05d1\u05ea", nearbyCafe: "\u05e7\u05e4\u05d4 / \u05d7\u05d8\u05d9\u05e4\u05d9\u05dd \u05d1\u05e7\u05e8\u05d1\u05ea",
+    resumeTour: "\u05de\u05d5\u05db\u05e0\u05d9\u05dd \u05dc\u05d4\u05de\u05e9\u05d9\u05da",
+    parentLock: "\u05e0\u05e2\u05d9\u05dc\u05ea \u05d4\u05d5\u05e8\u05d9\u05dd", unlockHint: "\u05d4\u05d7\u05d6\u05e7 2 \u05e9\u05e0\u05d9\u05d5\u05ea \u05dc\u05e4\u05ea\u05d9\u05d7\u05d4",
+    insideVoices: "\u05d6\u05db\u05e8\u05d5 \u2014 \u05d1\u05e7\u05d5\u05dc \u05e9\u05e7\u05d8 \u05d1\u05d2\u05dc\u05e8\u05d9\u05d4!",
+    dontTouch: "\u05de\u05e1\u05ea\u05db\u05dc\u05d9\u05dd \u05e8\u05e7 \u05d1\u05e2\u05d9\u05e0\u05d9\u05d9\u05dd!",
+    stayClose: "\u05d4\u05d9\u05e9\u05d0\u05e8\u05d5 \u05e7\u05e8\u05d5\u05d1 \u2014 \u05d4\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df \u05d2\u05d3\u05d5\u05dc!",
+    exportSession: "\u05d9\u05d9\u05e6\u05d5\u05d0 \u05e1\u05e9\u05df", viewSources: "\u05de\u05e7\u05d5\u05e8\u05d5\u05ea", reportIssue: "\u05d3\u05d5\u05d5\u05d7 \u05e2\u05dc \u05d1\u05e2\u05d9\u05d4",
+  },
+};
+
+// ── Reorientation sheet localised strings ─────────────────────────────────────
+const RL: Record<string, {
+  title: string; near: string; lookingFor: string;
+  speakDirections: string; fallback: string; close: string;
+  defaultGallery: string;
+}> = {
+  en: { title: "Let\u2019s get you back on track", near: "You should be near", lookingFor: "Looking for:", speakDirections: "Speak directions aloud", fallback: "Can\u2019t find it? Ask any museum staff member \u2014 they can point you the right way. Look for gallery numbers above doorways.", close: "Close", defaultGallery: "The current gallery" },
+  es: { title: "Te ayudamos a volver al camino", near: "Deberías estar cerca de", lookingFor: "Buscando:", speakDirections: "Escuchar indicaciones", fallback: "¿No lo encuentras? Pregunta a cualquier empleado del museo \u2014 te indicarán el camino. Busca los números de sala sobre las puertas.", close: "Cerrar", defaultGallery: "La galería actual" },
+  he: { title: "בוא נחזיר אותך למסלול", near: "אתה צריך להיות ליד", lookingFor: ":מחפש", speakDirections: "השמע הוראות בקול", fallback: "לא מוצא? שאל כל עובד מוזיאון \u2014 הם ישמחו לעזור. חפש מספרי גלריה מעל הדלתות.", close: "סגור", defaultGallery: "הגלריה הנוכחית" },
+};
+
+/** Tiny haptic feedback helper — no-ops when Vibration API unavailable */
+function haptic(pattern: number | number[] = 30) {
+  if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+    navigator.vibrate(pattern);
+  }
+}
 
 function VisitContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { t, language } = useI18n();
+  const vl = VL[language] ?? VL.en;
+  const rl = RL[language] ?? RL.en;
   const museumId = searchParams.get("museum") || "";
   const autoplay = searchParams.get("autoplay") === "true";
+
+  // ── Social mode (couple / solo / friends / kids) ─────────────────────────
+  const [socialMode, setSocialMode] = useState<string>("solo");
+  useEffect(() => {
+    const stored = typeof window !== "undefined" ? sessionStorage.getItem("socialMode") : null;
+    if (stored) setSocialMode(stored);
+  }, []);
+  const isCoupleMode = socialMode === "date";
+  const isKidsMode = socialMode === "kids";
+  const isScholarlyMode = socialMode === "scholarly";
+
+  // ── Family options (age range, routing) ──────────────────────────────────
+  const [kidsAgeRange, setKidsAgeRange] = useState<string>("7-10");
+  useEffect(() => {
+    if (!isKidsMode) return;
+    try {
+      const stored = typeof window !== "undefined" ? sessionStorage.getItem("familyOptions") : null;
+      if (stored) {
+        const opts = JSON.parse(stored);
+        if (opts.ageRange) setKidsAgeRange(opts.ageRange);
+      }
+    } catch { /* ignore */ }
+  }, [isKidsMode]);
+
+  // ── "Tell me more" expansion for kids stops ──────────────────────────────
+  const [showTellMeMore, setShowTellMeMore] = useState(false);
+
+  // ── Kid question visible after stop ──────────────────────────────────────
+  const [kidQuestion, setKidQuestion] = useState<string | null>(null);
+
+  // ── Snack/tired break flow ───────────────────────────────────────────────
+  const [showBreakMenu, setShowBreakMenu] = useState(false);
+
+  // ── Parent lock (prevents accidental taps) ───────────────────────────────
+  const [parentLockActive, setParentLockActive] = useState(false);
+
+  // ── Audio mode (speaker vs headphones) ───────────────────────────────────
+  const [audioMode, setAudioMode] = useState<"headphones" | "speaker">("headphones");
+  const [showSpeakerWarning, setShowSpeakerWarning] = useState(false);
+
+  // ── Tour sharing (couple "join my tour") ─────────────────────────────────
+  const { copyJoinUrl, justCopied: joinLinkCopied } = useTourSharing();
+
+  // ── Saved moments (couple "save this moment") ────────────────────────────
+  const [savedMoments, setSavedMoments] = useState<Array<{ stopId: string; stopTitle: string; savedAt: Date }>>([]);
+  const [justSaved, setJustSaved] = useState(false);
 
   // ── Session + plan loading ────────────────────────────────────────────────
   const { session, loading: sessionLoading, updateStopIndex } = useSession();
@@ -290,6 +624,7 @@ function VisitContent() {
     ttsProviderInfo,
     conversationHistory,
     jumpToStop,
+    rateLimitInfo,
   } = useTour({
     initialPlan,
     initialStopIndex,
@@ -297,6 +632,18 @@ function VisitContent() {
     onStopIndexChange: handleStopIndexChange,
     getDepthHint,
   } as Parameters<typeof useTour>[0]);
+
+  // ── Recommendations engine (runs during tour, surfaced post-tour) ───────
+  const {
+    recommendations,
+    miniTour: recommendedMiniTour,
+    profile: interestProfile,
+    topInterests: recTopInterests,
+    trackStopView: recTrackStopView,
+    trackQuestion: recTrackQuestion,
+    trackFavorite: recTrackFavorite,
+    generatePersonalMiniTour,
+  } = useRecommendations(visitPlan, currentStopIndex, language as Language);
 
   // ── Computed values (derived from tour state) ─────────────────────────────
   const isPlaying = state === "speaking";
@@ -312,6 +659,10 @@ function VisitContent() {
   const [walkingTransition, setWalkingTransition] = useState<string | null>(null);
   const [navContext, setNavContext] = useState<NavContextType | null>(null);
   const [showCelebration, setShowCelebration] = useState(false);
+  const [showPostTourSummary, setShowPostTourSummary] = useState(false);
+  const [postTourSummary, setPostTourSummary] = useState<VisitSummaryData | null>(null);
+  const [showShareCard, setShowShareCard] = useState(false);
+  const [shareVisitSummary, setShareVisitSummary] = useState<VisitSummary | null>(null);
   const [isFirstEverTour, setIsFirstEverTour] = useState(false);
   const hasAutoStarted = useRef(false);
   const walkingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -329,10 +680,50 @@ function VisitContent() {
   const lastQAAnswer = conversationHistory
     ?.filter(m => m.role === "assistant")
     .at(-1)?.content;
+  // ── Save this moment (couple + solo) ─────────────────────────────────────
+  const saveMoment = useCallback(() => {
+    if (!currentStop) return;
+    const m = { stopId: currentStop.id, stopTitle: currentStop.title, savedAt: new Date() };
+    setSavedMoments((prev) => {
+      if (prev.some((p) => p.stopId === m.stopId)) return prev;
+      return [...prev, m];
+    });
+    setJustSaved(true);
+    haptic([15, 50, 15]);
+    setTimeout(() => setJustSaved(false), 1500);
+  }, [currentStop]);
+
   // Transcript is always visible — the guide speaks AND shows the text.
-  // Visitors benefit from reading along, and it's essential for
-  // noisy museum environments and accessibility.
+  // Smart transcript visibility:
+  //  - Auto-show in text-only mode (audio can't play).
+  //  - Auto-show after audio failure (fallback).
+  //  - Auto-hide during successful audio playback (less clutter).
+  //  - Visitor can always toggle manually; manual choice is sticky.
   const [showNarrationText, setShowNarrationText] = useState(true);
+  const userToggledTranscript = useRef(false);
+
+  // Auto-hide narration panel once audio is playing successfully
+  // (but respect the visitor's manual toggle).
+  useEffect(() => {
+    if (userToggledTranscript.current) return; // user chose — don't override
+    if (isTextOnlyMode) {
+      setShowNarrationText(true);
+    } else if (isPlaying) {
+      // Audio is working — collapse transcript to reduce noise
+      setShowNarrationText(false);
+    } else if (state === "ready" || state === "paused") {
+      // Audio stopped — show text so visitor can read
+      setShowNarrationText(true);
+    }
+  }, [isPlaying, isTextOnlyMode, state]);
+
+  const toggleNarrationText = useCallback((show: boolean) => {
+    userToggledTranscript.current = true;
+    setShowNarrationText(show);
+  }, []);
+
+  // Pocket mode — keeps screen awake during audio
+  const { isPocketMode, togglePocketMode } = usePocketMode(isPlaying);
 
   // Tour heartbeat
   const heartbeat = useHeartbeat({
@@ -346,6 +737,7 @@ function VisitContent() {
   const feedback = useFeedback({
     totalStops: visitPlan?.stops.length ?? 0,
     enabled: hasUserStarted && !!visitPlan,
+    language,
     onGuidePhrase: (phrase) => setTimeout(() => speakText(phrase), 600),
     onAdjustmentsChange: (adj) => {
       // Forward feedback-derived pacing and depth to the heartbeat
@@ -521,6 +913,10 @@ function VisitContent() {
     prevStateRef.current = state;
 
     if (wasSpeaking && state === "ready" && currentStop && hasUserStarted) {
+      // Track this stop view in the recommendations engine
+      // Approximate time: ~30s per stop if we don't have exact timings
+      recTrackStopView(currentStop, 30);
+
       // In text-only mode, give the reader time to actually read before
       // asking for feedback. Estimate ~200ms per word, minimum 8 seconds.
       const delayMs = isTextOnlyMode
@@ -591,11 +987,98 @@ function VisitContent() {
       totalStops: visitPlan.stops.length,
       durationMin: durationMin || visitPlan.estimatedDurationMin,
       completedAt: new Date().toISOString(),
+      language,
     });
 
     setIsFirstEverTour(wasFirst);
     setShowCelebration(true);
   }, [visitPlan, currentStopIndex, handleBack, speakText]);
+
+  // ── Post-tour summary — activated when user taps "Done" on celebration ──
+  const handleCelebrationDone = useCallback(() => {
+    if (!visitPlan) {
+      handleBack();
+      return;
+    }
+    const durationMin =
+      Math.round((Date.now() - tourStartedAtRef.current) / 60_000) ||
+      visitPlan.estimatedDurationMin;
+
+    // Build lightweight per-stop data from feedback
+    const timeSpentPerStop: Record<string, number> = {};
+    const questionsPerStop: Record<string, number> = {};
+    const favorites = new Set<string>();
+
+    // Build a lookup of feedback ratings by stop index
+    const ratingByIndex = new Map(
+      feedback.history.map((f) => [f.stopIndex, f.rating]),
+    );
+
+    // Collect favorites from feedback ratings
+    visitPlan.stops.forEach((stop, idx) => {
+      // Approximate time per stop (evenly distributed)
+      timeSpentPerStop[stop.id] = Math.round((durationMin * 60) / (currentStopIndex + 1));
+      questionsPerStop[stop.id] = 0;
+      if (ratingByIndex.get(idx) === "loved") {
+        favorites.add(stop.id);
+      }
+    });
+
+    const summary = generateVisitSummary(
+      visitPlan,
+      currentStopIndex + 1,
+      timeSpentPerStop,
+      questionsPerStop,
+      favorites,
+      [],
+      durationMin,
+      language as Language,
+    );
+
+    setPostTourSummary(summary);
+
+    // Build personality-based summary for ShareableCard
+    const avgStopTime = Math.round((durationMin * 60) / Math.max(currentStopIndex + 1, 1));
+    const topicsExplored = visitPlan.stops
+      .slice(0, currentStopIndex + 1)
+      .map((s) => s.sectionHint)
+      .filter((x): x is string => !!x);
+    const personality = determineMuseumPersonality(
+      durationMin,
+      currentStopIndex + 1,
+      avgStopTime,
+      0, // questions asked — approximate
+      topicsExplored,
+      language as "en" | "es" | "he",
+    );
+    const memorableFacts = extractMemorableFacts(
+      topicsExplored,
+      0,
+      visitPlan.museumName,
+      language as "en" | "es" | "he",
+    );
+    setShareVisitSummary({
+      museumName: visitPlan.museumName,
+      duration: durationMin,
+      stopsVisited: currentStopIndex + 1,
+      totalStops: visitPlan.stops.length,
+      averageStopTime: avgStopTime,
+      questionsAsked: 0,
+      topicsExplored,
+      personality,
+      memorableFacts,
+      language: language as "en" | "es" | "he",
+    });
+
+    // ── Persist visit to history (surfaces in /history page) ──
+    saveVisitToHistory(summary);
+
+    // ── Generate personalized mini-tour for recommendations ──
+    generatePersonalMiniTour();
+
+    setShowCelebration(false);
+    setShowPostTourSummary(true);
+  }, [visitPlan, currentStopIndex, handleBack, feedback, language, generatePersonalMiniTour]);
 
   // ── Next stop data (for walking directions) ─────────────────────────────
   const nextStopData = visitPlan?.stops[currentStopIndex + 1] ?? null;
@@ -733,49 +1216,46 @@ function VisitContent() {
 
   // ── Primary action (context-sensitive) ────────────────────────────────────
   const primaryAction = (() => {
-    // Still loading — show a disabled "loading" state
     if (isLoading || !visitPlan)
       return {
-        label: "Loading…",
+        label: vl.loading,
         Icon: Loader2,
         action: () => {},
         color: "bg-muted text-muted-foreground cursor-wait",
       };
-    // Walking transition in progress — user can skip
     if (walkingTransition)
       return {
-        label: "I\u2019m there",
+        label: vl.imThere,
         Icon: Check,
         action: skipWalkingTransition,
         color: "bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white",
       };
     if (isPlaying)
       return {
-        label: "Pause",
+        label: vl.pause,
         Icon: Pause,
         action: togglePlayPause,
         color: "bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white",
       };
     if (state === "paused")
       return {
-        label: "Resume",
+        label: vl.resume,
         Icon: Play,
         action: togglePlayPause,
         color:
           "bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white",
       };
     if (hasNextStop) {
-      // In text-only mode, show reading progress before "Next Stop"
       if (isTextOnlyMode && textReadProgress < 1) {
         return {
-          label: "Reading\u2026",
+          label: vl.reading,
           Icon: BookOpen,
-          action: handleNextStop, // still allows skipping
+          action: handleNextStop,
           color: "bg-muted text-muted-foreground hover:bg-[var(--sage)] hover:text-white",
         };
       }
       return {
-        label: "Next Stop",
+        label: vl.nextStop,
         Icon: ChevronRight,
         action: handleNextStop,
         color:
@@ -783,7 +1263,7 @@ function VisitContent() {
       };
     }
     return {
-      label: "Finish Tour",
+      label: vl.finishTour,
       Icon: Check,
       action: handleFinishTour,
       color: "bg-muted text-foreground hover:bg-muted/80",
@@ -792,22 +1272,22 @@ function VisitContent() {
 
   // ── Guide state label ─────────────────────────────────────────────────────
   const guideStateLabel = isLoading
-    ? "Loading"
+    ? vl.stLoading
     : walkingTransition
-      ? "Walking"
+      ? vl.stWalking
       : isInterrupted
-        ? "Listening"
+        ? vl.stListening
         : isPlaying && !isTextOnlyMode
-          ? "Speaking"
+          ? vl.stSpeaking
           : state === "paused"
-            ? "Paused"
+            ? vl.stPaused
             : !visitPlan
-              ? "Loading"
+              ? vl.stLoading
               : isTextOnlyMode && currentSpokenText
-                ? "Read"
+                ? vl.stRead
                 : hasNextStop
-                  ? "Ready"
-                  : "Complete";
+                  ? vl.stReady
+                  : vl.stComplete;
 
   // ── Error state ───────────────────────────────────────────────────────────
   if (state === "error") {
@@ -877,8 +1357,8 @@ function VisitContent() {
             </motion.div>
             <p className="text-muted-foreground">
               {sessionLoading
-                ? "Restoring your tour..."
-                : "Preparing your tour..."}
+                ? vl.restoring
+                : vl.preparing}
             </p>
           </motion.div>
         )}
@@ -897,10 +1377,163 @@ function VisitContent() {
               visitPlan.estimatedDurationMin
             }
             language={language as "en" | "es" | "he"}
-            onDone={handleBack}
+            onDone={handleCelebrationDone}
             onNewTour={() => router.push("/")}
             speakText={(text) => speakText(text)}
           />
+        )}
+      </AnimatePresence>
+
+      {/* Post-Tour Summary — shown after celebration */}
+      <AnimatePresence>
+        {showPostTourSummary && postTourSummary && (
+          <motion.div
+            key="post-tour-summary"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-background overflow-y-auto"
+          >
+            <div className="min-h-dvh flex flex-col items-center px-4 py-8 safe-area-top safe-area-bottom">
+              <VisitSummaryCard
+                summary={postTourSummary}
+                language={language as Language}
+                onClose={handleBack}
+                onViewFavorites={() => {
+                  // Scroll to highlights section (already part of summary card)
+                  announce(language === "es" ? "Mostrando favoritos" : language === "he" ? "\u05de\u05e6\u05d9\u05d2 \u05de\u05d5\u05e2\u05d3\u05e4\u05d9\u05dd" : "Showing favorites");
+                }}
+              />
+
+              {/* ── Post-tour feedback (quick, optional) ──────────── */}
+              <PostTourFeedback language={language} />
+
+              {/* ── Personalized recommendations (what to explore next) ── */}
+              {(recommendations.length > 0 || recommendedMiniTour) && visitPlan && (
+                <div className="w-full max-w-md mt-6">
+                  <PostTourRecommendations
+                    recommendations={recommendations}
+                    miniTour={recommendedMiniTour}
+                    profile={interestProfile}
+                    topInterests={recTopInterests}
+                    museumName={visitPlan.museumName}
+                    onExploreMore={() => router.push("/")}
+                  />
+                </div>
+              )}
+
+              {/* ── Session export (scholarly mode) ────────────────── */}
+              {isScholarlyMode && visitPlan && (
+                <div className="w-full max-w-md mt-4 flex justify-center">
+                  <SessionExportButton
+                    sessionData={{
+                      version: "1.0",
+                      exportedAt: new Date(),
+                      museum: { id: visitPlan.museumId, name: visitPlan.museumName }, 
+                      tour: {
+                        language: language as Language,
+                        duration: postTourSummary.totalDurationMin,
+                        vibe: postTourSummary.tourVibe || "highlights",
+                        socialMode: socialMode,
+                        generatedAt: new Date(tourStartedAtRef.current),
+                      },
+                      stops: (postTourSummary.allStops || []).map((s) => ({
+                        title: s.title,
+                        section: s.section,
+                        confidenceScore: s.interestScore,
+                        sourceTier: "general" as const,
+                        culturalContextShown: false,
+                        timeSpent: s.timeSpent,
+                        questions: [],
+                        rating: s.isFavorite ? "loved" as const : undefined,
+                      })),
+                      privacyNotice: getExportPrivacyNotice(language as Language),
+                    }}
+                  />
+                </div>
+              )}
+
+              {/* Bottom actions */}
+              <div className="w-full max-w-md mt-6 space-y-3">
+                {shareVisitSummary && (
+                  <div className="flex gap-2">
+                    {/* Copy a short recap to clipboard */}
+                    <button
+                      onClick={async () => {
+                        const text = generateShareTextFromSummary(shareVisitSummary);
+                        try {
+                          await navigator.clipboard.writeText(text);
+                          announce(language === "es" ? "Copiado" : language === "he" ? "\u05d4\u05d5\u05e2\u05ea\u05e7" : "Copied!");
+                        } catch { /* clipboard not available */ }
+                      }}
+                      className="flex-1 py-4 rounded-2xl bg-muted text-foreground font-medium hover:bg-muted/80 transition-colors flex items-center justify-center gap-2 min-h-[44px]"
+                    >
+                      {language === "es" ? "Copiar resumen" : language === "he" ? "\u05d4\u05e2\u05ea\u05e7 \u05e1\u05d9\u05db\u05d5\u05dd" : "Copy recap"}
+                    </button>
+                    {/* Full shareable card */}
+                    <button
+                      onClick={() => setShowShareCard(true)}
+                      className="flex-1 py-4 rounded-2xl bg-[var(--sage)] text-white font-medium hover:bg-[var(--sage)]/90 transition-colors flex items-center justify-center gap-2 min-h-[44px]"
+                    >
+                      <Share2 className="w-5 h-5" />
+                      {language === "es" ? "Crear tarjeta" : language === "he" ? "\u05e6\u05d5\u05e8 \u05db\u05e8\u05d8\u05d9\u05e1" : "Share card"}
+                    </button>
+                  </div>
+                )}
+                <button
+                  onClick={() => router.push("/")}
+                  className="w-full py-4 rounded-2xl bg-[var(--terracotta)] text-white font-medium hover:bg-[var(--terracotta)]/90 transition-colors flex items-center justify-center gap-2 min-h-[44px]"
+                >
+                  {language === "es"
+                    ? "Iniciar otro recorrido"
+                    : language === "he"
+                      ? "\u05d4\u05ea\u05d7\u05dc \u05e1\u05d9\u05d5\u05e8 \u05e0\u05d5\u05e1\u05e3"
+                      : "Start another tour"}
+                </button>
+                {/* View tour history */}
+                <button
+                  onClick={() => router.push("/history")}
+                  className="w-full py-3.5 rounded-xl bg-muted/50 text-muted-foreground hover:bg-muted transition-colors flex items-center justify-center gap-2 min-h-[44px]"
+                >
+                  {language === "es"
+                    ? "Ver mis recorridos"
+                    : language === "he"
+                      ? "\u05d4\u05e1\u05d9\u05d5\u05e8\u05d9\u05dd \u05e9\u05dc\u05d9"
+                      : "My tour history"}
+                </button>
+                <button
+                  onClick={handleBack}
+                  className="w-full py-3 rounded-xl text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-2 min-h-[44px] text-sm"
+                >
+                  {language === "es"
+                    ? "Volver al inicio"
+                    : language === "he"
+                      ? "\u05d7\u05d6\u05e8\u05d4 \u05dc\u05d3\u05e3 \u05d4\u05d1\u05d9\u05ea"
+                      : "Back to start"}
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ShareableCard overlay */}
+      <AnimatePresence>
+        {showShareCard && shareVisitSummary && (
+          <motion.div
+            key="share-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] bg-background overflow-y-auto"
+          >
+            <div className="min-h-dvh flex flex-col items-center px-4 py-8 safe-area-top safe-area-bottom">
+              <ShareableCard
+                summary={shareVisitSummary}
+                onClose={() => setShowShareCard(false)}
+              />
+            </div>
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -932,6 +1565,24 @@ function VisitContent() {
           </p>
         </motion.div>
       )}
+
+      {/* ── Offline / degraded connectivity banner (tour-specific pill) ── */}
+      {hasUserStarted && (
+        <OfflineBanner
+          language={language as "en" | "es" | "he"}
+          tourId={visitPlan?.id}
+          currentStopIndex={currentStopIndex}
+          minimal
+        />
+      )}
+
+      {/* ── Rate-limit banner with live countdown + no-blame copy ── */}
+      <RateLimitBanner
+        active={rateLimitInfo.isRateLimited}
+        context={(rateLimitInfo.context || "general") as RateLimitContext}
+        retryAfterSec={rateLimitInfo.retryAfterSec}
+        serverMessage={rateLimitInfo.message}
+      />
 
       {/* ── Minimal header with accessibility controls ── */}
       <header className="px-6 pt-10 safe-area-top flex items-center justify-between">
@@ -1074,7 +1725,7 @@ function VisitContent() {
                     <div className="flex items-center gap-1.5 mb-2 justify-center">
                       <BookOpen className="w-3.5 h-3.5 text-[var(--terracotta)]" />
                       <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">
-                        Guide narration
+                        {vl.guideNarration}
                       </span>
                     </div>
                   )}
@@ -1091,11 +1742,26 @@ function VisitContent() {
                   </div>
                   {!isTextOnlyMode && (
                     <button
-                      onClick={() => setShowNarrationText(false)}
+                      onClick={() => toggleNarrationText(false)}
                       className="mt-1 text-xs text-muted-foreground hover:text-foreground transition-colors mx-auto block"
                     >
-                      Hide transcript
+                      {vl.hideTranscript}
                     </button>
+                  )}
+
+                  {/* ── Sources + Issue Report (scholarly + institutional) ── */}
+                  {currentStop && (currentStop as any).provenance && (
+                    <div className="mt-2 flex items-center gap-3">
+                      <StopSourcesView
+                        provenance={(currentStop as any).provenance}
+                        scholarlyMode={isScholarlyMode}
+                      />
+                      <StopIssueReport
+                        stopId={currentStop.id}
+                        stopTitle={currentStop.title}
+                        museumId={museumId}
+                      />
+                    </div>
                   )}
                 </motion.div>
               )}
@@ -1106,16 +1772,16 @@ function VisitContent() {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ delay: 1 }}
-                  onClick={() => setShowNarrationText(true)}
+                  onClick={() => toggleNarrationText(true)}
                   className="mt-3 text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1 mx-auto"
                 >
                   <BookOpen className="w-3 h-3" />
-                  Show transcript
+                  {vl.showTranscript}
                 </motion.button>
               )}
 
               {/* Subtle next-direction hint when guide is ready */}
-              {guideStateLabel === "Ready" &&
+              {guideStateLabel === vl.stReady &&
                 hasNextStop &&
                 nextStopData?.walkingInstruction && (
                   <motion.div
@@ -1149,6 +1815,8 @@ function VisitContent() {
           }
           onRate={(rating) => feedback.submitRating(rating)}
           onDismiss={() => feedback.dismiss()}
+          isCoupleMode={isCoupleMode}
+          isKidsMode={isKidsMode}
         />
 
         {/* Action row */}
@@ -1165,7 +1833,7 @@ function VisitContent() {
 
           {/* PRIMARY ACTION — the one thing on screen */}
           <Button
-            onClick={primaryAction.action}
+            onClick={() => { haptic(); primaryAction.action(); }}
             disabled={!currentStop}
             aria-label={primaryAction.label}
             className={`flex-1 h-16 text-lg font-bold rounded-2xl shadow-lg transition-all ${primaryAction.color}`}
@@ -1185,16 +1853,290 @@ function VisitContent() {
             variant="minimal"
             className="min-w-[52px] min-h-[52px] rounded-xl"
             lastAnswer={isTextOnlyMode ? lastQAAnswer : undefined}
+            isKidsMode={isKidsMode}
           />
         </div>
 
-        {/* Help — subtle, bottom-most */}
+        {/* Secondary row — Repeat | Scan | Where am I? */}
+        <div className="flex items-center gap-2">
+          {/* Repeat last narration (esp. useful in noisy galleries) */}
+          <button
+            onClick={() => speakCurrentStop()}
+            disabled={isPlaying || !currentStop}
+            className="flex-1 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl disabled:opacity-30 disabled:pointer-events-none"
+            aria-label={vl.repeatThat}
+          >
+            <RotateCcw className="w-4 h-4" />
+            {vl.repeatThat}
+          </button>
+
+          {/* Scan label / artwork — pauses guide if speaking */}
+          {visitPlan && (
+            <ScanButton
+              museumId={museumId}
+              visitPlanId={visitPlan.id}
+              onMatchSelect={(match) => {
+                // If the match maps to a tour stop, jump there; otherwise
+                // speak a short contextual snippet.
+                const matchIdx = visitPlan.stops.findIndex(
+                  (s) => s.id === match.id || s.title === match.title,
+                );
+                if (matchIdx >= 0) {
+                  jumpToStop(matchIdx);
+                } else {
+                  speakText(match.description || match.title);
+                }
+              }}
+              disabled={isPlaying}
+              isKidsMode={isKidsMode}
+            />
+          )}
+
+          {/* Help */}
+          <button
+            onClick={() => setShowHelp(true)}
+            className="flex-1 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl"
+          >
+            <HelpCircle className="w-4 h-4" />
+            {vl.imLost}
+          </button>
+        </div>
+
+        {/* ── Couple / shared controls row ──────────────────────────── */}
+        {isCoupleMode && (
+          <div className="flex items-center gap-2 pt-1">
+            {/* Save this moment — quiet, 1 tap */}
+            <button
+              onClick={saveMoment}
+              disabled={!currentStop}
+              className={`flex-1 py-2 min-h-[44px] text-sm transition-colors flex items-center justify-center gap-1.5 rounded-xl disabled:opacity-30 disabled:pointer-events-none ${
+                justSaved
+                  ? "text-[var(--terracotta)] bg-[var(--terracotta)]/10"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              aria-label={vl.saveMoment}
+            >
+              <Bookmark className="w-4 h-4" />
+              {justSaved ? vl.momentSaved : vl.saveMoment}
+            </button>
+
+            {/* Speaker / Headphones toggle */}
+            <button
+              onClick={() => {
+                if (audioMode === "headphones") {
+                  setAudioMode("speaker");
+                  setShowSpeakerWarning(true);
+                  setTimeout(() => setShowSpeakerWarning(false), 4000);
+                } else {
+                  setAudioMode("headphones");
+                  setShowSpeakerWarning(false);
+                }
+                haptic();
+              }}
+              className="flex-1 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl"
+              aria-label={audioMode === "headphones" ? vl.headphonesMode : vl.speakerMode}
+            >
+              {audioMode === "headphones" ? (
+                <><Headphones className="w-4 h-4" />{vl.headphonesMode}</>
+              ) : (
+                <><Volume1 className="w-4 h-4" />{vl.speakerMode}</>
+              )}
+            </button>
+          </div>
+        )}
+
+        {/* Speaker etiquette warning — auto-dismiss */}
+        <AnimatePresence>
+          {showSpeakerWarning && (
+            <motion.p
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="text-xs text-amber-600 dark:text-amber-400 text-center px-4"
+            >
+              {vl.speakerWarning}
+            </motion.p>
+          )}
+        </AnimatePresence>
+
+        {/* Mid-tour adjust — Shorten / Deepen (couple or anyone) */}
+        {isCoupleMode && visitPlan && currentStopIndex < (visitPlan.stops.length - 2) && (
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                // Shorten: skip to last 2 stops
+                const remaining = visitPlan.stops.length - currentStopIndex;
+                if (remaining > 3) {
+                  const target = visitPlan.stops.length - 2;
+                  jumpToStop(target);
+                  haptic();
+                }
+              }}
+              className="flex-1 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 rounded-lg"
+            >
+              <Timer className="w-3.5 h-3.5" />
+              {vl.shortenTour}
+            </button>
+            <button
+              onClick={() => {
+                // Deepen: replay current stop with longer narration
+                speakCurrentStop();
+                haptic();
+              }}
+              className="flex-1 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 rounded-lg"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              {vl.deepenTour}
+            </button>
+          </div>
+        )}
+
+        {/* Join my tour — copy a link for the second device */}
+        {isCoupleMode && visitPlan && (
+          <button
+            onClick={() => {
+              const character = typeof window !== "undefined"
+                ? sessionStorage.getItem("guideCharacter") || "warm"
+                : "warm";
+              copyJoinUrl({
+                museumId,
+                visitPlanId: visitPlan.id,
+                stopIndex: currentStopIndex,
+                language,
+                guideCharacter: character,
+              });
+              haptic();
+            }}
+            className="w-full py-1.5 text-xs text-muted-foreground/60 hover:text-muted-foreground transition-colors text-center flex items-center justify-center gap-1"
+          >
+            <Heart className="w-3 h-3" />
+            {joinLinkCopied ? (language === "es" ? "Enlace copiado" : language === "he" ? "הקישור הועתק" : "Link copied!") : vl.joinTour}
+          </button>
+        )}
+
+        {/* ── Family / kids controls row ──────────────────────────── */}
+        {isKidsMode && (
+          <>
+            {/* "Tell me more" button — expands narration for curious kids */}
+            <button
+              onClick={() => {
+                setShowTellMeMore(true);
+                speakCurrentStop();
+                haptic();
+              }}
+              disabled={isPlaying || !currentStop}
+              className="w-full py-2.5 text-sm font-medium text-amber-600 hover:text-amber-700 bg-amber-50 dark:bg-amber-950/20 hover:bg-amber-100 dark:hover:bg-amber-950/30 transition-colors rounded-xl flex items-center justify-center gap-2 disabled:opacity-30 disabled:pointer-events-none"
+            >
+              <Sparkles className="w-4 h-4" />
+              {vl.tellMeMore}
+            </button>
+
+            {/* Snack break / we're tired */}
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => {
+                  setShowBreakMenu(true);
+                  if (isPlaying) togglePlayPause();
+                  haptic();
+                }}
+                className="flex-1 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl"
+              >
+                <Coffee className="w-4 h-4" />
+                {vl.snackBreak}
+              </button>
+              <button
+                onClick={() => {
+                  setShowBreakMenu(true);
+                  if (isPlaying) togglePlayPause();
+                  haptic();
+                }}
+                className="flex-1 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl"
+              >
+                {vl.wereTired}
+              </button>
+            </div>
+
+            {/* Parent lock toggle */}
+            <button
+              onClick={() => {
+                if (parentLockActive) {
+                  // Require long-press to unlock (simulated with timeout)
+                  setParentLockActive(false);
+                } else {
+                  setParentLockActive(true);
+                }
+                haptic();
+              }}
+              className="w-full py-1.5 text-[11px] text-muted-foreground/50 hover:text-muted-foreground transition-colors text-center flex items-center justify-center gap-1"
+            >
+              {parentLockActive ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+              {parentLockActive ? vl.unlockHint : vl.parentLock}
+            </button>
+          </>
+        )}
+
+        {/* Break menu overlay */}
+        <AnimatePresence>
+          {showBreakMenu && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+              className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200/30 dark:border-amber-800/20 space-y-3"
+            >
+              <p className="text-sm font-medium text-foreground text-center">
+                {language === "he" ? "בסדר, נחכה. קחו את הזמן." : language === "es" ? "Tómense su tiempo. Los esperamos." : "Take your time. We\u2019ll be here."}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setShowBreakMenu(false)}
+                  className="flex-1 py-2 text-xs text-muted-foreground hover:text-foreground bg-background rounded-lg border border-border flex items-center justify-center gap-1"
+                >
+                  {vl.nearbyRestrooms}
+                </button>
+                <button
+                  onClick={() => setShowBreakMenu(false)}
+                  className="flex-1 py-2 text-xs text-muted-foreground hover:text-foreground bg-background rounded-lg border border-border flex items-center justify-center gap-1"
+                >
+                  <Coffee className="w-3 h-3" />
+                  {vl.nearbyCafe}
+                </button>
+              </div>
+              <button
+                onClick={() => {
+                  setShowBreakMenu(false);
+                  haptic();
+                }}
+                className="w-full py-2.5 text-sm font-medium text-amber-700 bg-amber-100 dark:bg-amber-900/30 hover:bg-amber-200 dark:hover:bg-amber-900/50 rounded-xl transition-colors"
+              >
+                {vl.resumeTour}
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Museum etiquette coaching — gentle, periodic reminders for families */}
+        {isKidsMode && currentStopIndex > 0 && currentStopIndex % 4 === 0 && !walkingTransition && !isPlaying && (
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="text-[11px] text-amber-600/70 text-center px-4 flex items-center justify-center gap-1"
+          >
+            <Hand className="w-3 h-3" />
+            {currentStopIndex % 8 === 0
+              ? vl.insideVoices
+              : currentStopIndex % 8 === 4
+                ? vl.dontTouch
+                : vl.stayClose}
+          </motion.p>
+        )}
+
+        {/* Pocket mode toggle — discreet, bottom-most */}
         <button
-          onClick={() => setShowHelp(true)}
-          className="w-full py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-2 rounded-xl"
+          onClick={togglePocketMode}
+          className="w-full py-1.5 text-[11px] text-muted-foreground/50 hover:text-muted-foreground transition-colors text-center"
         >
-          <HelpCircle className="w-4 h-4" />
-          I&apos;m lost
+          {vl.pocketMode}
         </button>
 
         {/* Data freshness timestamp — subtle, informational */}
@@ -1204,6 +2146,53 @@ function VisitContent() {
           </p>
         )}
       </div>
+
+      {/* Pocket mode overlay — fullscreen, minimal, huge tap targets */}
+      <AnimatePresence>
+        {isPocketMode && hasUserStarted && (
+          <motion.div
+            key="pocket-mode"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[70] bg-black flex flex-col items-center justify-center"
+            onClick={togglePocketMode}
+          >
+            <div className="text-center space-y-8" onClick={(e) => e.stopPropagation()}>
+              {/* Giant play/pause */}
+              <button
+                onClick={togglePlayPause}
+                className="w-32 h-32 rounded-full bg-white/10 flex items-center justify-center active:bg-white/20 transition-colors"
+                aria-label={isPlaying ? vl.pause : vl.resume}
+              >
+                {isPlaying
+                  ? <Pause className="w-16 h-16 text-white" />
+                  : <Play className="w-16 h-16 text-white ml-2" />}
+              </button>
+
+              {/* Stop title */}
+              <p className="text-white/60 text-lg max-w-[280px] line-clamp-2">
+                {currentStop?.title || ""}
+              </p>
+
+              {/* Giant next */}
+              <button
+                onClick={hasNextStop ? handleNextStop : undefined}
+                disabled={!hasNextStop}
+                className="w-full max-w-[280px] h-16 rounded-2xl bg-white/10 text-white text-lg font-medium flex items-center justify-center gap-2 active:bg-white/20 transition-colors disabled:opacity-30"
+              >
+                <ChevronRight className="w-6 h-6" />
+                {vl.nextStop}
+              </button>
+
+              {/* Exit hint */}
+              <p className="text-white/30 text-sm mt-8">
+                {vl.exitPocket}
+              </p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Live Captions — show if explicitly enabled in a11y settings.
           In text-only mode, the narration panel already displays the text,

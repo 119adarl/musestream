@@ -91,6 +91,13 @@ function getSeverityForCode(code: ErrorCode): ErrorSeverity {
     CONTENT_INVALID: "degraded",
     CONTENT_FETCH_FAILED: "degraded",
     
+    // Rate limiting - degraded, user can still use text content
+    RATE_LIMIT_TOUR: "degraded",
+    RATE_LIMIT_TTS: "degraded",
+    RATE_LIMIT_QA: "degraded",
+    RATE_LIMIT_SCAN: "degraded",
+    RATE_LIMIT_GENERAL: "degraded",
+    
     // Info - logged but minimal user impact
     NETWORK_API_ERROR: "degraded",
     UNKNOWN_ERROR: "degraded",

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getTourEngine, type TourRequest } from "@/lib/tour-engine";
 import { prisma } from "@/lib/db";
 import { nanoid } from "nanoid";
-import { checkRateLimit, RATE_LIMIT_TOUR_GENERATE } from "@/lib/rate-limit";
+import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_TOUR_GENERATE } from "@/lib/rate-limit";
 import {
   createError,
   logError,
@@ -25,8 +25,9 @@ import {
  */
 export async function POST(req: NextRequest) {
   // ── Rate limiting ──
-  const rateLimited = checkRateLimit(req, RATE_LIMIT_TOUR_GENERATE);
-  if (rateLimited) return rateLimited;
+  const rlResult = checkRateLimit(req, RATE_LIMIT_TOUR_GENERATE);
+  if (isRateLimited(rlResult)) return rlResult;
+  const rateLimitTicket = rlResult;
 
   const startTime = Date.now();
   const VALID_LANGS = ["en", "es", "he", "fr", "de", "zh", "ja", "ar"];
@@ -175,6 +176,7 @@ export async function POST(req: NextRequest) {
       generationTimeMs: Date.now() - startTime,
     });
     
+    commitRateLimitTicket(rateLimitTicket);
     return NextResponse.json({
       success: true,
       tour,

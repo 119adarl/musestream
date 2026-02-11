@@ -8,6 +8,7 @@ import { OfflineIndicator } from "@/components/offline-indicator";
 import { AccessibilityProvider } from "@/lib/accessibility/context";
 import { SkipToMainContent } from "@/lib/accessibility/screen-reader-utils";
 import { MobileFrame } from "@/components/mobile-frame";
+import { HtmlLangSync } from "@/components/html-lang-sync";
 
 const dmSans = DM_Sans({
   variable: "--font-dm-sans",
@@ -53,6 +54,7 @@ export default function RootLayout({
           <MobileProvider>
             <AccessibilityProvider>
               <I18nProvider>
+                <HtmlLangSync />
                 <MobileFrame>
                   <SkipToMainContent />
                   <OfflineIndicator />

@@ -10,7 +10,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { checkRateLimit, RATE_LIMIT_INGEST } from "@/lib/rate-limit";
+import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_INGEST } from "@/lib/rate-limit";
 import {
   runIngestionPipeline,
   getIngestionProvider,
@@ -54,8 +54,9 @@ interface IngestResponse {
 
 export async function POST(request: NextRequest): Promise<NextResponse<IngestResponse>> {
   // ── Rate limiting: ingest is very expensive ──
-  const rateLimited = checkRateLimit(request, RATE_LIMIT_INGEST);
-  if (rateLimited) return rateLimited as NextResponse<IngestResponse>;
+  const rlResult = checkRateLimit(request, RATE_LIMIT_INGEST);
+  if (isRateLimited(rlResult)) return rlResult as NextResponse<IngestResponse>;
+  const rateLimitTicket = rlResult;
 
   try {
     const body = await request.json() as IngestRequest;
@@ -123,6 +124,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<IngestRes
       );
     }
     
+    commitRateLimitTicket(rateLimitTicket);
     return NextResponse.json({
       success: true,
       museumId,

@@ -61,7 +61,8 @@ export interface QualityRejectionReason {
     | "SPATIAL_JUMP"
     | "OFF_SPINE"
     | "ISOLATED_STOP"
-    | "ROUTE_NOT_PERSONALIZED";
+    | "ROUTE_NOT_PERSONALIZED"
+    | "LOW_PROVENANCE_NEEDS_OBSERVATION";
   message: string;
   details?: {
     stopIndex?: number;
@@ -625,6 +626,46 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   } else if (provenanceScore < 50) {
     warnings.push(`Low provenance score (${provenanceScore}/100). Consider adding more verified sources.`);
     score -= 5;
+  }
+
+  // ==========================================================================
+  // PROVENANCE POLICY: Low-provenance stops → observation-first rewrite
+  // ==========================================================================
+  // Per institutional-config.ts: stops with confidence < 0.5 should be
+  // automatically flagged for "observation-first" narration. This check
+  // WARNS rather than rejects — the generation pipeline should have already
+  // rewritten these stops. If it didn't, flag them.
+  // ==========================================================================
+
+  let lowProvenanceCount = 0;
+  for (let i = 0; i < stops.length; i++) {
+    const prov = stops[i].provenance;
+    if (prov) {
+      const confScore = prov.confidence === "high" ? 1.0 : prov.confidence === "medium" ? 0.6 : 0.3;
+      if (confScore < 0.5) {
+        lowProvenanceCount++;
+        // Check if the script uses observation-first language
+        const script = (stops[i].guideScriptPlainText || "").toLowerCase();
+        const hasObservationLanguage =
+          script.includes("what we can see") ||
+          script.includes("looking closely") ||
+          script.includes("from what's visible") ||
+          script.includes("let me describe") ||
+          script.includes("scholars debate") ||
+          script.includes("lo que podemos ver") ||
+          script.includes("מה שאפשר לראות");
+        if (!hasObservationLanguage) {
+          warnings.push(
+            `Stop "${stops[i].objectTitle}" has low provenance (${prov.confidence}) but doesn't use observation-first language. It should describe what's visible rather than make factual claims.`
+          );
+        }
+      }
+    }
+  }
+  if (lowProvenanceCount > Math.floor(stops.length / 2)) {
+    warnings.push(
+      `${lowProvenanceCount} of ${stops.length} stops have low provenance. Consider rewriting them as observation-first narration.`
+    );
   }
   
   // ==========================================================================

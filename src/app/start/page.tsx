@@ -19,6 +19,9 @@ import {
   Settings,
   AlertCircle,
   Mic2,
+  History,
+  Compass,
+  WifiOff,
 } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { useVisitorMemory } from "@/hooks/use-visitor-memory";
@@ -32,14 +35,71 @@ import type { GuideCharacter } from "@/lib/tts/client";
 import { getAllGuideCharacters, GUIDE_CHARACTERS } from "@/lib/tts/client";
 import { VoicePreview } from "@/components/voice-preview";
 import { DEFAULT_FIRST_TIMER_CONFIG } from "@/lib/first-timer";
+import type { SocialMode } from "@/lib/social-context";
+import { SocialModeSelector } from "@/components/social-mode-selector";
+import { ContentPreferencesPanel } from "@/components/content-preferences-panel";
+import { DEFAULT_CONTENT_PREFERENCES, saveContentPreferences, type ContentPreferences } from "@/lib/content-preferences";
+import { FamilyOptionsPanel } from "@/components/family-options-panel";
+import { DEFAULT_FAMILY_OPTIONS, saveFamilyOptions, type FamilyOptions } from "@/lib/social-context";
+import { AccessibilityPanel, saveAccessibilityProfile, loadAccessibilityProfile } from "@/components/accessibility-panel";
+import { DEFAULT_ACCESSIBILITY, type AccessibilityProfile } from "@/lib/institutional-config";
 import type { Language } from "@/lib/i18n/languages";
+import type { UILanguage } from "@/lib/i18n/languages";
 import type { VisitPlan } from "@/types/tour";
 import { extractPipelineFailure, type PipelineFailure } from "@/lib/tour-pipeline";
+import { OnboardingDisclosure, useOnboardingGate } from "@/components/onboarding-disclosure";
+import { safeFetchJSON, type SafeFetchError } from "@/lib/client-fetch";
+import { RateLimitBanner } from "@/components/rate-limit-banner";
+import { useOffline } from "@/hooks/use-offline";
+
+// ── Fetch timeout (generous — museum WiFi is slow) ───────────────────────────
+const FETCH_TIMEOUT_MS = 15_000;
+
+// ── Localised network error copy ─────────────────────────────────────────────
+// These appear inline on the start page when a fetch fails.
+// Tone: clear, not alarming, always recoverable.
+const NET_ERR = {
+  en: {
+    museumList:     "Couldn\u2019t load the museum list right now. This usually means the connection dropped for a moment.",
+    museumSearch:   "Search isn\u2019t responding. You can pick a museum from the list above.",
+    preflight:      "We couldn\u2019t verify the museum data. This is usually temporary.",
+    retry:          "Try again",
+    offlineHint:    "Museum WiFi can be spotty \u2014 try moving closer to a lobby or window.",
+    serverHint:     "Our servers may be catching their breath. Give it a moment and retry.",
+  },
+  es: {
+    museumList:     "No se pudo cargar la lista de museos. Probablemente la conexi\u00f3n se interrumpi\u00f3 un momento.",
+    museumSearch:   "La b\u00fasqueda no responde. Puedes elegir un museo de la lista arriba.",
+    preflight:      "No pudimos verificar los datos del museo. Suele ser temporal.",
+    retry:          "Intentar de nuevo",
+    offlineHint:    "El WiFi del museo puede ser inestable \u2014 ac\u00e9rcate al vest\u00edbulo o a una ventana.",
+    serverHint:     "Nuestros servidores pueden estar descansando. Espera un momento y reintenta.",
+  },
+  he: {
+    museumList:     "\u05dc\u05d0 \u05e0\u05d9\u05ea\u05df \u05dc\u05d8\u05e2\u05d5\u05df \u05d0\u05ea \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05e0\u05d9\u05dd. \u05db\u05e0\u05e8\u05d0\u05d4 \u05d4\u05d7\u05d9\u05d1\u05d5\u05e8 \u05e0\u05e7\u05d8\u05e2 \u05dc\u05e8\u05d2\u05e2.",
+    museumSearch:   "\u05d4\u05d7\u05d9\u05e4\u05d5\u05e9 \u05dc\u05d0 \u05de\u05d2\u05d9\u05d1. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d1\u05d7\u05d5\u05e8 \u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df \u05de\u05d4\u05e8\u05e9\u05d9\u05de\u05d4 \u05dc\u05de\u05e2\u05dc\u05d4.",
+    preflight:      "\u05dc\u05d0 \u05d4\u05e6\u05dc\u05d7\u05e0\u05d5 \u05dc\u05d0\u05de\u05ea \u05d0\u05ea \u05e0\u05ea\u05d5\u05e0\u05d9 \u05d4\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df. \u05d6\u05d4 \u05d1\u05d3\u05e8\u05da \u05db\u05dc\u05dc \u05d6\u05de\u05e0\u05d9.",
+    retry:          "\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1",
+    offlineHint:    "WiFi \u05d1\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05e0\u05d9\u05dd \u05d9\u05db\u05d5\u05dc \u05dc\u05d4\u05d9\u05d5\u05ea \u05dc\u05d0 \u05d9\u05e6\u05d9\u05d1 \u2014 \u05e0\u05e1\u05d4 \u05dc\u05d4\u05ea\u05e7\u05e8\u05d1 \u05dc\u05dc\u05d5\u05d1\u05d9 \u05d0\u05d5 \u05dc\u05d7\u05dc\u05d5\u05df.",
+    serverHint:     "\u05d4\u05e9\u05e8\u05ea\u05d9\u05dd \u05e9\u05dc\u05e0\u05d5 \u05d0\u05d5\u05dc\u05d9 \u05dc\u05d5\u05e7\u05d7\u05d9\u05dd \u05e8\u05d2\u05e2. \u05d7\u05db\u05d4 \u05de\u05e2\u05d8 \u05d5\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1.",
+  },
+} as const;
+type NetErrLang = keyof typeof NET_ERR;
+
+// ── Supported museums (shown upfront on landing) ─────────────────────────────
+const SUPPORTED_MUSEUMS: Museum[] = [
+  { id: "met", name: "The Metropolitan Museum of Art", city: "New York" },
+  { id: "aic", name: "Art Institute of Chicago", city: "Chicago" },
+  { id: "louvre", name: "Musée du Louvre", city: "Paris" },
+  { id: "rijksmuseum", name: "Rijksmuseum", city: "Amsterdam" },
+  { id: "smithsonian", name: "Smithsonian American Art Museum", city: "Washington D.C." },
+];
 
 // ── Types ────────────────────────────────────────────────────────────────────
 type Step = 1 | 2 | 3;
 type TourDuration = 30 | 60 | 120;
 type TourVibe = "highlights" | "deep" | "chill";
+type TourFocus = "people" | "techniques" | "stories" | "none";
 
 interface Museum {
   id: string;
@@ -55,6 +115,8 @@ interface BuildState {
   sessionId?: string;
   failedStep?: string;
   failedReason?: string;
+  /** Set when a 429 rate limit caused the error — enables countdown banner */
+  rateLimitRetryAfterSec?: number;
 }
 
 // ── Preflight types ──────────────────────────────────────────────────────────
@@ -118,72 +180,86 @@ function StepIndicator({ currentStep }: { currentStep: Step }) {
  * kicks in once the visitor arrives at /visit.
  */
 
+// ── Docent-style voice copy ──────────────────────────────────────────────────
+// Style rules:
+//   - Write as a museum professional, not an app.  No "let me put something
+//     together" — a docent says "I know just where to start."
+//   - Vary sentence length. Mix short punchy lines with longer warm ones.
+//   - Never repeat a structural pattern across personas (no "X, let me Y").
+//   - Spanish: Use tú (informal) for warm/storyteller/enthusiastic, usted for
+//     professional.  Hebrew: present-tense, direct, warm.
+// ─────────────────────────────────────────────────────────────────────────────
+
 const LAUNCH_GREETINGS: Record<string, Record<string, string>> = {
   warm: {
-    en: "Hold on, let me put something special together for you.",
-    es: "Espera, déjame preparar algo especial para ti.",
-    he: "רגע, תן לי להכין משהו מיוחד בשבילך.",
+    en: "I know just where to start. Give me a moment.",
+    es: "Sé justo por dónde empezar. Dame un momento.",
+    he: "אני יודע בדיוק מאיפה להתחיל. רגע אחד.",
   },
   professional: {
-    en: "One moment. I'm reviewing the collection for your visit.",
-    es: "Un momento. Estoy revisando la colección para su visita.",
-    he: "רגע אחד. אני סוקר את האוסף לביקור שלך.",
+    en: "I\u2019m putting together a route based on what\u2019s on view today.",
+    es: "Estoy preparando una ruta según lo que está en exhibición hoy.",
+    he: "אני מרכיב מסלול לפי מה שמוצג היום.",
   },
   storyteller: {
-    en: "Give me a second — I'm finding the best stories to share.",
-    es: "Dame un segundo — estoy buscando las mejores historias.",
-    he: "תן לי שנייה — אני מחפש את הסיפורים הכי טובים.",
+    en: "There\u2019s a story here I\u2019ve been wanting to tell. One moment.",
+    es: "Hay una historia aquí que quiero contarte. Un momento.",
+    he: "יש כאן סיפור שחיכיתי לספר. רגע אחד.",
   },
   enthusiastic: {
-    en: "Oh, this is gonna be great! Let me pick out the best stuff!",
-    es: "¡Esto va a ser genial! ¡Déjame elegir lo mejor!",
-    he: "אוי, זה יהיה מדהים! תן לי לבחור את הדברים הכי טובים!",
+    en: "Oh, you picked a good day. Hang on — this is going to be fun.",
+    es: "Elegiste un buen día. Espera — esto va a ser divertido.",
+    he: "בחרת יום טוב. חכה — זה הולך להיות כיף.",
   },
 };
 
 const LAUNCH_CONFIRMATIONS: Record<string, Record<string, (title: string) => string>> = {
   warm: {
-    en: (t) => `I've got a tour for you. Let's start with ${t}.`,
-    es: (t) => `Tengo un recorrido para ti. Empecemos con ${t}.`,
-    he: (t) => `יש לי סיור בשבילך. נתחיל עם ${t}.`,
+    en: (t) => `We\u2019re all set. First stop: ${t}.`,
+    es: (t) => `Todo listo. Primera parada: ${t}.`,
+    he: (t) => `מוכנים. תחנה ראשונה: ${t}.`,
   },
   professional: {
-    en: (t) => `Your tour is ready. We'll begin at ${t}.`,
-    es: (t) => `Su recorrido está listo. Comenzaremos en ${t}.`,
-    he: (t) => `הסיור שלך מוכן. נתחיל ב${t}.`,
+    en: (t) => `Your route is ready. We begin at ${t}.`,
+    es: (t) => `Su ruta está lista. Comenzamos en ${t}.`,
+    he: (t) => `המסלול מוכן. מתחילים ב${t}.`,
   },
   storyteller: {
-    en: (t) => `I've got a story to tell you. It starts at ${t}.`,
-    es: (t) => `Tengo una historia para contarte. Comienza en ${t}.`,
-    he: (t) => `יש לי סיפור לספר לך. הוא מתחיל ב${t}.`,
+    en: (t) => `The story starts at ${t}. Follow me.`,
+    es: (t) => `La historia comienza en ${t}. Sígueme.`,
+    he: (t) => `הסיפור מתחיל ב${t}. בוא אחריי.`,
   },
   enthusiastic: {
-    en: (t) => `Yes! Got an amazing tour! First up — ${t}!`,
-    es: (t) => `¡Sí! ¡Tengo un recorrido increíble! Primero — ${t}!`,
-    he: (t) => `כן! יש לי סיור מדהים! ראשון — ${t}!`,
+    en: (t) => `Ready! First up — ${t}. Let\u2019s go.`,
+    es: (t) => `\u00a1Listo! Primero — ${t}. \u00a1Vamos!`,
+    he: (t) => `מוכן! ראשון — ${t}. יאללה.`,
   },
 };
 
 const THINKING_PHRASES: Record<string, string[]> = {
   warm: [
-    "Looking through the collection for you…",
-    "Finding a nice route…",
-    "Almost ready…",
+    "Checking what\u2019s open right now…",
+    "Picking a route that flows well…",
+    "Almost there…",
+    "Just narrowing it down for you…",
   ],
   professional: [
-    "Reviewing available exhibits…",
-    "Optimizing the route…",
-    "Finalizing selections…",
+    "Cross-referencing the galleries…",
+    "Selecting the strongest pieces for you…",
+    "Confirming availability…",
+    "Finalizing your route…",
   ],
   storyteller: [
-    "Searching for the best stories…",
-    "Connecting the narrative thread…",
-    "Weaving your journey…",
+    "Looking for the thread that ties it together…",
+    "Found a few gems — just choosing the order…",
+    "Deciding where the story peaks…",
+    "Almost got it…",
   ],
   enthusiastic: [
-    "So many cool things to see!",
-    "Mapping out the best route…",
-    "This is going to be awesome…",
+    "There\u2019s so much good stuff here…",
+    "Okay, I think I\u2019ve got the perfect route…",
+    "Just a few more seconds…",
+    "You\u2019re going to love this…",
   ],
 };
 
@@ -213,6 +289,9 @@ function TourLaunchOverlay({
   const hasSpokenConfirmation = useRef(false);
   const onNavigateRef = useRef(onNavigate);
   onNavigateRef.current = onNavigate;
+
+  // Offline detection — for calming WiFi error copy in the overlay
+  const { isOffline, isDegraded } = useOffline();
 
   const charInfo = GUIDE_CHARACTERS[guideCharacter];
   const greetingText =
@@ -280,6 +359,41 @@ function TourLaunchOverlay({
     }
   }, [buildState.step, phase]);
 
+  // Localized overlay error copy
+  const OVERLAY_ERR = {
+    en: {
+      offlineTitle: "You\u2019re offline right now",
+      slowTitle: "Connection is a bit slow",
+      offlineBody: "Museum WiFi can be spotty \u2014 this is completely normal. Building a tour needs a connection, but your spot is saved.",
+      offlineRecovery: "When you reconnect, just tap \u201cTry again\u201d and we\u2019ll pick up right where you left off.",
+      genericTitle: "Tour could not be created",
+      failedAt: "Failed at:",
+      retry: "Try again",
+      notYourFault: "This isn\u2019t anything you did wrong \u2014 it\u2019s a temporary issue on our side.",
+    },
+    es: {
+      offlineTitle: "Est\u00e1s sin conexi\u00f3n",
+      slowTitle: "La conexi\u00f3n es lenta",
+      offlineBody: "El WiFi del museo puede ser inestable \u2014 es completamente normal. Para crear el tour necesitamos conexi\u00f3n, pero tu lugar est\u00e1 guardado.",
+      offlineRecovery: "Cuando te reconectes, toca \u201cIntentar de nuevo\u201d y seguimos desde donde quedamos.",
+      genericTitle: "No se pudo crear el tour",
+      failedAt: "Fall\u00f3 en:",
+      retry: "Intentar de nuevo",
+      notYourFault: "Esto no es culpa tuya \u2014 es un problema temporal de nuestro lado.",
+    },
+    he: {
+      offlineTitle: "\u05d0\u05ea\u05d4 \u05dc\u05d0 \u05de\u05d7\u05d5\u05d1\u05e8 \u05db\u05e8\u05d2\u05e2",
+      slowTitle: "\u05d4\u05d7\u05d9\u05d1\u05d5\u05e8 \u05e7\u05e6\u05ea \u05d0\u05d9\u05d8\u05d9",
+      offlineBody: "WiFi \u05d1\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05e0\u05d9\u05dd \u05d9\u05db\u05d5\u05dc \u05dc\u05d4\u05d9\u05d5\u05ea \u05dc\u05d0 \u05d9\u05e6\u05d9\u05d1 \u2014 \u05d6\u05d4 \u05dc\u05d2\u05de\u05e8\u05d9 \u05e0\u05d5\u05e8\u05de\u05dc\u05d9. \u05d9\u05e6\u05d9\u05e8\u05ea \u05de\u05e1\u05dc\u05d5\u05dc \u05d3\u05d5\u05e8\u05e9\u05ea \u05d7\u05d9\u05d1\u05d5\u05e8, \u05d0\u05d1\u05dc \u05d4\u05de\u05e7\u05d5\u05dd \u05e9\u05dc\u05da \u05e9\u05de\u05d5\u05e8.",
+      offlineRecovery: "\u05db\u05e9\u05d4\u05d7\u05d9\u05d1\u05d5\u05e8 \u05d9\u05d7\u05d6\u05d5\u05e8, \u05dc\u05d7\u05e5 \u05e2\u05dc \u201c\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1\u201d \u05d5\u05e0\u05de\u05e9\u05d9\u05da \u05de\u05d0\u05d9\u05e4\u05d4 \u05e9\u05d4\u05e4\u05e1\u05e7\u05e0\u05d5.",
+      genericTitle: "\u05dc\u05d0 \u05e0\u05d9\u05ea\u05df \u05dc\u05d9\u05e6\u05d5\u05e8 \u05d0\u05ea \u05d4\u05e1\u05d9\u05d5\u05e8",
+      failedAt: ":\u05e0\u05db\u05e9\u05dc \u05d1",
+      retry: "\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1",
+      notYourFault: "\u05d6\u05d4 \u05dc\u05d0 \u05de\u05e9\u05d4\u05d5 \u05e9\u05e2\u05e9\u05d9\u05ea \u2014 \u05d6\u05d5 \u05ea\u05e7\u05dc\u05d4 \u05d6\u05de\u05e0\u05d9\u05ea \u05d0\u05e6\u05dc\u05e0\u05d5.",
+    },
+  } as const;
+  const oErr = OVERLAY_ERR[(language in OVERLAY_ERR ? language : "en") as keyof typeof OVERLAY_ERR];
+
   const firstStop = buildState.visitPlan?.stops[0];
   const totalStops = buildState.visitPlan?.stops.length || 0;
   const totalMin = buildState.visitPlan?.estimatedDurationMin || 0;
@@ -294,29 +408,80 @@ function TourLaunchOverlay({
     >
       {phase === "error" ? (
         /* ── Error state ───────────────────────────────────────────── */
-        <>
-          <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mb-6">
-            <AlertCircle className="w-7 h-7 text-destructive" />
+        buildState.rateLimitRetryAfterSec ? (
+          /* ── Rate-limited: countdown banner + no-blame copy ────── */
+          <div className="flex flex-col items-center justify-center px-6 max-w-md w-full">
+            <RateLimitBanner
+              active={true}
+              context="tour-gen"
+              retryAfterSec={buildState.rateLimitRetryAfterSec}
+              serverMessage={buildState.message}
+              onExpired={() => {
+                setBuildState((prev) => ({ ...prev, rateLimitRetryAfterSec: 0 }));
+              }}
+            />
+            <div className="mt-6">
+              <Button
+                variant="outline"
+                onClick={onDismissError}
+                className="min-h-[48px] px-8 text-base rounded-xl"
+              >
+                {oErr.retry}
+              </Button>
+            </div>
           </div>
-          {buildState.failedStep && (
-            <p className="text-sm font-medium text-destructive mb-2 px-3 py-1 bg-destructive/10 rounded-full">
-              Failed at: {buildState.failedStep}
+        ) : (isOffline || isDegraded) ? (
+          /* ── Offline / poor-WiFi error — calming, museum-aware ── */
+          <>
+            <div className="w-16 h-16 rounded-full bg-amber-100 dark:bg-amber-900/40 flex items-center justify-center mb-6">
+              <WifiOff className="w-8 h-8 text-amber-600 dark:text-amber-400" />
+            </div>
+            <h2 className="font-serif text-2xl text-foreground mb-2 text-center">
+              {isOffline ? oErr.offlineTitle : oErr.slowTitle}
+            </h2>
+            <p className="text-muted-foreground text-center max-w-xs leading-relaxed mb-2">
+              {oErr.offlineBody}
             </p>
-          )}
-          <h2 className="font-serif text-2xl text-foreground mb-2 text-center">
-            Tour could not be created
-          </h2>
-          <p className="text-muted-foreground text-center max-w-xs leading-relaxed mb-6">
-            {buildState.failedReason || buildState.message}
-          </p>
-          <Button
-            variant="outline"
-            onClick={onDismissError}
-            className="min-h-[48px] px-8 text-base rounded-xl"
-          >
-            Try again
-          </Button>
-        </>
+            <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-4 py-2 rounded-lg mb-6 text-center">
+              {oErr.offlineRecovery}
+            </p>
+            <Button
+              variant="outline"
+              onClick={onDismissError}
+              className="min-h-[48px] px-8 text-base rounded-xl"
+            >
+              {oErr.retry}
+            </Button>
+          </>
+        ) : (
+          /* ── Generic error (not connectivity) ───────────────────── */
+          <>
+            <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mb-6">
+              <AlertCircle className="w-7 h-7 text-destructive" />
+            </div>
+            {buildState.failedStep && (
+              <p className="text-sm font-medium text-destructive mb-2 px-3 py-1 bg-destructive/10 rounded-full">
+                {oErr.failedAt} {buildState.failedStep}
+              </p>
+            )}
+            <h2 className="font-serif text-2xl text-foreground mb-2 text-center">
+              {oErr.genericTitle}
+            </h2>
+            <p className="text-muted-foreground text-center max-w-xs leading-relaxed mb-2">
+              {buildState.failedReason || buildState.message}
+            </p>
+            <p className="text-xs text-muted-foreground/80 text-center max-w-xs mb-6">
+              {oErr.notYourFault}
+            </p>
+            <Button
+              variant="outline"
+              onClick={onDismissError}
+              className="min-h-[48px] px-8 text-base rounded-xl"
+            >
+              {oErr.retry}
+            </Button>
+          </>
+        )
       ) : phase === "reveal" ? (
         /* ── Reveal — first stop preview ───────────────────────────── */
         <>
@@ -458,6 +623,9 @@ export default function StartPage() {
   const router = useRouter();
   const { t, language } = useI18n();
 
+  // Onboarding gate — shown once, before anything else
+  const { needsOnboarding, completeOnboarding, loading: onboardingLoading } = useOnboardingGate();
+
   // Session
   const { session: activeSession, hasActiveSession, loading: sessionLoading, abandonSession } = useSession();
 
@@ -470,14 +638,19 @@ export default function StartPage() {
   const [museumSuggestions, setMuseumSuggestions] = useState<Museum[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [loadingLocation, setLoadingLocation] = useState(false);
+  const [museumListError, setMuseumListError] = useState<string | null>(null);
 
-  // Step 2: Three questions only
+  // Step 2: Preferences
   const [duration, setDuration] = useState<TourDuration>(60);
   const [vibe, setVibe] = useState<TourVibe>("highlights");
+  const [focus, setFocus] = useState<TourFocus>("none");
   const [guideCharacter, setGuideCharacter] = useState<GuideCharacter>("warm");
+  const [socialMode, setSocialMode] = useState<SocialMode>("solo");
+  const [contentPrefs, setContentPrefs] = useState<ContentPreferences>(DEFAULT_CONTENT_PREFERENCES);
+  const [familyOptions, setFamilyOptions] = useState<FamilyOptions>(DEFAULT_FAMILY_OPTIONS);
+  const [accessibilityProfile, setAccessibilityProfile] = useState<AccessibilityProfile>(DEFAULT_ACCESSIBILITY);
 
   // Defaults (not shown in onboarding — adapts later)
-  const socialMode = "solo";
   const audienceConfig = { type: "casual" as const };
   const firstTimerConfig = DEFAULT_FIRST_TIMER_CONFIG;
 
@@ -500,69 +673,112 @@ export default function StartPage() {
     clientIssues.push({ code: "MISSING_MUSEUM", message: "Select a museum to continue." });
   }
 
+  const runPreflight = useCallback(async (museum: Museum, dur: TourDuration, v: TourVibe) => {
+    setPreflight({ status: "checking", issues: [] });
+    const errCopy = NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang];
+    try {
+      const { data } = await safeFetchJSON<{
+        ready: boolean;
+        issues?: PreflightIssue[];
+        museumName?: string;
+      }>("/api/tour/preflight", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ museumId: museum.id, preferences: { duration: dur, vibe: v } }),
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      setPreflight({
+        status: data.ready ? "ready" : "failed",
+        issues: data.issues || [],
+        museumName: data.museumName,
+      });
+    } catch {
+      const isOff = typeof navigator !== "undefined" && !navigator.onLine;
+      setPreflight({
+        status: "failed",
+        issues: [{
+          code: "NETWORK",
+          message: `${errCopy.preflight} ${isOff ? errCopy.offlineHint : errCopy.serverHint}`,
+        }],
+      });
+    }
+  }, [language]);
+
   useEffect(() => {
     if (!selectedMuseum) {
       setPreflight({ status: "idle", issues: [] });
       return;
     }
     let cancelled = false;
-    setPreflight({ status: "checking", issues: [] });
     (async () => {
-      try {
-        const res = await fetch("/api/tour/preflight", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ museumId: selectedMuseum.id, preferences: { duration, vibe } }),
-        });
-        if (cancelled) return;
-        const data = await res.json();
-        setPreflight({
-          status: data.ready ? "ready" : "failed",
-          issues: data.issues || [],
-          museumName: data.museumName,
-        });
-      } catch {
-        if (cancelled) return;
-        setPreflight({
-          status: "failed",
-          issues: [{ code: "NETWORK", message: "Could not verify museum data. Check your connection." }],
-        });
-      }
+      await runPreflight(selectedMuseum, duration, vibe);
+      if (cancelled) setPreflight({ status: "idle", issues: [] });
     })();
     return () => { cancelled = true; };
-  }, [selectedMuseum?.id, duration, vibe]);
+  }, [selectedMuseum?.id, duration, vibe, runPreflight]);
 
   const allIssues = [...clientIssues, ...(preflight.status === "failed" ? preflight.issues : [])];
   const preflightReady = preflight.status === "ready" && clientIssues.length === 0;
 
   // ── Museum search ───────────────────────────────────────────────────────
+  const [museumSearchError, setMuseumSearchError] = useState<string | null>(null);
+
   useEffect(() => {
     async function fetchSuggestions() {
-      if (museumInput.length < 2) { setMuseumSuggestions([]); setShowSuggestions(false); return; }
+      if (museumInput.length < 2) { setMuseumSuggestions([]); setShowSuggestions(false); setMuseumSearchError(null); return; }
+      const errCopy = NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang];
       try {
-        const res = await fetch("/api/museum/resolve", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query: museumInput }),
-        });
-        if (!res.ok) { setMuseumSuggestions([]); setShowSuggestions(false); return; }
-        const data = await res.json();
-        if (data.success && data.museums) { setMuseumSuggestions(data.museums); setShowSuggestions(true); }
-        else { setMuseumSuggestions([]); setShowSuggestions(false); }
-      } catch { setMuseumSuggestions([]); setShowSuggestions(false); }
+        const { data } = await safeFetchJSON<{ success: boolean; museums?: Museum[] }>(
+          "/api/museum/resolve",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ query: museumInput }),
+            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+          },
+        );
+        if (data.success && data.museums) {
+          setMuseumSuggestions(data.museums);
+          setShowSuggestions(true);
+          setMuseumSearchError(null);
+        } else {
+          setMuseumSuggestions([]);
+          setShowSuggestions(false);
+        }
+      } catch {
+        setMuseumSuggestions([]);
+        setShowSuggestions(false);
+        setMuseumSearchError(errCopy.museumSearch);
+      }
     }
     const debounce = setTimeout(fetchSuggestions, 300);
     return () => clearTimeout(debounce);
-  }, [museumInput]);
+  }, [museumInput, language]);
+
+  const fetchMuseumList = useCallback(async () => {
+    const errCopy = NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang];
+    try {
+      const { data } = await safeFetchJSON<{ success: boolean; museums?: Museum[] }>(
+        "/api/museum/resolve",
+        { method: "GET", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) },
+      );
+      if (data.success && data.museums) {
+        setMuseumSuggestions(data.museums);
+        setMuseumListError(null);
+      } else {
+        setMuseumListError(errCopy.museumList);
+      }
+    } catch {
+      const isOff = typeof navigator !== "undefined" && !navigator.onLine;
+      setMuseumListError(
+        `${errCopy.museumList} ${isOff ? errCopy.offlineHint : errCopy.serverHint}`,
+      );
+    }
+  }, [language]);
 
   useEffect(() => {
-    (async () => {
-      try {
-        const res = await fetch("/api/museum/resolve", { method: "GET" });
-        const data = await res.json();
-        if (data.success) setMuseumSuggestions(data.museums);
-      } catch { /* ignore */ }
-    })();
-  }, []);
+    fetchMuseumList();
+  }, [fetchMuseumList]);
 
   // ── Handlers ────────────────────────────────────────────────────────────
   const selectMuseum = (museum: Museum) => {
@@ -572,12 +788,78 @@ export default function StartPage() {
     setCurrentStep(2);
   };
 
+  // ── Museum coordinates for geolocation matching ──────────────────────────
+  const MUSEUM_COORDS: { id: string; name: string; city: string; lat: number; lng: number }[] = [
+    { id: "met",          name: "The Metropolitan Museum of Art",       city: "New York",        lat: 40.7794, lng: -73.9632 },
+    { id: "aic",          name: "Art Institute of Chicago",             city: "Chicago",         lat: 41.8796, lng: -87.6237 },
+    { id: "louvre",       name: "Musée du Louvre",                      city: "Paris",           lat: 48.8606, lng:   2.3376 },
+    { id: "rijksmuseum",  name: "Rijksmuseum",                         city: "Amsterdam",       lat: 52.3600, lng:   4.8852 },
+    { id: "smithsonian",  name: "Smithsonian American Art Museum",     city: "Washington D.C.", lat: 38.8983, lng: -77.0228 },
+  ];
+
+  /** Haversine distance in km between two lat/lng points */
+  function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+    const R = 6371; // Earth radius in km
+    const dLat = ((lat2 - lat1) * Math.PI) / 180;
+    const dLng = ((lng2 - lng1) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos((lat1 * Math.PI) / 180) *
+        Math.cos((lat2 * Math.PI) / 180) *
+        Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  const [locationMessage, setLocationMessage] = useState<string | null>(null);
+
   const handleUseLocation = useCallback(async () => {
     setLoadingLocation(true);
-    setTimeout(() => {
-      selectMuseum({ id: "aic", name: "Art Institute of Chicago", city: "Chicago" });
+    setLocationMessage(null);
+
+    if (!("geolocation" in navigator)) {
+      setLocationMessage("Location access is not available in this browser. You can select a museum manually.");
       setLoadingLocation(false);
-    }, 1000);
+      return;
+    }
+
+    try {
+      const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          timeout: 8000,
+          enableHighAccuracy: false,
+        });
+      });
+
+      const { latitude, longitude } = position.coords;
+
+      // Find nearest museum within 5 km
+      let nearest: (typeof MUSEUM_COORDS)[0] | null = null;
+      let nearestDist = Infinity;
+
+      for (const m of MUSEUM_COORDS) {
+        const dist = haversineKm(latitude, longitude, m.lat, m.lng);
+        if (dist < nearestDist) {
+          nearestDist = dist;
+          nearest = m;
+        }
+      }
+
+      if (nearest && nearestDist <= 5) {
+        selectMuseum({ id: nearest.id, name: nearest.name, city: nearest.city });
+      } else {
+        setLocationMessage("No supported museum nearby. Pick one from the list above.");
+      }
+    } catch (err) {
+      const geoError = err as GeolocationPositionError;
+      if (geoError?.code === 1) {
+        // PERMISSION_DENIED
+        setLocationMessage("Location access was denied. You can select a museum manually.");
+      } else {
+        setLocationMessage("Could not determine your location. You can select a museum manually.");
+      }
+    } finally {
+      setLoadingLocation(false);
+    }
   }, []);
 
   const handleResumeTour = useCallback(() => {
@@ -607,6 +889,11 @@ export default function StartPage() {
     sessionStorage.setItem("visitPlan", JSON.stringify(buildState.visitPlan));
     if (sessionIdRef.current) sessionStorage.setItem("sessionId", sessionIdRef.current);
     sessionStorage.setItem("guideCharacter", guideCharacter);
+    sessionStorage.setItem("socialMode", socialMode);
+    saveContentPreferences(contentPrefs);
+    if (socialMode === "kids") saveFamilyOptions(familyOptions);
+    saveAccessibilityProfile(accessibilityProfile);
+    sessionStorage.setItem("scholarlyMode", socialMode === "scholarly" ? "true" : "false");
     router.push(`/visit?museum=${selectedMuseum.id}&autoplay=true`);
   }, [selectedMuseum, buildState.visitPlan, guideCharacter, router]);
 
@@ -618,37 +905,55 @@ export default function StartPage() {
       await new Promise((r) => setTimeout(r, 200)); // let overlay render
 
       setBuildState({ step: "syncing", message: "" });
-      const syncRes = await fetch("/api/museum/sync", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: true }),
-      });
-      let syncData = await syncRes.json();
-      if (!syncData.success) {
-        const retryRes = await fetch("/api/museum/sync", {
+      let syncData: { success: boolean; error?: string };
+      try {
+        const syncResult = await safeFetchJSON<{ success: boolean; error?: string }>("/api/museum/sync", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: true }),
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+        syncData = syncResult.data;
+      } catch (syncErr) {
+        // Retry with cache on failure (also with timeout)
+        const retryResult = await safeFetchJSON<{ success: boolean; error?: string }>("/api/museum/sync", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: false }),
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
-        syncData = await retryRes.json();
-        if (!syncData.success) { failBuild(extractPipelineFailure(syncData), syncData.error || "Museum data could not be loaded."); return; }
+        syncData = retryResult.data;
+      }
+      if (!syncData.success) {
+        failBuild(extractPipelineFailure(syncData), syncData.error || "Museum data could not be loaded.");
+        return;
       }
 
       setBuildState({ step: "generating", message: "" });
       const visitorId = getVisitorId();
-      const generateRes = await fetch("/api/tour/generate", {
+      const { data: generateData } = await safeFetchJSON<{
+        success: boolean;
+        visitPlan?: VisitPlan;
+        sessionId?: string;
+        error?: string;
+      }>("/api/tour/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-visitor-id": visitorId, "x-language": language },
+        signal: AbortSignal.timeout(60_000), // generation can be slow — 60 s
         body: JSON.stringify({
           museumId: selectedMuseum.id,
           preferences: {
-            duration, vibe, language, socialMode, guideCharacter,
+            duration, vibe, focus, language, socialMode, guideCharacter,
             audienceType: audienceConfig.type,
             isFirstTimer: firstTimerConfig.isFirstTime,
-            avoidJargon: firstTimerConfig.avoidJargon,
+            avoidJargon: firstTimerConfig.avoidJargon || (socialMode === "kids" && familyOptions.ageRange === "4-6"),
             extraReassurance: firstTimerConfig.extraReassurance,
+            kidsAgeRange: socialMode === "kids" ? familyOptions.ageRange : undefined,
+            accessibleRouting: socialMode === "kids" ? familyOptions.accessibleRouting : undefined,
+            avoidGraphicContent: socialMode === "kids" ? familyOptions.avoidGraphicContent : undefined,
+            scholarlyMode: socialMode === "scholarly",
+            accessibilityProfile: Object.values(accessibilityProfile).some(Boolean) ? accessibilityProfile : undefined,
           },
         }),
       });
-      const generateData = await generateRes.json();
       if (!generateData.success || !generateData.visitPlan) {
         failBuild(extractPipelineFailure(generateData), generateData.error || "Tour generation did not produce a valid plan.");
         return;
@@ -659,7 +964,24 @@ export default function StartPage() {
       sessionIdRef.current = generateData.sessionId || null;
       setBuildState({ step: "done", message: "", visitPlan: generateData.visitPlan });
     } catch (err) {
-      failBuild(null, err instanceof Error ? err.message : "A network error occurred. Please check your connection.");
+      const sfErr = err as SafeFetchError;
+      if (sfErr.status === 429) {
+        // Rate-limited: show dedicated countdown banner, not a generic error
+        setBuildState({
+          step: "error",
+          message: sfErr.message,
+          failedReason: sfErr.message,
+          rateLimitRetryAfterSec: sfErr.retryAfterSec || 30,
+        });
+      } else {
+        const isOff = typeof navigator !== "undefined" && !navigator.onLine;
+        const errCopy = NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang];
+        const detail = err instanceof Error ? err.message : "";
+        const human = isOff
+          ? `${errCopy.museumList} ${errCopy.offlineHint}`
+          : `${detail || errCopy.serverHint}`;
+        failBuild(null, human);
+      }
     }
   };
 
@@ -675,6 +997,16 @@ export default function StartPage() {
   // ═══════════════════════════════════════════════════════════════════════════
   return (
     <main className="min-h-dvh bg-background flex flex-col">
+      {/* ── Onboarding AI disclosure — shown once, gates everything ── */}
+      <AnimatePresence>
+        {!onboardingLoading && needsOnboarding && (
+          <OnboardingDisclosure
+            language={language as UILanguage}
+            onComplete={completeOnboarding}
+          />
+        )}
+      </AnimatePresence>
+
       {/* Tour launch overlay — voice-first, no dead spinners */}
       <AnimatePresence>
         {buildState.step !== "idle" && (
@@ -701,8 +1033,19 @@ export default function StartPage() {
             <span className="text-sm font-medium text-muted-foreground tracking-wide uppercase">
               MuseStream
             </span>
+            <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-[var(--terracotta)]/10 text-[var(--terracotta)] border border-[var(--terracotta)]/20">
+              {t.start.betaBadge}
+            </span>
           </div>
           <div className="flex items-center gap-0.5">
+            <Button
+              variant="ghost"
+              onClick={() => router.push("/history")}
+              className="min-h-[44px] min-w-[44px] p-2"
+              aria-label="Tour history"
+            >
+              <History className="w-5 h-5" />
+            </Button>
             <Button
               variant="ghost"
               onClick={() => setPreferencesOpen(true)}
@@ -780,6 +1123,69 @@ export default function StartPage() {
                 <p className="text-sm text-muted-foreground">{t.start.subtitle}</p>
               </div>
 
+              {/* ── Museum list fetch error — with retry ────────── */}
+              {museumListError && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  className="px-4 py-3 bg-orange-50 dark:bg-orange-950/40 border border-orange-200/50 dark:border-orange-800/30 rounded-xl"
+                >
+                  <div className="flex flex-col items-center gap-2">
+                    <p className="text-xs text-orange-700 dark:text-orange-400 text-center leading-relaxed flex items-center justify-center gap-2">
+                      <WifiOff className="w-3.5 h-3.5 shrink-0" />
+                      {museumListError}
+                    </p>
+                    <button
+                      onClick={() => { setMuseumListError(null); fetchMuseumList(); }}
+                      className="text-xs font-medium text-orange-700 dark:text-orange-300 underline underline-offset-2 hover:text-orange-900 dark:hover:text-orange-200 transition-colors min-h-[36px] px-3"
+                    >
+                      {NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang].retry}
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+
+              {/* ── Supported museums — shown upfront ─────────────── */}
+              {!selectedMuseum && (
+                <div className="space-y-3">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                    {t.start.availableMuseums}
+                  </p>
+                  <div className="space-y-2">
+                    {SUPPORTED_MUSEUMS.map((museum) => (
+                      <button
+                        key={museum.id}
+                        onClick={() => selectMuseum(museum)}
+                        className="w-full flex items-center gap-3 p-3 rounded-xl border border-border bg-card hover:border-[var(--terracotta)]/40 hover:bg-[var(--terracotta)]/5 transition-all text-left group"
+                      >
+                        <div className="w-9 h-9 rounded-full bg-[var(--terracotta)]/10 flex items-center justify-center shrink-0 group-hover:bg-[var(--terracotta)]/20 transition-colors">
+                          <MapPin className="w-4 h-4 text-[var(--terracotta)]" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-foreground leading-tight truncate">
+                            {museum.name}
+                          </p>
+                          <p className="text-xs text-muted-foreground">{museum.city}</p>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 group-hover:text-[var(--terracotta)] transition-colors" />
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground/60 text-center pt-1">
+                    {t.start.moreMuseumsSoon}
+                  </p>
+                </div>
+              )}
+
+              {/* ── Divider + search ──────────────────────────────── */}
+              {!selectedMuseum && (
+                <div className="flex items-center gap-3">
+                  <div className="flex-1 h-px bg-border" />
+                  <span className="text-xs text-muted-foreground">{t.start.orSearchBelow}</span>
+                  <div className="flex-1 h-px bg-border" />
+                </div>
+              )}
+
               {/* Museum input */}
               <div className="relative">
                 <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground z-10" />
@@ -820,10 +1226,32 @@ export default function StartPage() {
                 </AnimatePresence>
               </div>
 
+              {/* ── Search error (appears below input) ──────────── */}
+              {museumSearchError && (
+                <motion.p
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="text-xs text-orange-700 dark:text-orange-400 text-center px-2 flex items-center justify-center gap-1.5"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  {museumSearchError}
+                </motion.p>
+              )}
+
               <Button variant="outline" onClick={handleUseLocation} disabled={loadingLocation} className="w-full h-14 rounded-xl text-base">
                 {loadingLocation ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <Navigation className="w-5 h-5 mr-2" />}
                 {t.start.nearMe}
               </Button>
+
+              {locationMessage && !selectedMuseum && (
+                <motion.p
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="text-sm text-muted-foreground text-center px-2"
+                >
+                  {locationMessage}
+                </motion.p>
+              )}
 
               {selectedMuseum && (
                 <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
@@ -836,19 +1264,51 @@ export default function StartPage() {
             </motion.div>
           )}
 
-          {/* ──────────────── STEP 2: Three Questions ──────────────── */}
-          {currentStep === 2 && (
+          {/* ──────────────── STEP 2: Preferences ──────────────────── */}
+          {currentStep === 2 && (() => {
+            const s2: Record<string, {
+              heading: string; sub: string;
+              q1: string; d30: string; d30d: string; d60: string; d60d: string; d120: string; d120d: string;
+              q2: string; vH: string; vHd: string; vD: string; vDd: string; vC: string; vCd: string;
+              qFocus: string; fPeople: string; fPeopled: string; fTech: string; fTechd: string; fStories: string; fStoriesd: string; fNone: string; fNoned: string;
+              q3: string; verifying: string; ready: string; checking: string; cantStart: string; preparing: string;
+            }> = {
+              en: {
+                heading: "A few quick questions", sub: "Everything else adjusts as you go.",
+                q1: "How much time do you have?", d30: "30 min", d30d: "Quick visit", d60: "1 hour", d60d: "Standard", d120: "2 hours", d120d: "Deep dive",
+                q2: "What are you most curious about?", vH: "The must-see pieces", vHd: "Greatest hits", vD: "Going deep on a few", vDd: "Fewer stops, richer stories", vC: "Just wandering", vCd: "Relaxed, no pressure",
+                qFocus: "What draws you most?", fPeople: "The people", fPeopled: "Artists, patrons, drama", fTech: "Techniques", fTechd: "How it was made", fStories: "The stories", fStoriesd: "Myth, history, scandal", fNone: "Surprise me", fNoned: "I\u2019ll trust the guide",
+                q3: "Choose your guide voice", verifying: "Verifying museum data\u2026", ready: "Ready to go.", checking: "Checking\u2026", cantStart: "Can\u2019t start yet", preparing: "Preparing\u2026",
+              },
+              es: {
+                heading: "Unas preguntas rápidas", sub: "Todo lo demás se ajusta sobre la marcha.",
+                q1: "\u00bfCuánto tiempo tienes?", d30: "30 min", d30d: "Visita rápida", d60: "1 hora", d60d: "Estándar", d120: "2 horas", d120d: "En profundidad",
+                q2: "\u00bfQué te interesa más?", vH: "Las obras imprescindibles", vHd: "Lo mejor", vD: "Profundizar en pocas obras", vDd: "Menos paradas, más historias", vC: "Solo pasear", vCd: "Sin prisa",
+                qFocus: "\u00bfQué te atrae más?", fPeople: "Las personas", fPeopled: "Artistas, mecenas, drama", fTech: "Técnicas", fTechd: "Cómo se hizo", fStories: "Las historias", fStoriesd: "Mitos, historia, escándalos", fNone: "Sorpréndeme", fNoned: "Confío en el guía",
+                q3: "Elige la voz de tu guía", verifying: "Verificando datos del museo\u2026", ready: "Listo para empezar.", checking: "Comprobando\u2026", cantStart: "Aún no se puede iniciar", preparing: "Preparando\u2026",
+              },
+              he: {
+                heading: "\u05db\u05de\u05d4 \u05e9\u05d0\u05dc\u05d5\u05ea \u05e7\u05e6\u05e8\u05d5\u05ea", sub: "\u05db\u05dc \u05d4\u05e9\u05d0\u05e8 \u05de\u05ea\u05db\u05d5\u05d5\u05e0\u05df \u05ea\u05d5\u05da \u05db\u05d3\u05d9.",
+                q1: "\u05db\u05de\u05d4 \u05d6\u05de\u05df \u05d9\u05e9 \u05dc\u05da?", d30: "30 \u05d3\u05e7\u05f3", d30d: "\u05d1\u05d9\u05e7\u05d5\u05e8 \u05de\u05d4\u05d9\u05e8", d60: "\u05e9\u05e2\u05d4", d60d: "\u05e1\u05d8\u05e0\u05d3\u05e8\u05d8\u05d9", d120: "\u05e9\u05e2\u05ea\u05d9\u05d9\u05dd", d120d: "\u05e6\u05dc\u05d9\u05dc\u05d4 \u05e2\u05de\u05d5\u05e7\u05d4",
+                q2: "\u05de\u05d4 \u05d4\u05db\u05d9 \u05de\u05e1\u05e7\u05e8\u05df \u05d0\u05d5\u05ea\u05da?", vH: "\u05d4\u05d9\u05e6\u05d9\u05e8\u05d5\u05ea \u05e9\u05d7\u05d5\u05d1\u05d4 \u05dc\u05e8\u05d0\u05d5\u05ea", vHd: "\u05d4\u05d3\u05d1\u05e8\u05d9\u05dd \u05d4\u05d2\u05d3\u05d5\u05dc\u05d9\u05dd", vD: "\u05dc\u05d4\u05e2\u05de\u05d9\u05e7 \u05d1\u05db\u05de\u05d4 \u05d9\u05e6\u05d9\u05e8\u05d5\u05ea", vDd: "\u05e4\u05d7\u05d5\u05ea \u05ea\u05d7\u05e0\u05d5\u05ea, \u05d9\u05d5\u05ea\u05e8 \u05e1\u05d9\u05e4\u05d5\u05e8\u05d9\u05dd", vC: "\u05e1\u05ea\u05dd \u05dc\u05d8\u05d9\u05d9\u05dc", vCd: "\u05d1\u05dc\u05d9 \u05dc\u05d7\u05e5",
+                qFocus: "\u05de\u05d4 \u05d4\u05db\u05d9 \u05de\u05d5\u05e9\u05da \u05d0\u05d5\u05ea\u05da?", fPeople: "\u05d4\u05d0\u05e0\u05e9\u05d9\u05dd", fPeopled: "\u05d0\u05de\u05e0\u05d9\u05dd, \u05e4\u05d8\u05e8\u05d5\u05e0\u05d9\u05dd, \u05d3\u05e8\u05de\u05d4", fTech: "\u05d8\u05db\u05e0\u05d9\u05e7\u05d5\u05ea", fTechd: "\u05d0\u05d9\u05da \u05d6\u05d4 \u05e0\u05e2\u05e9\u05d4", fStories: "\u05d4\u05e1\u05d9\u05e4\u05d5\u05e8\u05d9\u05dd", fStoriesd: "\u05de\u05d9\u05ea\u05d5\u05e1, \u05d4\u05d9\u05e1\u05d8\u05d5\u05e8\u05d9\u05d4, \u05e9\u05e2\u05e8\u05d5\u05e8\u05d9\u05d5\u05ea", fNone: "\u05ea\u05e4\u05ea\u05d9\u05e2 \u05d0\u05d5\u05ea\u05d9", fNoned: "\u05d0\u05e0\u05d9 \u05e1\u05d5\u05de\u05da \u05e2\u05dc \u05d4\u05de\u05d3\u05e8\u05d9\u05da",
+                q3: "\u05d1\u05d7\u05e8 \u05d0\u05ea \u05e7\u05d5\u05dc \u05d4\u05de\u05d3\u05e8\u05d9\u05da", verifying: "\u2026\u05de\u05d0\u05de\u05ea \u05e0\u05ea\u05d5\u05e0\u05d9 \u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df", ready: ".\u05de\u05d5\u05db\u05df \u05dc\u05e6\u05d0\u05ea \u05dc\u05d3\u05e8\u05da", checking: "\u2026\u05d1\u05d5\u05d3\u05e7", cantStart: "\u05e2\u05d3\u05d9\u05d9\u05df \u05dc\u05d0 \u05e0\u05d9\u05ea\u05df \u05dc\u05d4\u05ea\u05d7\u05d9\u05dc", preparing: "\u2026\u05de\u05db\u05d9\u05df",
+              },
+            };
+            const s = s2[language] ?? s2.en;
+            return (
             <motion.div
               key="step2"
               initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }} className="space-y-8"
+              dir={language === "he" ? "rtl" : "ltr"}
             >
               <div className="text-center">
                 <h2 className="text-xl font-medium text-foreground mb-1">
-                  Three quick questions
+                  {s.heading}
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  Everything else adjusts as you go.
+                  {s.sub}
                 </p>
               </div>
 
@@ -862,17 +1322,55 @@ export default function StartPage() {
                 />
               )}
 
+              {/* ── Who are you with? ─────────────────────────────── */}
+              <SocialModeSelector
+                currentMode={socialMode}
+                onModeChange={setSocialMode}
+              />
+
+              {/* ── Content sensitivity (shown for couple mode) ────────── */}
+              {socialMode === "date" && (
+                <ContentPreferencesPanel
+                  preferences={contentPrefs}
+                  onChange={(prefs) => {
+                    setContentPrefs(prefs);
+                    saveContentPreferences(prefs);
+                  }}
+                  showRomanticToggle={true}
+                />
+              )}
+
+              {/* ── Family options (shown for kids mode) ─────────────── */}
+              {socialMode === "kids" && (
+                <FamilyOptionsPanel
+                  options={familyOptions}
+                  onChange={(opts) => {
+                    setFamilyOptions(opts);
+                    saveFamilyOptions(opts);
+                  }}
+                />
+              )}
+
+              {/* ── Accessibility options (always available) ──────────── */}
+              <AccessibilityPanel
+                profile={accessibilityProfile}
+                onChange={(p) => {
+                  setAccessibilityProfile(p);
+                  saveAccessibilityProfile(p);
+                }}
+              />
+
               {/* ── Q1: How much time? ─────────────────────────────── */}
               <div className="space-y-3">
                 <label className="text-base font-medium text-foreground flex items-center gap-2">
                   <Clock className="w-5 h-5 text-[var(--sage)]" />
-                  How much time do you have?
+                  {s.q1}
                 </label>
                 <div className="grid grid-cols-3 gap-3">
                   {([
-                    { value: 30 as TourDuration, label: "30 min", desc: "Quick visit" },
-                    { value: 60 as TourDuration, label: "1 hour", desc: "Standard" },
-                    { value: 120 as TourDuration, label: "2 hours", desc: "Deep dive" },
+                    { value: 30 as TourDuration, label: s.d30, desc: s.d30d },
+                    { value: 60 as TourDuration, label: s.d60, desc: s.d60d },
+                    { value: 120 as TourDuration, label: s.d120, desc: s.d120d },
                   ]).map((d) => (
                     <button
                       key={d.value}
@@ -896,13 +1394,13 @@ export default function StartPage() {
               <div className="space-y-3">
                 <label className="text-base font-medium text-foreground flex items-center gap-2">
                   <Sparkles className="w-5 h-5 text-[var(--sage)]" />
-                  What are you most curious about?
+                  {s.q2}
                 </label>
                 <div className="space-y-2">
                   {([
-                    { value: "highlights" as TourVibe, label: "The must-see pieces", desc: "Greatest hits, no FOMO" },
-                    { value: "deep" as TourVibe, label: "Going deep on a few", desc: "Fewer stops, richer stories" },
-                    { value: "chill" as TourVibe, label: "Just wandering", desc: "Relaxed, no pressure" },
+                    { value: "highlights" as TourVibe, label: s.vH, desc: s.vHd },
+                    { value: "deep" as TourVibe, label: s.vD, desc: s.vDd },
+                    { value: "chill" as TourVibe, label: s.vC, desc: s.vCd },
                   ]).map((v) => (
                     <button
                       key={v.value}
@@ -925,11 +1423,42 @@ export default function StartPage() {
                 </div>
               </div>
 
+              {/* ── Q-Focus: What draws you most? (optional, quick) ──── */}
+              <div className="space-y-3">
+                <label className="text-base font-medium text-foreground flex items-center gap-2">
+                  <Compass className="w-5 h-5 text-[var(--sage)]" />
+                  {s.qFocus}
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {([
+                    { value: "people" as TourFocus, label: s.fPeople, desc: s.fPeopled },
+                    { value: "techniques" as TourFocus, label: s.fTech, desc: s.fTechd },
+                    { value: "stories" as TourFocus, label: s.fStories, desc: s.fStoriesd },
+                    { value: "none" as TourFocus, label: s.fNone, desc: s.fNoned },
+                  ]).map((f) => (
+                    <button
+                      key={f.value}
+                      onClick={() => setFocus(f.value)}
+                      className={`p-3 rounded-xl border-2 transition-all text-left ${
+                        focus === f.value
+                          ? "border-[var(--terracotta)] bg-[var(--terracotta)]/5"
+                          : "border-border hover:border-muted-foreground"
+                      }`}
+                    >
+                      <p className={`text-sm font-medium ${focus === f.value ? "text-[var(--terracotta)]" : "text-foreground"}`}>
+                        {f.label}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-0.5">{f.desc}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* ── Q3: Choose your guide voice ────────────────── */}
               <div className="space-y-3">
                 <label className="text-base font-medium text-foreground flex items-center gap-2">
                   <Mic2 className="w-5 h-5 text-[var(--sage)]" />
-                  Choose your guide voice
+                  {s.q3}
                 </label>
                 <div className="grid grid-cols-2 gap-3">
                   {guideCharacters.map((char) => {
@@ -970,7 +1499,7 @@ export default function StartPage() {
               {preflight.status === "checking" && (
                 <div className="flex items-center justify-center gap-2 py-2">
                   <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
-                  <p className="text-sm text-muted-foreground">Verifying museum data…</p>
+                  <p className="text-sm text-muted-foreground">{s.verifying}</p>
                 </div>
               )}
               {preflightReady && (
@@ -980,17 +1509,29 @@ export default function StartPage() {
                   className="flex items-center justify-center gap-2 py-2 text-[var(--sage)]"
                 >
                   <Check className="w-4 h-4" />
-                  <p className="text-sm">Ready to go.</p>
+                  <p className="text-sm">{s.ready}</p>
                 </motion.div>
               )}
               {preflight.status === "failed" && allIssues.length > 0 && (
-                <div className="flex items-center gap-2 p-3 bg-destructive/10 rounded-xl">
-                  <AlertCircle className="w-4 h-4 text-destructive shrink-0" />
-                  <p className="text-sm text-destructive">{allIssues[0].message}</p>
+                <div className="flex flex-col items-center gap-2 p-3 bg-destructive/10 rounded-xl">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-destructive shrink-0" />
+                    <p className="text-sm text-destructive">{allIssues[0].message}</p>
+                  </div>
+                  {/* Only show retry when the failure is a network issue */}
+                  {allIssues.some((i) => i.code === "NETWORK") && selectedMuseum && (
+                    <button
+                      onClick={() => runPreflight(selectedMuseum, duration, vibe)}
+                      className="text-xs font-medium text-destructive underline underline-offset-2 hover:text-destructive/80 transition-colors min-h-[36px] px-3"
+                    >
+                      {NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang].retry}
+                    </button>
+                  )}
                 </div>
               )}
             </motion.div>
-          )}
+            );
+          })()}
         </AnimatePresence>
       </div>
 
@@ -1040,10 +1581,10 @@ export default function StartPage() {
                 {canProceedStep2
                   ? t.start.startTour
                   : preflight.status === "checking"
-                    ? "Checking…"
+                    ? (language === "es" ? "Comprobando…" : language === "he" ? "…בודק" : "Checking…")
                     : allIssues.length > 0
-                      ? "Can't start yet"
-                      : "Preparing…"}
+                      ? (language === "es" ? "Aún no se puede iniciar" : language === "he" ? "עדיין לא ניתן להתחיל" : "Can\u2019t start yet")
+                      : (language === "es" ? "Preparando…" : language === "he" ? "…מכין" : "Preparing…")}
                 {canProceedStep2 && (
                   <ChevronRight className="w-6 h-6 group-hover:translate-x-1 transition-transform" />
                 )}

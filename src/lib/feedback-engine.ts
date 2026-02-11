@@ -81,26 +81,92 @@ const PACE_MAP: Record<FeedbackRating, number> = {
 };
 
 // =============================================================================
-// GUIDE RESPONSE PHRASES (spoken acknowledgments)
+// GUIDE RESPONSE PHRASES (spoken acknowledgments) — localised
 // =============================================================================
+// These are spoken aloud via neural TTS after a visitor rates a stop.
+// They must match the session language — English in a Hebrew session = hard fail.
+//
+// Tone: warm, concise, conversational. Like a real guide acknowledging a reaction.
+// Fallback: English if the session language is not mapped.
 
-const LOVED_PHRASES = [
-  "Glad that one resonated with you.",
-  "I had a feeling you'd enjoy that.",
-  "One of my favourites too.",
-  "Wonderful — I'll keep that vibe going.",
-];
+interface GuidePhrases {
+  loved: string[];
+  meh: string[];
+  skip: string[];
+}
 
-const MEH_PHRASES: string[] = [
-  // Silence is golden — an occasional soft nod
-  "Noted. Let's see what's next.",
-];
+const GUIDE_PHRASES: Record<string, GuidePhrases> = {
+  en: {
+    loved: [
+      "Glad that one resonated with you.",
+      "I had a feeling you'd enjoy that.",
+      "One of my favourites too.",
+      "Wonderful — I'll keep that vibe going.",
+    ],
+    meh: [
+      // Silence is golden — an occasional soft nod
+      "Noted. Let's see what's next.",
+    ],
+    skip: [
+      "No problem — let's move on.",
+      "Got it. I'll pick up the pace.",
+      "Fair enough — the next one's different.",
+    ],
+  },
+  es: {
+    loved: [
+      "Qué bueno que te gustó.",
+      "Tenía la sensación de que te iba a encantar.",
+      "A mí también me encanta.",
+      "Genial — seguimos con esa energía.",
+    ],
+    meh: [
+      "Entendido. Veamos qué sigue.",
+    ],
+    skip: [
+      "Sin problema — sigamos adelante.",
+      "Entendido. Voy a acelerar un poco.",
+      "Está bien — la siguiente es diferente.",
+    ],
+  },
+  he: {
+    loved: [
+      "שמח שזה דיבר אליך.",
+      "היה לי תחושה שתאהב את זה.",
+      "גם אחד מהאהובים עליי.",
+      "מעולה — נמשיך באותה רוח.",
+    ],
+    meh: [
+      "הבנתי. בוא נראה מה הלאה.",
+    ],
+    skip: [
+      "בסדר גמור — נמשיך הלאה.",
+      "הבנתי. אני מזרז קצת.",
+      "סבבה — הבאה שונה לגמרי.",
+    ],
+  },
+  fr: {
+    loved: [
+      "Ravi que ça vous ait plu.",
+      "Je me doutais que ça vous plairait.",
+      "Un de mes préférés aussi.",
+      "Merveilleux — on continue sur cette lancée.",
+    ],
+    meh: [
+      "Noté. Voyons la suite.",
+    ],
+    skip: [
+      "Pas de souci — on avance.",
+      "Compris. J'accélère un peu.",
+      "Pas de problème — la suivante est différente.",
+    ],
+  },
+};
 
-const SKIP_PHRASES = [
-  "No problem — let's move on.",
-  "Got it. I'll pick up the pace.",
-  "Fair enough — the next one's different.",
-];
+/** Get phrase set for a language, falling back to English. */
+function getPhrasesForLang(lang: string): GuidePhrases {
+  return GUIDE_PHRASES[lang] ?? GUIDE_PHRASES.en;
+}
 
 function randomChoice<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -119,15 +185,20 @@ export interface FeedbackEngine {
   ratingCount(): number;
   /** Full history (for analytics / session save) */
   history(): readonly StopFeedback[];
+  /** Update the language for spoken guide phrases (e.g. mid-tour switch) */
+  setLanguage(lang: string): void;
   /** Reset (new tour) */
   reset(): void;
 }
 
 export function createFeedbackEngine(
   config: Partial<FeedbackEngineConfig> = {},
+  /** Language code for spoken guide phrases. Defaults to "en". */
+  initialLanguage: string = "en",
 ): FeedbackEngine {
   const cfg: FeedbackEngineConfig = { ...DEFAULT_CONFIG, ...config };
   let ratings: StopFeedback[] = [];
+  let language: string = initialLanguage;
 
   // ── Internal: compute adjustments from current window ──────────────
   function compute(): FeedbackAdjustments {
@@ -192,15 +263,16 @@ export function createFeedbackEngine(
       .sort((a, b) => a[1] - b[1])
       .map(([tag]) => tag);
 
-    // Guide phrase = based on the most recent rating
+    // Guide phrase = based on the most recent rating (localised)
+    const phrases = getPhrasesForLang(language);
     const lastRating = window[n - 1]?.rating;
     let guidePhraseOnRating: string | null = null;
     if (lastRating === "loved" && Math.random() < 0.6) {
-      guidePhraseOnRating = randomChoice(LOVED_PHRASES);
+      guidePhraseOnRating = randomChoice(phrases.loved);
     } else if (lastRating === "meh" && Math.random() < 0.25) {
-      guidePhraseOnRating = randomChoice(MEH_PHRASES);
+      guidePhraseOnRating = randomChoice(phrases.meh);
     } else if (lastRating === "skip") {
-      guidePhraseOnRating = randomChoice(SKIP_PHRASES);
+      guidePhraseOnRating = randomChoice(phrases.skip);
     }
 
     return {
@@ -236,6 +308,10 @@ export function createFeedbackEngine(
 
     history(): readonly StopFeedback[] {
       return ratings;
+    },
+
+    setLanguage(lang: string): void {
+      language = lang;
     },
 
     reset(): void {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkRateLimit, RATE_LIMIT_TTS, checkTTSCharBudget } from "@/lib/rate-limit";
+import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_TTS, checkTTSCharBudget } from "@/lib/rate-limit";
 import type { TTSResponse } from "@/types/tour";
 import {
   VOICE_SYSTEM_PROMPT,
@@ -86,8 +86,9 @@ interface ExtendedTTSResponse extends TTSResponse {
  */
 export async function POST(request: NextRequest): Promise<NextResponse<ExtendedTTSResponse>> {
   // ── Rate limiting: TTS burns external API quota ──
-  const rateLimited = checkRateLimit(request, RATE_LIMIT_TTS);
-  if (rateLimited) return rateLimited as NextResponse<ExtendedTTSResponse>;
+  const rlResult = checkRateLimit(request, RATE_LIMIT_TTS);
+  if (isRateLimited(rlResult)) return rlResult as NextResponse<ExtendedTTSResponse>;
+  const rateLimitTicket = rlResult;
 
   try {
     const body: ExtendedTTSRequest = await request.json();
@@ -199,6 +200,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
             ? chunkForLongform(text, pacing as VoicePacing)
             : null;
 
+          commitRateLimitTicket(rateLimitTicket);
           return NextResponse.json({
             success: true,
             audio: hfResult.audioBase64,
@@ -255,6 +257,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
         if (useLongform) {
           const longformResult = chunkForLongform(text, pacing as VoicePacing);
           
+          commitRateLimitTicket(rateLimitTicket);
           return NextResponse.json({
             success: true,
             audio: result.audio,
@@ -280,6 +283,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
         // Short chunking (legacy mode for directions/Q&A)
         const textChunks = chunkText(text, pacing as VoicePacing);
 
+        commitRateLimitTicket(rateLimitTicket);
         return NextResponse.json({
           success: true,
           audio: result.audio,
@@ -321,6 +325,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
 
         console.log(`[TTS] ✓ Edge TTS success: ${edgeResult.durationSec.toFixed(1)}s, voice=${edgeResult.voiceName}`);
 
+        commitRateLimitTicket(rateLimitTicket);
         return NextResponse.json({
           success: true,
           audio: audioBase64,
@@ -363,6 +368,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
     }));
     const totalDurationSec = chunks.reduce((sum, c) => sum + c.durationSec, 0);
 
+    commitRateLimitTicket(rateLimitTicket);
     return NextResponse.json({
       success: true,
       chunks,

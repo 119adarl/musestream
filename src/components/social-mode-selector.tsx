@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Users, Heart, Baby, User } from "lucide-react";
+import { Users, Heart, Baby, User, GraduationCap } from "lucide-react";
 import type { SocialMode } from "@/lib/social-context";
 import { useI18n } from "@/lib/i18n/context";
 
@@ -19,43 +19,31 @@ interface SocialModeSelectorProps {
 export function SocialModeSelector({ currentMode, onModeChange }: SocialModeSelectorProps) {
   const { t, language } = useI18n();
 
+  const L: Record<string, { q: string; solo: string; solod: string; couple: string; coupled: string; kids: string; kidsd: string; friends: string; friendsd: string; scholarly: string; scholarlyd: string }> = {
+    en: { q: "Who are you with?", solo: "Just me", solod: "Personal pace", couple: "With someone", coupled: "Lighter tone, conversation starters", kids: "With kids", kidsd: "Fun, short, interactive", friends: "With friends", friendsd: "Debates and fun facts", scholarly: "Scholarly", scholarlyd: "Deeper context, sources, interpretations" },
+    es: { q: "\u00bfCon qui\u00e9n visitas?", solo: "Solo/a", solod: "A mi ritmo", couple: "En pareja", coupled: "Tono ligero, temas de conversaci\u00f3n", kids: "Con ni\u00f1os", kidsd: "Divertido, corto, interactivo", friends: "Con amigos", friendsd: "Datos curiosos y debates", scholarly: "Acad\u00e9mico", scholarlyd: "Contexto profundo, fuentes, interpretaciones" },
+    he: { q: "\u05e2\u05dd \u05de\u05d9 \u05d0\u05ea\u05d4 \u05de\u05d1\u05e7\u05e8?", solo: "\u05dc\u05d1\u05d3", solod: "\u05d1\u05e7\u05e6\u05d1 \u05e9\u05dc\u05d9", couple: "\u05d1\u05d6\u05d5\u05d2", coupled: "\u05d8\u05d5\u05df \u05e7\u05dc\u05d9\u05dc, \u05e0\u05d5\u05e9\u05d0\u05d9 \u05e9\u05d9\u05d7\u05d4", kids: "\u05e2\u05dd \u05d9\u05dc\u05d3\u05d9\u05dd", kidsd: "\u05db\u05d9\u05e3, \u05e7\u05e6\u05e8, \u05d0\u05d9\u05e0\u05d8\u05e8\u05d0\u05e7\u05d8\u05d9\u05d1\u05d9", friends: "\u05e2\u05dd \u05d7\u05d1\u05e8\u05d9\u05dd", friendsd: "\u05e2\u05d5\u05d1\u05d3\u05d5\u05ea \u05de\u05e2\u05e0\u05d9\u05d9\u05e0\u05d5\u05ea \u05d5\u05d3\u05d9\u05d5\u05e0\u05d9\u05dd", scholarly: "\u05d0\u05e7\u05d3\u05de\u05d9", scholarlyd: "\u05d4\u05e7\u05e9\u05e8 \u05de\u05e2\u05de\u05d9\u05e7, \u05de\u05e7\u05d5\u05e8\u05d5\u05ea, \u05e4\u05e8\u05e9\u05e0\u05d5\u05d9\u05d5\u05ea" },
+  };
+  const l = L[language] ?? L.en;
+
   const modes: Array<{
     mode: SocialMode;
     icon: React.ReactNode;
     label: string;
     description: string;
   }> = [
-    {
-      mode: "solo",
-      icon: <User className="w-5 h-5" />,
-      label: language === "es" ? "Solo" : "Solo",
-      description: language === "es" ? "Visita individual" : "Individual visit",
-    },
-    {
-      mode: "kids",
-      icon: <Baby className="w-5 h-5" />,
-      label: language === "es" ? "Con Niños" : "Kids Mode",
-      description: language === "es" ? "Adaptado para niños" : "Adapted for kids",
-    },
-    {
-      mode: "date",
-      icon: <Heart className="w-5 h-5" />,
-      label: language === "es" ? "En Pareja" : "Date Mode",
-      description: language === "es" ? "Tono ligero y conversacional" : "Light, conversational tone",
-    },
-    {
-      mode: "friends",
-      icon: <Users className="w-5 h-5" />,
-      label: language === "es" ? "Con Amigos" : "Friends Mode",
-      description: language === "es" ? "Datos curiosos y debates" : "Fun facts and debates",
-    },
+    { mode: "solo", icon: <User className="w-5 h-5" />, label: l.solo, description: l.solod },
+    { mode: "date", icon: <Heart className="w-5 h-5" />, label: l.couple, description: l.coupled },
+    { mode: "kids", icon: <Baby className="w-5 h-5" />, label: l.kids, description: l.kidsd },
+    { mode: "friends", icon: <Users className="w-5 h-5" />, label: l.friends, description: l.friendsd },
+    { mode: "scholarly", icon: <GraduationCap className="w-5 h-5" />, label: l.scholarly, description: l.scholarlyd },
   ];
 
   return (
     <div className="space-y-3">
-      <label className="text-sm font-medium text-foreground flex items-center gap-2">
-        <Users className="w-4 h-4 text-[var(--sage)]" />
-        {language === "es" ? "¿Con quién visitas?" : "Who are you visiting with?"}
+      <label className="text-base font-medium text-foreground flex items-center gap-2">
+        <Users className="w-5 h-5 text-[var(--sage)]" />
+        {l.q}
       </label>
       <div className="grid grid-cols-2 gap-2">
         {modes.map((modeOption) => (

@@ -552,6 +552,86 @@ export function generateCulturalContext(
   };
 }
 
+// =============================================================================
+// CONTESTED OBJECTS POLICY (M5)
+// =============================================================================
+
+/**
+ * Contested object policy: when and how to surface acquisition / repatriation
+ * context based on the museum's configured sensitivity level.
+ *
+ * Rules:
+ *   "standard":  Surface acquisition context only when explicitly colonial/contested.
+ *                Use neutral, factual language. No editorial opinion.
+ *   "elevated":  Surface context for all non-gift acquisitions. Include a sentence
+ *                acknowledging ongoing debates. Still factual, not advocacy.
+ *   "high":      Surface context for ALL objects, including gifts. Explicitly
+ *                mention repatriation debates where relevant. Include community
+ *                perspectives. Most transparent mode.
+ *
+ * CRITICAL: The guide MUST NOT take sides in repatriation debates.
+ *   DO:   "There is an ongoing conversation about whether this belongs here."
+ *   DON'T: "This should be returned" or "The museum rightfully owns this."
+ */
+export interface ContestedObjectPolicy {
+  /** When to show acquisition context */
+  surfaceLevel: SensitivityLevel;
+  /** Whether to mention repatriation debates */
+  mentionRepatriation: boolean;
+  /** Whether to include community perspectives */
+  includeCommunityVoice: boolean;
+  /** Whether to note the object's contested name */
+  noteContestedNames: boolean;
+}
+
+export function getContestedObjectPolicy(level: SensitivityLevel): ContestedObjectPolicy {
+  switch (level) {
+    case "high":
+      return {
+        surfaceLevel: "high",
+        mentionRepatriation: true,
+        includeCommunityVoice: true,
+        noteContestedNames: true,
+      };
+    case "elevated":
+      return {
+        surfaceLevel: "elevated",
+        mentionRepatriation: true,
+        includeCommunityVoice: false,
+        noteContestedNames: true,
+      };
+    default:
+      return {
+        surfaceLevel: "standard",
+        mentionRepatriation: false,
+        includeCommunityVoice: false,
+        noteContestedNames: true,
+      };
+  }
+}
+
+/**
+ * Generate contested-name context — when the object's name itself is debated
+ */
+const CONTESTED_NAME_CONTEXT: Record<Language, string[]> = {
+  en: [
+    "The name commonly used for this object is itself a subject of discussion. Some scholars and communities prefer alternative terminology.",
+    "It\u2019s worth noting that the naming of this object reflects historical conventions that are being reconsidered.",
+  ],
+  es: [
+    "El nombre com\u00fanmente usado para este objeto es en s\u00ed mismo un tema de discusi\u00f3n. Algunos estudiosos y comunidades prefieren terminolog\u00eda alternativa.",
+    "Vale la pena se\u00f1alar que la denominaci\u00f3n de este objeto refleja convenciones hist\u00f3ricas que est\u00e1n siendo reconsideradas.",
+  ],
+  he: [
+    "\u05d4\u05e9\u05dd \u05d4\u05de\u05e7\u05d5\u05d1\u05dc \u05dc\u05d7\u05e4\u05e5 \u05d6\u05d4 \u05d4\u05d5\u05d0 \u05e2\u05e6\u05de\u05d5 \u05e0\u05d5\u05e9\u05d0 \u05dc\u05d3\u05d9\u05d5\u05df. \u05d7\u05d5\u05e7\u05e8\u05d9\u05dd \u05d5\u05e7\u05d4\u05d9\u05dc\u05d5\u05ea \u05de\u05e1\u05d5\u05d9\u05de\u05d5\u05ea \u05de\u05e2\u05d3\u05d9\u05e4\u05d5\u05ea \u05de\u05d5\u05e0\u05d7\u05d9\u05dd \u05d7\u05dc\u05d5\u05e4\u05d9\u05d9\u05dd.",
+    "\u05e9\u05d5\u05d5\u05d4 \u05dc\u05e6\u05d9\u05d9\u05df \u05e9\u05d4\u05e9\u05dd \u05e9\u05dc \u05d7\u05e4\u05e5 \u05d6\u05d4 \u05de\u05e9\u05e7\u05e3 \u05de\u05d5\u05e1\u05db\u05de\u05d5\u05ea \u05d4\u05d9\u05e1\u05d8\u05d5\u05e8\u05d9\u05d5\u05ea \u05e9\u05e0\u05d1\u05d7\u05e0\u05d5\u05ea \u05de\u05d7\u05d3\u05e9.",
+  ],
+};
+
+export function generateContestedNameContext(language: Language): string {
+  return randomFrom(CONTESTED_NAME_CONTEXT[language]);
+}
+
 /**
  * Apply cultural sensitivity to content
  */

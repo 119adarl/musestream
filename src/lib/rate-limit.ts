@@ -7,9 +7,11 @@
  *
  * Design decisions:
  *   - In-memory (no Redis needed for single-instance deploy)
- *   - Per-IP by default (falls back to x-forwarded-for → x-visitor-id)
+ *   - Per-IP by default (falls back to x-forwarded-for → x-real-ip)
  *   - Automatic cleanup of expired entries every 60s
  *   - Returns standard 429 with Retry-After header
+ *   - TICKET SYSTEM: timestamps are only committed on success, so failed
+ *     requests (LLM errors, TTS provider down) don't consume budget
  *
  * SECURITY NOTE: This is a first line of defense, not a complete solution.
  * In production with multiple instances, use Redis or Cloudflare rate limiting.
@@ -29,6 +31,20 @@ interface RateLimitConfig {
   windowMs: number;
   /** Key prefix for namespacing different limiters */
   prefix?: string;
+}
+
+/**
+ * A ticket that represents a "reservation" in the rate limit window.
+ * The timestamp is NOT pushed until commitRateLimitTicket() is called,
+ * so failed downstream operations don't consume the user's budget.
+ */
+export interface RateLimitTicket {
+  /** The store key for this client + limiter */
+  key: string;
+  /** The timestamp to commit */
+  timestamp: number;
+  /** Whether this ticket has already been committed */
+  committed: boolean;
 }
 
 // Global store — survives across requests in the same process
@@ -77,13 +93,41 @@ function getClientIdentifier(request: NextRequest): string {
   return "anonymous";
 }
 
+// =============================================================================
+// WARM 429 MESSAGES — context-specific, human, zero jargon
+// =============================================================================
+
+const WARM_429_MESSAGES: Record<string, (retryAfterSec: number) => string> = {
+  "tour-gen": (s) =>
+    `You've created several tours in a short time. Try again in ${s} seconds.`,
+  tts: (s) =>
+    `The audio guide needs a quick breather. Your tour text is on screen — audio returns in ${s} seconds.`,
+  qa: (s) =>
+    `Lots of great questions! Give it a moment — you can ask again in ${s} seconds.`,
+};
+
+function getWarm429Message(prefix: string | undefined, retryAfterSec: number): string {
+  const fn = prefix ? WARM_429_MESSAGES[prefix] : undefined;
+  if (fn) return fn(retryAfterSec);
+  return `We need a moment to catch up. Try again in ${retryAfterSec} seconds.`;
+}
+
 /**
- * Check rate limit for a request. Returns null if allowed, or a 429 response.
+ * Check rate limit for a request.
+ *
+ * Returns either:
+ *   - A 429 NextResponse (caller should return it immediately), OR
+ *   - A RateLimitTicket (caller runs business logic, then calls
+ *     commitRateLimitTicket on success)
+ *
+ * The timestamp is NOT recorded until the ticket is committed, so failed
+ * downstream operations (LLM errors, TTS provider down, DB timeout) don't
+ * consume the user's rate limit budget.
  */
 export function checkRateLimit(
   request: NextRequest,
   config: RateLimitConfig,
-): NextResponse | null {
+): NextResponse | RateLimitTicket {
   ensureCleanup(config.windowMs);
 
   const clientId = getClientIdentifier(request);
@@ -110,8 +154,9 @@ export function checkRateLimit(
     return NextResponse.json(
       {
         success: false,
-        error: "Too many requests. Please slow down.",
+        error: getWarm429Message(config.prefix, retryAfterSec),
         retryAfterSec,
+        rateLimitContext: config.prefix || "general",
       },
       {
         status: 429,
@@ -124,8 +169,30 @@ export function checkRateLimit(
     );
   }
 
-  entry.timestamps.push(now);
-  return null; // Request is allowed
+  // Return a ticket — timestamp is NOT pushed yet
+  return { key, timestamp: now, committed: false };
+}
+
+/**
+ * Commit a rate limit ticket after a successful operation.
+ * This records the timestamp in the sliding window.
+ * If the operation failed, simply don't call this — the request won't count.
+ */
+export function commitRateLimitTicket(ticket: RateLimitTicket): void {
+  if (ticket.committed) return; // idempotent
+  ticket.committed = true;
+
+  const entry = store.get(ticket.key);
+  if (entry) {
+    entry.timestamps.push(ticket.timestamp);
+  }
+}
+
+/**
+ * Type guard: check whether checkRateLimit returned a 429 response.
+ */
+export function isRateLimited(result: NextResponse | RateLimitTicket): result is NextResponse {
+  return result instanceof NextResponse;
 }
 
 // =============================================================================
@@ -222,8 +289,9 @@ export function checkTTSCharBudget(
     return NextResponse.json(
       {
         success: false,
-        error: "Daily text-to-speech limit reached. Please try again tomorrow.",
+        error: "You've used a lot of audio today — impressive! The daily audio limit resets tomorrow. You can still read all narration text on screen.",
         retryAfterSec,
+        rateLimitContext: "tts-budget",
       },
       {
         status: 429,

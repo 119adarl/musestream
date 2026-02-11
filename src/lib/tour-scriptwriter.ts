@@ -1431,40 +1431,58 @@ const STORY_HOOK_TEMPLATES: Record<Language, {
   tension: string[];
   sensory: string[];
   humanMoment: string[];
+  stakes: string[];
+  twist: string[];
 }> = {
   en: {
     timeTravel: [
       "Imagine standing here {year} years ago.",
-      "Close your eyes. It's {year}.",
+      "Close your eyes. It\u2019s {year}.",
       "Picture this moment {year} years ago.",
       "Transport yourself back {year} years.",
       "For a moment, step back in time.",
     ],
     question: [
       "What do you think happened right before this was made?",
-      "What's the first thing your eye goes to? Hold that.",
+      "What\u2019s the first thing your eye goes to? Hold that.",
       "If you could ask the person who made this one question, what would it be?",
       "Does this look finished to you? Think about that.",
-      "What's this piece trying to say? Don't overthink it.",
+      "What\u2019s this piece trying to say? Don\u2019t overthink it.",
     ],
     tension: [
       "Something was changing when this was made. You can see it in the work.",
       "This was made during a turning point. The tension shows.",
-      "There's a before and after to this piece. See if you can find the line.",
+      "There\u2019s a before and after to this piece. See if you can find the line.",
     ],
     sensory: [
-      "Feel the weight of what's before you.",
+      "Feel the weight of what\u2019s before you.",
       "Let your eyes rest here for a moment.",
       "Breathe. Really look.",
-      "There's something here most people miss.",
+      "There\u2019s something here most people miss.",
       "Stand still. Let this find you.",
     ],
     humanMoment: [
       "This was made by hand. Every mark was a choice.",
-      "Someone spent real time on this — and decided it was done.",
-      "A human being made this. That's always worth remembering.",
+      "Someone spent real time on this \u2014 and decided it was done.",
+      "A human being made this. That\u2019s always worth remembering.",
       "Think about the person behind this. What were they trying to say?",
-      "Step closer. There's usually more here than you expect.",
+      "Step closer. There\u2019s usually more here than you expect.",
+    ],
+    // ── NEW: Stakes hooks — why this matters right now ──────────────────
+    stakes: [
+      "This almost didn\u2019t survive. The fact that you\u2019re seeing it is the end of a very unlikely story.",
+      "People fought over this. Literally. What you\u2019re looking at changed someone\u2019s life.",
+      "This was controversial when it was made. Some things haven\u2019t changed.",
+      "There\u2019s a reason this is behind glass. It\u2019s not just old \u2014 it\u2019s dangerous to certain ideas.",
+      "When this was first shown, people walked out. Let\u2019s see what they couldn\u2019t handle.",
+    ],
+    // ── NEW: Twist hooks — the unexpected angle ────────────────────────
+    twist: [
+      "Everything you assume about this is probably wrong. Let me show you why.",
+      "The label tells you one thing. The story is completely different.",
+      "Here\u2019s what the museum doesn\u2019t put on the wall text.",
+      "Most people glance at this and move on. That\u2019s exactly what the artist didn\u2019t want.",
+      "This looks simple. It took {artist} years to make it look that way.",
     ],
   },
   es: {
@@ -1496,10 +1514,24 @@ const STORY_HOOK_TEMPLATES: Record<Language, {
     ],
     humanMoment: [
       "Esto fue hecho a mano. Cada marca es una decisión.",
-      "Alguien pasó tiempo real en esto — y decidió que estaba listo.",
+      "Alguien pasó tiempo real en esto \u2014 y decidió que estaba listo.",
       "Un ser humano hizo esto. Eso siempre vale la pena recordar.",
-      "Piensa en la persona detrás de esto. ¿Qué intentaban decir?",
+      "Piensa en la persona detrás de esto. \u00bfQué intentaban decir?",
       "Acércate. Siempre hay más aquí de lo que esperas.",
+    ],
+    stakes: [
+      "Esto casi no sobrevive. Que lo estés viendo es el final de una historia muy improbable.",
+      "La gente peleó por esto. Literalmente. Lo que ves cambió la vida de alguien.",
+      "Esto fue polémico cuando se creó. Algunas cosas no han cambiado.",
+      "Hay una razón por la que esto está detrás de un vidrio. No es solo antiguo \u2014 es peligroso para ciertas ideas.",
+      "Cuando se mostró por primera vez, la gente se fue. Veamos qué no pudieron aceptar.",
+    ],
+    twist: [
+      "Todo lo que asumes sobre esto probablemente está mal. Déjame mostrarte por qué.",
+      "La etiqueta dice una cosa. La historia es completamente diferente.",
+      "Esto es lo que el museo no pone en el texto de la pared.",
+      "La mayoría mira esto y sigue. Eso es exactamente lo que el artista no quería.",
+      "Parece simple. A {artist} le tomó años lograr que se viera así.",
     ],
   },
   he: {
@@ -1531,10 +1563,24 @@ const STORY_HOOK_TEMPLATES: Record<Language, {
     ],
     humanMoment: [
       "זה נעשה ביד. כל סימן הוא החלטה שמישהו קיבל לבד.",
-      "מישהו השקיע זמן אמיתי בזה — והחליט שזה מוכן.",
+      "מישהו השקיע זמן אמיתי בזה \u2014 והחליט שזה מוכן.",
       "בן אדם עשה את זה. זה תמיד שווה לזכור.",
       "תחשוב על האדם מאחורי זה. מה הם ניסו להגיד?",
       "תתקרב. תמיד יש כאן יותר ממה שמצפים.",
+    ],
+    stakes: [
+      "זה כמעט לא שרד. העובדה שאתה רואה את זה היא סוף של סיפור מאוד לא סביר.",
+      "אנשים נלחמו על זה. פשוטו כמשמעו. מה שאתה רואה שינה את חייו של מישהו.",
+      "זה היה שנוי במחלוקת כשנוצר. יש דברים שלא השתנו.",
+      "יש סיבה שזה מאחורי זכוכית. זה לא סתם ישן \u2014 זה מסוכן לרעיונות מסוימים.",
+      "כשזה הוצג לראשונה, אנשים קמו ועזבו. בוא נראה מה הם לא יכלו לסבול.",
+    ],
+    twist: [
+      "כל מה שאתה מניח לגבי זה כנראה שגוי. תן לי להראות לך למה.",
+      "השלט אומר דבר אחד. הסיפור שונה לגמרי.",
+      "הנה מה שהמוזיאון לא כותב על הקיר.",
+      "רוב האנשים מציצים ועוברים הלאה. בדיוק מה שהאמן לא רצה.",
+      "זה נראה פשוט. לקח ל{artist} שנים לגרום לזה להיראות ככה.",
     ],
   },
 };
@@ -1599,26 +1645,34 @@ function chooseHookType(stop: PlannedStop): keyof typeof STORY_HOOK_TEMPLATES.en
   const phase = stop.phase;
   const exhibit = stop.exhibit;
   
-  // Use different hook types based on phase
+  // Use different hook types based on phase, with stakes/twist injected
+  // for variety (roughly 20 % of the time they replace the default).
+  const r = Math.random();
+
   switch (phase) {
     case "orientation":
-      // Start with something accessible - sensory or question
-      return Math.random() > 0.5 ? "sensory" : "question";
+      // Start accessible — but occasionally open with stakes
+      if (r < 0.15) return "stakes";
+      return r < 0.55 ? "sensory" : "question";
     case "rising":
-      // Build tension or explore time
-      return Math.random() > 0.5 ? "tension" : "timeTravel";
+      // Build tension — or reveal a twist
+      if (r < 0.2) return "twist";
+      return r < 0.6 ? "tension" : "timeTravel";
     case "climax":
-      // Deep human moment or tension
-      return Math.random() > 0.5 ? "humanMoment" : "tension";
+      // Peak moment — stakes, humanMoment, or tension
+      if (r < 0.25) return "stakes";
+      return r < 0.6 ? "humanMoment" : "tension";
     case "reflection":
-      // Questions and sensory experience
-      return Math.random() > 0.5 ? "question" : "sensory";
-    default:
-      // Random choice
+      // Wind-down — twist keeps things fresh
+      if (r < 0.2) return "twist";
+      return r < 0.6 ? "question" : "sensory";
+    default: {
       const types: (keyof typeof STORY_HOOK_TEMPLATES.en)[] = [
-        "timeTravel", "question", "tension", "sensory", "humanMoment"
+        "timeTravel", "question", "tension", "sensory",
+        "humanMoment", "stakes", "twist",
       ];
       return types[Math.floor(Math.random() * types.length)];
+    }
   }
 }
 

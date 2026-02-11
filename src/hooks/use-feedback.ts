@@ -31,6 +31,8 @@ export interface UseFeedbackOptions {
   totalStops: number;
   /** Whether the feedback system is enabled */
   enabled?: boolean;
+  /** Language code for spoken guide phrases (e.g. "en", "es", "he"). Defaults to "en". */
+  language?: string;
   /** Called when the guide should speak an acknowledgment */
   onGuidePhrase?: (phrase: string) => void;
   /** Called whenever adjustments change (for heartbeat integration) */
@@ -84,14 +86,20 @@ const NEUTRAL_ADJUSTMENTS: FeedbackAdjustments = {
 export function useFeedback({
   totalStops,
   enabled = true,
+  language = "en",
   onGuidePhrase,
   onAdjustmentsChange,
 }: UseFeedbackOptions): UseFeedbackReturn {
   // ── Engine (persists across renders) ────────────────────────────────
   const engineRef = useRef<FeedbackEngine | null>(null);
   if (!engineRef.current) {
-    engineRef.current = createFeedbackEngine();
+    engineRef.current = createFeedbackEngine({}, language);
   }
+
+  // ── Sync language into engine when it changes (mid-tour switch) ────
+  useEffect(() => {
+    engineRef.current?.setLanguage(language);
+  }, [language]);
 
   // ── Stable callback refs ────────────────────────────────────────────
   const onGuidePhraseRef = useRef(onGuidePhrase);

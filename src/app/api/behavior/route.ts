@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { extractTopics, calculateInterestDelta } from "@/lib/visitor-memory";
 import type { BehaviorEvent } from "@/lib/visitor-memory";
 import { safeJsonParse } from "@/lib/safe-json";
-import { checkRateLimit, RATE_LIMIT_GENERAL } from "@/lib/rate-limit";
+import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_GENERAL } from "@/lib/rate-limit";
 
 interface TrackBehaviorBody {
   sessionId: string;
@@ -15,8 +15,9 @@ interface TrackBehaviorBody {
  * Track visitor behavior and update preferences
  */
 export async function POST(request: NextRequest): Promise<NextResponse<{ success: boolean; error?: string }>> {
-  const rateLimited = checkRateLimit(request, RATE_LIMIT_GENERAL);
-  if (rateLimited) return rateLimited as NextResponse<{ success: boolean; error?: string }>;
+  const rlResult = checkRateLimit(request, RATE_LIMIT_GENERAL);
+  if (isRateLimited(rlResult)) return rlResult as NextResponse<{ success: boolean; error?: string }>;
+  const rateLimitTicket = rlResult;
 
   try {
     const visitorId = request.headers.get("x-visitor-id");
@@ -187,6 +188,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<{ success
       });
     }
 
+    commitRateLimitTicket(rateLimitTicket);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error tracking behavior:", error);

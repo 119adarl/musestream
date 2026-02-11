@@ -300,13 +300,23 @@ export function QrAnchorScanner({
     }
   }, [state, visitPlanId, text.notRecognized, stopScanning, onLocationUpdate]);
   
-  // Handle manual code input (for testing or fallback)
+  // Manual code entry state (production-grade fallback)
+  const [showManualEntry, setShowManualEntry] = useState(false);
+  const [manualCode, setManualCode] = useState("");
+  const manualInputRef = useRef<HTMLInputElement>(null);
+
+  // Handle manual code input (fallback when camera/BarcodeDetector fails)
   const handleManualInput = useCallback(async () => {
-    const code = prompt("Enter QR code (for testing):");
-    if (code) {
-      await handleQrCodeDetected(code);
+    if (showManualEntry && manualCode.trim()) {
+      await handleQrCodeDetected(manualCode.trim());
+      setManualCode("");
+      setShowManualEntry(false);
+    } else {
+      setShowManualEntry(true);
+      // Focus after animation frame
+      requestAnimationFrame(() => manualInputRef.current?.focus());
     }
-  }, [handleQrCodeDetected]);
+  }, [handleQrCodeDetected, showManualEntry, manualCode]);
   
   // Speak the next direction
   const speakNextDirection = useCallback(() => {
@@ -403,20 +413,44 @@ export function QrAnchorScanner({
               </div>
               
               {/* Instructions */}
-              <div className="p-6 bg-background text-center">
-                <p className="text-muted-foreground mb-4">
+              <div className="p-6 bg-background text-center space-y-3">
+                <p className="text-muted-foreground">
                   {text.scanInstructions}
                 </p>
                 
-                {/* Manual input for testing */}
-                <Button
-                  variant="outline"
-                  onClick={handleManualInput}
-                  className="text-sm"
-                >
-                  <QrCode className="w-4 h-4 mr-2" />
-                  Enter code manually
-                </Button>
+                {/* Manual code entry — toggleable */}
+                {showManualEntry ? (
+                  <div className="flex gap-2">
+                    <input
+                      ref={manualInputRef}
+                      type="text"
+                      value={manualCode}
+                      onChange={(e) => setManualCode(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") handleManualInput(); }}
+                      placeholder="e.g. QR-001"
+                      className="flex-1 px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-[var(--terracotta)]/40"
+                    />
+                    <Button
+                      onClick={handleManualInput}
+                      disabled={!manualCode.trim()}
+                      className="text-sm"
+                    >
+                      Go
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    variant="outline"
+                    onClick={handleManualInput}
+                    className="text-sm"
+                  >
+                    <QrCode className="w-4 h-4 mr-2" />
+                    Type the code instead
+                  </Button>
+                )}
+                <p className="text-xs text-muted-foreground/50">
+                  Look for a small code printed on or near the QR sticker.
+                </p>
               </div>
             </motion.div>
           )}

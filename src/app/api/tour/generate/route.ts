@@ -34,7 +34,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { checkRateLimit, RATE_LIMIT_TOUR_GENERATE } from "@/lib/rate-limit";
+import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_TOUR_GENERATE } from "@/lib/rate-limit";
 import { getMuseum, isFamousArtwork, findSectionForHighlight, getWalkingDirection, getPassByNarration, type MuseumInfo, type MuseumSection } from "@/lib/museum-data";
 import { getSyncedMuseum } from "@/lib/providers";
 import { prisma } from "@/lib/db";
@@ -159,8 +159,9 @@ interface TourPreferences {
  */
 export async function POST(request: NextRequest): Promise<NextResponse<GenerateTourResponse>> {
   // ── Rate limiting: tour generation is expensive (LLM + DB) ──
-  const rateLimited = checkRateLimit(request, RATE_LIMIT_TOUR_GENERATE);
-  if (rateLimited) return rateLimited as NextResponse<GenerateTourResponse>;
+  const rlResult = checkRateLimit(request, RATE_LIMIT_TOUR_GENERATE);
+  if (isRateLimited(rlResult)) return rlResult as NextResponse<GenerateTourResponse>;
+  const rateLimitTicket = rlResult;
 
   // ── SECURITY: Cap total tours per visitor to prevent DB bloat ──
   // A patient attacker could generate 720 tours/day even within rate limits.
@@ -176,7 +177,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       return NextResponse.json(
         {
           success: false,
-          error: "Tour generation limit reached. Please contact support.",
+          error: "You've generated 50 tours — that's a lot of exploring! To create more, you can clear some older tours in your history.",
         } as GenerateTourResponse,
         { status: 429 },
       );
@@ -220,8 +221,12 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     const VALID_LANGS = ["en", "es", "he", "fr", "de", "zh", "ja", "ar"];
     const language = VALID_LANGS.includes(rawPrefs.language as string) ? rawPrefs.language as Language : "en" as Language;
 
-    const VALID_SOCIAL = ["solo", "couple", "friends", "family", "group"];
-    const socialMode = VALID_SOCIAL.includes(rawPrefs.socialMode as string) ? rawPrefs.socialMode! : "solo";
+    const VALID_SOCIAL = ["solo", "couple", "date", "friends", "family", "group", "kids", "scholarly"];
+    const rawSocial = rawPrefs.socialMode as string;
+    // Normalize: "couple" → "date" (the canonical type), accept both
+    const socialMode = VALID_SOCIAL.includes(rawSocial)
+      ? (rawSocial === "couple" ? "date" : rawSocial)
+      : "solo";
 
     const VALID_AUDIENCE = ["casual", "family", "expert", "group", "student"];
     const audienceType = VALID_AUDIENCE.includes(rawPrefs.audienceType as string) ? rawPrefs.audienceType! : "casual";
@@ -661,6 +666,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           unresolvedThread: planData.unresolvedThread,
         };
         
+        // Commit rate limit ticket only on success — failed attempts don't count
+        commitRateLimitTicket(rateLimitTicket);
         return NextResponse.json({
           success: true,
           visitPlan,
@@ -1931,6 +1938,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       },
     };
 
+    // Commit rate limit ticket only on success — failed attempts don't count
+    commitRateLimitTicket(rateLimitTicket);
     return NextResponse.json({
       success: true,
       visitPlan,

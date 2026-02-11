@@ -71,21 +71,19 @@ export function ShareableCard({ summary, onClose }: ShareableCardProps) {
     }
   };
 
+  const isCouple = summary.socialMode === "date";
+
   const handleNativeShare = async () => {
     if (navigator.share) {
       try {
-        await navigator.share({
-          title: language === "es"
-            ? `Mi personalidad de museo: ${summary.personality.type}`
-            : `My Museum Personality: ${summary.personality.type}`,
-          text: shareText,
-        });
+        const title = isCouple
+          ? language === "he" ? `גילינו ביחד את ${summary.museumName}` : language === "es" ? `Exploramos juntos ${summary.museumName}` : `We explored ${summary.museumName}`
+          : language === "he" ? `אישיות המוזיאון שלי: ${summary.personality.type}` : language === "es" ? `Mi personalidad de museo: ${summary.personality.type}` : `My Museum Personality: ${summary.personality.type}`;
+        await navigator.share({ title, text: shareText });
       } catch (err) {
-        // User cancelled or error
         console.log("Share cancelled or failed:", err);
       }
     } else {
-      // Fallback to copy
       handleCopy();
     }
   };
@@ -103,7 +101,9 @@ export function ShareableCard({ summary, onClose }: ShareableCardProps) {
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-[var(--terracotta)]" />
             <h2 className="font-serif text-xl text-foreground">
-              {language === "es" ? "Tu Resumen de Visita" : "Your Visit Summary"}
+              {isCouple
+                ? language === "he" ? "סיכום הביקור שלנו" : language === "es" ? "Nuestro Resumen de Visita" : "Our Visit Summary"
+                : language === "he" ? "סיכום הביקור שלך" : language === "es" ? "Tu Resumen de Visita" : "Your Visit Summary"}
             </h2>
           </div>
           {onClose && (
@@ -125,7 +125,9 @@ export function ShareableCard({ summary, onClose }: ShareableCardProps) {
                 {summary.museumName}
               </h3>
               <p className="text-sm text-muted-foreground">
-                {language === "es" ? "Visita completada" : "Visit completed"}
+                {isCouple
+                  ? language === "he" ? "סיימנו ביחד" : language === "es" ? "Visita completada juntos" : "Explored together"
+                  : language === "he" ? "ביקור הושלם" : language === "es" ? "Visita completada" : "Visit completed"}
               </p>
             </div>
 
@@ -143,7 +145,9 @@ export function ShareableCard({ summary, onClose }: ShareableCardProps) {
             {/* Memorable Facts */}
             <div className="space-y-3 mb-6">
               <h5 className="font-semibold text-foreground text-sm mb-3">
-                {language === "es" ? "✨ 3 cosas que aprendí:" : "✨ 3 things I learned:"}
+                {isCouple
+                  ? language === "he" ? "✨ 3 דברים שגילינו:" : language === "es" ? "✨ 3 cosas que descubrimos:" : "✨ 3 things we discovered:"
+                  : language === "he" ? "✨ 3 דברים שלמדתי:" : language === "es" ? "✨ 3 cosas que aprendí:" : "✨ 3 things I learned:"}
               </h5>
               {summary.memorableFacts.map((fact, i) => (
                 <div key={i} className="flex items-start gap-2">
@@ -154,6 +158,16 @@ export function ShareableCard({ summary, onClose }: ShareableCardProps) {
                 </div>
               ))}
             </div>
+
+            {/* Couple's favorite stop */}
+            {isCouple && summary.favoriteStopTitle && (
+              <div className="mb-4 px-3 py-2 bg-[var(--terracotta)]/5 rounded-lg text-center">
+                <p className="text-xs text-muted-foreground mb-0.5">
+                  {language === "he" ? "❤️ התחנה האהובה עלינו" : language === "es" ? "❤️ Nuestra parada favorita" : "❤️ Our favorite stop"}
+                </p>
+                <p className="text-sm font-medium text-foreground">{summary.favoriteStopTitle}</p>
+              </div>
+            )}
 
             {/* Visit Stats */}
             <div className="pt-4 border-t border-border/50 flex justify-center gap-6 text-xs text-muted-foreground">

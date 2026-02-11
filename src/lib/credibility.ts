@@ -238,6 +238,58 @@ export function getAuthoritativePhrase(
   return availablePhrases[Math.floor(Math.random() * availablePhrases.length)];
 }
 
+// =============================================================================
+// NO-IMPLIED-AUTHORITY AUDIT
+// =============================================================================
+// Patterns that MUST NEVER appear in narration or Q&A responses.
+// These phrases imply museum endorsement or impersonate staff.
+// Used by the quality gate and by runtime Q&A validation.
+// =============================================================================
+
+/** Phrases that imply institutional endorsement — HARD FAIL if found */
+export const FORBIDDEN_AUTHORITY_PATTERNS: Array<{ pattern: RegExp; reason: string; suggestion: string }> = [
+  { pattern: /\bcurators? believe/gi, reason: "Impersonates curator opinion", suggestion: "Art historians suggest" },
+  { pattern: /\bcurators? think/gi, reason: "Impersonates curator opinion", suggestion: "Scholars think" },
+  { pattern: /\bcurators? say/gi, reason: "Impersonates curator speech", suggestion: "Published records state" },
+  { pattern: /\bthe museum says/gi, reason: "Speaks for the museum", suggestion: "According to published records," },
+  { pattern: /\bthe museum believes/gi, reason: "Impersonates institutional opinion", suggestion: "Scholarship suggests" },
+  { pattern: /\bmuseum experts/gi, reason: "Claims to represent experts", suggestion: "Scholars" },
+  { pattern: /\bour curators/gi, reason: "Implies affiliation with museum staff", suggestion: "The museum's curators" },
+  { pattern: /\bwe at the museum/gi, reason: "Implies being part of the museum", suggestion: "The museum" },
+  { pattern: /\bour collection/gi, reason: "Implies ownership (we don't own it)", suggestion: "The museum's collection" },
+  { pattern: /\bas a museum guide/gi, reason: "Impersonates human guide role", suggestion: "As an AI-assisted guide" },
+  { pattern: /\bI am your guide/gi, reason: "Ambiguous — could imply human", suggestion: "I'm your AI-assisted guide" },
+  { pattern: /\bthe director told me/gi, reason: "Fabricated authority", suggestion: "Published sources indicate" },
+];
+
+/**
+ * Audit text for forbidden authority patterns.
+ * Returns violations found; empty array = clean.
+ */
+export function auditForImpliedAuthority(text: string): Array<{ match: string; reason: string; suggestion: string }> {
+  const violations: Array<{ match: string; reason: string; suggestion: string }> = [];
+  for (const rule of FORBIDDEN_AUTHORITY_PATTERNS) {
+    const matches = text.match(rule.pattern);
+    if (matches) {
+      for (const m of matches) {
+        violations.push({ match: m, reason: rule.reason, suggestion: rule.suggestion });
+      }
+    }
+  }
+  return violations;
+}
+
+/**
+ * Strip forbidden authority patterns from text, replacing with safe alternatives.
+ */
+export function stripImpliedAuthority(text: string): string {
+  let cleaned = text;
+  for (const rule of FORBIDDEN_AUTHORITY_PATTERNS) {
+    cleaned = cleaned.replace(rule.pattern, rule.suggestion);
+  }
+  return cleaned;
+}
+
 /**
  * Check if we should add an authoritative phrase (probabilistic)
  */

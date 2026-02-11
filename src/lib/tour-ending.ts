@@ -186,9 +186,11 @@ function generateThanks(
       ? " ¡Fue genial explorar contigo!"
       : " It was great exploring with you!";
   } else if (socialMode === "date") {
-    base += language === "es"
-      ? " Espero que hayan disfrutado descubriendo esto juntos."
-      : " I hope you enjoyed discovering this together.";
+    base += language === "he"
+      ? " מקווה שנהניתם לגלות את זה ביחד."
+      : language === "es"
+        ? " Espero que hayan disfrutado descubriendo esto juntos."
+        : " I hope you both enjoyed discovering this together.";
   } else if (socialMode === "friends") {
     base += language === "es"
       ? " Fue divertido ver cómo discutían y compartían sus pensamientos."
@@ -278,9 +280,11 @@ function generateSuggestions(
     );
   } else if (socialMode === "date") {
     suggestions.push(
-      language === "es"
-        ? "Hay un restaurante cerca con una vista hermosa—perfecto para continuar la conversación."
-        : "There's a restaurant nearby with a beautiful view—perfect for continuing the conversation."
+      language === "he"
+        ? "אם יש לכם עוד זמן, חפשו את בית הקפה ליד הכניסה — מקום טוב להמשיך לדבר על מה שראיתם."
+        : language === "es"
+          ? "Si les queda tiempo, busquen la cafetería cerca de la entrada — buen lugar para hablar de lo que vieron."
+          : "If you have a moment, there's a café near the entrance — a nice spot to talk about what you just saw."
     );
   }
 
@@ -320,9 +324,11 @@ function generateClosing(language: Language, socialMode: SocialMode): string {
       ? "¡Fue genial explorar contigo! ¡Hasta la próxima!"
       : "It was great exploring with you! Until next time!";
   } else if (socialMode === "date") {
-    base = language === "es"
-      ? "Que disfruten el resto del día juntos."
-      : "Enjoy the rest of your day together.";
+    base = language === "he"
+      ? "תהנו משאר היום ביחד."
+      : language === "es"
+        ? "Que disfruten el resto del día juntos."
+        : "Enjoy the rest of your day together.";
   } else if (socialMode === "friends") {
     base = language === "es"
       ? "Que sigan explorando juntos."

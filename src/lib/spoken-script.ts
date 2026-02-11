@@ -19,6 +19,7 @@ import {
   generateFunFacts,
   shortenForKids,
   adjustToneForSocialMode,
+  adjustPOVForCouple,
 } from "./social-context";
 import {
   createMicroLearningChunk,
@@ -34,7 +35,14 @@ import {
 import {
   generateCredibilityIntro,
   formatCredibilityIntro,
+  stripImpliedAuthority,
 } from "./credibility";
+import {
+  SPECIAL_EXHIBIT_CAVEATS,
+  OBSERVATION_FIRST_INTROS,
+  getProvenancePolicy,
+  AVAILABILITY_COPY,
+} from "./institutional-config";
 import {
   generateRichTourContent,
   validateObjectAnchoring,
@@ -1586,7 +1594,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   }
   
   // 2. LOOK AT SPOKEN - Directing attention spatially
-  const lookAtSpoken = `${randomFrom(lookAtPhrases)} ${cleanTitle}${attribution ? `, ${attribution}` : ""}.`;
+  let lookAtSpoken = `${randomFrom(lookAtPhrases)} ${cleanTitle}${attribution ? `, ${attribution}` : ""}.`;
   
   // 3. CONTEXT SPOKEN - Generate rich, engaging tour guide content
   // Use the rich content generator for substantial, interesting narration
@@ -1743,12 +1751,25 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   }
   
   if (socialMode === "date") {
-    // Add conversation starters for date mode
-    const starters = generateDateConversationStarters(cleanTitle, cleanDesc, language);
-    if (starters.length > 0 && Math.random() < 0.25) {
-      // 25% chance to add a conversation starter
-      const starter = starters[Math.floor(Math.random() * starters.length)];
-      contextSpoken = `${contextSpoken} ${starter}`;
+    // Apply couple POV: "you" → "you two" naturally
+    arrivalSpoken = adjustPOVForCouple(arrivalSpoken, language);
+    lookAtSpoken = adjustPOVForCouple(lookAtSpoken, language);
+    contextSpoken = adjustPOVForCouple(contextSpoken, language);
+
+    // Inject a conversation starter every 2-3 stops (not during walking or first stop)
+    // Algorithm: inject on stops where (stopIndex % 3 === 1) or (stopIndex % 3 === 2 && random < 0.4)
+    // This avoids stop 0 (first impression) and ensures at least 1 gap between prompts.
+    const shouldInjectStarter =
+      !isFirstStop &&
+      (stopIndex % 3 === 1 || (stopIndex % 3 === 2 && Math.random() < 0.4));
+
+    if (shouldInjectStarter) {
+      const starters = generateDateConversationStarters(cleanTitle, cleanDesc, language);
+      if (starters.length > 0) {
+        const starter = starters[Math.floor(Math.random() * starters.length)];
+        // Append after context narration — a natural pause point
+        contextSpoken = `${contextSpoken} ${starter}`;
+      }
     }
   }
   
@@ -1925,7 +1946,11 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   }
   
   // Legacy fields for backward compatibility
-  const shortSpoken = `${arrivalSpoken} ${lookAtSpoken}`;
+  // FIXED: shortSpoken used to be just arrival + lookAt (~20 words).
+  // It now includes the full contextSpoken so the client receives the
+  // complete narration through narrative.spokenNarration, which
+  // previously appeared cut-off.
+  const shortSpoken = [arrivalSpoken, lookAtSpoken, contextSpoken].filter(Boolean).join(" ");
   const walkingSpoken = transitionSpoken;
   
   // Generate deeper content
@@ -2035,6 +2060,14 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   let finalTransition = replaceSystemPhrases(transitionSpoken, language);
   let finalWalking = replaceSystemPhrases(walkingSpoken, language);
   let finalDeeper = deeperSpoken ? replaceSystemPhrases(deeperSpoken, language) : undefined;
+
+  // INSTITUTIONAL AUTHORITY GUARD
+  // Strip any phrases that imply museum endorsement or impersonate staff.
+  // This runs on ALL content before it reaches the visitor's ears.
+  finalArrival = stripImpliedAuthority(finalArrival);
+  finalLookAt = stripImpliedAuthority(finalLookAt);
+  finalContext = stripImpliedAuthority(finalContext);
+  if (finalDeeper) finalDeeper = stripImpliedAuthority(finalDeeper);
   
   // Add appreciation at certain stops (roughly every 3-4 stops)
   if (shouldAddAppreciation(stopIndex, totalStops) || data.isHighlight) {

@@ -32,6 +32,8 @@ export interface TourCompletion {
   durationMin: number;
   /** ISO timestamp */
   completedAt: string;
+  /** Tour language code (e.g., "en", "es", "he") */
+  language?: string;
 }
 
 interface TourSuccessData {

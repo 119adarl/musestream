@@ -50,6 +50,13 @@ export type ErrorCode =
   | "NETWORK_TIMEOUT"
   | "NETWORK_API_ERROR"
   
+  // Rate limiting
+  | "RATE_LIMIT_TOUR"
+  | "RATE_LIMIT_TTS"
+  | "RATE_LIMIT_QA"
+  | "RATE_LIMIT_SCAN"
+  | "RATE_LIMIT_GENERAL"
+  
   // General
   | "UNKNOWN_ERROR"
   | "VALIDATION_ERROR"

@@ -17,6 +17,11 @@ import {
 } from "@/lib/emotional-awareness";
 import type { GuideCharacterType } from "@/lib/tts/types";
 
+// =============================================================================
+// RESILIENT FETCH HELPER — shared module
+// =============================================================================
+import { safeFetchJSON, type SafeFetchError } from "@/lib/client-fetch";
+
 /**
  * =============================================================================
  * TTS PROVIDER POLICY
@@ -133,6 +138,8 @@ interface UseTourReturn {
   isInterrupted: boolean;
   /** TTS provider info for dev mode banner */
   ttsProviderInfo: TTSProviderInfo | null;
+  /** Rate limit info for UI display */
+  rateLimitInfo: { isRateLimited: boolean; retryAfterSec: number; message: string; context: string };
   generateTour: (museumId: string, preferences?: { duration?: number; vibe?: string }) => Promise<string | null>;
   loadPlan: (plan: VisitPlan, stopIndex?: number) => void;
   nextStop: () => void;
@@ -173,6 +180,11 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   
   // TTS provider info for dev banner
   const [ttsProviderInfo, setTtsProviderInfo] = useState<TTSProviderInfo | null>(null);
+  
+  // Rate limit info — exposed to UI for warm messages + countdown
+  const [rateLimitInfo, setRateLimitInfo] = useState<{ isRateLimited: boolean; retryAfterSec: number; message: string; context: string }>({
+    isRateLimited: false, retryAfterSec: 0, message: "", context: "general",
+  });
 
   // Track replays per stop — a replay signals confusion. A human guide
   // would rephrase; an audio guide replays the same track.
@@ -256,14 +268,24 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
 
         const audio = audioPlayerRef.current;
         
-        // Create blob URL from base64
+        // Decode base64 → Uint8Array → Blob
         const byteCharacters = atob(audioBase64);
-        const byteNumbers = new Array(byteCharacters.length);
+        const byteNumbers = new Uint8Array(byteCharacters.length);
         for (let i = 0; i < byteCharacters.length; i++) {
           byteNumbers[i] = byteCharacters.charCodeAt(i);
         }
-        const byteArray = new Uint8Array(byteNumbers);
-        const blob = new Blob([byteArray], { type: `audio/${format}` });
+
+        // Map format names to correct MIME types.
+        // "mp3" → "audio/mpeg" (the IANA-registered type).
+        // "audio/mp3" is non-standard and some browsers (Safari) reject it.
+        const mimeMap: Record<string, string> = {
+          mp3: "audio/mpeg",
+          wav: "audio/wav",
+          ogg: "audio/ogg",
+          pcm: "audio/wav",
+        };
+        const mimeType = mimeMap[format] || `audio/${format}`;
+        const blob = new Blob([byteNumbers], { type: mimeType });
         const audioUrl = URL.createObjectURL(blob);
 
         // Clean up previous URL
@@ -271,19 +293,43 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
           URL.revokeObjectURL(audio.src);
         }
 
-        audio.src = audioUrl;
-        
+        // Wire up event handlers BEFORE setting src to avoid race conditions
         audio.onended = () => {
           URL.revokeObjectURL(audioUrl);
           resolve();
         };
 
-        audio.onerror = (e) => {
+        audio.onerror = () => {
           URL.revokeObjectURL(audioUrl);
-          reject(new Error("Audio playback failed"));
+          reject(new Error(`Audio playback failed (format: ${format}, mime: ${mimeType})`));
         };
 
-        audio.play().catch(reject);
+        audio.src = audioUrl;
+        audio.load(); // Explicitly start loading the new source
+
+        // Wait for enough data before playing
+        const attemptPlay = () => {
+          audio.play().catch((playErr) => {
+            // NotAllowedError means user hasn't interacted yet — not a decode failure
+            if (playErr.name === "NotAllowedError") {
+              console.warn("[Audio] Autoplay blocked — waiting for user gesture");
+              // Resolve so the tour can continue in text-only mode
+              resolve();
+            } else {
+              reject(playErr);
+            }
+          });
+        };
+
+        // If already ready, play immediately; otherwise wait
+        if (audio.readyState >= 2) {
+          attemptPlay();
+        } else {
+          audio.oncanplay = () => {
+            audio.oncanplay = null;
+            attemptPlay();
+          };
+        }
       } catch (error) {
         reject(error);
       }
@@ -467,7 +513,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     setState("speaking");
 
     try {
-      const response = await fetch("/api/voice/tts", {
+      const { data } = await safeFetchJSON<ExtendedTTSResponse>("/api/voice/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -481,8 +527,6 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
           guideCharacter: guideCharacter || undefined,
         }),
       });
-
-      const data: ExtendedTTSResponse = await response.json();
 
       if (!data.success) {
         throw new Error(data.error || "TTS failed");
@@ -536,6 +580,12 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       );
       setState("ready");
     } catch (err) {
+      const sfErr = err as SafeFetchError;
+      if (sfErr.status === 429 && sfErr.retryAfterSec) {
+        setRateLimitInfo({ isRateLimited: true, retryAfterSec: sfErr.retryAfterSec, message: sfErr.message, context: "tts" });
+        // Auto-clear rate limit after the retry window
+        setTimeout(() => setRateLimitInfo({ isRateLimited: false, retryAfterSec: 0, message: "", context: "general" }), sfErr.retryAfterSec * 1000);
+      }
       console.warn("[Tour] TTS request failed — text-only mode:", err instanceof Error ? err.message : err);
       setState("ready");
     }
@@ -574,7 +624,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         || "";
 
       // Get answer from Q&A API
-      const response = await fetch("/api/qa", {
+      const { data } = await safeFetchJSON<{ success: boolean; answer?: string; error?: string }>("/api/qa", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -592,8 +642,6 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         }),
       });
 
-      const data = await response.json();
-
       if (!data.success || !data.answer) {
         throw new Error(data.error || "Failed to get answer");
       }
@@ -609,11 +657,19 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       // Speak the answer
       await speakText(data.answer);
     } catch (err) {
-      console.error("Q&A error:", err);
-      const errorMsg = language === "es"
-        ? "Lo siento, no pude procesar tu pregunta. ¿Puedes repetirla?"
-        : "Sorry, I couldn't process your question. Can you repeat it?";
-      await speakText(errorMsg);
+      const sfErr = err as SafeFetchError;
+      if (sfErr.status === 429 && sfErr.retryAfterSec) {
+        setRateLimitInfo({ isRateLimited: true, retryAfterSec: sfErr.retryAfterSec, message: sfErr.message, context: "qa" });
+        setTimeout(() => setRateLimitInfo({ isRateLimited: false, retryAfterSec: 0, message: "", context: "general" }), sfErr.retryAfterSec * 1000);
+        // Show rate limit message as spoken feedback
+        await speakText(sfErr.message);
+      } else {
+        console.error("Q&A error:", err);
+        const errorMsg = language === "es"
+          ? "Lo siento, no pude procesar tu pregunta. ¿Puedes repetirla?"
+          : "Sorry, I couldn't process your question. Can you repeat it?";
+        await speakText(errorMsg);
+      }
     }
   }, [visitPlan, currentStop, conversationHistory, language, currentChunkIndex, speakText]);
 
@@ -808,7 +864,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         : "reflection";
 
       // Call TTS API — request premium neural audio (ElevenLabs)
-      const response = await fetch("/api/voice/tts", {
+      const { data } = await safeFetchJSON<ExtendedTTSResponse>("/api/voice/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -823,8 +879,6 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
           narrativePhase,
         }),
       });
-
-      const data: ExtendedTTSResponse = await response.json();
 
       if (!data.success) {
         throw new Error(data.error || "TTS failed");
@@ -905,6 +959,11 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       // FREE-ACCESS GUARANTEE: TTS failure never blocks the tour.
       // The visitor still has full access to text transcripts, navigation,
       // and all interactive prompts. Audio is an enhancement, not a gate.
+      const sfErr = err as SafeFetchError;
+      if (sfErr.status === 429 && sfErr.retryAfterSec) {
+        setRateLimitInfo({ isRateLimited: true, retryAfterSec: sfErr.retryAfterSec, message: sfErr.message, context: "tts" });
+        setTimeout(() => setRateLimitInfo({ isRateLimited: false, retryAfterSec: 0, message: "", context: "general" }), sfErr.retryAfterSec * 1000);
+      }
       console.error("[Tour] TTS error (tour remains accessible via text):", err);
       setState("ready");
     }
@@ -962,7 +1021,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     try {
       const visitorId = getVisitorId();
       
-      const response = await fetch("/api/tour/generate", {
+      const { data } = await safeFetchJSON<GenerateTourResponse>("/api/tour/generate", {
         method: "POST",
         headers: { 
           "Content-Type": "application/json",
@@ -970,8 +1029,6 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         },
         body: JSON.stringify({ museumId, preferences }),
       });
-
-      const data: GenerateTourResponse = await response.json();
 
       if (!data.success || !data.visitPlan) {
         // Extract structured pipeline failure if the server returned one
@@ -1003,6 +1060,11 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       
       return data.sessionId || null;
     } catch (err) {
+      const sfErr = err as SafeFetchError;
+      if (sfErr.status === 429 && sfErr.retryAfterSec) {
+        setRateLimitInfo({ isRateLimited: true, retryAfterSec: sfErr.retryAfterSec, message: sfErr.message, context: "tour-gen" });
+        setTimeout(() => setRateLimitInfo({ isRateLimited: false, retryAfterSec: 0, message: "", context: "general" }), sfErr.retryAfterSec * 1000);
+      }
       const message = err instanceof Error
         ? err.message
         : "An unexpected error occurred during tour generation.";
@@ -1160,6 +1222,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     isInterrupted,
     /** TTS provider info for dev banner */
     ttsProviderInfo,
+    /** Rate limit info for UI */
+    rateLimitInfo,
     generateTour,
     loadPlan,
     nextStop,

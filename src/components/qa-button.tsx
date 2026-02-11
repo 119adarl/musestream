@@ -20,7 +20,31 @@ interface QAButtonProps {
   className?: string;
   /** Last QA answer text — displayed in text-only mode */
   lastAnswer?: string;
+  /** Kids mode — bigger input, preset quick questions, tolerant voice */
+  isKidsMode?: boolean;
 }
+
+// Quick-fire preset questions for kids — big tappable buttons
+const KID_PRESETS: Record<string, Array<{ emoji: string; q: string }>> = {
+  en: [
+    { emoji: "🎨", q: "Who made this?" },
+    { emoji: "⏳", q: "How old is it?" },
+    { emoji: "🤔", q: "Why is it here?" },
+    { emoji: "✨", q: "What\u2019s the coolest thing about this?" },
+  ],
+  es: [
+    { emoji: "🎨", q: "\u00bfQui\u00e9n hizo esto?" },
+    { emoji: "⏳", q: "\u00bfQu\u00e9 tan viejo es?" },
+    { emoji: "🤔", q: "\u00bfPor qu\u00e9 est\u00e1 aqu\u00ed?" },
+    { emoji: "✨", q: "\u00bfQu\u00e9 es lo m\u00e1s genial?" },
+  ],
+  he: [
+    { emoji: "🎨", q: "\u05de\u05d9 \u05e2\u05e9\u05d4 \u05d0\u05ea \u05d6\u05d4?" },
+    { emoji: "⏳", q: "\u05db\u05de\u05d4 \u05d6\u05d4 \u05d9\u05e9\u05df?" },
+    { emoji: "🤔", q: "\u05dc\u05de\u05d4 \u05d6\u05d4 \u05e4\u05d4?" },
+    { emoji: "✨", q: "\u05de\u05d4 \u05d4\u05d3\u05d1\u05e8 \u05d4\u05db\u05d9 \u05de\u05d2\u05e0\u05d9\u05d1?" },
+  ],
+};
 
 /**
  * Q&A button with voice AND text input for interrupting the guide.
@@ -34,8 +58,9 @@ export function QAButton({
   variant = "default",
   className = "",
   lastAnswer,
+  isKidsMode = false,
 }: QAButtonProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const {
     state: voiceState,
     isAvailable: voiceAvailable,
@@ -52,19 +77,34 @@ export function QAButton({
   const [showAnswer, setShowAnswer] = useState(false);
   const textInputRef = useRef<HTMLInputElement>(null);
 
-  // Auto-submit when we get a final voice transcript
+  // Auto-submit when we get a final voice transcript.
+  // Detects questions in EN / ES / HE including short ones ("Artist?").
   useEffect(() => {
-    if (transcript && voiceState === "idle" && transcript.trim().length > 3) {
+    if (transcript && voiceState === "idle" && transcript.trim().length > 1) {
       const trimmed = transcript.trim();
-      if (trimmed.endsWith("?") || 
-          trimmed.toLowerCase().includes("what") ||
-          trimmed.toLowerCase().includes("who") ||
-          trimmed.toLowerCase().includes("when") ||
-          trimmed.toLowerCase().includes("why") ||
-          trimmed.toLowerCase().includes("how") ||
-          trimmed.toLowerCase().includes("tell me") ||
-          trimmed.toLowerCase().includes("explain") ||
-          trimmed.length > 10) {
+      const lower = trimmed.toLowerCase();
+
+      // Universal: ends with "?" (covers all languages)
+      const endsWithQ = trimmed.endsWith("?") || trimmed.endsWith("\u061f"); // Arabic ? too
+
+      // EN interrogative markers
+      const enQuestion = /\b(what|who|when|where|why|how|which|is it|tell me|explain|can you|could you)\b/i.test(lower);
+
+      // ES interrogative markers (¿…? or keyword)
+      const esQuestion = trimmed.startsWith("\u00bf") ||
+        /\b(qué|quién|cuándo|dónde|por qué|cómo|cuál|dime|explica|es esto)\b/i.test(lower);
+
+      // HE interrogative markers (מה, מי, מתי, איפה, למה, איך, האם)
+      const heQuestion = /\b(מה|מי|מתי|איפה|למה|איך|האם|ספר לי|תסביר)\b/.test(trimmed);
+
+      // Short utterance (≤ 4 words) — if it ends with "?" treat as question
+      const wordCount = trimmed.split(/\s+/).length;
+      const shortUtterance = wordCount <= 4 && endsWithQ;
+
+      // Long utterances (> 8 words) — probably always a question / request
+      const longUtterance = wordCount > 8;
+
+      if (endsWithQ || enQuestion || esQuestion || heQuestion || shortUtterance || longUtterance) {
         handleSubmit(trimmed);
       }
     }
@@ -231,7 +271,7 @@ export function QAButton({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 10 }}
             className="absolute bottom-full right-0 mb-2 bg-card border border-border rounded-xl shadow-lg z-50"
-            style={{ width: "min(280px, calc(100vw - 3rem))" }}
+            style={{ width: isKidsMode ? "min(340px, calc(100vw - 2rem))" : "min(280px, calc(100vw - 3rem))" }}
           >
             <form onSubmit={handleTextSubmit} className="flex items-center gap-2 p-2">
               <input
@@ -251,6 +291,22 @@ export function QAButton({
                 <Send className="w-4 h-4" />
               </button>
             </form>
+            {/* Kids preset quick questions */}
+            {isKidsMode && (
+              <div className="px-2 pb-2 grid grid-cols-2 gap-1.5">
+                {(KID_PRESETS[language] ?? KID_PRESETS.en).map((preset, i) => (
+                  <button
+                    key={i}
+                    onClick={() => handleSubmit(preset.q)}
+                    disabled={isProcessing}
+                    className="py-2.5 px-2 text-xs font-medium rounded-lg bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-950/30 transition-colors flex items-center gap-1.5 disabled:opacity-30"
+                  >
+                    <span className="text-base">{preset.emoji}</span>
+                    {preset.q}
+                  </button>
+                ))}
+              </div>
+            )}
             {voiceAvailable && (
               <div className="px-3 pb-2">
                 <button
