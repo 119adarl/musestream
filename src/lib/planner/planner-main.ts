@@ -542,6 +542,239 @@ import type {
   TemplateWeights,
 } from "./evolutionary-self-improvement";
 
+import {
+  buildAmbiguityScaffold,
+  generateNaiveResponse,
+  analyzeAmbiguityScaffolds,
+  simulateAmbiguityCycle,
+  runAmbiguityTests,
+  ambiguityConfigForCycle,
+  getAmbiguousExhibits,
+} from "./productive-ambiguity-engine";
+import type {
+  AmbiguityType, ConfidenceBand, AmbiguousExhibit,
+  GroundedInterpretation, ObservationInvitation, AmbiguityScaffold,
+  DefinitiveClaimViolation, NaiveAmbiguityResponse,
+  AmbiguityAnalysis, AmbiguityTest,
+} from "./productive-ambiguity-engine";
+
+import {
+  generateEngagementElements,
+  generateNaiveElements,
+  detectArcDisruptions,
+  analyzeEngagement,
+  simulateEngagementCycle,
+  runEngagementTests,
+  engagementConfigForCycle,
+  getTourStops,
+} from "./cognitive-engagement-loop";
+import type {
+  NarrativePhaseS28, EngagementElementType, TourStop,
+  EngagementElement, EngagementMemoryEntry, ArcDisruptionViolation,
+  TimingProfile, EngagementAnalysis, EngagementTest,
+} from "./cognitive-engagement-loop";
+
+import {
+  generateModalityEnvelopes,
+  generateNaiveEnvelopes,
+  detectTextOnlyAssumptions,
+  validateRecognitionEvent,
+  analyzeMultiModal,
+  simulateMultiModalCycle,
+  runMultiModalTests,
+  multiModalConfigForCycle,
+} from "./multi-modal-readiness";
+import type {
+  OutputModality, InputModality, ContentType,
+  ModalityEnvelope, ContentPayload, BoundingBox,
+  VisualRecognitionEvent, RecognitionEventType,
+  ARDirectionalDescriptor, CardinalDirection, RelativeDirection, ElevationChange,
+  TextOnlyViolation, MultiModalAnalysis, MultiModalTest,
+} from "./multi-modal-readiness";
+
+import {
+  negotiateObjection,
+  simulateNegotiationCycle,
+  runNegotiationTests,
+  analyzeNegotiations,
+  negotiationConfigForCycle,
+  getExhibits,
+} from "./institutional-negotiation-simulator";
+import type {
+  ObjectionType, DeliveryMode, SafetyInvariantId,
+  PartnerObjection, ModeAdjustment, SafetyInvariantCheck,
+  ConsumerIndependenceCheck, NegotiationResult,
+  SafetyWeakeningViolation, NegotiationAnalysis, NegotiationTest,
+} from "./institutional-negotiation-simulator";
+
+import {
+  profileText,
+  compareAgainstCompetitor,
+  analyzeCompetitive,
+  simulateCompetitiveCycle,
+  runCompetitiveTests,
+  competitiveConfigForCycle,
+} from "./competitive-differentiation-stress";
+import type {
+  CompetitorId, QualityDimension, DimensionScore,
+  CompetitiveProfile, DimensionSimilarity, CompetitorComparison,
+  SimilarityViolation, CompetitiveAnalysis, CompetitiveTest,
+} from "./competitive-differentiation-stress";
+
+import {
+  createLearningProfile,
+  processConceptCarryover,
+  buildCrossCulturalAnalogy,
+  practiceSkills,
+  simulateTour,
+  simulateNaiveTour,
+  analyzeTransferResults,
+  simulateTransferCycle,
+  runTransferTests,
+  transferConfigForCycle,
+} from "./learning-transfer-engine";
+import type {
+  TransferMuseumId, ConceptCategory, LiteracySkill,
+  TransferableConcept, LearningProfile, SkillLevel,
+  SharedMetadataField, CrossCulturalAnalogy, AnalogizedExhibit,
+  CarryoverEvent, SkillPracticeEvent, TourTransferResult,
+  UngroundedAnalogyViolation, TransferAnalysis, TransferTest,
+} from "./learning-transfer-engine";
+
+import {
+  analyzeScenarioNarration,
+  simulateEthicalCycle,
+  runEthicalTests,
+  ethicalConfigForCycle,
+  getEthicalScenarios,
+} from "./ethical-scenario-simulator";
+import type {
+  EthicalScenarioType, NamedPerspective, UncertaintyLevel,
+  UncertaintyMarker, ToneIssue, EthicalScenario, ScenarioNarration,
+  EthicalAnalysis, EthicalTest,
+} from "./ethical-scenario-simulator";
+
+import {
+  scoreTour,
+  generateAuditFlags,
+  calibrateWeights,
+  computeHealthComposite,
+  simulateGovernanceCycle,
+  simulateNaiveGovernance,
+  analyzeGovernance,
+  runGovernanceTests,
+  governanceConfigForCycle,
+} from "./autonomous-governance-engine";
+import type {
+  FrozenInvariantId, FrozenThreshold, InvariantBreachAttempt,
+  QualitySignal, SignalScore, TourMetaQuality,
+  AuditSeverity, AuditFlag,
+  NarrativeWeights, WeightAdjustment,
+  HealthDimension, HealthComposite,
+  GovernanceResult, GovernanceAnalysis, GovernanceTest,
+} from "./autonomous-governance-engine";
+import {
+  simulateCognitiveTour,
+  simulateNaiveTour,
+  analyzeCognitiveTours,
+  simulateCognitiveCycle,
+  runCognitiveTests,
+  cognitiveConfigForCycle,
+} from "./visitor-cognitive-modeling-engine";
+import type {
+  VisitorType, CognitiveProfileVector, StopAdaptation,
+  AbruptShiftViolation, IntegrationParams,
+  CognitiveTourResult, CognitiveAnalysis, CognitiveTest,
+} from "./visitor-cognitive-modeling-engine";
+import {
+  simulateSequenceTour,
+  simulateNaiveSequenceTour,
+  analyzeContinuity,
+  simulateContinuityCycle,
+  runContinuityTests,
+  continuityConfigForCycle,
+} from "./cross-museum-continuity-engine";
+import type {
+  MuseumSequence, ThematicCallback, IntellectualArc,
+  ConceptEvolution, JourneyThread, UngroundedLinkageViolation,
+  SequenceTourResult, ContinuityAnalysis, ContinuityTest,
+} from "./cross-museum-continuity-engine";
+import {
+  simulateEmergenceTour,
+  simulateNaiveEmergenceTour,
+  analyzeEmergence,
+  simulateEmergenceCycle,
+  runEmergenceTests,
+  emergenceConfigForCycle,
+} from "./narrative-emergence-engine";
+import type {
+  NarrativeExhibit, RhetoricalDevice, GroundedMetaphor,
+  EmergentNarration, TemplateEntropyScore, StructuralNoveltyScore,
+  CompressionRichnessScore, ReflectionUniquenessScore,
+  NonGroundedFactViolation, EmergenceTourResult,
+  EmergenceAnalysis, EmergenceTest,
+} from "./narrative-emergence-engine";
+import {
+  simulateAudioSyncTour,
+  simulateNaiveAudioTour,
+  analyzeAudioSync,
+  simulateAudioSyncCycle,
+  runAudioSyncTests,
+  audioSyncConfigForCycle,
+  buildWpmModel,
+} from "./audio-time-sync-engine";
+import type {
+  TourShape, ListenerMode, WpmModel, PlannedAudioStop,
+  StopDurationAnalysis, SentenceAnalysis, BreathClusterAnalysis,
+  PauseAlignmentCheck, ClauseStackingCheck, ReflectionOverlapCheck,
+  AudioSyncTourResult, AudioSyncAnalysis, AudioSyncTest,
+} from "./audio-time-sync-engine";
+import {
+  simulateSpatialTour,
+  simulateNaiveSpatialTour,
+  analyzeSpatialCoherence,
+  simulateSpatialCycle,
+  runSpatialCoherenceTests,
+  spatialConfigForCycle,
+} from "./spatial-coherence-engine";
+import type {
+  FloorPlanAvailability, MuseumCategory, GalleryNode, SpatialMuseum,
+  SpatialStop, SequenceValidation, TeleportationViolation,
+  SpatialContradiction, FabricatedDirection, EnvironmentalCue,
+  AnticipatoryFrame, SpatialTourResult, SpatialAnalysis, SpatialCoherenceTest,
+} from "./spatial-coherence-engine";
+import {
+  generateModeTour,
+  simulatePreferenceFidelityCycle,
+  runPreferenceFidelityTests,
+  analyzePreferenceFidelity,
+  preferenceFidelityConfigForCycle,
+} from "./preference-fidelity-engine";
+import type {
+  PreferenceMode, ModeProfile, PreferenceStop, PreferenceModeTour,
+  StructuralDivergence, LinguisticDivergence, BehavioralDivergence,
+  ModeDivergence, ModeConstraintCheck, PreferenceFidelityAnalysis,
+  PreferenceFidelityTest,
+} from "./preference-fidelity-engine";
+import {
+  generateSmoothnessTour,
+  generateNaiveTour,
+  evaluateSmoothness,
+  enhanceTour,
+  detectHardFails,
+  analyzeSmoothness,
+  simulateSmoothnessCycle,
+  runSmoothnessTests,
+  smoothnessConfigForCycle,
+} from "./narrative-smoothness-engine";
+import type {
+  ToneRegister, NarrativePhaseS41, SmoothnessStop, SmoothnesssTour,
+  TonalShiftDetection, MechanicalRepetition, TransitionStiffness,
+  SignpostDetection, SemanticDensity, MeaningDrift,
+  SmoothnessEvaluation, SmoothnessEnhancement, SmoothnessHardFail,
+  SmoothnessAnalysis, SmoothnessTest,
+} from "./narrative-smoothness-engine";
+
 // =============================================================================
 
 /**
