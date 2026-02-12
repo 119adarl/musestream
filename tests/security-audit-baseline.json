@@ -1,0 +1,857 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-02-12T10:09:11.199Z",
+  "gitSha": "2860f17fa789ae17ecdb747d7d5be088eaa7bdfa",
+  "summary": {
+    "totalRoutes": 55,
+    "totalFindings": 8,
+    "bySeverity": {
+      "CRITICAL": 0,
+      "HIGH": 7,
+      "MEDIUM": 0,
+      "LOW": 1,
+      "INFO": 0
+    },
+    "byCategory": {
+      "RATE": 7,
+      "DEPTH": 1
+    },
+    "blocking": true
+  },
+  "routes": [
+    {
+      "urlPattern": "/api/admin/billing-webhooks",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "admin",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "admin",
+        "requires-admin"
+      ]
+    },
+    {
+      "urlPattern": "/api/admin/competitive-intel",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "admin",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "admin",
+        "requires-admin"
+      ]
+    },
+    {
+      "urlPattern": "/api/admin/dashboard",
+      "methods": [
+        "GET"
+      ],
+      "middlewareProtection": "admin",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "admin",
+        "requires-admin"
+      ]
+    },
+    {
+      "urlPattern": "/api/admin/dashboard/mutations",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "admin",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "admin",
+        "requires-admin"
+      ]
+    },
+    {
+      "urlPattern": "/api/admin/floor-plan-ocr",
+      "methods": [
+        "POST",
+        "PUT"
+      ],
+      "middlewareProtection": "admin",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "admin",
+        "requires-admin"
+      ]
+    },
+    {
+      "urlPattern": "/api/admin/jobs",
+      "methods": [
+        "GET"
+      ],
+      "middlewareProtection": "curator",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "admin",
+        "requires-curator"
+      ]
+    },
+    {
+      "urlPattern": "/api/admin/onboarding",
+      "methods": [
+        "GET",
+        "PUT"
+      ],
+      "middlewareProtection": "curator",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "admin",
+        "requires-curator"
+      ]
+    },
+    {
+      "urlPattern": "/api/admin/tts-analytics",
+      "methods": [
+        "GET"
+      ],
+      "middlewareProtection": "admin",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "admin",
+        "requires-admin"
+      ]
+    },
+    {
+      "urlPattern": "/api/auth/[...nextauth]",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "auth",
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/auth/account",
+      "methods": [
+        "GET",
+        "POST",
+        "DELETE"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "auth",
+        "public"
+      ]
+    },
+    {
+      "urlPattern": "/api/auth/refresh",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "auth",
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/auth/register",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "auth",
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/auth/reset-password",
+      "methods": [
+        "POST",
+        "PUT"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "auth",
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/auth/two-factor",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "auth",
+        "public"
+      ]
+    },
+    {
+      "urlPattern": "/api/auth/verify-email",
+      "methods": [
+        "GET"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "auth",
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/behavior",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": true,
+      "tags": [
+        "public",
+        "rate-limited",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/billing",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "billing"
+      ]
+    },
+    {
+      "urlPattern": "/api/cron/gdpr-cleanup",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "super_admin",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "cron",
+        "requires-super-admin"
+      ]
+    },
+    {
+      "urlPattern": "/api/cron/refresh-museums",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "super_admin",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "cron",
+        "requires-super-admin"
+      ]
+    },
+    {
+      "urlPattern": "/api/cron/tts-pregen",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "super_admin",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "cron",
+        "requires-super-admin"
+      ]
+    },
+    {
+      "urlPattern": "/api/group",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "group"
+      ]
+    },
+    {
+      "urlPattern": "/api/group/[roomId]",
+      "methods": [
+        "GET",
+        "PUT",
+        "DELETE"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "group"
+      ]
+    },
+    {
+      "urlPattern": "/api/group/[roomId]/ws",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "group"
+      ]
+    },
+    {
+      "urlPattern": "/api/group/join",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "group"
+      ]
+    },
+    {
+      "urlPattern": "/api/metrics",
+      "methods": [
+        "GET"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/moderation/report",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": true,
+      "tags": [
+        "moderation",
+        "public",
+        "rate-limited",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/moderation/review",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "moderation"
+      ]
+    },
+    {
+      "urlPattern": "/api/moderation/version",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "moderation"
+      ]
+    },
+    {
+      "urlPattern": "/api/museum/floorplan",
+      "methods": [
+        "GET",
+        "POST",
+        "DELETE",
+        "PATCH"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/museum/ingest",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": true,
+      "tags": [
+        "public",
+        "rate-limited",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/museum/nearby",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/museum/onboard",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/museum/qr-anchor",
+      "methods": [
+        "GET",
+        "POST",
+        "DELETE"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/museum/resolve",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/museum/route-to-stop",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/museum/sync",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/observability/realtime",
+      "methods": [
+        "GET"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": []
+    },
+    {
+      "urlPattern": "/api/ping",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": []
+    },
+    {
+      "urlPattern": "/api/preferences",
+      "methods": [
+        "GET",
+        "PUT",
+        "DELETE"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/qa",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": true,
+      "tags": [
+        "public",
+        "rate-limited",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/scan",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": false,
+      "hasRateLimit": true,
+      "tags": [
+        "rate-limited"
+      ]
+    },
+    {
+      "urlPattern": "/api/session",
+      "methods": [
+        "GET",
+        "PUT",
+        "DELETE"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": true,
+      "tags": [
+        "public",
+        "rate-limited",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/tour-engine/explain",
+      "methods": [
+        "GET"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": []
+    },
+    {
+      "urlPattern": "/api/tour-engine/generate",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": false,
+      "hasRateLimit": true,
+      "tags": [
+        "rate-limited"
+      ]
+    },
+    {
+      "urlPattern": "/api/tour-engine/heartbeat",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": false,
+      "hasRateLimit": true,
+      "tags": [
+        "rate-limited"
+      ]
+    },
+    {
+      "urlPattern": "/api/tour-engine/sufficiency",
+      "methods": [
+        "GET"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": []
+    },
+    {
+      "urlPattern": "/api/tour-engine/validate",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": []
+    },
+    {
+      "urlPattern": "/api/tour/generate",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": true,
+      "hasRateLimit": true,
+      "tags": [
+        "public",
+        "rate-limited"
+      ]
+    },
+    {
+      "urlPattern": "/api/tour/preflight",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/voice/compare",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/voice/preview",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": true,
+      "tags": [
+        "public",
+        "rate-limited",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/voice/sample",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": true,
+      "tags": [
+        "public",
+        "rate-limited",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/voice/tts",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": true,
+      "tags": [
+        "public",
+        "rate-limited",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/webhooks/email",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "webhook",
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/webhooks/stripe",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "webhook",
+        "public",
+        "unguarded"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "ruleId": "RATE-002",
+      "severity": "HIGH",
+      "category": "RATE",
+      "title": "Auth POST endpoint missing rate limiting",
+      "description": "/api/auth/account accepts POST requests without rate limiting. Susceptible to credential stuffing / brute force.",
+      "route": "/api/auth/account",
+      "filePath": "src/app/api/auth/account/route.ts",
+      "remediation": "Add rate limiting to prevent brute-force attacks."
+    },
+    {
+      "ruleId": "RATE-002",
+      "severity": "HIGH",
+      "category": "RATE",
+      "title": "Auth POST endpoint missing rate limiting",
+      "description": "/api/auth/refresh accepts POST requests without rate limiting. Susceptible to credential stuffing / brute force.",
+      "route": "/api/auth/refresh",
+      "filePath": "src/app/api/auth/refresh/route.ts",
+      "remediation": "Add rate limiting to prevent brute-force attacks."
+    },
+    {
+      "ruleId": "RATE-001",
+      "severity": "HIGH",
+      "category": "RATE",
+      "title": "Public endpoint missing rate limiting",
+      "description": "/api/auth/register is a public endpoint that performs mutations or expensive operations but has no rate limiting.",
+      "route": "/api/auth/register",
+      "filePath": "src/app/api/auth/register/route.ts",
+      "remediation": "Add checkRateLimit() / isRateLimited() call at handler top."
+    },
+    {
+      "ruleId": "RATE-002",
+      "severity": "HIGH",
+      "category": "RATE",
+      "title": "Auth POST endpoint missing rate limiting",
+      "description": "/api/auth/register accepts POST requests without rate limiting. Susceptible to credential stuffing / brute force.",
+      "route": "/api/auth/register",
+      "filePath": "src/app/api/auth/register/route.ts",
+      "remediation": "Add rate limiting to prevent brute-force attacks."
+    },
+    {
+      "ruleId": "RATE-001",
+      "severity": "HIGH",
+      "category": "RATE",
+      "title": "Public endpoint missing rate limiting",
+      "description": "/api/auth/reset-password is a public endpoint that performs mutations or expensive operations but has no rate limiting.",
+      "route": "/api/auth/reset-password",
+      "filePath": "src/app/api/auth/reset-password/route.ts",
+      "remediation": "Add checkRateLimit() / isRateLimited() call at handler top."
+    },
+    {
+      "ruleId": "RATE-002",
+      "severity": "HIGH",
+      "category": "RATE",
+      "title": "Auth POST endpoint missing rate limiting",
+      "description": "/api/auth/reset-password accepts POST requests without rate limiting. Susceptible to credential stuffing / brute force.",
+      "route": "/api/auth/reset-password",
+      "filePath": "src/app/api/auth/reset-password/route.ts",
+      "remediation": "Add rate limiting to prevent brute-force attacks."
+    },
+    {
+      "ruleId": "RATE-002",
+      "severity": "HIGH",
+      "category": "RATE",
+      "title": "Auth POST endpoint missing rate limiting",
+      "description": "/api/auth/two-factor accepts POST requests without rate limiting. Susceptible to credential stuffing / brute force.",
+      "route": "/api/auth/two-factor",
+      "filePath": "src/app/api/auth/two-factor/route.ts",
+      "remediation": "Add rate limiting to prevent brute-force attacks."
+    },
+    {
+      "ruleId": "DEPTH-002",
+      "severity": "LOW",
+      "category": "DEPTH",
+      "title": "Sensitive route uses custom auth instead of standardized guards",
+      "description": "/api/billing uses custom auth logic instead of standardized route guards. This makes auditing harder.",
+      "route": "/api/billing",
+      "filePath": "src/app/api/billing/route.ts",
+      "remediation": "Consider migrating to standardized guards (requireAdmin/requireCurator)."
+    }
+  ],
+  "fingerprints": [
+    "DEPTH-002:/api/billing:LOW",
+    "RATE-001:/api/auth/register:HIGH",
+    "RATE-001:/api/auth/reset-password:HIGH",
+    "RATE-002:/api/auth/account:HIGH",
+    "RATE-002:/api/auth/refresh:HIGH",
+    "RATE-002:/api/auth/register:HIGH",
+    "RATE-002:/api/auth/reset-password:HIGH",
+    "RATE-002:/api/auth/two-factor:HIGH"
+  ]
+}

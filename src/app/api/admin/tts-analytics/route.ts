@@ -21,17 +21,15 @@ import { getAnalyticsDashboard, getTopStopsForPreGeneration } from "@/lib/tts/us
 import { redisTTSCache } from "@/lib/tts/redis-cache";
 import { audioCDN } from "@/lib/tts/audio-cdn";
 import { getTierCostProfile } from "@/lib/tts/tier-router";
+import { requireAdmin, isGuardError, unauthorized } from "@/lib/auth/route-guards";
 
 // =============================================================================
-// AUTH
+// AUTH — Accept ADMIN_API_KEY or session-based admin
 // =============================================================================
 
-function isAuthorized(request: NextRequest): boolean {
+function hasApiKey(request: NextRequest): boolean {
   const adminKey = process.env.ADMIN_API_KEY;
-  if (!adminKey) {
-    // If no admin key is configured, allow in development
-    return process.env.NODE_ENV === "development";
-  }
+  if (!adminKey) return false;
 
   const authHeader = request.headers.get("authorization");
   if (authHeader === `Bearer ${adminKey}`) return true;
@@ -47,8 +45,10 @@ function isAuthorized(request: NextRequest): boolean {
 // =============================================================================
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  if (!isAuthorized(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Accept either ADMIN_API_KEY or session-based museum_admin+ role
+  if (!hasApiKey(request)) {
+    const guard = await requireAdmin();
+    if (isGuardError(guard)) return guard;
   }
 
   const { searchParams } = new URL(request.url);

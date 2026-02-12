@@ -18,6 +18,7 @@ import Link from "next/link";
 import { buildMetadata, blogPostPath } from "@/lib/seo/config";
 import { blogPostingSchema, breadcrumbSchema } from "@/lib/seo/structured-data";
 import { JsonLd } from "@/components/seo/json-ld";
+import { renderMarkdown } from "@/lib/blog/markdown";
 
 export const revalidate = 14400; // 4 hours
 
@@ -108,6 +109,9 @@ export default async function BlogPostPage({ params }: PageProps) {
   const post = await getBlogPost(slug);
   if (!post) notFound();
 
+  // Render markdown body → sanitized HTML (async pipeline)
+  const bodyHtml = await renderMarkdown(post.body);
+
   const structuredData = [
     blogPostingSchema({
       title: post.title,
@@ -193,10 +197,10 @@ export default async function BlogPostPage({ params }: PageProps) {
           </div>
         )}
 
-        {/* Body (rendered as markdown-safe HTML) */}
+        {/* Body (rendered via remark/rehype + rehype-sanitize) */}
         <div
           className="prose prose-stone prose-lg max-w-none"
-          dangerouslySetInnerHTML={{ __html: renderMarkdown(post.body) }}
+          dangerouslySetInnerHTML={{ __html: bodyHtml }}
         />
 
         {/* Tags */}
@@ -246,33 +250,3 @@ export default async function BlogPostPage({ params }: PageProps) {
   );
 }
 
-// =============================================================================
-// SIMPLE MARKDOWN RENDERER
-// =============================================================================
-
-/**
- * Minimal Markdown → HTML renderer.
- * Handles: headers, paragraphs, bold, italic, links, lists, code blocks.
- * For production, replace with remark/rehype pipeline.
- */
-function renderMarkdown(markdown: string): string {
-  return markdown
-    // Code blocks
-    .replace(/```(\w+)?\n([\s\S]*?)```/g, "<pre><code>$2</code></pre>")
-    // Headings
-    .replace(/^### (.+)$/gm, "<h3>$1</h3>")
-    .replace(/^## (.+)$/gm, "<h2>$1</h2>")
-    .replace(/^# (.+)$/gm, "<h1>$1</h1>")
-    // Bold & italic
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\*(.+?)\*/g, "<em>$1</em>")
-    // Links
-    .replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" rel="noopener">$1</a>')
-    // Unordered lists
-    .replace(/^- (.+)$/gm, "<li>$1</li>")
-    .replace(/(<li>.*<\/li>\n?)+/g, "<ul>$&</ul>")
-    // Paragraphs
-    .replace(/^(?!<[hupol])(.*\S.*)$/gm, "<p>$1</p>")
-    // Line breaks
-    .replace(/\n\n/g, "");
-}

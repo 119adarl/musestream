@@ -11,28 +11,17 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-
-// =============================================================================
-// ALLOWED ROLES
-// =============================================================================
-
-const REVIEW_ROLES = ["curator", "museum_admin", "super_admin"];
-
-function hasReviewRole(session: { user?: { role?: string } } | null): boolean {
-  return !!session?.user?.role && REVIEW_ROLES.includes(session.user.role);
-}
+import { requireCurator, isGuardError } from "@/lib/auth/route-guards";
 
 // =============================================================================
 // GET — List review queue items
 // =============================================================================
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
-  const session = await auth();
-  if (!hasReviewRole(session)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  // ── Defense-in-depth: 401 if no session, 403 if role < curator ──
+  const guard = await requireCurator();
+  if (isGuardError(guard)) return guard;
 
   const url = new URL(req.url);
   const status = url.searchParams.get("status") || "open";
@@ -148,13 +137,12 @@ interface ReviewAction {
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  const session = await auth();
-  if (!hasReviewRole(session)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  // ── Defense-in-depth: 401 if no session, 403 if role < curator ──
+  const guard = await requireCurator();
+  if (isGuardError(guard)) return guard;
 
   const body = (await req.json()) as ReviewAction;
-  const reviewerId = session!.user!.id!;
+  const reviewerId = guard.userId;
 
   if (!body.itemType || !body.itemId || !body.action) {
     return NextResponse.json(

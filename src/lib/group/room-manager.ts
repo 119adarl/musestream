@@ -4,7 +4,9 @@
  * =============================================================================
  *
  * Server-side room lifecycle: create, join, leave, expire.
- * Persists to Prisma (Postgres) with Redis caching for hot state.
+ *
+ * All state is backed by the GroupStore (Redis in production, in-memory in dev).
+ * Every function is async to support Redis I/O without blocking.
  *
  * Join flow:
  * 1. Host calls createRoom() → gets shareable link with 4-char code
@@ -13,10 +15,10 @@
  * 4. Host starts tour → room transitions to "active"
  *
  * Security:
- * - Join codes are case-insensitive, expire with the room
+ * - Join codes are case-insensitive, expire with the room (Redis TTL)
  * - No accounts required — participants are anonymous
  * - Host-only actions (skip, end tour) validated server-side
- * - Rooms auto-expire 24h after creation (cron or Redis TTL)
+ * - Rooms auto-expire 24h after creation (Redis TTL)
  * =============================================================================
  */
 
@@ -32,6 +34,7 @@ import type {
   GroupMessage,
 } from "./types";
 import { GROUP_DEFAULTS } from "./types";
+import { getGroupStore } from "./redis-store";
 
 // =============================================================================
 // JOIN CODE GENERATION
@@ -51,7 +54,6 @@ export function generateJoinCode(): string {
 
 /** Generate a short room ID (museum prefix + random) */
 export function generateRoomId(museumName: string): string {
-  // Take first 3 chars of museum name, uppercased
   const prefix = museumName
     .replace(/[^a-zA-Z]/g, "")
     .slice(0, 3)
@@ -60,49 +62,48 @@ export function generateRoomId(museumName: string): string {
   return `${prefix}-${suffix}`;
 }
 
+/** Generate a unique participant ID */
+export function generateParticipantId(): string {
+  return `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
 // =============================================================================
 // AVATAR COLOR ASSIGNMENT
 // =============================================================================
 
-/** Assign next available avatar color */
 function assignAvatarColor(existingColors: string[]): string {
   const palette = GROUP_DEFAULTS.avatarColors;
   for (const color of palette) {
     if (!existingColors.includes(color)) return color;
   }
-  // Fallback: wrap around
   return palette[existingColors.length % palette.length];
 }
 
 // =============================================================================
-// ROOM LIFECYCLE (In-memory store for development, Redis-backed in production)
+// ROOM LIFECYCLE
 // =============================================================================
-
-/** In-memory room store (replaced by Redis in production) */
-const roomStore = new Map<string, GroupRoom>();
-const participantStore = new Map<string, Map<string, Participant>>();
-const messageStore = new Map<string, GroupMessage[]>();
-const favoriteStore = new Map<string, GroupFavorite[]>();
 
 /**
  * Create a new group tour room.
  * Returns the room with a shareable join URL.
  */
-export function createRoom(params: {
+export async function createRoom(params: {
   hostDisplayName: string;
   museumId: string;
   museumName: string;
   language?: string;
   visitPlanId?: string;
   baseUrl?: string;
-}): { room: GroupRoom; host: Participant } {
+}): Promise<{ room: GroupRoom; host: Participant }> {
   const { hostDisplayName, museumId, museumName, language = "en", visitPlanId, baseUrl = "" } = params;
+  const store = getGroupStore();
 
   const roomId = generateRoomId(museumName);
   const joinCode = generateJoinCode();
   const hostId = generateParticipantId();
   const now = new Date().toISOString();
-  const expiresAt = new Date(Date.now() + GROUP_DEFAULTS.roomTtlHours * 60 * 60 * 1000).toISOString();
+  const ttlMs = GROUP_DEFAULTS.roomTtlHours * 60 * 60 * 1000;
+  const expiresAt = new Date(Date.now() + ttlMs).toISOString();
 
   const groupState: GroupTourState = {
     currentStopIndex: 0,
@@ -144,14 +145,13 @@ export function createRoom(params: {
     joinedAt: now,
   };
 
-  // Persist
-  roomStore.set(roomId, room);
-  participantStore.set(roomId, new Map([[hostId, host]]));
-  messageStore.set(roomId, []);
-  favoriteStore.set(roomId, []);
+  // Persist to store
+  await store.setRoom(room);
+  await store.setParticipant(roomId, host);
+  await store.setJoinCode(joinCode, roomId, GROUP_DEFAULTS.roomTtlHours * 60 * 60);
 
   // System message
-  addSystemMessage(roomId, `${hostDisplayName} created the group tour`);
+  await addSystemMessage(roomId, `${hostDisplayName} created the group tour`);
 
   return { room, host };
 }
@@ -160,47 +160,33 @@ export function createRoom(params: {
  * Join an existing room by code.
  * Returns the room and the new participant, or an error.
  */
-export function joinRoom(params: {
+export async function joinRoom(params: {
   joinCode: string;
   displayName: string;
-}): { room: GroupRoom; participant: Participant; participants: Participant[] } | { error: string } {
+}): Promise<{ room: GroupRoom; participant: Participant; participants: Participant[] } | { error: string }> {
   const { joinCode, displayName } = params;
-  const normalized = joinCode.toUpperCase().trim();
+  const store = getGroupStore();
 
-  // Find room by join code
-  let room: GroupRoom | undefined;
-  for (const r of roomStore.values()) {
-    if (r.joinCode === normalized && r.status !== "expired" && r.status !== "completed") {
-      room = r;
-      break;
-    }
-  }
-
-  if (!room) {
+  const room = await store.getRoomByCode(joinCode);
+  if (!room || room.status === "expired" || room.status === "completed") {
     return { error: "Room not found. Check the code and try again." };
   }
 
-  const participants = participantStore.get(room.id);
-  if (!participants) {
-    return { error: "Room state corrupted." };
-  }
-
-  const activeCount = Array.from(participants.values()).filter(
-    (p) => p.connectionStatus !== "disconnected"
-  ).length;
+  const participants = await store.getParticipants(room.id);
+  const activeCount = participants.filter((p) => p.connectionStatus !== "disconnected").length;
 
   if (activeCount >= room.maxParticipants) {
     return { error: `Room is full (max ${room.maxParticipants} participants).` };
   }
 
-  // Check for duplicate display name
-  const existingNames = Array.from(participants.values()).map((p) => p.displayName.toLowerCase());
+  // Deduplicate display name
+  const existingNames = participants.map((p) => p.displayName.toLowerCase());
   let finalName = displayName;
   if (existingNames.includes(displayName.toLowerCase())) {
     finalName = `${displayName} (2)`;
   }
 
-  const existingColors = Array.from(participants.values()).map((p) => p.avatarColor);
+  const existingColors = participants.map((p) => p.avatarColor);
   const participantId = generateParticipantId();
   const now = new Date().toISOString();
 
@@ -217,62 +203,58 @@ export function joinRoom(params: {
     joinedAt: now,
   };
 
-  participants.set(participantId, participant);
+  await store.setParticipant(room.id, participant);
 
   // Update room participant count
-  room.groupState.participantCount = participants.size;
+  room.groupState.participantCount = participants.length + 1;
+  await store.setRoom(room);
 
-  // System message
-  addSystemMessage(room.id, `${finalName} joined the tour`);
+  await addSystemMessage(room.id, `${finalName} joined the tour`);
 
-  return {
-    room,
-    participant,
-    participants: Array.from(participants.values()),
-  };
+  const allParticipants = await store.getParticipants(room.id);
+  return { room, participant, participants: allParticipants };
 }
 
 /**
  * Remove a participant from the room.
  * If the host leaves, promote the oldest guest to host.
  */
-export function leaveRoom(
+export async function leaveRoom(
   roomId: string,
-  participantId: string
-): { room: GroupRoom; newHost?: Participant } | { error: string } {
-  const room = roomStore.get(roomId);
+  participantId: string,
+): Promise<{ room: GroupRoom; newHost?: Participant } | { error: string }> {
+  const store = getGroupStore();
+
+  const room = await store.getRoom(roomId);
   if (!room) return { error: "Room not found." };
 
-  const participants = participantStore.get(roomId);
-  if (!participants) return { error: "Room state corrupted." };
-
-  const leaving = participants.get(participantId);
+  const leaving = await store.getParticipant(roomId, participantId);
   if (!leaving) return { error: "Participant not found." };
 
-  participants.delete(participantId);
-
-  // System message
-  addSystemMessage(roomId, `${leaving.displayName} left the tour`);
+  await store.deleteParticipant(roomId, participantId);
+  await addSystemMessage(roomId, `${leaving.displayName} left the tour`);
 
   // Host promotion
   let newHost: Participant | undefined;
-  if (leaving.role === "host" && participants.size > 0) {
-    // Promote the oldest remaining guest
-    const sorted = Array.from(participants.values()).sort(
-      (a, b) => new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime()
+  const remaining = await store.getParticipants(roomId);
+
+  if (leaving.role === "host" && remaining.length > 0) {
+    const sorted = remaining.sort(
+      (a, b) => new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime(),
     );
-    newHost = sorted[0];
-    newHost.role = "host";
+    newHost = { ...sorted[0], role: "host" as ParticipantRole };
+    await store.setParticipant(roomId, newHost);
     room.hostId = newHost.id;
-    addSystemMessage(roomId, `${newHost.displayName} is now the host`);
+    await addSystemMessage(roomId, `${newHost.displayName} is now the host`);
   }
 
   // If no participants left, complete the room
-  if (participants.size === 0) {
+  if (remaining.length === 0) {
     room.status = "completed";
   }
 
-  room.groupState.participantCount = participants.size;
+  room.groupState.participantCount = remaining.length;
+  await store.setRoom(room);
 
   return { room, newHost };
 }
@@ -282,37 +264,36 @@ export function leaveRoom(
 // =============================================================================
 
 /** Get room by ID */
-export function getRoom(roomId: string): GroupRoom | undefined {
-  return roomStore.get(roomId);
+export async function getRoom(roomId: string): Promise<GroupRoom | undefined> {
+  const room = await getGroupStore().getRoom(roomId);
+  return room ?? undefined;
 }
 
 /** Get room by join code */
-export function getRoomByCode(joinCode: string): GroupRoom | undefined {
-  const normalized = joinCode.toUpperCase().trim();
-  for (const room of roomStore.values()) {
-    if (room.joinCode === normalized) return room;
-  }
-  return undefined;
+export async function getRoomByCode(joinCode: string): Promise<GroupRoom | undefined> {
+  const room = await getGroupStore().getRoomByCode(joinCode);
+  return room ?? undefined;
 }
 
 /** Get all participants in a room */
-export function getParticipants(roomId: string): Participant[] {
-  const participants = participantStore.get(roomId);
-  return participants ? Array.from(participants.values()) : [];
+export async function getParticipants(roomId: string): Promise<Participant[]> {
+  return getGroupStore().getParticipants(roomId);
 }
 
 /** Get a specific participant */
-export function getParticipant(roomId: string, participantId: string): Participant | undefined {
-  return participantStore.get(roomId)?.get(participantId);
+export async function getParticipant(roomId: string, participantId: string): Promise<Participant | undefined> {
+  const p = await getGroupStore().getParticipant(roomId, participantId);
+  return p ?? undefined;
 }
 
 /** Update participant state (heartbeat, step count, stop index) */
-export function updateParticipant(
+export async function updateParticipant(
   roomId: string,
   participantId: string,
-  updates: Partial<Pick<Participant, "stepsSinceLastSync" | "currentStopIndex" | "isPlaying" | "connectionStatus">>
-): Participant | undefined {
-  const participant = participantStore.get(roomId)?.get(participantId);
+  updates: Partial<Pick<Participant, "stepsSinceLastSync" | "currentStopIndex" | "isPlaying" | "connectionStatus">>,
+): Promise<Participant | undefined> {
+  const store = getGroupStore();
+  const participant = await store.getParticipant(roomId, participantId);
   if (!participant) return undefined;
 
   if (updates.stepsSinceLastSync !== undefined) participant.stepsSinceLastSync = updates.stepsSinceLastSync;
@@ -321,6 +302,7 @@ export function updateParticipant(
   if (updates.connectionStatus !== undefined) participant.connectionStatus = updates.connectionStatus;
   participant.lastHeartbeat = new Date().toISOString();
 
+  await store.setParticipant(roomId, participant);
   return participant;
 }
 
@@ -329,43 +311,48 @@ export function updateParticipant(
 // =============================================================================
 
 /** Update room status */
-export function updateRoomStatus(roomId: string, status: RoomStatus): GroupRoom | undefined {
-  const room = roomStore.get(roomId);
+export async function updateRoomStatus(roomId: string, status: RoomStatus): Promise<GroupRoom | undefined> {
+  const store = getGroupStore();
+  const room = await store.getRoom(roomId);
   if (!room) return undefined;
   room.status = status;
+  await store.setRoom(room);
   return room;
 }
 
 /** Update playback state and sync position */
-export function updatePlaybackState(
+export async function updatePlaybackState(
   roomId: string,
   state: "playing" | "paused" | "transitioning" | "waiting",
   positionSec?: number,
-  stopIndex?: number
-): GroupTourState | undefined {
-  const room = roomStore.get(roomId);
+  stopIndex?: number,
+): Promise<GroupTourState | undefined> {
+  const store = getGroupStore();
+  const room = await store.getRoom(roomId);
   if (!room) return undefined;
 
   room.groupState.playbackState = state;
   if (positionSec !== undefined) room.groupState.playbackPositionSec = positionSec;
   if (stopIndex !== undefined) room.groupState.currentStopIndex = stopIndex;
 
+  await store.setRoom(room);
   return room.groupState;
 }
 
 /** Set proximity pause */
-export function setProximityPause(roomId: string, paused: boolean): void {
-  const room = roomStore.get(roomId);
+export async function setProximityPause(roomId: string, paused: boolean): Promise<void> {
+  const store = getGroupStore();
+  const room = await store.getRoom(roomId);
   if (!room) return;
   room.groupState.proximityPaused = paused;
-  if (paused) {
-    room.groupState.playbackState = "paused";
-  }
+  if (paused) room.groupState.playbackState = "paused";
+  await store.setRoom(room);
 }
 
 /** Set active split plan */
-export function setActiveSplit(roomId: string, split: SplitPlan | null): void {
-  const room = roomStore.get(roomId);
+export async function setActiveSplit(roomId: string, split: SplitPlan | null): Promise<void> {
+  const store = getGroupStore();
+  const room = await store.getRoom(roomId);
   if (!room) return;
   room.groupState.activeSplit = split;
   if (split) {
@@ -373,6 +360,7 @@ export function setActiveSplit(roomId: string, split: SplitPlan | null): void {
   } else if (room.status === "split") {
     room.status = "active";
   }
+  await store.setRoom(room);
 }
 
 // =============================================================================
@@ -380,18 +368,13 @@ export function setActiveSplit(roomId: string, split: SplitPlan | null): void {
 // =============================================================================
 
 /** Add a chat message */
-export function addMessage(roomId: string, message: GroupMessage): void {
-  const messages = messageStore.get(roomId);
-  if (messages) {
-    messages.push(message);
-    // Keep last 500 messages in memory
-    if (messages.length > 500) messages.shift();
-  }
+export async function addMessage(roomId: string, message: GroupMessage): Promise<void> {
+  await getGroupStore().addMessage(roomId, message);
 }
 
 /** Add a system message */
-function addSystemMessage(roomId: string, content: string): void {
-  addMessage(roomId, {
+async function addSystemMessage(roomId: string, content: string): Promise<void> {
+  await addMessage(roomId, {
     id: generateParticipantId(),
     roomId,
     senderId: "system",
@@ -404,9 +387,8 @@ function addSystemMessage(roomId: string, content: string): void {
 }
 
 /** Get recent messages */
-export function getMessages(roomId: string, limit = 50): GroupMessage[] {
-  const messages = messageStore.get(roomId) || [];
-  return messages.slice(-limit);
+export async function getMessages(roomId: string, limit = 50): Promise<GroupMessage[]> {
+  return getGroupStore().getMessages(roomId, limit);
 }
 
 // =============================================================================
@@ -414,22 +396,20 @@ export function getMessages(roomId: string, limit = 50): GroupMessage[] {
 // =============================================================================
 
 /** Add a group favorite */
-export function addFavorite(
+export async function addFavorite(
   roomId: string,
   participantId: string,
   participantName: string,
   stopIndex: number,
   stopTitle: string,
-  note?: string
-): GroupFavorite | undefined {
-  const favorites = favoriteStore.get(roomId);
-  if (!favorites) return undefined;
+  note?: string,
+): Promise<GroupFavorite | undefined> {
+  const store = getGroupStore();
 
   // Check for duplicate
-  const existing = favorites.find(
-    (f) => f.stopIndex === stopIndex && f.addedBy === participantId
-  );
-  if (existing) return existing;
+  const existing = await store.getFavorites(roomId);
+  const dup = existing.find((f) => f.stopIndex === stopIndex && f.addedBy === participantId);
+  if (dup) return dup;
 
   const favorite: GroupFavorite = {
     id: generateParticipantId(),
@@ -442,18 +422,21 @@ export function addFavorite(
     addedAt: new Date().toISOString(),
   };
 
-  favorites.push(favorite);
+  await store.addFavorite(roomId, favorite);
 
   // Update room state
-  const room = roomStore.get(roomId);
-  if (room) room.groupState.favorites = favorites;
+  const room = await store.getRoom(roomId);
+  if (room) {
+    room.groupState.favorites = [...existing, favorite];
+    await store.setRoom(room);
+  }
 
   return favorite;
 }
 
 /** Get group favorites */
-export function getFavorites(roomId: string): GroupFavorite[] {
-  return favoriteStore.get(roomId) || [];
+export async function getFavorites(roomId: string): Promise<GroupFavorite[]> {
+  return getGroupStore().getFavorites(roomId);
 }
 
 // =============================================================================
@@ -461,23 +444,20 @@ export function getFavorites(roomId: string): GroupFavorite[] {
 // =============================================================================
 
 /** Generate the group tour summary for all participants */
-export function generateGroupSummary(roomId: string, baseUrl = ""): GroupTourSummary | undefined {
-  const room = roomStore.get(roomId);
+export async function generateGroupSummary(roomId: string, baseUrl = ""): Promise<GroupTourSummary | undefined> {
+  const store = getGroupStore();
+  const room = await store.getRoom(roomId);
   if (!room) return undefined;
 
-  const participants = getParticipants(roomId);
-  const favorites = getFavorites(roomId);
-  const messages = getMessages(roomId, 500);
+  const participants = await store.getParticipants(roomId);
+  const favorites = await store.getFavorites(roomId);
+  const messages = await store.getMessages(roomId, 500);
 
-  // Calculate duration
   const startTime = new Date(room.createdAt).getTime();
   const endTime = Date.now();
   const totalDurationMin = Math.round((endTime - startTime) / 60000);
 
-  // Find chat highlights (system messages excluded)
-  const chatHighlights = messages
-    .filter((m) => m.type !== "system")
-    .slice(-10);
+  const chatHighlights = messages.filter((m) => m.type !== "system").slice(-10);
 
   return {
     roomId: room.id,
@@ -494,7 +474,7 @@ export function generateGroupSummary(roomId: string, baseUrl = ""): GroupTourSum
     groupFavorites: favorites,
     chatHighlights,
     stopsCompleted: room.groupState.currentStopIndex + 1,
-    totalStops: 0, // Filled in by caller from visit plan
+    totalStops: 0,
     summaryUrl: `${baseUrl}/group/${room.joinCode}/summary`,
   };
 }
@@ -504,24 +484,6 @@ export function generateGroupSummary(roomId: string, baseUrl = ""): GroupTourSum
 // =============================================================================
 
 /** Expire rooms older than TTL */
-export function expireStaleRooms(): number {
-  const now = Date.now();
-  let expired = 0;
-
-  for (const [id, room] of roomStore.entries()) {
-    if (new Date(room.expiresAt).getTime() < now && room.status !== "expired") {
-      room.status = "expired";
-      expired++;
-    }
-  }
-
-  return expired;
-}
-
-// =============================================================================
-// HELPERS
-// =============================================================================
-
-function generateParticipantId(): string {
-  return `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+export async function expireStaleRooms(): Promise<number> {
+  return getGroupStore().expireStaleRooms();
 }

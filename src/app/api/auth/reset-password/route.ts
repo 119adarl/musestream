@@ -15,8 +15,10 @@ import {
   createPasswordResetToken,
   verifyPasswordResetToken,
   consumePasswordResetToken,
+  revokeAllRefreshTokens,
 } from "@/lib/auth/tokens";
-import { revokeAllRefreshTokens } from "@/lib/auth/tokens";
+import { sendPasswordResetEmail } from "@/lib/email/send";
+import type { EmailLocale } from "@/lib/email/templates";
 
 // =============================================================================
 // POST — Request password reset (send email)
@@ -24,7 +26,7 @@ import { revokeAllRefreshTokens } from "@/lib/auth/tokens";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    const { email } = await request.json();
+    const { email, locale } = await request.json();
 
     if (!email) {
       return NextResponse.json(
@@ -52,14 +54,23 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return genericResponse;
     }
 
-    // Create reset token
+    // Create reset token and send email
     const token = await createPasswordResetToken(user.id);
-    const resetUrl = `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/auth/reset-password?token=${token}`;
+    const ipAddress = request.headers.get("x-forwarded-for")
+      || request.headers.get("x-real-ip")
+      || undefined;
 
-    // TODO: Send email via email service
-    if (process.env.NODE_ENV === "development") {
-      console.log(`[Auth] Password reset URL for ${normalizedEmail}: ${resetUrl}`);
-    }
+    // Send password reset email (non-blocking — always return generic response)
+    await sendPasswordResetEmail({
+      userId: user.id,
+      email: normalizedEmail,
+      name: undefined, // Don't leak name in reset flow
+      token,
+      locale: (locale as EmailLocale) || "en",
+      ipAddress,
+    }).catch((err) => {
+      console.error("[Auth] Failed to send password reset email:", err);
+    });
 
     // Audit log
     await prisma.authAuditLog.create({

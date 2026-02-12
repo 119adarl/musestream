@@ -29,43 +29,18 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { runPreGeneration } from "@/lib/tts/pre-generator";
+import { requireCron, isGuardError } from "@/lib/auth/route-guards";
 
 export const maxDuration = 300; // 5 minute timeout for Vercel
-
-// =============================================================================
-// AUTH — same as refresh-museums cron
-// =============================================================================
-
-function isAuthorized(request: NextRequest): boolean {
-  const cronSecret = process.env.CRON_SECRET;
-
-  // Vercel cron calls include this header automatically
-  const vercelCron = request.headers.get("x-vercel-cron");
-  if (vercelCron) return true;
-
-  // Manual trigger with CRON_SECRET
-  if (cronSecret) {
-    const authHeader = request.headers.get("authorization");
-    if (authHeader === `Bearer ${cronSecret}`) return true;
-  }
-
-  // Allow in development
-  if (process.env.NODE_ENV === "development") return true;
-
-  return false;
-}
 
 // =============================================================================
 // POST — Run pre-generation
 // =============================================================================
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  if (!isAuthorized(request)) {
-    return NextResponse.json(
-      { error: "Unauthorized. Provide CRON_SECRET in Authorization header." },
-      { status: 401 }
-    );
-  }
+  // ── Defense-in-depth: require cron auth regardless of middleware ──
+  const guard = await requireCron(request);
+  if (isGuardError(guard)) return guard;
 
   console.log("[Cron] Starting TTS pre-generation...");
 
@@ -103,12 +78,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 // =============================================================================
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  if (!isAuthorized(request)) {
-    return NextResponse.json(
-      { error: "Unauthorized" },
-      { status: 401 }
-    );
-  }
+  // ── Defense-in-depth: require cron auth regardless of middleware ──
+  const guard = await requireCron(request);
+  if (isGuardError(guard)) return guard;
 
   return NextResponse.json({
     success: true,

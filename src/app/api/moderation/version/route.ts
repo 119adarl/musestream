@@ -11,33 +11,22 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import {
   getVersionHistory,
   getVersionContent,
   rollbackToVersion,
   diffVersions,
 } from "@/lib/moderation/versioning";
-
-// =============================================================================
-// AUTH
-// =============================================================================
-
-const REVIEW_ROLES = ["curator", "museum_admin", "super_admin"];
-
-function hasReviewRole(session: { user?: { role?: string } } | null): boolean {
-  return !!session?.user?.role && REVIEW_ROLES.includes(session.user.role);
-}
+import { requireCurator, isGuardError } from "@/lib/auth/route-guards";
 
 // =============================================================================
 // GET — Version history for a stop
 // =============================================================================
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
-  const session = await auth();
-  if (!hasReviewRole(session)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  // ── Defense-in-depth: 401 if no session, 403 if role < curator ──
+  const guard = await requireCurator();
+  if (isGuardError(guard)) return guard;
 
   const url = new URL(req.url);
   const stopId = url.searchParams.get("stopId");
@@ -98,13 +87,12 @@ interface RollbackBody {
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  const session = await auth();
-  if (!hasReviewRole(session)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  // ── Defense-in-depth: 401 if no session, 403 if role < curator ──
+  const guard = await requireCurator();
+  if (isGuardError(guard)) return guard;
 
   const body = (await req.json()) as RollbackBody;
-  const userId = session!.user!.id!;
+  const userId = guard.userId;
 
   if (!body.stopId || !body.targetVersionId) {
     return NextResponse.json(

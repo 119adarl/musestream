@@ -25,20 +25,14 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { runRefreshBatch } from "@/lib/content-ingestion/refresh-worker";
+import { requireCron, isGuardError } from "@/lib/auth/route-guards";
 
 export const maxDuration = 300; // 5 minute timeout for Vercel
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  // Authenticate — only cron scheduler should call this
-  const authHeader = request.headers.get("authorization");
-  const cronSecret = process.env.CRON_SECRET;
-
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json(
-      { success: false, error: "Unauthorized" },
-      { status: 401 }
-    );
-  }
+  // ── Defense-in-depth: require cron auth regardless of middleware ──
+  const guard = await requireCron(request);
+  if (isGuardError(guard)) return guard;
 
   try {
     console.log("[Cron] Museum refresh triggered");
@@ -63,8 +57,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
 /**
  * GET — Show cron status (for monitoring dashboards)
+ *
+ * Also requires cron auth to avoid leaking configuration.
  */
-export async function GET(): Promise<NextResponse> {
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  // ── Defense-in-depth: require cron auth regardless of middleware ──
+  const guard = await requireCron(request);
+  if (isGuardError(guard)) return guard;
+
   return NextResponse.json({
     success: true,
     endpoint: "/api/cron/refresh-museums",

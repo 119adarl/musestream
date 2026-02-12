@@ -5,15 +5,19 @@
  *   1. Execute account deletions past their grace period
  *   2. Clean up expired auth tokens
  *
- * Authorization: CRON_SECRET or super_admin role (enforced by middleware)
+ * Auth: CRON_SECRET, x-vercel-cron, or super_admin session.
+ *       Defense-in-depth — also enforced by middleware.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { processPendingDeletions } from "@/lib/auth/gdpr";
 import { cleanupExpiredTokens } from "@/lib/auth/tokens";
+import { requireCron, isGuardError } from "@/lib/auth/route-guards";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  // Auth is handled by middleware (CRON_SECRET or super_admin)
+  // ── Defense-in-depth: require cron auth regardless of middleware ──
+  const guard = await requireCron(request);
+  if (isGuardError(guard)) return guard;
 
   try {
     const [deletionResult, tokenCleanup] = await Promise.all([

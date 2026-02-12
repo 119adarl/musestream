@@ -40,6 +40,21 @@
  *    - Static SVG floor plans cached in IndexedDB + SW cache
  *    - No Google Maps tiles needed
  *
+ * 8. RELIABILITY MODE (new)
+ *    - Tier-based state machine: full → degraded → offline_ready → offline_bare
+ *    - API fallback chain: cache → live → stale_cache → structured fallback
+ *    - Tour never stops because of a network issue
+ *
+ * 9. PREFETCH BUNDLE (new)
+ *    - Atomic tour download with manifest + integrity checks
+ *    - Selective invalidation via content hashing
+ *    - Storage budget enforcement
+ *
+ * 10. CACHE STRATEGY (new)
+ *     - Tiered staleness: hot → warm → stale → expired
+ *     - LRU eviction with warm/cold tour pinning
+ *     - 500MB default storage budget
+ *
  * Target: 50-100MB per tour, 95% cellular data reduction.
  */
 
@@ -136,3 +151,52 @@ export {
   getSWCacheStats,
   isServiceWorkerActive,
 } from "./sw-registration";
+
+// ─── Reliability Mode (low-connectivity orchestrator) ───────────────────────
+export {
+  ReliabilityEngine,
+  getReliabilityEngine,
+  determineTier,
+  computeCapabilities,
+  getStatusMessage,
+  STALE_THRESHOLD_MS,
+  EXPIRED_THRESHOLD_MS,
+  DEGRADED_API_TIMEOUT_MS,
+  NORMAL_API_TIMEOUT_MS,
+  type ReliabilityTier,
+  type ReliabilityCapabilities,
+  type TourReadiness,
+  type ReliabilityState,
+  type FallbackResult,
+  type ReliabilityListener,
+} from "./reliability-mode";
+
+// ─── Prefetch Bundle (atomic offline download) ──────────────────────────────
+export {
+  BundleManager,
+  getBundleManager,
+  buildManifest,
+  simpleHash,
+  DEFAULT_MAX_BUNDLE_SIZE,
+  type BundleResource,
+  type BundleManifest,
+  type BundleStatus,
+  type BundleProgress,
+  type BundleBuildOptions,
+  type BundleStopInput,
+} from "./prefetch-bundle";
+
+// ─── Cache Strategy (tiered staleness + LRU) ───────────────────────────────
+export {
+  CacheStore,
+  getCacheStore,
+  determineFreshness,
+  shouldRevalidate,
+  shouldShowWarning,
+  DEFAULT_CACHE_CONFIG,
+  type CacheFreshness,
+  type CacheEntry,
+  type CacheLookup,
+  type CacheStrategyStats,
+  type CacheStrategyConfig,
+} from "./cache-strategy";

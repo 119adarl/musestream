@@ -14,6 +14,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { can } from "@/lib/auth/rbac";
 import type { UserRole } from "@/lib/auth/rbac";
+import { requireAdmin, isGuardError } from "@/lib/auth/route-guards";
 
 // =============================================================================
 // AUTH HELPER
@@ -44,6 +45,10 @@ function museumFilter(admin: { userId: string; isSuperAdmin: boolean }, museumId
 // =============================================================================
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
+  // Defense-in-depth: standardized guard (in addition to middleware)
+  const guard = await requireAdmin();
+  if (isGuardError(guard)) return guard;
+
   const admin = await getAuthedAdmin(request);
   if (!admin) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

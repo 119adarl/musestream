@@ -25,6 +25,7 @@ import {
   getAllCompetitors,
   getKnownPartnerships,
 } from "@/lib/competitive-intel";
+import { requireAdmin, isGuardError } from "@/lib/auth/route-guards";
 
 // In-memory cache for the report (in production: Redis or DB)
 let cachedReport: Awaited<ReturnType<typeof generateMonthlyReport>> | null = null;
@@ -32,6 +33,10 @@ let lastGenerated = 0;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 export async function GET(request: NextRequest) {
+  // ── Defense-in-depth: require museum_admin+ regardless of middleware ──
+  const guard = await requireAdmin();
+  if (isGuardError(guard)) return guard;
+
   try {
     const { searchParams } = new URL(request.url);
     const view = searchParams.get("view") || "report";
@@ -87,6 +92,10 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST() {
+  // ── Defense-in-depth: require museum_admin+ regardless of middleware ──
+  const guard = await requireAdmin();
+  if (isGuardError(guard)) return guard;
+
   try {
     // Force regeneration
     const report = await generateMonthlyReport();

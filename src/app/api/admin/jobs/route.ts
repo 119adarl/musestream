@@ -6,13 +6,20 @@
  * GET /api/admin/jobs — List ingestion jobs with filters
  *
  * Provides visibility into the background worker and onboarding pipeline.
+ *
+ * Auth: curator+ role (defense-in-depth — also enforced by middleware).
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { handleDbError } from "@/lib/db-errors";
+import { requireCurator, isGuardError } from "@/lib/auth/route-guards";
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
+  // ── Defense-in-depth: require curator+ regardless of middleware ──
+  const guard = await requireCurator();
+  if (isGuardError(guard)) return guard;
+
   try {
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");

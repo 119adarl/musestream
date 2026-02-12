@@ -176,21 +176,18 @@ export function formatSuggestion(stopTitle: string, senderName: string): string 
 }
 
 // =============================================================================
-// RATE LIMITING (per-participant)
+// RATE LIMITING (per-participant, Redis-backed for cross-instance consistency)
 // =============================================================================
 
-const messageCooldowns = new Map<string, number>();
+import { getGroupStore } from "./redis-store";
+
 const MESSAGE_COOLDOWN_MS = 500; // Min 500ms between messages per user
 
-/** Check if a participant can send a message */
-export function checkChatRateLimit(senderId: string): boolean {
-  const lastSent = messageCooldowns.get(senderId) ?? 0;
-  const now = Date.now();
-
-  if (now - lastSent < MESSAGE_COOLDOWN_MS) {
-    return false;
-  }
-
-  messageCooldowns.set(senderId, now);
-  return true;
+/**
+ * Check if a participant can send a message.
+ * Uses Redis SET NX PX for atomic cross-instance rate limiting.
+ * Falls back to in-memory Map when Redis is unavailable.
+ */
+export async function checkChatRateLimit(senderId: string): Promise<boolean> {
+  return getGroupStore().checkRateLimit(`chat:${senderId}`, MESSAGE_COOLDOWN_MS);
 }

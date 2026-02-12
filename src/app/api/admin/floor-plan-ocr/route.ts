@@ -15,12 +15,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { processFloorPlan, buildVerificationPayload } from "@/lib/content-ingestion/floor-plan-ocr";
 import { handleDbError } from "@/lib/db-errors";
+import { requireAdmin, isGuardError } from "@/lib/auth/route-guards";
 
 // =============================================================================
 // POST — Process floor plan image
 // =============================================================================
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  // ── Defense-in-depth: require museum_admin+ regardless of middleware ──
+  const guard = await requireAdmin();
+  if (isGuardError(guard)) return guard;
+
   try {
     const body = await request.json();
     const { imageUrl, museumId, language, imageWidth, imageHeight } = body;
@@ -81,6 +86,10 @@ interface VerifiedGallery {
 }
 
 export async function PUT(request: NextRequest): Promise<NextResponse> {
+  // ── Defense-in-depth: require museum_admin+ regardless of middleware ──
+  const guard = await requireAdmin();
+  if (isGuardError(guard)) return guard;
+
   try {
     const body = await request.json();
     const { museumId, galleries } = body as {

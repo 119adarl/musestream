@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { buildHeaderRules } from "./src/lib/security-headers";
 
 const nextConfig: NextConfig = {
   // ═══════════════════════════════════════════════════════════════════════
@@ -62,85 +63,22 @@ const nextConfig: NextConfig = {
   // ═══════════════════════════════════════════════════════════════════════
   // SECURITY HEADERS + CACHE HEADERS
   // ═══════════════════════════════════════════════════════════════════════
+  //
+  // All security headers (CSP, Permissions-Policy, X-Frame-Options, etc.)
+  // and cache headers are defined in src/lib/security-headers.ts.
+  //
+  // Key features:
+  //   - Strict CSP with 'strict-dynamic' for script loading
+  //   - Route-specific Permissions-Policy: camera=(self) ONLY on /visit,
+  //     /quick, /start routes (scan/AR/QR); camera=() everywhere else
+  //   - Microphone and geolocation allowed on self (voice input, location)
+  //   - No 'unsafe-eval' anywhere
+  //
+  // See src/lib/security-headers.ts for full documentation.
+  // See tests/security-headers.test.ts for regression tests.
+  // ═══════════════════════════════════════════════════════════════════════
   async headers() {
-    return [
-      {
-        source: "/(.*)",
-        headers: [
-          // Prevent the page from being embedded in an iframe (clickjacking)
-          { key: "X-Frame-Options", value: "DENY" },
-          // Prevent MIME type sniffing
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          // Enable strict referrer policy (don't leak URLs)
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          // DNS prefetch control (speeds up external requests)
-          { key: "X-DNS-Prefetch-Control", value: "on" },
-          // Permissions policy — restrict sensitive APIs
-          {
-            key: "Permissions-Policy",
-            value: "camera=(), microphone=(self), geolocation=(self), interest-cohort=()",
-          },
-        ],
-      },
-      {
-        // API routes: no caching
-        source: "/api/(.*)",
-        headers: [
-          { key: "Cache-Control", value: "no-store, max-age=0" },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-        ],
-      },
-      {
-        // Static assets: aggressive caching (LCP optimization)
-        source: "/_next/static/(.*)",
-        headers: [
-          {
-            key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
-          },
-        ],
-      },
-      {
-        // Font files: long cache (CLS — prevents font swap layout shift)
-        source: "/fonts/(.*)",
-        headers: [
-          {
-            key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
-          },
-        ],
-      },
-      {
-        // ISR pages: stale-while-revalidate for instant loads
-        source: "/museums/(.*)",
-        headers: [
-          {
-            key: "Cache-Control",
-            value: "public, s-maxage=3600, stale-while-revalidate=86400",
-          },
-        ],
-      },
-      {
-        // City landing pages
-        source: "/:slug*-museum-tours",
-        headers: [
-          {
-            key: "Cache-Control",
-            value: "public, s-maxage=21600, stale-while-revalidate=86400",
-          },
-        ],
-      },
-      {
-        // Blog pages
-        source: "/blog/(.*)",
-        headers: [
-          {
-            key: "Cache-Control",
-            value: "public, s-maxage=14400, stale-while-revalidate=86400",
-          },
-        ],
-      },
-    ];
+    return buildHeaderRules();
   },
 
   // ═══════════════════════════════════════════════════════════════════════

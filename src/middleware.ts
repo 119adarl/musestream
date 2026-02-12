@@ -7,89 +7,27 @@
  *
  * Protection levels:
  *   - Public:  /, /auth/*, /api/auth/*, static assets
- *   - Authenticated: /visit/*, /api/session, /api/tour/*
+ *   - Authenticated: /settings, /profile
+ *   - Curator: /api/admin/jobs, /api/admin/onboarding (curator+)
  *   - Admin:  /admin/*, /api/admin/*  (museum_admin+)
  *   - Super:  /api/cron/*             (super_admin or CRON_SECRET)
  *
  * Anonymous visitors can still use the app — the middleware does NOT block
  * unauthenticated access to tour pages. Instead, it attaches identity info
  * to requests so API routes can handle both auth states.
+ *
+ * IMPORTANT: Route checks use matchesRoute() for safe prefix matching.
+ * The "/" root is an exact match — it must NOT prefix-match all routes.
+ * More-specific routes (curator) are checked BEFORE less-specific (admin).
+ *
+ * All route configuration, matching, and RBAC logic lives in
+ * src/lib/middleware-rules.ts (pure functions, testable without Next.js/Prisma).
  */
 
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { auth } from "./lib/auth";
-
-// =============================================================================
-// ROUTE CONFIGURATION
-// =============================================================================
-
-/** Routes that require authentication (redirect to login if not signed in) */
-const PROTECTED_ROUTES = [
-  "/settings",
-  "/profile",
-];
-
-/** Routes that require curator role or above */
-const CURATOR_ROUTES = [
-  "/api/admin/jobs",
-  "/api/admin/onboarding",
-];
-
-/** Routes that require museum_admin role or above */
-const ADMIN_ROUTES = [
-  "/admin",
-  "/api/admin",
-];
-
-/** Routes that require super_admin role or CRON_SECRET */
-const SUPER_ADMIN_ROUTES = [
-  "/api/cron",
-];
-
-/** Routes that are always public */
-const PUBLIC_ROUTES = [
-  "/",
-  "/auth",
-  "/api/auth",
-  "/quick",
-  "/visit",         // Tour pages are public (anonymous visitors can use them)
-  "/api/session",
-  "/api/tour",
-  "/api/voice",
-  "/api/behavior",
-  "/api/preferences",
-  "/api/qa",
-  "/api/museum",
-  "/api/webhooks",    // Stripe webhooks (verified by signature, not session)
-  "/api/metrics",     // Prometheus metrics (verified by METRICS_SECRET)
-  "/api/moderation/report",  // Visitor content reports (rate-limited, no auth required)
-  "/museums",       // Museum profile pages (SEO landing pages)
-  "/blog",          // Blog pages (content marketing)
-  "/sitemap.xml",   // Dynamic sitemap
-  "/robots.txt",    // Robots file
-  "/_next",
-  "/manifest.json",
-  "/sw.js",
-  "/favicon",
-];
-
-// =============================================================================
-// ROLE HIERARCHY
-// =============================================================================
-
-const ROLE_RANK: Record<string, number> = {
-  visitor: 0,
-  curator: 1,
-  museum_admin: 2,
-  super_admin: 3,
-};
-
-function hasMinimumRole(userRole: string | undefined, requiredRole: string): boolean {
-  const userRank = ROLE_RANK[userRole || "visitor"] ?? -1;
-  const requiredRank = ROLE_RANK[requiredRole] ?? 999;
-  return userRank >= requiredRank;
-}
+import { classifyRoute, hasMinimumRole } from "./lib/middleware-rules";
 
 // =============================================================================
 // MIDDLEWARE
@@ -98,14 +36,15 @@ function hasMinimumRole(userRole: string | undefined, requiredRole: string): boo
 export default auth(function middleware(request) {
   const { pathname } = request.nextUrl;
   const session = request.auth;
+  const protection = classifyRoute(pathname);
 
   // ── Always allow public routes ──────────────────────────────────────
-  if (PUBLIC_ROUTES.some((route) => pathname.startsWith(route))) {
+  if (protection === "public") {
     return NextResponse.next();
   }
 
   // ── Super admin / cron routes ───────────────────────────────────────
-  if (SUPER_ADMIN_ROUTES.some((route) => pathname.startsWith(route))) {
+  if (protection === "super_admin") {
     // Allow cron with secret header
     const cronSecret = process.env.CRON_SECRET;
     const authHeader = request.headers.get("authorization");
@@ -124,8 +63,19 @@ export default auth(function middleware(request) {
     return NextResponse.next();
   }
 
+  // ── Curator routes (checked BEFORE admin — more specific) ──────────
+  if (protection === "curator") {
+    if (!session?.user) {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+    if (!hasMinimumRole(session.user.role, "curator")) {
+      return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
+    }
+    return NextResponse.next();
+  }
+
   // ── Admin routes ────────────────────────────────────────────────────
-  if (ADMIN_ROUTES.some((route) => pathname.startsWith(route))) {
+  if (protection === "admin") {
     if (!session?.user) {
       if (pathname.startsWith("/api/")) {
         return NextResponse.json({ error: "Authentication required" }, { status: 401 });
@@ -141,19 +91,8 @@ export default auth(function middleware(request) {
     return NextResponse.next();
   }
 
-  // ── Curator routes ──────────────────────────────────────────────────
-  if (CURATOR_ROUTES.some((route) => pathname.startsWith(route))) {
-    if (!session?.user) {
-      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
-    }
-    if (!hasMinimumRole(session.user.role, "curator")) {
-      return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
-    }
-    return NextResponse.next();
-  }
-
   // ── Protected routes (any authenticated user) ───────────────────────
-  if (PROTECTED_ROUTES.some((route) => pathname.startsWith(route))) {
+  if (protection === "protected") {
     if (!session?.user) {
       return NextResponse.redirect(new URL(`/auth/login?callbackUrl=${pathname}`, request.url));
     }

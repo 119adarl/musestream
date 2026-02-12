@@ -19,6 +19,7 @@ import {
   getMessages,
   getFavorites,
 } from "@/lib/group/room-manager";
+import { getGroupStore } from "@/lib/group/redis-store";
 
 // =============================================================================
 // GET — Room State
@@ -26,21 +27,21 @@ import {
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ roomId: string }> }
+  { params }: { params: Promise<{ roomId: string }> },
 ): Promise<NextResponse> {
   const { roomId } = await params;
-  const room = getRoom(roomId);
+  const room = await getRoom(roomId);
 
   if (!room) {
     return NextResponse.json(
       { success: false, error: "Room not found." },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
-  const participants = getParticipants(roomId);
-  const messages = getMessages(roomId, 50);
-  const favorites = getFavorites(roomId);
+  const participants = await getParticipants(roomId);
+  const messages = await getMessages(roomId, 50);
+  const favorites = await getFavorites(roomId);
 
   return NextResponse.json({
     success: true,
@@ -80,51 +81,52 @@ interface UpdateRoomBody {
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: Promise<{ roomId: string }> }
+  { params }: { params: Promise<{ roomId: string }> },
 ): Promise<NextResponse> {
   const { roomId } = await params;
 
   try {
     const body = (await request.json()) as UpdateRoomBody;
-    const room = getRoom(roomId);
+    const room = await getRoom(roomId);
 
     if (!room) {
       return NextResponse.json(
         { success: false, error: "Room not found." },
-        { status: 404 }
+        { status: 404 },
       );
     }
 
-    // Host-only actions
     if (room.hostId !== body.participantId) {
       return NextResponse.json(
         { success: false, error: "Only the host can perform this action." },
-        { status: 403 }
+        { status: 403 },
       );
     }
 
+    const store = getGroupStore();
+
     switch (body.action) {
       case "start_tour":
-        updateRoomStatus(roomId, "active");
+        await updateRoomStatus(roomId, "active");
         room.groupState.playbackState = "playing";
         break;
-
       case "pause":
         room.groupState.playbackState = "paused";
         break;
-
       case "resume":
         room.groupState.playbackState = "playing";
         room.groupState.proximityPaused = false;
         break;
     }
 
+    await store.setRoom(room);
+
     return NextResponse.json({ success: true, room: room.groupState });
   } catch (error) {
     console.error("[Group API] Error updating room:", error);
     return NextResponse.json(
       { success: false, error: "Failed to update room." },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -135,7 +137,7 @@ export async function PUT(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ roomId: string }> }
+  { params }: { params: Promise<{ roomId: string }> },
 ): Promise<NextResponse> {
   const { roomId } = await params;
   const participantId = request.nextUrl.searchParams.get("participantId");
@@ -143,34 +145,33 @@ export async function DELETE(
   if (!participantId) {
     return NextResponse.json(
       { success: false, error: "participantId is required." },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
-  const room = getRoom(roomId);
+  const room = await getRoom(roomId);
   if (!room) {
     return NextResponse.json(
       { success: false, error: "Room not found." },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
-  // If host is leaving and wants to end the tour
   const isHost = room.hostId === participantId;
   const endTour = request.nextUrl.searchParams.get("endTour") === "true";
 
   if (isHost && endTour) {
-    updateRoomStatus(roomId, "completed");
-    const summary = generateGroupSummary(roomId);
+    await updateRoomStatus(roomId, "completed");
+    const summary = await generateGroupSummary(roomId);
     return NextResponse.json({ success: true, ended: true, summary });
   }
 
-  const result = leaveRoom(roomId, participantId);
+  const result = await leaveRoom(roomId, participantId);
 
   if ("error" in result) {
     return NextResponse.json(
       { success: false, error: result.error },
-      { status: 400 }
+      { status: 400 },
     );
   }
 

@@ -16,11 +16,13 @@ import { prisma } from "@/lib/db";
 import { hashPassword, validatePasswordStrength } from "@/lib/auth/password";
 import { createEmailVerificationToken } from "@/lib/auth/tokens";
 import { migrateAnonymousData } from "@/lib/auth/migration";
+import { sendVerificationEmail } from "@/lib/email/send";
+import type { EmailLocale } from "@/lib/email/templates";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const body = await request.json();
-    const { name, email, password, anonymousId } = body;
+    const { name, email, password, anonymousId, locale } = body;
 
     // Validate input
     if (!email || !password) {
@@ -78,15 +80,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       },
     });
 
-    // Create email verification token
+    // Create email verification token and send verification email
     const verificationToken = await createEmailVerificationToken(user.id, normalizedEmail);
-    const verifyUrl = `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/api/auth/verify-email?token=${verificationToken}`;
 
-    // TODO: Send verification email via email service
-    // For now, log the URL (development only)
-    if (process.env.NODE_ENV === "development") {
-      console.log(`[Auth] Verification URL for ${normalizedEmail}: ${verifyUrl}`);
-    }
+    // Send verification email (non-blocking — don't fail registration if email fails)
+    const emailResult = await sendVerificationEmail({
+      userId: user.id,
+      email: normalizedEmail,
+      name: name?.trim() || undefined,
+      token: verificationToken,
+      locale: (locale as EmailLocale) || "en",
+    }).catch((err) => {
+      console.error("[Auth] Failed to send verification email:", err);
+      return null;
+    });
 
     // Migrate anonymous data if provided
     if (anonymousId) {
@@ -109,6 +116,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       message: "Account created. Please check your email to verify your address.",
       userId: user.id,
       requiresVerification: true,
+      emailSent: emailResult?.success ?? false,
     });
   } catch (error) {
     console.error("[Auth] Registration error:", error);

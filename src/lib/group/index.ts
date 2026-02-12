@@ -2,6 +2,8 @@
  * =============================================================================
  * GROUP TOUR — Public API
  * =============================================================================
+ *
+ * All room-manager and ws-handler functions are async (Redis-backed).
  */
 
 // Types
@@ -24,7 +26,7 @@ export type {
 } from "./types";
 export { GROUP_DEFAULTS } from "./types";
 
-// Room management
+// Room management (all async)
 export {
   createRoom,
   joinRoom,
@@ -45,6 +47,7 @@ export {
   generateGroupSummary,
   generateJoinCode,
   generateRoomId,
+  generateParticipantId,
   expireStaleRooms,
 } from "./room-manager";
 
@@ -92,7 +95,7 @@ export {
   validateSplitRequest,
 } from "./split-manager";
 
-// WebSocket handler
+// WebSocket handler (all async)
 export {
   subscribe,
   unsubscribe,
@@ -104,3 +107,12 @@ export {
   handleReconnection,
 } from "./ws-handler";
 export type { MessageSink } from "./ws-handler";
+
+// Redis store
+export {
+  getGroupStore,
+  setGroupStore,
+  resetGroupStore,
+  MemoryGroupStore,
+} from "./redis-store";
+export type { GroupStore } from "./redis-store";

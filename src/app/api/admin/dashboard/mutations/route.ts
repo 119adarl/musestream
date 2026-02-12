@@ -21,6 +21,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { can } from "@/lib/auth/rbac";
 import type { UserRole } from "@/lib/auth/rbac";
+import { requireAdmin, isGuardError } from "@/lib/auth/route-guards";
 
 async function getAuthedAdmin() {
   const session = await auth();
@@ -30,6 +31,10 @@ async function getAuthedAdmin() {
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  // Defense-in-depth: standardized guard (in addition to middleware)
+  const guard = await requireAdmin();
+  if (isGuardError(guard)) return guard;
+
   const admin = await getAuthedAdmin();
   if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

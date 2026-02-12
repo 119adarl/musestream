@@ -21,22 +21,22 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!code) {
     return NextResponse.json(
       { success: false, error: "Join code is required." },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
-  const room = getRoomByCode(code);
+  const room = await getRoomByCode(code);
   if (!room) {
     return NextResponse.json(
       { success: false, error: "Room not found." },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
   if (room.status === "completed" || room.status === "expired") {
     return NextResponse.json(
       { success: false, error: "This tour has ended." },
-      { status: 410 }
+      { status: 410 },
     );
   }
 
@@ -68,20 +68,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!body.joinCode?.trim()) {
       return NextResponse.json(
         { success: false, error: "Join code is required." },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     if (!body.displayName?.trim()) {
       return NextResponse.json(
         { success: false, error: "Display name is required." },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     const displayName = body.displayName.trim().slice(0, 30);
 
-    const result = joinRoom({
+    const result = await joinRoom({
       joinCode: body.joinCode,
       displayName,
     });
@@ -89,7 +89,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if ("error" in result) {
       return NextResponse.json(
         { success: false, error: result.error },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -120,7 +120,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     console.error("[Group API] Error joining room:", error);
     return NextResponse.json(
       { success: false, error: "Failed to join room." },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

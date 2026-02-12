@@ -8,13 +8,16 @@
  *
  * Architecture:
  * - Each room has a "channel" (Map of participant → WebSocket-like sink)
- * - Incoming messages are validated, processed, and fan-out to all participants
- * - The handler is transport-agnostic (works with raw WS, Socket.IO, or SSE)
+ *   on the LOCAL instance
+ * - Redis Pub/Sub bridges events across server instances:
+ *   broadcast() → publish to Redis channel → all instances deliver to
+ *   their local sinks
+ * - Redis Streams store the last 1000 events per room for reconnect replay
  *
- * In production:
- * - Redis Pub/Sub for cross-instance broadcasting
- * - Redis Streams for event ordering and replay on reconnect
- * - Redis TTL for room expiry
+ * Reconnect semantics:
+ * - When a participant reconnects, they send their lastEventId
+ * - The handler replays all events since that ID from the Redis Stream
+ * - This ensures no events are lost during brief disconnections
  * =============================================================================
  */
 
@@ -41,6 +44,7 @@ import {
   addFavorite,
   generateGroupSummary,
 } from "./room-manager";
+import { getGroupStore } from "./redis-store";
 import { computeSyncAction, createSyncTick, processStopChange } from "./sync-engine";
 import { ProximityTracker } from "./proximity-monitor";
 import {
@@ -57,22 +61,31 @@ import {
 } from "./split-manager";
 
 // =============================================================================
-// ROOM CHANNELS (in-memory pub/sub)
+// LOCAL CHANNELS (per-instance message sinks)
 // =============================================================================
+// These remain in-memory because they hold WebSocket/SSE callbacks that are
+// bound to the current process. Redis Pub/Sub bridges across instances.
 
 export type MessageSink = (event: ServerEvent) => void;
 
-/** Maps roomId → participantId → sink */
+/** Maps roomId → participantId → sink (local instance only) */
 const channels = new Map<string, Map<string, MessageSink>>();
 
-/** Proximity trackers per room */
+/** Proximity trackers per room (local instance) */
 const proximityTrackers = new Map<string, ProximityTracker>();
 
-/** Split timer cleanup functions */
+/** Split timer cleanup functions (local instance — only host's instance runs timer) */
 const splitTimers = new Map<string, () => void>();
 
-/** Register a participant's message sink */
-export function subscribe(roomId: string, participantId: string, sink: MessageSink): void {
+/** Track which rooms this instance has subscribed to via Redis Pub/Sub */
+const subscribedRooms = new Set<string>();
+
+// =============================================================================
+// LOCAL CHANNEL OPERATIONS
+// =============================================================================
+
+/** Register a participant's message sink on this instance */
+export function subscribeLocal(roomId: string, participantId: string, sink: MessageSink): void {
   if (!channels.has(roomId)) {
     channels.set(roomId, new Map());
   }
@@ -80,60 +93,124 @@ export function subscribe(roomId: string, participantId: string, sink: MessageSi
 }
 
 /** Unregister a participant's message sink */
-export function unsubscribe(roomId: string, participantId: string): void {
+export function unsubscribeLocal(roomId: string, participantId: string): void {
   channels.get(roomId)?.delete(participantId);
   if (channels.get(roomId)?.size === 0) {
     channels.delete(roomId);
   }
 }
 
-/** Broadcast an event to all participants in a room */
-export function broadcast(roomId: string, event: ServerEvent, exclude?: string): void {
+/** Deliver an event to all LOCAL sinks in a room */
+function deliverLocally(roomId: string, event: ServerEvent, exclude?: string): void {
   const sinks = channels.get(roomId);
   if (!sinks) return;
 
   for (const [pid, sink] of sinks) {
     if (pid !== exclude) {
-      try {
-        sink(event);
-      } catch {
-        // Sink failed — participant may have disconnected
-      }
+      try { sink(event); } catch { /* sink closed */ }
     }
   }
 }
 
-/** Send an event to a specific participant */
-export function sendTo(roomId: string, participantId: string, event: ServerEvent): void {
+/** Send an event to a specific local participant */
+function sendToLocal(roomId: string, participantId: string, event: ServerEvent): void {
   const sink = channels.get(roomId)?.get(participantId);
   if (sink) {
-    try {
-      sink(event);
-    } catch {
-      // Sink failed
-    }
+    try { sink(event); } catch { /* sink closed */ }
   }
 }
 
 // =============================================================================
-// MESSAGE HANDLER
+// CROSS-INSTANCE BROADCAST (via Redis Pub/Sub)
+// =============================================================================
+
+/**
+ * Broadcast an event to ALL participants in a room across ALL server instances.
+ *
+ * Flow:
+ * 1. Deliver to local sinks immediately (zero latency)
+ * 2. Publish to Redis Pub/Sub channel (other instances pick it up)
+ * 3. Append to Redis Stream (for reconnect replay)
+ */
+export async function broadcast(roomId: string, event: ServerEvent, exclude?: string): Promise<void> {
+  const store = getGroupStore();
+
+  // 1. Local delivery (immediate)
+  deliverLocally(roomId, event, exclude);
+
+  // 2. Publish to Redis for other instances (if Redis-backed)
+  if (store.isRedis()) {
+    await store.publish(roomId, event);
+  }
+
+  // 3. Append to event stream for reconnect replay
+  await store.appendEvent(roomId, event);
+}
+
+/** Send an event to a specific participant (local only — targeted delivery) */
+export async function sendTo(roomId: string, participantId: string, event: ServerEvent): Promise<void> {
+  sendToLocal(roomId, participantId, event);
+}
+
+/**
+ * Ensure this instance is subscribed to Redis Pub/Sub for a room.
+ * When a message arrives via Pub/Sub, deliver to all local sinks.
+ */
+async function ensureRoomSubscribed(roomId: string): Promise<void> {
+  const store = getGroupStore();
+  if (!store.isRedis() || subscribedRooms.has(roomId)) return;
+
+  subscribedRooms.add(roomId);
+  await store.subscribe(roomId, (event: ServerEvent) => {
+    // Deliver to local sinks (from another instance via Pub/Sub)
+    deliverLocally(roomId, event);
+  });
+}
+
+/** Unsubscribe from Redis Pub/Sub for a room when no local sinks remain */
+async function maybeUnsubscribeRoom(roomId: string): Promise<void> {
+  if (!subscribedRooms.has(roomId)) return;
+  if (channels.has(roomId) && channels.get(roomId)!.size > 0) return;
+
+  subscribedRooms.delete(roomId);
+  await getGroupStore().unsubscribe(roomId);
+}
+
+// =============================================================================
+// SUBSCRIBE / UNSUBSCRIBE (public API combines local + Redis)
+// =============================================================================
+
+/** Register a participant and subscribe to cross-instance events */
+export async function subscribe(roomId: string, participantId: string, sink: MessageSink): Promise<void> {
+  subscribeLocal(roomId, participantId, sink);
+  await ensureRoomSubscribed(roomId);
+}
+
+/** Unregister a participant and maybe unsub from Redis */
+export async function unsubscribe(roomId: string, participantId: string): Promise<void> {
+  unsubscribeLocal(roomId, participantId);
+  await maybeUnsubscribeRoom(roomId);
+}
+
+// =============================================================================
+// MESSAGE HANDLER (async)
 // =============================================================================
 
 /**
  * Process an incoming client event.
  * Returns events to send back to the sender (if any).
  */
-export function handleClientEvent(
+export async function handleClientEvent(
   roomId: string,
   participantId: string,
-  event: ClientEvent
-): ServerEvent[] {
+  event: ClientEvent,
+): Promise<ServerEvent[]> {
   const responseEvents: ServerEvent[] = [];
 
   switch (event.type) {
     // ─── JOIN ─────────────────────────────────────────────────────────
     case "join": {
-      const result = joinRoom({
+      const result = await joinRoom({
         joinCode: event.joinCode,
         displayName: event.displayName,
       });
@@ -142,15 +219,13 @@ export function handleClientEvent(
         return [{ type: "error", message: result.error }];
       }
 
-      // Send full room state to the new participant
-      sendTo(roomId, participantId, {
+      await sendTo(roomId, participantId, {
         type: "room_state",
         room: result.room,
         participants: result.participants,
       });
 
-      // Broadcast join to everyone else
-      broadcast(roomId, {
+      await broadcast(roomId, {
         type: "participant_joined",
         participant: result.participant,
       }, participantId);
@@ -160,16 +235,15 @@ export function handleClientEvent(
 
     // ─── LEAVE ───────────────────────────────────────────────────────
     case "leave": {
-      const participant = getParticipant(roomId, participantId);
-      const result = leaveRoom(roomId, participantId);
-      unsubscribe(roomId, participantId);
+      const result = await leaveRoom(roomId, participantId);
+      await unsubscribe(roomId, participantId);
 
       if ("error" in result) break;
 
-      broadcast(roomId, { type: "participant_left", participantId });
+      await broadcast(roomId, { type: "participant_left", participantId });
 
       if (result.newHost) {
-        broadcast(roomId, {
+        await broadcast(roomId, {
           type: "participant_joined",
           participant: result.newHost,
         });
@@ -180,34 +254,33 @@ export function handleClientEvent(
 
     // ─── HEARTBEAT ───────────────────────────────────────────────────
     case "heartbeat": {
-      updateParticipant(roomId, participantId, {
+      await updateParticipant(roomId, participantId, {
         stepsSinceLastSync: event.stepsSinceLastSync,
         currentStopIndex: event.currentStopIndex,
         isPlaying: event.isPlaying,
       });
 
-      // Proximity check
+      // Proximity check (local instance only — one instance manages per room)
       let tracker = proximityTrackers.get(roomId);
       if (!tracker) {
         tracker = new ProximityTracker();
         proximityTrackers.set(roomId, tracker);
       }
 
-      const participants = getParticipants(roomId);
+      const participants = await getParticipants(roomId);
       const proximityEvents = tracker.processHeartbeat(
         participantId,
         event.stepsSinceLastSync,
-        participants
+        participants,
       );
 
       for (const pe of proximityEvents) {
-        broadcast(roomId, pe);
+        await broadcast(roomId, pe);
 
-        // Auto-pause when participants drift apart
         if (pe.type === "proximity_pause" && pe.paused) {
-          setProximityPause(roomId, true);
+          await setProximityPause(roomId, true);
         } else if (pe.type === "proximity_pause" && !pe.paused) {
-          setProximityPause(roomId, false);
+          await setProximityPause(roomId, false);
         }
       }
 
@@ -216,47 +289,45 @@ export function handleClientEvent(
 
     // ─── PLAYBACK SYNC (host only) ──────────────────────────────────
     case "playback_sync": {
-      const room = getRoom(roomId);
+      const room = await getRoom(roomId);
       if (!room || room.hostId !== participantId) {
         return [{ type: "error", message: "Only the host can sync playback." }];
       }
 
       const sync = event.sync;
-      updatePlaybackState(roomId, sync.state, sync.positionSec, sync.stopIndex);
+      await updatePlaybackState(roomId, sync.state, sync.positionSec, sync.stopIndex);
 
-      broadcast(roomId, { type: "playback_update", sync }, participantId);
+      await broadcast(roomId, { type: "playback_update", sync }, participantId);
       break;
     }
 
     // ─── SKIP STOP (host only) ──────────────────────────────────────
     case "skip_stop": {
-      const room = getRoom(roomId);
+      const room = await getRoom(roomId);
       if (!room || room.hostId !== participantId) {
         return [{ type: "error", message: "Only the host can skip stops." }];
       }
 
-      // Determine total stops (placeholder — in production, look up visit plan)
-      const totalStops = 99; // Upper bound, actual bounded by plan
-
+      const totalStops = 99;
       const { newState, events } = processStopChange(
         room.groupState,
         event.direction,
         totalStops,
-        participantId
+        participantId,
       );
 
       room.groupState.currentStopIndex = newState.currentStopIndex;
       room.groupState.playbackState = newState.playbackState;
       room.groupState.playbackPositionSec = newState.playbackPositionSec;
 
-      // Reset proximity baselines on stop change (group is together)
       const tracker = proximityTrackers.get(roomId);
       if (tracker) {
-        tracker.resetBaselines(getParticipants(roomId));
+        const participants = await getParticipants(roomId);
+        tracker.resetBaselines(participants);
       }
 
       for (const e of events) {
-        broadcast(roomId, e);
+        await broadcast(roomId, e);
       }
 
       break;
@@ -264,11 +335,12 @@ export function handleClientEvent(
 
     // ─── CHAT ────────────────────────────────────────────────────────
     case "chat_message": {
-      if (!checkChatRateLimit(participantId)) {
+      const allowed = await checkChatRateLimit(participantId);
+      if (!allowed) {
         return [{ type: "error", message: "Slow down! You're sending messages too fast." }];
       }
 
-      const participant = getParticipant(roomId, participantId);
+      const participant = await getParticipant(roomId, participantId);
       if (!participant) break;
 
       const validation = validateMessage(event.content, event.messageType, participantId);
@@ -276,7 +348,7 @@ export function handleClientEvent(
         return [{ type: "error", message: validation.error || "Invalid message." }];
       }
 
-      const room = getRoom(roomId);
+      const room = await getRoom(roomId);
       const message = createMessage({
         roomId,
         senderId: participantId,
@@ -287,34 +359,34 @@ export function handleClientEvent(
         stopIndex: room?.groupState.currentStopIndex,
       });
 
-      addMessage(roomId, message);
-      broadcast(roomId, { type: "chat_message", message });
+      await addMessage(roomId, message);
+      await broadcast(roomId, { type: "chat_message", message });
       break;
     }
 
     // ─── FAVORITE ────────────────────────────────────────────────────
     case "add_favorite": {
-      const participant = getParticipant(roomId, participantId);
+      const participant = await getParticipant(roomId, participantId);
       if (!participant) break;
 
-      const favorite = addFavorite(
+      const favorite = await addFavorite(
         roomId,
         participantId,
         participant.displayName,
         event.stopIndex,
         event.stopTitle,
-        event.note
+        event.note,
       );
 
       if (favorite) {
-        broadcast(roomId, { type: "favorite_added", favorite });
+        await broadcast(roomId, { type: "favorite_added", favorite });
       }
       break;
     }
 
     // ─── SPLIT ───────────────────────────────────────────────────────
     case "start_split": {
-      const room = getRoom(roomId);
+      const room = await getRoom(roomId);
       if (!room || room.hostId !== participantId) {
         return [{ type: "error", message: "Only the host can initiate a split." }];
       }
@@ -331,63 +403,59 @@ export function handleClientEvent(
 
       const split = createSplitPlan({
         rejoinStopIndex: event.rejoinStopIndex,
-        rejoinStopTitle: `Stop ${event.rejoinStopIndex + 1}`, // In production, look up title
+        rejoinStopTitle: `Stop ${event.rejoinStopIndex + 1}`,
         durationMinutes: event.durationMinutes,
       });
 
-      setActiveSplit(roomId, split);
+      await setActiveSplit(roomId, split);
 
-      // Start countdown timer
       const cleanup = createSplitTimer(
         split,
-        (evt) => broadcast(roomId, evt),
-        () => {
-          // Timer expired — trigger rejoin
-          const participants = getParticipants(roomId);
-          const { updatedSplit, events } = processRejoin(split, participants);
-          setActiveSplit(roomId, null);
-          for (const e of events) {
-            broadcast(roomId, e);
+        (evt) => { broadcast(roomId, evt); },
+        async () => {
+          const participants = await getParticipants(roomId);
+          const { events: rejoinEvents } = processRejoin(split, participants);
+          await setActiveSplit(roomId, null);
+          for (const e of rejoinEvents) {
+            await broadcast(roomId, e);
           }
-        }
+        },
       );
       splitTimers.set(roomId, cleanup);
 
-      broadcast(roomId, { type: "split_started", split });
+      await broadcast(roomId, { type: "split_started", split });
 
-      // System message
       const sysMsg = createSystemMessage(
         roomId,
-        `🔀 Group split! Meet back at "${split.rejoinStopTitle}" in ${split.durationMinutes} minutes.`
+        `🔀 Group split! Meet back at "${split.rejoinStopTitle}" in ${split.durationMinutes} minutes.`,
       );
-      addMessage(roomId, sysMsg);
-      broadcast(roomId, { type: "chat_message", message: sysMsg });
+      await addMessage(roomId, sysMsg);
+      await broadcast(roomId, { type: "chat_message", message: sysMsg });
 
       break;
     }
 
     // ─── REJOIN ──────────────────────────────────────────────────────
     case "rejoin": {
-      const room = getRoom(roomId);
+      const room = await getRoom(roomId);
       if (!room?.groupState.activeSplit) break;
 
-      // Cancel split timer
       const timerCleanup = splitTimers.get(roomId);
       if (timerCleanup) {
         timerCleanup();
         splitTimers.delete(roomId);
       }
 
-      const participants = getParticipants(roomId);
-      const { updatedSplit, events } = processRejoin(
+      const participants = await getParticipants(roomId);
+      const { events: rejoinEvents } = processRejoin(
         room.groupState.activeSplit,
-        participants
+        participants,
       );
 
-      setActiveSplit(roomId, null);
+      await setActiveSplit(roomId, null);
 
-      for (const e of events) {
-        broadcast(roomId, e);
+      for (const e of rejoinEvents) {
+        await broadcast(roomId, e);
       }
 
       break;
@@ -395,19 +463,19 @@ export function handleClientEvent(
 
     // ─── END TOUR (host only) ────────────────────────────────────────
     case "end_tour": {
-      const room = getRoom(roomId);
+      const room = await getRoom(roomId);
       if (!room || room.hostId !== participantId) {
         return [{ type: "error", message: "Only the host can end the tour." }];
       }
 
-      updateRoomStatus(roomId, "completed");
+      await updateRoomStatus(roomId, "completed");
 
-      const summary = generateGroupSummary(roomId);
+      const summary = await generateGroupSummary(roomId);
       if (summary) {
-        broadcast(roomId, { type: "tour_ended", summary });
+        await broadcast(roomId, { type: "tour_ended", summary });
       }
 
-      // Cleanup
+      // Cleanup local state
       proximityTrackers.delete(roomId);
       const timer = splitTimers.get(roomId);
       if (timer) {
@@ -426,20 +494,18 @@ export function handleClientEvent(
 // CONNECTION LIFECYCLE
 // =============================================================================
 
-/** Handle a new WebSocket connection */
-export function handleConnection(
+/** Handle a new WebSocket/SSE connection */
+export async function handleConnection(
   roomId: string,
   participantId: string,
-  sink: MessageSink
-): void {
-  subscribe(roomId, participantId, sink);
+  sink: MessageSink,
+): Promise<void> {
+  await subscribe(roomId, participantId, sink);
 
-  // Mark as connected
-  updateParticipant(roomId, participantId, { connectionStatus: "connected" });
+  await updateParticipant(roomId, participantId, { connectionStatus: "connected" });
 
-  // Send current room state
-  const room = getRoom(roomId);
-  const participants = getParticipants(roomId);
+  const room = await getRoom(roomId);
+  const participants = await getParticipants(roomId);
 
   if (room) {
     sink({
@@ -450,34 +516,51 @@ export function handleConnection(
   }
 }
 
-/** Handle a WebSocket disconnection */
-export function handleDisconnection(roomId: string, participantId: string): void {
-  unsubscribe(roomId, participantId);
+/** Handle a WebSocket/SSE disconnection */
+export async function handleDisconnection(roomId: string, participantId: string): Promise<void> {
+  await unsubscribe(roomId, participantId);
+  await updateParticipant(roomId, participantId, { connectionStatus: "disconnected" });
 
-  // Mark as disconnected (don't remove yet — allow reconnect)
-  updateParticipant(roomId, participantId, { connectionStatus: "disconnected" });
-
-  const participant = getParticipant(roomId, participantId);
+  const participant = await getParticipant(roomId, participantId);
   if (participant) {
-    broadcast(roomId, {
+    await broadcast(roomId, {
       type: "chat_message",
       message: createSystemMessage(roomId, `${participant.displayName} disconnected`),
     });
   }
 }
 
-/** Handle a WebSocket reconnection */
-export function handleReconnection(
+/**
+ * Handle a WebSocket/SSE reconnection.
+ *
+ * Reconnect semantics:
+ * 1. Re-subscribe the participant to local channels + Redis Pub/Sub
+ * 2. Mark as connected
+ * 3. Replay missed events from Redis Stream since lastEventId
+ * 4. Send full room state for complete re-sync
+ * 5. Broadcast reconnection notice
+ */
+export async function handleReconnection(
   roomId: string,
   participantId: string,
-  sink: MessageSink
-): void {
-  subscribe(roomId, participantId, sink);
-  updateParticipant(roomId, participantId, { connectionStatus: "connected" });
+  sink: MessageSink,
+  lastEventId?: string,
+): Promise<void> {
+  await subscribe(roomId, participantId, sink);
+  await updateParticipant(roomId, participantId, { connectionStatus: "connected" });
+
+  // Replay missed events from Redis Stream
+  if (lastEventId) {
+    const store = getGroupStore();
+    const missed = await store.getEventsSince(roomId, lastEventId);
+    for (const { event } of missed) {
+      try { sink(event); } catch { break; /* sink closed */ }
+    }
+  }
 
   // Send full state for resync
-  const room = getRoom(roomId);
-  const participants = getParticipants(roomId);
+  const room = await getRoom(roomId);
+  const participants = await getParticipants(roomId);
 
   if (room) {
     sink({
@@ -487,9 +570,9 @@ export function handleReconnection(
     });
   }
 
-  const participant = getParticipant(roomId, participantId);
+  const participant = await getParticipant(roomId, participantId);
   if (participant) {
-    broadcast(roomId, {
+    await broadcast(roomId, {
       type: "chat_message",
       message: createSystemMessage(roomId, `${participant.displayName} reconnected`),
     }, participantId);

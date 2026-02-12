@@ -148,35 +148,82 @@ export async function identifyUser(params: {
 // =============================================================================
 
 export const ANALYTICS_EVENTS = {
-  // Funnel: museum selection → tour start → first stop → completion
+  // ── PMF Funnel (ordered) ──────────────────────────────────────────
+  //    1. Landing   2. Museum select   3. Tour start   4. First stop
+  //    5. Completion   6. Return visit   7. Paid conversion
+
+  // Step 0: Landing / entry
+  LANDING_PAGE_VIEWED: "landing_page_viewed",
+  LANDING_CTA_CLICKED: "landing_cta_clicked",
+
+  // Step 1: Museum selection
+  MUSEUM_SEARCHED: "museum_searched",
   MUSEUM_SELECTED: "museum_selected",
+
+  // Step 2: Tour start
   TOUR_STARTED: "tour_started",
+  TOUR_PREFLIGHT_COMPLETED: "tour_preflight_completed",
+
+  // Step 3: First engagement
   FIRST_STOP_REACHED: "first_stop_reached",
+  FIRST_AUDIO_PLAYED: "first_audio_played",
+
+  // Step 4: In-tour engagement
   STOP_COMPLETED: "stop_completed",
   STOP_SKIPPED: "stop_skipped",
+
+  // Step 5: Tour completion
   TOUR_COMPLETED: "tour_completed",
   TOUR_ABANDONED: "tour_abandoned",
 
-  // Engagement
-  QA_QUESTION_ASKED: "qa_question_asked",
-  QA_ANSWER_RECEIVED: "qa_answer_received",
-  SCAN_QR_SUCCESS: "scan_qr_success",
-  FEEDBACK_SUBMITTED: "feedback_submitted",
-  NPS_SCORE_SUBMITTED: "nps_score_submitted",
+  // Step 6: Return visit
+  RETURN_VISIT: "return_visit",
+  SESSION_STARTED: "session_started",
 
-  // Monetization
+  // Step 7: Paid conversion
+  PAYWALL_VIEWED: "paywall_viewed",
   CHECKOUT_STARTED: "checkout_started",
   SUBSCRIPTION_CREATED: "subscription_created",
+  TRIAL_STARTED: "trial_started",
+  TRIAL_CONVERTED: "trial_converted",
   SUBSCRIPTION_CANCELED: "subscription_canceled",
   PLAN_UPGRADED: "plan_upgraded",
   PLAN_DOWNGRADED: "plan_downgraded",
 
-  // Retention
+  // ── Engagement signals ────────────────────────────────────────────
+  QA_QUESTION_ASKED: "qa_question_asked",
+  QA_ANSWER_RECEIVED: "qa_answer_received",
+  SCAN_QR_SUCCESS: "scan_qr_success",
+  SCAN_LABEL_SUCCESS: "scan_label_success",
+  GROUP_TOUR_CREATED: "group_tour_created",
+  GROUP_TOUR_JOINED: "group_tour_joined",
+  FEEDBACK_SUBMITTED: "feedback_submitted",
+  NPS_SCORE_SUBMITTED: "nps_score_submitted",
+  NPS_SURVEY_DISMISSED: "nps_survey_dismissed",
+
+  // ── Retention signals ─────────────────────────────────────────────
   APP_OPENED: "app_opened",
   TOUR_SHARED: "tour_shared",
   BOOKMARK_CREATED: "bookmark_created",
+  SECOND_MUSEUM_VISITED: "second_museum_visited",
+  WEEKLY_ACTIVE: "weekly_active",
 
-  // Onboarding
+  // ── Feature discovery ─────────────────────────────────────────────
+  FEATURE_DISCOVERED: "feature_discovered",
+  VOICE_PREVIEW_PLAYED: "voice_preview_played",
+  GUIDE_CHARACTER_CHANGED: "guide_character_changed",
+  LANGUAGE_CHANGED: "language_changed",
+  POCKET_MODE_ACTIVATED: "pocket_mode_activated",
+  OFFLINE_TOUR_DOWNLOADED: "offline_tour_downloaded",
+
+  // ── Onboarding ────────────────────────────────────────────────────
   SIGNUP_COMPLETED: "signup_completed",
   ONBOARDING_STEP: "onboarding_step",
+  ANONYMOUS_TO_AUTH_MIGRATED: "anonymous_to_auth_migrated",
+
+  // ── Activation (composite signal) ─────────────────────────────────
+  ACTIVATION_ACHIEVED: "activation_achieved",
 } as const;
+
+/** All event names as a type */
+export type AnalyticsEventName = typeof ANALYTICS_EVENTS[keyof typeof ANALYTICS_EVENTS];

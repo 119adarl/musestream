@@ -1,17 +1,16 @@
 /**
  * =============================================================================
- * GROUP TOUR API — Room Creation & Join
+ * GROUP TOUR API — Room Creation
  * =============================================================================
  *
- * POST /api/group         — Create a new group tour room
- * POST /api/group/join     — Join an existing room by code
+ * POST /api/group — Create a new group tour room
  *
  * No auth required — anonymous participation by design.
  * =============================================================================
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { createRoom, joinRoom, getRoomByCode } from "@/lib/group/room-manager";
+import { createRoom } from "@/lib/group/room-manager";
 
 // =============================================================================
 // POST — Create Room
@@ -32,22 +31,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!body.hostDisplayName?.trim()) {
       return NextResponse.json(
         { success: false, error: "Display name is required." },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     if (!body.museumId || !body.museumName) {
       return NextResponse.json(
         { success: false, error: "Museum info is required." },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
-    // Sanitize display name
     const displayName = body.hostDisplayName.trim().slice(0, 30);
-
     const baseUrl = new URL(request.url).origin;
-    const { room, host } = createRoom({
+
+    const { room, host } = await createRoom({
       hostDisplayName: displayName,
       museumId: body.museumId,
       museumName: body.museumName,
@@ -78,7 +76,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     console.error("[Group API] Error creating room:", error);
     return NextResponse.json(
       { success: false, error: "Failed to create room." },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

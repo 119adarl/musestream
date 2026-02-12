@@ -11,17 +11,24 @@
  * Workflow states:
  *   pending → reviewing → ingesting → ready → published
  *                       ↘ rejected
+ *
+ * Auth: curator+ role (defense-in-depth — also enforced by middleware).
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { handleDbError } from "@/lib/db-errors";
+import { requireCurator, isGuardError } from "@/lib/auth/route-guards";
 
 // =============================================================================
 // GET — List onboarding requests
 // =============================================================================
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
+  // ── Defense-in-depth: require curator+ regardless of middleware ──
+  const guard = await requireCurator();
+  if (isGuardError(guard)) return guard;
+
   try {
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
@@ -76,6 +83,10 @@ interface UpdateRequest {
 }
 
 export async function PUT(request: NextRequest): Promise<NextResponse> {
+  // ── Defense-in-depth: require curator+ regardless of middleware ──
+  const guard = await requireCurator();
+  if (isGuardError(guard)) return guard;
+
   try {
     const body: UpdateRequest = await request.json();
     const { requestId, action, reviewedBy, reviewNotes, rejectionReason, externalId } = body;
