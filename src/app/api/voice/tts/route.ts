@@ -2,16 +2,22 @@ import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_TTS, checkTTSCharBudget } from "@/lib/rate-limit";
 import type { TTSResponse } from "@/types/tour";
 import {
-  VOICE_SYSTEM_PROMPT,
   chunkText,
   estimateDuration,
   type VoicePacing,
   type VoiceStyle,
 } from "@/lib/voice-config";
 import { ttsService, chunkForLongform, huggingFaceProvider, getHFQualityMetrics } from "@/lib/tts";
-import { synthesizeWithEdge, isEdgeTTSAvailable, getPacingRate, getPacingPitch } from "@/lib/tts/edge-provider";
 import type { Language } from "@/lib/i18n/languages";
 import type { VoicePersonality, VoiceGender, TTSPacing, VoiceProfile, GuideCharacterType } from "@/lib/tts/types";
+
+// ── Cost optimization imports ────────────────────────────────────────────────
+import { generateRedisCacheKey, redisTTSCache } from "@/lib/tts/redis-cache";
+import { synthesizeWithTier, detectUserTier, type UserTier } from "@/lib/tts/tier-router";
+import { trackTTSUsage, hashTextForTracking, startUsageTracking } from "@/lib/tts/usage-tracker";
+
+// Start usage tracking on module load
+startUsageTracking();
 
 /**
  * Extended TTS Request with new voice options
@@ -25,6 +31,10 @@ interface ExtendedTTSRequest {
   gender?: VoiceGender;
   pacing?: VoicePacing | TTSPacing;
   stopId?: string;
+  /** Tour ID for analytics tracking and batch optimization */
+  tourId?: string;
+  /** Museum ID for analytics grouping */
+  museumId?: string;
   requestId?: string;
   previousRequestId?: string;
   usePremium?: boolean;
@@ -47,6 +57,11 @@ interface ExtendedTTSRequest {
    * Enables smooth gapless playback on tour progression.
    */
   preloadTexts?: string[];
+  /**
+   * Override user tier for this request (normally detected from headers).
+   * Values: "premium" | "standard" | "free" | "pre-generated"
+   */
+  userTier?: UserTier;
 }
 
 /**
@@ -54,10 +69,16 @@ interface ExtendedTTSRequest {
  */
 interface ExtendedTTSResponse extends TTSResponse {
   audio?: string;
+  /** CDN URL for pre-cached audio (preferred over base64 when available) */
+  cdnUrl?: string;
   audioFormat?: "mp3" | "wav" | "ogg" | "pcm";
   isAudioUrl?: boolean;
   voices?: VoiceProfile[];
   isPremiumVoice?: boolean;
+  /** Cost tracking: estimated cost in USD for this request */
+  costUSD?: number;
+  /** Cost tracking: user tier that handled this request */
+  userTier?: string;
 }
 
 /**
@@ -104,7 +125,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
       previousRequestId,
       usePremium = true,
       guideCharacter,
-      narrativePhase,
       useLongform = false,
       preferHuggingFace = false,
       preloadTexts,
@@ -147,9 +167,97 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
       );
     }
 
+    const requestStartMs = Date.now();
+
     // Log request
     const chunkMode = useLongform ? "longform (45-90s)" : "short (10-18s)";
     console.log(`[TTS] Request: ${text.substring(0, 50)}... | lang=${language} | pacing=${pacing} | ${chunkMode}${guideCharacter ? ` | character=${guideCharacter}` : ""}`);
+
+    // ══════════════════════════════════════════════════════════════════════
+    // DETECT USER TIER (from headers, JWT, or request body override)
+    // ══════════════════════════════════════════════════════════════════════
+    const userTier: UserTier = body.userTier || detectUserTier(request.headers);
+    console.log(`[TTS] User tier: ${userTier}`);
+
+    // ══════════════════════════════════════════════════════════════════════
+    // REDIS CACHE CHECK — before any processing or provider calls
+    // All tiers benefit from cache. This is the #1 cost saver.
+    // ══════════════════════════════════════════════════════════════════════
+    const cacheKey = generateRedisCacheKey(
+      text,
+      voiceId || `default_${language}`,
+      language,
+      pacing as string
+    );
+    const textHash = hashTextForTracking(text);
+
+    try {
+      const cachedEntry = await redisTTSCache.get(cacheKey);
+      if (cachedEntry) {
+        console.log(`[TTS] Redis CACHE HIT — serving instantly (${cachedEntry.durationSec}s, ${cachedEntry.provider})`);
+
+        // Track cache hit
+        trackTTSUsage({
+          timestamp: Date.now(),
+          tourId: body.tourId,
+          stopId: body.stopId,
+          museumId: body.museumId,
+          charCount: text.length,
+          textHash,
+          language,
+          voiceId: cachedEntry.voiceId,
+          provider: `cache:${cachedEntry.provider}`,
+          userTier,
+          cacheHit: true,
+          cdnHit: !!cachedEntry.cdnUrl,
+          costUSD: 0,
+          durationSec: cachedEntry.durationSec,
+          latencyMs: Date.now() - requestStartMs,
+        });
+
+        const audioData = cachedEntry.audioBase64 || undefined;
+        const cdnUrl = cachedEntry.cdnUrl || undefined;
+
+        // Build chunk data for the response
+        const textChunks = useLongform
+          ? chunkForLongform(text, pacing as VoicePacing)
+          : null;
+
+        commitRateLimitTicket(rateLimitTicket);
+        return NextResponse.json({
+          success: true,
+          audio: audioData,
+          cdnUrl,
+          audioFormat: cachedEntry.format,
+          isAudioUrl: !!cdnUrl,
+          chunks: textChunks
+            ? textChunks.chunks.map((chunk) => ({
+                text: chunk.text,
+                durationSec: chunk.estimatedDurationSec,
+                index: chunk.index,
+                isFirst: chunk.isFirst,
+                isLast: chunk.isLast,
+              }))
+            : chunkText(text, pacing as VoicePacing).map((ct, i) => ({
+                text: ct,
+                durationSec: estimateDuration(ct, pacing as VoicePacing),
+                index: i,
+              })),
+          totalDurationSec: cachedEntry.durationSec,
+          cached: true,
+          pacing: pacing as VoicePacing,
+          voiceStyle: voiceStyle as VoiceStyle,
+          isPremiumVoice: cachedEntry.provider === "elevenlabs",
+          ttsProvider: cachedEntry.provider,
+          chunkingMode: useLongform ? "longform" : "short",
+          costUSD: 0,
+          userTier,
+        });
+      }
+    } catch (cacheErr) {
+      // Non-fatal — proceed to synthesis if cache check fails
+      console.warn(`[TTS] Redis cache error:`, cacheErr instanceof Error ? cacheErr.message : cacheErr);
+    }
 
     // ══════════════════════════════════════════════════════════════════════
     // HUMANITY GATE: Validate narration before synthesis.
@@ -169,26 +277,18 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
         console.log(`[TTS]   Issues: ${humanityResult.issues.join("; ")}`);
 
         if (humanityResult.recommendedAction === "add_pauses") {
-          // Safe auto-enhancement: add pauses and natural markers
           finalText = enhanceForHumanity(text, language as Language);
           const recheck = performHumanityCheck(finalText, { language: language as Language });
           console.log(`[TTS]   Auto-enhanced: score ${humanityResult.score} → ${recheck.score}`);
         } else {
-          // Log the failure — caller should regenerate, but we still
-          // synthesize the current text rather than silently degrading.
           console.warn(`[TTS]   Narration needs ${humanityResult.recommendedAction}. Proceeding with current text.`);
         }
       } else {
         console.log(`[TTS] Humanity check passed (score: ${humanityResult.score})`);
       }
     } catch (humanityErr) {
-      // Non-fatal — don't block TTS if humanity check itself fails
       console.warn(`[TTS] Humanity check error:`, humanityErr instanceof Error ? humanityErr.message : humanityErr);
     }
-
-    // Map voice style to personality if not specified
-    const finalPersonality: VoicePersonality = personality || 
-      (voiceStyle === "calm" ? "calm" : voiceStyle === "expressive" ? "narrator" : "warm");
 
     // Map pacing
     const ttsPacing: TTSPacing = 
@@ -199,16 +299,17 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
     // PRELOADING: Fire-and-forget synthesis for upcoming segments
     // ══════════════════════════════════════════════════════════════════════
     if (preloadTexts && preloadTexts.length > 0) {
-      const preloadCount = Math.min(preloadTexts.length, 3); // Limit to 3
+      const preloadCount = Math.min(preloadTexts.length, 3);
       console.log(`[TTS] Preloading ${preloadCount} upcoming segments in background`);
 
-      // Don't await — these synthesize in the background
       for (let i = 0; i < preloadCount; i++) {
-        ttsService.synthesize({
+        // Use tier router for preloads too (respects cache + tier)
+        synthesizeWithTier({
           text: preloadTexts[i],
           language: language as Language,
           guideCharacter,
           pacing: ttsPacing,
+          userTier,
         }).catch(err => {
           console.warn(`[TTS] Preload ${i + 1} failed:`, err instanceof Error ? err.message : err);
         });
@@ -216,184 +317,94 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
     }
 
     // ══════════════════════════════════════════════════════════════════════
-    // HUGGING FACE DIRECT: When preferHuggingFace is set, try HF first
+    // TIERED SYNTHESIS: Route through tier-aware provider chain
+    //
+    // Premium:  ElevenLabs → Edge TTS → text-only
+    // Standard: Edge TTS → HuggingFace → text-only
+    // Free:     Edge TTS → text-only
+    //
+    // Results are automatically cached in Redis + CDN (for premium).
     // ══════════════════════════════════════════════════════════════════════
-    if (preferHuggingFace && huggingFaceProvider.isAvailable()) {
-      console.log(`[TTS] Hugging Face preferred — trying open-source models first`);
-      try {
-        const hfVoiceId = `hf_${guideCharacter || "warm"}`;
-        const hfResult = await huggingFaceProvider.synthesizeSSML(finalText, hfVoiceId, {
-          isSSML: false,
-          format: "wav",
-          rate: ttsPacing === "slow" ? 0.85 : ttsPacing === "fast" ? 1.15 : 1.0,
-        });
+    const tierResult = await synthesizeWithTier({
+      text: finalText,
+      language: language as Language,
+      voiceId,
+      personality: personality || (voiceStyle === "calm" ? "calm" : voiceStyle === "expressive" ? "narrator" : "warm") as VoicePersonality,
+      gender: gender as VoiceGender,
+      pacing: ttsPacing,
+      guideCharacter,
+      userTier,
+      requestId,
+      previousRequestId,
+    });
 
-        if (hfResult.audioBase64) {
-          console.log(`[TTS] ✓ Hugging Face success: ${hfResult.durationSec.toFixed(1)}s, voice=${hfVoiceId}`);
+    // Track usage regardless of success/failure
+    trackTTSUsage({
+      timestamp: Date.now(),
+      tourId: body.tourId,
+      stopId: body.stopId,
+      museumId: body.museumId,
+      charCount: text.length,
+      textHash,
+      language,
+      voiceId: voiceId || "default",
+      provider: tierResult.provider,
+      userTier,
+      cacheHit: tierResult.cached,
+      cdnHit: !!tierResult.cdnUrl,
+      costUSD: tierResult.costUSD,
+      durationSec: tierResult.durationSec || 0,
+      latencyMs: Date.now() - requestStartMs,
+    });
 
-          const textChunks = useLongform
-            ? chunkForLongform(finalText, pacing as VoicePacing)
-            : null;
+    if (tierResult.success && tierResult.audio) {
+      console.log(
+        `[TTS] Tier synthesis success: provider=${tierResult.provider}, ` +
+        `tier=${tierResult.tier}, cached=${tierResult.cached}, ` +
+        `cost=$${tierResult.costUSD.toFixed(4)}, latency=${Date.now() - requestStartMs}ms`
+      );
 
-          commitRateLimitTicket(rateLimitTicket);
-          return NextResponse.json({
-            success: true,
-            audio: hfResult.audioBase64,
-            audioFormat: hfResult.format,
-            isAudioUrl: false,
-            chunks: textChunks
-              ? textChunks.chunks.map(chunk => ({
-                  text: chunk.text,
-                  durationSec: chunk.estimatedDurationSec,
-                  index: chunk.index,
-                  isFirst: chunk.isFirst,
-                  isLast: chunk.isLast,
-                }))
-              : chunkText(finalText, pacing as VoicePacing).map((ct, i) => ({
-                  text: ct,
-                  durationSec: estimateDuration(ct, pacing as VoicePacing),
-                  index: i,
-                })),
-            totalDurationSec: hfResult.durationSec,
-            cached: hfResult.cached,
-            pacing: pacing as VoicePacing,
-            voiceStyle: voiceStyle as VoiceStyle,
-            isPremiumVoice: true,
-            ttsProvider: "huggingface",
-            chunkingMode: useLongform ? "longform" : "short",
-          });
-        }
-      } catch (hfError) {
-        console.warn(`[TTS] Hugging Face direct failed, falling back to service:`, hfError instanceof Error ? hfError.message : hfError);
-      }
-    }
+      // Build chunk data for the response
+      const textChunks = useLongform
+        ? chunkForLongform(finalText, pacing as VoicePacing)
+        : null;
 
-    // Try premium TTS (ElevenLabs) if available and requested
-    if (usePremium && ttsService.isPremiumAvailable()) {
-      const result = await ttsService.synthesize({
-        text: finalText,
-        language: language as Language,
-        voiceId,
-        personality: finalPersonality,
-        gender: gender as VoiceGender,
-        pacing: ttsPacing,
-        requestId,
-        previousRequestId,
-        // Guide character overrides personality/gender with specific voice
-        guideCharacter,
-        narrativePhase: narrativePhase as "orientation" | "rising" | "climax" | "reflection" | undefined,
-      });
-
-      if (result.success && result.audio) {
-        console.log(`[TTS] ElevenLabs success: ${result.durationSec}s, voice=${result.voiceId}`);
-        
-        // Chunk text for progress tracking
-        // Use longform (45-90s) or short (10-18s) based on request
-        if (useLongform) {
-          const longformResult = chunkForLongform(finalText, pacing as VoicePacing);
-          
-          commitRateLimitTicket(rateLimitTicket);
-          return NextResponse.json({
-            success: true,
-            audio: result.audio,
-            audioFormat: result.format,
-            isAudioUrl: result.isUrl,
-            chunks: longformResult.chunks.map((chunk) => ({
+      commitRateLimitTicket(rateLimitTicket);
+      return NextResponse.json({
+        success: true,
+        audio: tierResult.audio,
+        cdnUrl: tierResult.cdnUrl,
+        audioFormat: tierResult.format,
+        isAudioUrl: !!tierResult.cdnUrl,
+        chunks: textChunks
+          ? textChunks.chunks.map((chunk) => ({
               text: chunk.text,
               durationSec: chunk.estimatedDurationSec,
               index: chunk.index,
               isFirst: chunk.isFirst,
               isLast: chunk.isLast,
-              crossfade: chunk.crossfade,
+            }))
+          : chunkText(finalText, pacing as VoicePacing).map((ct, i) => ({
+              text: ct,
+              durationSec: estimateDuration(ct, pacing as VoicePacing),
+              index: i,
             })),
-            totalDurationSec: result.durationSec || longformResult.totalDurationSec,
-            cached: false,
-            pacing: pacing as VoicePacing,
-            voiceStyle: voiceStyle as VoiceStyle,
-            isPremiumVoice: true,
-            chunkingMode: "longform",
-          });
-        }
-        
-        // Short chunking (legacy mode for directions/Q&A)
-        const textChunks = chunkText(finalText, pacing as VoicePacing);
-
-        commitRateLimitTicket(rateLimitTicket);
-        return NextResponse.json({
-          success: true,
-          audio: result.audio,
-          audioFormat: result.format,
-          isAudioUrl: result.isUrl,
-          chunks: textChunks.map((chunkText, index) => ({
-            text: chunkText,
-            durationSec: estimateDuration(chunkText, pacing as VoicePacing),
-            index,
-          })),
-          totalDurationSec: result.durationSec || 0,
-          cached: false,
-          pacing: pacing as VoicePacing,
-          voiceStyle: voiceStyle as VoiceStyle,
-          isPremiumVoice: true,
-          chunkingMode: "short",
-        });
-      }
-
-      console.warn(`[TTS] ElevenLabs failed, falling back:`, result.error);
+        totalDurationSec: tierResult.durationSec || 0,
+        cached: tierResult.cached,
+        pacing: pacing as VoicePacing,
+        voiceStyle: voiceStyle as VoiceStyle,
+        isPremiumVoice: tierResult.provider.includes("elevenlabs"),
+        ttsProvider: tierResult.provider,
+        chunkingMode: useLongform ? "longform" : "short",
+        costUSD: tierResult.costUSD,
+        userTier: tierResult.tier,
+      });
     }
 
     // ══════════════════════════════════════════════════════════════════════
-    // EDGE TTS FALLBACK: Free Azure-quality neural voices (no API key)
+    // ALL PROVIDERS EXHAUSTED — text-only fallback
     // ══════════════════════════════════════════════════════════════════════
-    if (isEdgeTTSAvailable()) {
-      console.log(`[TTS] Using Edge TTS (free neural voices) for: "${finalText.substring(0, 50)}..."`);
-      try {
-        const edgeResult = await synthesizeWithEdge(finalText, language as Language, {
-          rate: getPacingRate(pacing),
-          pitch: getPacingPitch(pacing),
-        });
-
-        const audioBase64 = edgeResult.audioBuffer.toString("base64");
-
-        const textChunks = useLongform
-          ? chunkForLongform(finalText, pacing as VoicePacing)
-          : null;
-
-        console.log(`[TTS] ✓ Edge TTS success: ${edgeResult.durationSec.toFixed(1)}s, voice=${edgeResult.voiceName}`);
-
-        commitRateLimitTicket(rateLimitTicket);
-        return NextResponse.json({
-          success: true,
-          audio: audioBase64,
-          audioFormat: "mp3",
-          isAudioUrl: false,
-          chunks: textChunks
-            ? textChunks.chunks.map((chunk) => ({
-                text: chunk.text,
-                durationSec: chunk.estimatedDurationSec,
-                index: chunk.index,
-                isFirst: chunk.isFirst,
-                isLast: chunk.isLast,
-              }))
-            : chunkText(finalText, pacing as VoicePacing).map((ct, i) => ({
-                text: ct,
-                durationSec: estimateDuration(ct, pacing as VoicePacing),
-                index: i,
-              })),
-          totalDurationSec: edgeResult.durationSec,
-          cached: false,
-          pacing: pacing as VoicePacing,
-          voiceStyle: voiceStyle as VoiceStyle,
-          isPremiumVoice: true,
-          ttsProvider: "edge-neural",
-          chunkingMode: useLongform ? "longform" : "short",
-        });
-      } catch (edgeError) {
-        console.error(`[TTS] Edge TTS failed:`, edgeError instanceof Error ? edgeError.message : edgeError);
-      }
-    }
-
-    // Last resort: text-only (no audio)
-    console.log("[TTS] No TTS provider available — text-only mode");
+    console.log(`[TTS] All providers exhausted (tier=${userTier}) — text-only mode`);
 
     const textChunks = chunkText(finalText, pacing as VoicePacing);
     const chunks = textChunks.map((chunkText, index) => ({
@@ -413,6 +424,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
       voiceStyle: voiceStyle as VoiceStyle,
       isPremiumVoice: false,
       chunkingMode: "short",
+      costUSD: 0,
+      userTier,
     });
   } catch (error) {
     console.error("[TTS] Error:", error);

@@ -73,6 +73,7 @@ const DEFAULT_SETTINGS: AccessibilitySettings = {
  * Storage key for persisting settings
  */
 const STORAGE_KEY = "musestream-accessibility-settings";
+const SIMPLIFIED_KEY = "musestream-simplified-mode";
 
 /**
  * Context type
@@ -83,6 +84,9 @@ interface AccessibilityContextType {
   resetSettings: () => void;
   announce: (message: string, priority?: "polite" | "assertive") => void;
   isScreenReaderActive: boolean;
+  /** Simplified mode: one toggle for AAA contrast + large text + reduced motion */
+  simplifiedMode: boolean;
+  setSimplifiedMode: (enabled: boolean) => void;
 }
 
 const AccessibilityContext = createContext<AccessibilityContextType | null>(null);
@@ -108,6 +112,7 @@ interface AccessibilityProviderProps {
 export function AccessibilityProvider({ children }: AccessibilityProviderProps) {
   const [settings, setSettings] = useState<AccessibilitySettings>(DEFAULT_SETTINGS);
   const [isScreenReaderActive, setIsScreenReaderActive] = useState(false);
+  const [simplifiedMode, setSimplifiedModeState] = useState(false);
   
   // Live region ref for screen reader announcements
   const liveRegionRef = React.useRef<HTMLDivElement>(null);
@@ -149,6 +154,13 @@ export function AccessibilityProvider({ children }: AccessibilityProviderProps) 
         reducedMotion: prefersReducedMotion,
         highContrast: prefersHighContrast,
       }));
+    }
+
+    // Load simplified mode
+    const savedSimplified = localStorage.getItem(SIMPLIFIED_KEY);
+    if (savedSimplified === "true") {
+      setSimplifiedModeState(true);
+      document.documentElement.classList.add("simplified-mode", "wcag-aaa-focus");
     }
   }, []);
 
@@ -196,6 +208,29 @@ export function AccessibilityProvider({ children }: AccessibilityProviderProps) 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
   }, [settings]);
 
+  // Simplified mode toggle (one switch for AAA compliance)
+  const setSimplifiedMode = useCallback((enabled: boolean) => {
+    setSimplifiedModeState(enabled);
+    const html = document.documentElement;
+
+    if (enabled) {
+      html.classList.add("simplified-mode", "wcag-aaa-focus");
+      localStorage.setItem(SIMPLIFIED_KEY, "true");
+      // Also enable key settings for screen reader users
+      setSettings(prev => ({
+        ...prev,
+        highContrast: true,
+        reducedMotion: true,
+        focusHighlight: true,
+        fontSize: "large",
+        largerTapTargets: true,
+      }));
+    } else {
+      html.classList.remove("simplified-mode", "wcag-aaa-focus");
+      localStorage.setItem(SIMPLIFIED_KEY, "false");
+    }
+  }, []);
+
   // Update settings
   const updateSettings = useCallback((updates: Partial<AccessibilitySettings>) => {
     setSettings(prev => ({ ...prev, ...updates }));
@@ -231,6 +266,8 @@ export function AccessibilityProvider({ children }: AccessibilityProviderProps) 
         resetSettings,
         announce,
         isScreenReaderActive,
+        simplifiedMode,
+        setSimplifiedMode,
       }}
     >
       {children}

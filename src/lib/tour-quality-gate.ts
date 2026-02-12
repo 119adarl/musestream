@@ -62,7 +62,9 @@ export interface QualityRejectionReason {
     | "OFF_SPINE"
     | "ISOLATED_STOP"
     | "ROUTE_NOT_PERSONALIZED"
-    | "LOW_PROVENANCE_NEEDS_OBSERVATION";
+    | "LOW_PROVENANCE_NEEDS_OBSERVATION"
+    | "MODERATION_BLOCK"
+    | "MODERATION_REVIEW";
   message: string;
   details?: {
     stopIndex?: number;
@@ -727,6 +729,44 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   };
   
   // ==========================================================================
+  // CONTENT MODERATION SCAN
+  // ==========================================================================
+  // Run the moderation engine on each stop's narration to catch bias,
+  // profanity, stereotyping, and age-inappropriate content.
+  // Imported lazily to avoid circular dependency.
+
+  try {
+    const { moderateTourNarration, moderationDecision } = require("./moderation/engine");
+    for (let i = 0; i < stops.length; i++) {
+      const stop = stops[i];
+      const script = stop.guideScriptSSML || "";
+      if (!script) continue;
+
+      const modResult = moderateTourNarration(
+        script,
+        stop.provenanceInfo?.sources || [],
+      );
+      const decision = moderationDecision(modResult);
+
+      if (decision === "block") {
+        reasons.push({
+          code: "MODERATION_BLOCK",
+          message: `Stop #${i + 1} "${stop.objectTitle}" blocked by content moderation (safety=${(modResult.safetyScore * 100).toFixed(0)}%): ${modResult.blockingFlags.map((f: { detail: string }) => f.detail).join("; ")}`,
+          details: { stopIndex: i, stopTitle: stop.objectTitle },
+        });
+        score -= 40;
+      } else if (decision === "review") {
+        warnings.push(
+          `Stop #${i + 1} "${stop.objectTitle}" flagged for moderation review: ${modResult.reviewFlags.map((f: { detail: string }) => f.detail).join("; ")}`,
+        );
+        score -= 5;
+      }
+    }
+  } catch {
+    // Moderation module not available — skip gracefully
+  }
+
+  // ==========================================================================
   // FINAL RESULT
   // ==========================================================================
   
@@ -738,6 +778,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     "MISSING_ENDING",
     "MISSING_PROVENANCE",
     "ROUTE_NOT_PERSONALIZED",
+    "MODERATION_BLOCK",
   ];
   
   const hasCriticalFailure = reasons.some(r => criticalCodes.includes(r.code));

@@ -1,0 +1,37 @@
+MuseStream turns your museum visits into unforgettable audio experiences.
+
+PUT ON HEADPHONES. PICK A MUSEUM. START WALKING.
+
+MuseStream generates a personalized audio tour for you in seconds — no pre-recorded guides, no waiting in line for headsets, no following someone else's pace.
+
+HOW IT WORKS:
+1. Choose a museum from our growing collection
+2. Tell us your interests and available time
+3. Put on headphones and start walking
+4. MuseStream guides you stop-by-stop with rich storytelling
+
+AI-POWERED NARRATION:
+Every tour is unique. Our AI crafts stories that connect artworks to your interests, weaving narratives that make art come alive. Premium voices from ElevenLabs deliver museum-quality narration.
+
+KEY FEATURES:
+• Personalized tours based on your interests, pace, and time
+• Premium neural voices — not robotic, not pre-recorded
+• Works at hundreds of museums worldwide
+• Indoor navigation with Bluetooth beacon support
+• QR code scanning for instant stop information
+• Background audio — keep your phone in your pocket
+• Offline support — download tours before your visit
+• Tour history and bookmarks
+• Share favorite artworks and tour highlights
+
+PLANS:
+• Free — 1 tour/month with neural voices
+• Plus ($4.99/mo) — 10 tours/month
+• Pro ($9.99/mo) — Unlimited tours with premium ElevenLabs voices
+
+MuseStream is built by museum lovers, for museum lovers. We believe great art deserves great storytelling — and that everyone should have access to it.
+
+Subscription payments are charged to your Apple ID account at confirmation of purchase. Subscriptions automatically renew unless cancelled at least 24 hours before the end of the current period. Manage subscriptions in your Account Settings.
+
+Privacy Policy: https://musestream.app/privacy
+Terms of Service: https://musestream.app/terms

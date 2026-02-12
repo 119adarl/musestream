@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createWorker } from "tesseract.js";
 import { prisma } from "@/lib/db";
+import { handleDbError } from "@/lib/db-errors";
 import { getSyncedMuseum } from "@/lib/providers";
 import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_SCAN } from "@/lib/rate-limit";
 
@@ -295,12 +296,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<ScanRespo
     });
   } catch (error) {
     console.error("Scan error:", error);
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Failed to process scan",
-      },
-      { status: 500 }
-    );
+    return handleDbError(error, "process scan");
   }
 }

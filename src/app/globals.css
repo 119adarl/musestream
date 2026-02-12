@@ -745,15 +745,43 @@ html.high-contrast .caption-container {
   text-decoration: none;
 }
 
-/* Focus indicator for keyboard navigation */
+/* ==========================================================================
+   WCAG 2.2 AAA FOCUS INDICATORS (SC 2.4.13 Focus Appearance)
+   ==========================================================================
+   Requirements:
+   - Focus indicator area >= 2px thick perimeter
+   - Contrast ratio >= 3:1 against adjacent colors
+   - Contrast ratio >= 3:1 between focused and unfocused states
+   ========================================================================== */
+
+/* Default focus-visible for all interactive elements */
 :focus-visible {
-  outline: 2px solid var(--terracotta);
+  outline: 3px solid var(--terracotta);
   outline-offset: 2px;
+  border-radius: 2px;
 }
 
 /* Remove default focus for mouse users */
 :focus:not(:focus-visible) {
   outline: none;
+}
+
+/* AAA-enhanced focus (applied via .focus-highlight or simplified mode) */
+html.wcag-aaa-focus *:focus-visible {
+  outline: 3px solid #000 !important;
+  outline-offset: 2px !important;
+  box-shadow:
+    0 0 0 3px #000,
+    0 0 0 6px #fff,
+    0 0 0 8px #000 !important;
+}
+
+html.wcag-aaa-focus.dark *:focus-visible {
+  outline-color: #fff !important;
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 6px #000,
+    0 0 0 8px #fff !important;
 }
 
 /* Ensure minimum contrast ratios for text */
@@ -763,6 +791,94 @@ html.high-contrast .caption-container {
 
 .dark .min-contrast {
   color: hsl(0 0% 90%);
+}
+
+/* ==========================================================================
+   WCAG 2.2 AAA SIMPLIFIED MODE
+   ==========================================================================
+   One-toggle mode combining:
+   - High contrast (7:1 ratio for normal text)
+   - Large text (minimum 18px, 1.125rem)
+   - Reduced animations
+   - Enhanced focus indicators
+   - Increased line spacing (1.5 minimum per SC 1.4.8)
+   - Text max width (80 characters per SC 1.4.8)
+   ========================================================================== */
+
+html.simplified-mode {
+  font-size: 18px !important;
+  --simplified-active: 1;
+}
+
+html.simplified-mode body {
+  line-height: 1.8 !important;
+  letter-spacing: 0.02em !important;
+  word-spacing: 0.05em !important;
+}
+
+/* Simplified mode inherits reduced motion */
+html.simplified-mode *,
+html.simplified-mode *::before,
+html.simplified-mode *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Text container width limit (SC 1.4.8: 80 characters per line) */
+html.simplified-mode p,
+html.simplified-mode li,
+html.simplified-mode .prose {
+  max-width: 70ch;
+}
+
+/* Simplified mode: AAA contrast (light) */
+html.simplified-mode:not(.dark) {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.1 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.1 0 0);
+  --muted: oklch(0.96 0 0);
+  --muted-foreground: oklch(0.3 0 0);
+  --border: oklch(0.4 0 0);
+  --primary: oklch(0.3 0.12 35);
+  --primary-foreground: oklch(1 0 0);
+}
+
+/* Simplified mode: AAA contrast (dark) */
+html.simplified-mode.dark {
+  --background: oklch(0.05 0 0);
+  --foreground: oklch(0.97 0 0);
+  --card: oklch(0.08 0 0);
+  --card-foreground: oklch(0.97 0 0);
+  --muted: oklch(0.12 0 0);
+  --muted-foreground: oklch(0.8 0 0);
+  --border: oklch(0.7 0 0);
+  --primary: oklch(0.8 0.1 35);
+  --primary-foreground: oklch(0.05 0 0);
+}
+
+/* Simplified mode buttons get thick borders for non-text contrast (SC 1.4.11) */
+html.simplified-mode button,
+html.simplified-mode a,
+html.simplified-mode [role="button"] {
+  border-width: 2px !important;
+  font-weight: 600 !important;
+  min-height: 48px !important;
+  min-width: 48px !important;
+}
+
+/* Simplified mode images get visible borders */
+html.simplified-mode img:not([alt=""]) {
+  border: 2px solid var(--foreground);
+}
+
+/* Simplified mode links get consistent underlines (SC 1.4.1 — not just color) */
+html.simplified-mode a {
+  text-decoration: underline !important;
+  text-underline-offset: 3px !important;
+  text-decoration-thickness: 2px !important;
 }
 
 /* Audio description indicator */

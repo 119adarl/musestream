@@ -1,0 +1,160 @@
+/**
+ * Password Reset Flow
+ *
+ * POST /api/auth/reset-password
+ *   Body: { email } → Sends reset email with token
+ *
+ * PUT /api/auth/reset-password
+ *   Body: { token, newPassword } → Resets password using token
+ */
+
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
+import { hashPassword, validatePasswordStrength } from "@/lib/auth/password";
+import {
+  createPasswordResetToken,
+  verifyPasswordResetToken,
+  consumePasswordResetToken,
+} from "@/lib/auth/tokens";
+import { revokeAllRefreshTokens } from "@/lib/auth/tokens";
+
+// =============================================================================
+// POST — Request password reset (send email)
+// =============================================================================
+
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  try {
+    const { email } = await request.json();
+
+    if (!email) {
+      return NextResponse.json(
+        { error: "Email is required" },
+        { status: 400 }
+      );
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+
+    // Always return success to prevent email enumeration
+    const genericResponse = NextResponse.json({
+      success: true,
+      message: "If an account exists with that email, a reset link has been sent.",
+    });
+
+    // Find user
+    const user = await prisma.user.findUnique({
+      where: { email: normalizedEmail },
+      select: { id: true, passwordHash: true },
+    });
+
+    // No user or social-only account (no password) — return generic response
+    if (!user || !user.passwordHash) {
+      return genericResponse;
+    }
+
+    // Create reset token
+    const token = await createPasswordResetToken(user.id);
+    const resetUrl = `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/auth/reset-password?token=${token}`;
+
+    // TODO: Send email via email service
+    if (process.env.NODE_ENV === "development") {
+      console.log(`[Auth] Password reset URL for ${normalizedEmail}: ${resetUrl}`);
+    }
+
+    // Audit log
+    await prisma.authAuditLog.create({
+      data: {
+        userId: user.id,
+        action: "password_reset_requested",
+        status: "success",
+        ipAddress: request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip"),
+      },
+    });
+
+    return genericResponse;
+  } catch (error) {
+    console.error("[Auth] Password reset request error:", error);
+    return NextResponse.json(
+      { error: "Failed to process request" },
+      { status: 500 }
+    );
+  }
+}
+
+// =============================================================================
+// PUT — Execute password reset
+// =============================================================================
+
+export async function PUT(request: NextRequest): Promise<NextResponse> {
+  try {
+    const { token, newPassword } = await request.json();
+
+    if (!token || !newPassword) {
+      return NextResponse.json(
+        { error: "Token and new password are required" },
+        { status: 400 }
+      );
+    }
+
+    // Validate password strength
+    const strength = validatePasswordStrength(newPassword);
+    if (!strength.valid) {
+      return NextResponse.json(
+        { error: strength.feedback[0] || "Password too weak", feedback: strength.feedback },
+        { status: 400 }
+      );
+    }
+
+    // Verify token
+    const tokenResult = await verifyPasswordResetToken(token);
+    if (!tokenResult) {
+      return NextResponse.json(
+        { error: "Invalid or expired reset link. Please request a new one." },
+        { status: 400 }
+      );
+    }
+
+    // Hash new password
+    const passwordHash = await hashPassword(newPassword);
+
+    // Update password and invalidate all sessions
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: tokenResult.userId },
+        data: { passwordHash },
+      }),
+      // Invalidate all existing sessions
+      prisma.authSession.deleteMany({
+        where: { userId: tokenResult.userId },
+      }),
+    ]);
+
+    // Revoke all refresh tokens
+    await revokeAllRefreshTokens(tokenResult.userId);
+
+    // Consume the reset token
+    await consumePasswordResetToken(tokenResult.tokenId);
+
+    // Audit log
+    await prisma.authAuditLog.create({
+      data: {
+        userId: tokenResult.userId,
+        action: "password_change",
+        status: "success",
+        ipAddress: request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip"),
+        metadata: { method: "reset_token" },
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: "Password has been reset. Please sign in with your new password.",
+    });
+  } catch (error) {
+    console.error("[Auth] Password reset execution error:", error);
+    return NextResponse.json(
+      { error: "Failed to reset password" },
+      { status: 500 }
+    );
+  }
+}

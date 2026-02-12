@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { safeJsonParse } from "@/lib/safe-json";
+import { handleDbError } from "@/lib/db-errors";
 import type { VisitorPreferences } from "@/lib/visitor-memory";
 
 interface PreferencesResponse {
@@ -41,12 +41,14 @@ export async function GET(request: NextRequest): Promise<NextResponse<Preference
         });
       }
 
+      // Native JSON fields — cast directly, no parsing needed
       const preferences: VisitorPreferences = {
-        topics: safeJsonParse(dbPrefs.topics, []),
-        interests: safeJsonParse(dbPrefs.interests, {}),
+        topics: Array.isArray(dbPrefs.topics) ? dbPrefs.topics as string[] : [],
+        interests: typeof dbPrefs.interests === "object" && dbPrefs.interests !== null
+          ? dbPrefs.interests as Record<string, number> : {},
         preferredDuration: dbPrefs.preferredDuration || undefined,
         preferredPacing: (dbPrefs.preferredPacing as "slow" | "normal" | "fast") || undefined,
-        skippedTopics: safeJsonParse(dbPrefs.skippedTopics, []),
+        skippedTopics: Array.isArray(dbPrefs.skippedTopics) ? dbPrefs.skippedTopics as string[] : [],
       };
 
       return NextResponse.json({
@@ -70,10 +72,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<Preference
     }
   } catch (error) {
     console.error("Error fetching preferences:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to fetch preferences" },
-      { status: 500 }
-    );
+    return handleDbError(error, "fetch preferences");
   }
 }
 
@@ -107,35 +106,43 @@ export async function PUT(request: NextRequest): Promise<NextResponse<Preference
       where: { visitorId },
     });
 
-    const topics = body.topics ?? (existing ? JSON.parse(existing.topics) : []);
-    const interests = body.interests ?? (existing ? JSON.parse(existing.interests) : {});
-    const skippedTopics = body.skippedTopics ?? (existing ? JSON.parse(existing.skippedTopics) : []);
+    // Native JSON: read directly from DB, write directly to DB
+    const topics = body.topics ?? (existing
+      ? (Array.isArray(existing.topics) ? existing.topics : [])
+      : []);
+    const interests = body.interests ?? (existing
+      ? (typeof existing.interests === "object" && existing.interests !== null ? existing.interests : {})
+      : {});
+    const skippedTopics = body.skippedTopics ?? (existing
+      ? (Array.isArray(existing.skippedTopics) ? existing.skippedTopics : [])
+      : []);
 
     const updated = await prisma.visitorPreferences.upsert({
       where: { visitorId },
       create: {
         visitorId,
-        topics: JSON.stringify(topics),
-        interests: JSON.stringify(interests),
+        topics,
+        interests,
         preferredDuration: body.preferredDuration,
         preferredPacing: body.preferredPacing,
-        skippedTopics: JSON.stringify(skippedTopics),
+        skippedTopics,
       },
       update: {
-        topics: JSON.stringify(topics),
-        interests: JSON.stringify(interests),
+        topics,
+        interests,
         preferredDuration: body.preferredDuration ?? undefined,
         preferredPacing: body.preferredPacing ?? undefined,
-        skippedTopics: JSON.stringify(skippedTopics),
+        skippedTopics,
       },
     });
 
     const preferences: VisitorPreferences = {
-      topics: JSON.parse(updated.topics),
-      interests: JSON.parse(updated.interests),
+      topics: Array.isArray(updated.topics) ? updated.topics as string[] : [],
+      interests: typeof updated.interests === "object" && updated.interests !== null
+        ? updated.interests as Record<string, number> : {},
       preferredDuration: updated.preferredDuration || undefined,
       preferredPacing: (updated.preferredPacing as "slow" | "normal" | "fast") || undefined,
-      skippedTopics: JSON.parse(updated.skippedTopics),
+      skippedTopics: Array.isArray(updated.skippedTopics) ? updated.skippedTopics as string[] : [],
     };
 
     return NextResponse.json({
@@ -144,10 +151,7 @@ export async function PUT(request: NextRequest): Promise<NextResponse<Preference
     });
   } catch (error) {
     console.error("Error updating preferences:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to update preferences" },
-      { status: 500 }
-    );
+    return handleDbError(error, "update preferences");
   }
 }
 
@@ -173,9 +177,6 @@ export async function DELETE(request: NextRequest): Promise<NextResponse<{ succe
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error clearing preferences:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to clear preferences" },
-      { status: 500 }
-    );
+    return handleDbError(error, "clear preferences");
   }
 }

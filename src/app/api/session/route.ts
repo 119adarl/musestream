@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { handleDbError } from "@/lib/db-errors";
 import { safeJsonParse } from "@/lib/safe-json";
 import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_GENERAL } from "@/lib/rate-limit";
 import type { VisitPlan, VisitPlanStop, DataProvenance } from "@/types/tour";
@@ -29,7 +30,7 @@ type DbVisitPlanStop = {
   shortSpokenText: string;
   walkingInstruction: string;
   dataProvenance: string;
-  provenanceSources: string;
+  provenanceSources: unknown; // Native JSON type from PostgreSQL
   provenanceConfidence: number;
   provenanceNote: string | null;
 };
@@ -75,7 +76,7 @@ function mapSessionToResponse(session: DbSession): SessionResponse["session"] {
       dataProvenance: s.dataProvenance as DataProvenance,
       provenanceInfo: {
         provenance: s.dataProvenance as DataProvenance,
-        sources: safeJsonParse(s.provenanceSources, []),
+        sources: Array.isArray(s.provenanceSources) ? s.provenanceSources as string[] : [],
         confidence: s.provenanceConfidence,
         note: s.provenanceNote || undefined,
       },
@@ -149,10 +150,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<SessionRes
     });
   } catch (error) {
     console.error("Error fetching session:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to fetch session" },
-      { status: 500 }
-    );
+    return handleDbError(error, "fetch session");
   }
 }
 
@@ -262,10 +260,7 @@ export async function PUT(request: NextRequest): Promise<NextResponse<SessionRes
     });
   } catch (error) {
     console.error("Error updating session:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to update session" },
-      { status: 500 }
-    );
+    return handleDbError(error, "update session");
   }
 }
 
@@ -315,9 +310,6 @@ export async function DELETE(request: NextRequest): Promise<NextResponse<{ succe
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error abandoning session:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to abandon session" },
-      { status: 500 }
-    );
+    return handleDbError(error, "abandon session");
   }
 }

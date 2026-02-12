@@ -13,17 +13,8 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
-import { PrismaLibSQL } from "@prisma/adapter-libsql";
-import { createClient } from "@libsql/client";
-
-// Initialize Prisma with libSQL adapter
-const libsql = createClient({
-  url: process.env.TURSO_DATABASE_URL || "file:prisma/dev.db",
-  authToken: process.env.TURSO_AUTH_TOKEN,
-});
-const adapter = new PrismaLibSQL(libsql);
-const prisma = new PrismaClient({ adapter });
+import { prisma } from "@/lib/db";
+import { handleDbError } from "@/lib/db-errors";
 
 // =============================================================================
 // TYPES
@@ -138,10 +129,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     
   } catch (error) {
     console.error("[Floorplan API] GET error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to fetch floorplans" },
-      { status: 500 }
-    );
+    return handleDbError(error, "fetch floorplans");
   }
 }
 
@@ -234,10 +222,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     
   } catch (error) {
     console.error("[Floorplan API] POST error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to save floorplan" },
-      { status: 500 }
-    );
+    return handleDbError(error, "save floorplan");
   }
 }
 
@@ -310,10 +295,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     
   } catch (error) {
     console.error("[Floorplan API] PATCH error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to update pins" },
-      { status: 500 }
-    );
+    return handleDbError(error, "update pins");
   }
 }
 
@@ -344,9 +326,6 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
     
   } catch (error) {
     console.error("[Floorplan API] DELETE error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to delete floorplan" },
-      { status: 500 }
-    );
+    return handleDbError(error, "delete floorplan");
   }
 }

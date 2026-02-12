@@ -1,0 +1,90 @@
+# =============================================================================
+# MuseStream — Database Infrastructure (Docker Compose)
+# =============================================================================
+#
+# Services:
+#   postgres       — Primary PostgreSQL 16 database
+#   postgres-read  — Read replica (optional, for analytics)
+#   pgbouncer      — Connection pooler (sits between app and PG)
+#
+# Usage:
+#   Development:  docker compose up postgres pgbouncer
+#   Full stack:   docker compose up
+#   With replica: docker compose --profile replica up
+
+services:
+  # ─── Primary PostgreSQL ───
+  postgres:
+    image: postgres:16-alpine
+    container_name: musestream-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: musestream
+      POSTGRES_USER: musestream
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-musestream_dev}
+      # Performance tuning (adjust for production hardware)
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    command: postgres -c config_file=/etc/postgresql/postgresql.conf
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U musestream -d musestream"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    shm_size: "256mb"
+
+  # ─── PgBouncer Connection Pooler ───
+  pgbouncer:
+    image: edoburu/pgbouncer:1.22.0
+    container_name: musestream-pgbouncer
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://musestream:${POSTGRES_PASSWORD:-musestream_dev}@postgres:5432/musestream
+    ports:
+      - "6432:6432"
+    volumes:
+      - ./infra/pgbouncer/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./infra/pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -p 6432"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+
+  # ─── Read Replica (optional — enable with --profile replica) ───
+  postgres-read:
+    image: postgres:16-alpine
+    container_name: musestream-postgres-read
+    restart: unless-stopped
+    profiles:
+      - replica
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_DB: musestream
+      POSTGRES_USER: musestream
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-musestream_dev}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_read_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U musestream -d musestream"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  postgres_data:
+    driver: local
+  postgres_read_data:
+    driver: local

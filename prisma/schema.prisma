@@ -1,321 +1,799 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
+// =============================================================================
+// MuseStream Prisma Schema — PostgreSQL
+// =============================================================================
+// Migrated from SQLite to PostgreSQL for production scalability.
+// Key changes:
+//   - Provider: postgresql (with connection pooling via PgBouncer)
+//   - Text fields: use @db.Text for unbounded content
+//   - JSON fields: native Json type with GIN indexes (replacing JSON-as-String)
+//   - Indexes: composite + partial indexes for high-traffic query patterns
+//   - Timestamps: @db.Timestamptz for timezone-aware timestamps
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["metrics", "tracing"]
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =============================================================================
+// AUTHENTICATION & USER MODELS
+// =============================================================================
+// NextAuth v5 compatible schema with:
+//   - Social login (Google, Apple) via Account model
+//   - Email/password with Argon2id hashing
+//   - JWT sessions with database-backed refresh tokens
+//   - Role-based access control (visitor → super_admin)
+//   - TOTP two-factor authentication
+//   - Email verification via magic links
+//   - Password reset with secure tokens
+//   - GDPR account deletion support
+
+/// User account — central identity for all auth methods
+model User {
+  id                String    @id @default(cuid())
+
+  // Profile
+  name              String?
+  email             String?   @unique
+  emailVerified     DateTime? @db.Timestamptz
+  image             String?
+
+  // Password auth (null for social-only users)
+  passwordHash      String?   @db.Text  // Argon2id hash
+
+  // Role-based access control
+  role              String    @default("visitor")
+  // Roles: "visitor" | "curator" | "museum_admin" | "super_admin"
+
+  // Two-factor authentication
+  twoFactorEnabled  Boolean   @default(false)
+
+  // Anonymous migration
+  anonymousId       String?   @unique  // Former localStorage visitorId
+
+  // GDPR
+  deletionRequestedAt DateTime? @db.Timestamptz
+  deletionScheduledAt DateTime? @db.Timestamptz
+
+  // Metadata
+  lastLoginAt       DateTime? @db.Timestamptz
+  loginCount        Int       @default(0)
+  createdAt         DateTime  @default(now()) @db.Timestamptz
+  updatedAt         DateTime  @updatedAt @db.Timestamptz
+
+  // Stripe billing
+  stripeCustomerId  String?   @unique  // Stripe customer ID (cus_xxx)
+
+  // Relations
+  accounts          Account[]
+  sessions          AuthSession[]
+  twoFactorSecret   TwoFactorSecret?
+  passwordResets    PasswordResetToken[]
+  verificationTokens EmailVerificationToken[]
+  refreshTokens     RefreshToken[]
+  auditLogs         AuthAuditLog[]
+  subscription      Subscription?
+  usageCycles       UsageCycle[]
+  paymentMethods    UserPaymentMethod[]
+
+  @@index([email])
+  @@index([role])
+  @@index([anonymousId])
+  @@index([deletionScheduledAt])
+  @@index([stripeCustomerId])
+}
+
+/// OAuth / social login accounts (Google, Apple, etc.)
+/// One user can have multiple linked accounts.
+model Account {
+  id                  String  @id @default(cuid())
+  userId              String
+  type                String  // "oauth" | "oidc" | "email" | "credentials"
+  provider            String  // "google" | "apple" | "credentials"
+  providerAccountId   String
+
+  // OAuth tokens
+  refresh_token       String? @db.Text
+  access_token        String? @db.Text
+  expires_at          Int?
+  token_type          String?
+  scope               String?
+  id_token            String? @db.Text
+  session_state       String?
+
+  // Timestamps
+  createdAt           DateTime @default(now()) @db.Timestamptz
+  updatedAt           DateTime @updatedAt @db.Timestamptz
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+/// Server-side auth sessions (NextAuth database strategy)
+model AuthSession {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime @db.Timestamptz
+
+  // Session metadata
+  userAgent    String?  @db.Text
+  ipAddress    String?
+  lastActiveAt DateTime @default(now()) @db.Timestamptz
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expires])
+}
+
+/// JWT refresh tokens — enables token rotation and session invalidation
+model RefreshToken {
+  id          String   @id @default(cuid())
+  token       String   @unique    // SHA-256 hash of the actual token
+  userId      String
+  expiresAt   DateTime @db.Timestamptz
+  revokedAt   DateTime? @db.Timestamptz
+  replacedBy  String?             // ID of the new token (for rotation)
+
+  // Security metadata
+  userAgent   String?  @db.Text
+  ipAddress   String?
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@index([expiresAt])
+}
+
+/// Email verification tokens (magic links)
+model EmailVerificationToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique  // SHA-256 hash
+  email     String             // Email to verify
+  expiresAt DateTime @db.Timestamptz
+  usedAt    DateTime? @db.Timestamptz
+  createdAt DateTime @default(now()) @db.Timestamptz
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Password reset tokens
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique  // SHA-256 hash
+  expiresAt DateTime @db.Timestamptz
+  usedAt    DateTime? @db.Timestamptz
+  createdAt DateTime @default(now()) @db.Timestamptz
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// TOTP two-factor authentication secrets
+model TwoFactorSecret {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  secret        String   @db.Text  // Encrypted TOTP secret
+  backupCodes   String[] // Hashed backup codes
+  verifiedAt    DateTime? @db.Timestamptz // When 2FA was confirmed
+  createdAt     DateTime @default(now()) @db.Timestamptz
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Auth audit log — tracks security-relevant events for compliance
+model AuthAuditLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  action      String   // "login" | "logout" | "password_change" | "2fa_enable" | "account_delete" | ...
+  status      String   // "success" | "failure" | "blocked"
+  ipAddress   String?
+  userAgent   String?  @db.Text
+  metadata    Json?    // Additional context
+  timestamp   DateTime @default(now()) @db.Timestamptz
+
+  // Relations
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([action])
+  @@index([timestamp])
+  @@index([userId, action, timestamp])
+}
+
+// =============================================================================
+// STRIPE BILLING & SUBSCRIPTION MODELS
+// =============================================================================
+// PCI DSS Level 1 compliant: card data never touches our servers.
+// All payment details are stored in Stripe; we only keep IDs and metadata.
+
+/// Active subscription for a user
+model Subscription {
+  id                  String    @id @default(cuid())
+  userId              String    @unique
+
+  // Stripe identifiers
+  stripeSubscriptionId String   @unique  // sub_xxx
+  stripePriceId       String              // price_xxx
+  stripeProductId     String?             // prod_xxx
+
+  // Plan info (denormalized for fast lookups)
+  planId              String              // "free" | "plus" | "pro"
+  planName            String              // Human-readable
+  tourLimit           Int                 // Tours per billing cycle (-1 = unlimited)
+  priceMonthly        Int       @default(0) // Price in cents
+
+  // Status
+  status              String    @default("active")
+  // "active" | "past_due" | "canceled" | "incomplete" | "trialing" | "paused"
+
+  // Billing period
+  currentPeriodStart  DateTime  @db.Timestamptz
+  currentPeriodEnd    DateTime  @db.Timestamptz
+  cancelAtPeriodEnd   Boolean   @default(false) // True = cancel at end, not immediate
+
+  // Cancellation
+  canceledAt          DateTime? @db.Timestamptz
+  cancelReason        String?
+
+  // Trial
+  trialStart          DateTime? @db.Timestamptz
+  trialEnd            DateTime? @db.Timestamptz
+
+  // Timestamps
+  createdAt           DateTime  @default(now()) @db.Timestamptz
+  updatedAt           DateTime  @updatedAt @db.Timestamptz
+
+  // Relations
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([stripeSubscriptionId])
+  @@index([status])
+  @@index([planId])
+  @@index([currentPeriodEnd])
+}
+
+/// Usage tracking per billing cycle
+model UsageCycle {
+  id                  String   @id @default(cuid())
+  userId              String
+
+  // Period
+  cycleStart          DateTime @db.Timestamptz
+  cycleEnd            DateTime @db.Timestamptz
+
+  // Usage
+  toursUsed           Int      @default(0)
+  tourLimit           Int                     // Snapshot of plan limit for this cycle
+  planId              String                  // Plan at time of cycle
+
+  // Timestamps
+  createdAt           DateTime @default(now()) @db.Timestamptz
+  updatedAt           DateTime @updatedAt @db.Timestamptz
+
+  // Relations
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cycleStart])
+  @@index([userId])
+  @@index([cycleEnd])
+  @@index([userId, cycleEnd])
+}
+
+/// Stored payment methods (metadata only — card data stays in Stripe)
+model UserPaymentMethod {
+  id                  String   @id @default(cuid())
+  userId              String
+
+  // Stripe identifiers
+  stripePaymentMethodId String @unique // pm_xxx
+  type                String             // "card" | "sepa_debit" | "us_bank_account"
+
+  // Card metadata (safe to store — not PCI sensitive)
+  cardBrand           String?            // "visa" | "mastercard" | "amex"
+  cardLast4           String?            // "4242"
+  cardExpMonth        Int?
+  cardExpYear         Int?
+
+  // Status
+  isDefault           Boolean  @default(false)
+
+  // Timestamps
+  createdAt           DateTime @default(now()) @db.Timestamptz
+
+  // Relations
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // =============================================================================
 // MUSEUM CONTENT MODELS
 // =============================================================================
 
-// A museum record with metadata from official sources
+/// A museum record with metadata from official sources
 model Museum {
-  id                String   @id @default(cuid())
-  externalId        String   @unique // e.g., "aic", "met", "louvre"
-  
+  id                String    @id @default(cuid())
+  externalId        String    @unique // e.g., "aic", "met", "louvre"
+
   // Core info
   name              String
   city              String
   country           String?
   address           String?
-  
+
   // Official sources (REQUIRED for ingestion)
-  officialWebsite   String?  // Must have official website
-  apiEndpoint       String?  // If museum has public API
-  iiifManifest      String?  // IIIF collection manifest URL
-  
+  officialWebsite   String?   // Must have official website
+  apiEndpoint       String?   // If museum has public API
+  iiifManifest      String?   // IIIF collection manifest URL
+
   // Museum layout and visitor info
-  openingHours      String?  // JSON string of hours by day
-  layoutNotes       String?  // General layout/navigation notes
-  floorCount        Int?     // Number of floors
-  entranceInfo      String?  // Where to enter, accessibility
-  
+  openingHours      Json?     // Structured hours by day (native JSON)
+  layoutNotes       String?   @db.Text
+  floorCount        Int?
+  entranceInfo      String?   @db.Text
+
   // Content stats
-  galleryCount      Int      @default(0)
-  objectCount       Int      @default(0)
-  
+  galleryCount      Int       @default(0)
+  objectCount       Int       @default(0)
+
   // Sync metadata
-  lastSyncedAt      DateTime?
-  syncStatus        String   @default("pending") // "pending" | "syncing" | "synced" | "failed"
-  syncError         String?
-  
+  lastSyncedAt      DateTime? @db.Timestamptz
+  syncStatus        String    @default("pending") // "pending" | "syncing" | "synced" | "failed"
+  syncError         String?   @db.Text
+
   // Timestamps
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-  
+  createdAt         DateTime  @default(now()) @db.Timestamptz
+  updatedAt         DateTime  @updatedAt @db.Timestamptz
+
+  // Admin ownership
+  adminUserId       String?   // User who manages this museum
+
   // Relations
   galleries         Gallery[]
   objects           MuseumObject[]
   contentVersions   ContentVersion[]
   floorplans        FloorplanImage[]
   qrAnchors         QrAnchor[]
-  
-  @@index([externalId])
-  @@index([syncStatus])
+  branding          MuseumBranding?
+  contentApprovals  ContentApproval[]
+  revenueRecords    MuseumRevenue[]
+
+  // Production indexes for high-traffic lookups
+  @@index([externalId])           // Museum resolution by slug — hot path
+  @@index([syncStatus])           // Admin dashboard filtering
+  @@index([city, country])        // Geographic museum search
+  @@index([lastSyncedAt])         // Stale-data detection cron
+  @@index([adminUserId])          // Museums managed by a specific admin
 }
 
-// A gallery/section within a museum
+/// A gallery/section within a museum
 model Gallery {
   id            String   @id @default(cuid())
   museumId      String
-  
+
   // Gallery info
   name          String
-  galleryNumber String?  // e.g., "Gallery 205", "Room 12"
-  floor         String?  // e.g., "Level 2", "Ground Floor"
-  wing          String?  // e.g., "East Wing", "Modern Wing"
-  
+  galleryNumber String?
+  floor         String?
+  wing          String?
+
   // Content
-  description   String?
-  theme         String?  // e.g., "Impressionism", "Egyptian Art"
-  
+  description   String?  @db.Text
+  theme         String?
+
   // Navigation
-  nearbyGalleries String? // JSON array of adjacent gallery IDs
-  
+  nearbyGalleries Json?  // Array of adjacent gallery IDs (native JSON)
+
   // Timestamps
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  
+  createdAt     DateTime @default(now()) @db.Timestamptz
+  updatedAt     DateTime @updatedAt @db.Timestamptz
+
   // Relations
   museum        Museum   @relation(fields: [museumId], references: [id], onDelete: Cascade)
   objects       MuseumObject[]
-  
+
   @@unique([museumId, galleryNumber])
   @@index([museumId])
   @@index([theme])
+  @@index([museumId, floor])       // Floor-based gallery lookups for map
 }
 
-// An exhibit/object in a museum collection
+/// An exhibit/object in a museum collection
 model MuseumObject {
   id                String   @id @default(cuid())
   museumId          String
   galleryId         String?
-  
+
   // External IDs for deduplication
-  externalId        String?  // ID from museum's own system
-  accessionNumber   String?  // Official accession number
-  
+  externalId        String?
+  accessionNumber   String?
+
   // Core object info
   title             String
   artist            String?
-  artistBio         String?  // Brief bio for context
-  date              String?  // e.g., "c. 1889", "1450-1475"
-  medium            String?  // e.g., "Oil on canvas"
-  dimensions        String?  // e.g., "73.7 × 92.1 cm"
-  
+  artistBio         String?  @db.Text
+  date              String?
+  medium            String?
+  dimensions        String?
+
   // Rich content
-  description       String?  // Full description
-  shortDescription  String?  // 1-2 sentence summary
-  significance      String?  // Why this object matters
-  visualDetails     String?  // What to look at
-  
+  description       String?  @db.Text
+  shortDescription  String?  @db.Text
+  significance      String?  @db.Text
+  visualDetails     String?  @db.Text
+
   // Classification
-  department        String?  // e.g., "European Paintings"
-  culture           String?  // e.g., "French", "Ancient Egyptian"
-  period            String?  // e.g., "Impressionism", "Renaissance"
-  objectType        String?  // e.g., "Painting", "Sculpture", "Vase"
-  
+  department        String?
+  culture           String?
+  period            String?
+  objectType        String?
+
   // Display status
   isOnView          Boolean  @default(true)
-  galleryLocation   String?  // Specific location within gallery
-  
+  galleryLocation   String?
+
   // Map pin location (for floorplan display)
-  pinFloor          String?  // Which floor this object is on
-  pinX              Float?   // X coordinate (0-1 normalized, left to right)
-  pinY              Float?   // Y coordinate (0-1 normalized, top to bottom)
-  pinVerified       Boolean  @default(false) // Has admin verified this position?
-  
+  pinFloor          String?
+  pinX              Float?
+  pinY              Float?
+  pinVerified       Boolean  @default(false)
+
   // Media
   primaryImageUrl   String?
   thumbnailUrl      String?
-  
+
   // Provenance tracking
-  dataSource        String   @default("placeholder") // "museum-api" | "iiif" | "web-scraped" | "manual" | "placeholder"
-  sourceUrl         String?  // URL where data was fetched from
-  confidence        Float    @default(0.5) // 0-1 confidence in data accuracy
-  
+  dataSource        String   @default("placeholder")
+  sourceUrl         String?
+  confidence        Float    @default(0.5)
+
   // Timestamps
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-  
+  createdAt         DateTime @default(now()) @db.Timestamptz
+  updatedAt         DateTime @updatedAt @db.Timestamptz
+
   // Relations
   museum            Museum   @relation(fields: [museumId], references: [id], onDelete: Cascade)
   gallery           Gallery? @relation(fields: [galleryId], references: [id], onDelete: SetNull)
-  
+
   @@unique([museumId, externalId])
   @@unique([museumId, accessionNumber])
   @@index([museumId])
   @@index([galleryId])
   @@index([isOnView])
   @@index([dataSource])
+  @@index([museumId, isOnView])               // Hot path: "get on-view objects for museum"
+  @@index([museumId, department])              // Department-filtered queries
+  @@index([museumId, period])                  // Period-filtered queries
+  @@index([museumId, galleryId, isOnView])     // Gallery-scoped visible objects
 }
 
-// Floorplan images for map display
+/// Floorplan images for map display
 model FloorplanImage {
   id            String   @id @default(cuid())
   museumId      String
-  
+
   // Floor identification
-  floor         String   // e.g., "1", "2", "Ground", "Basement"
-  floorLabel    String?  // Display name, e.g., "First Floor", "Level 2"
-  floorOrder    Int      @default(0) // For sorting floors
-  
+  floor         String
+  floorLabel    String?
+  floorOrder    Int      @default(0)
+
   // Image data
-  imageUrl      String   // URL to the floorplan image
-  imageWidth    Int      // Original image width in pixels
-  imageHeight   Int      // Original image height in pixels
-  
+  imageUrl      String
+  imageWidth    Int
+  imageHeight   Int
+
   // Optional metadata
-  wingName      String?  // If this is a specific wing
-  description   String?  // Notes about this floor
-  
+  wingName      String?
+  description   String?  @db.Text
+
   // Timestamps
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  
+  createdAt     DateTime @default(now()) @db.Timestamptz
+  updatedAt     DateTime @updatedAt @db.Timestamptz
+
   // Relations
   museum        Museum   @relation(fields: [museumId], references: [id], onDelete: Cascade)
-  
+
   @@unique([museumId, floor])
   @@index([museumId])
+  @@index([museumId, floorOrder])  // Sorted floor listing
 }
 
-// QR anchors for navigation (placed at key junctions)
+/// QR anchors for navigation (placed at key junctions)
 model QrAnchor {
   id            String   @id @default(cuid())
   museumId      String
-  
+
   // QR code identification
-  code          String   // Unique code embedded in QR (e.g., "met-floor2-european-east")
-  
+  code          String   // Unique code embedded in QR
+
   // Location info
-  floor         String   // Floor this anchor is on
-  locationName  String   // Human-readable: "European Paintings, East Wing"
-  locationHint  String?  // Additional context: "Near Gallery 205 entrance"
-  
+  floor         String
+  locationName  String
+  locationHint  String?  @db.Text
+
   // Map position (for floorplan display)
-  pinX          Float?   // 0-1 normalized X position
-  pinY          Float?   // 0-1 normalized Y position
-  
+  pinX          Float?
+  pinY          Float?
+
   // Navigation data
-  nearbyGalleries String? // JSON array of nearby gallery numbers/names
-  directions    String?   // JSON object with directions to key destinations
-  
+  nearbyGalleries Json?  // Array of nearby gallery numbers/names (native JSON)
+  directions      Json?  // Directions to key destinations (native JSON)
+
   // Link to nearest stop (for routing to tour stops)
-  nearestStopSection String? // e.g., "Gallery 205" - matches VisitPlanStop.sectionHint
-  
+  nearestStopSection String?
+
   // Status
   isActive      Boolean  @default(true)
-  
+
   // Timestamps
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  
+  createdAt     DateTime @default(now()) @db.Timestamptz
+  updatedAt     DateTime @updatedAt @db.Timestamptz
+
   // Relations
   museum        Museum   @relation(fields: [museumId], references: [id], onDelete: Cascade)
   edgesFrom     AnchorEdge[] @relation("EdgeFrom")
   edgesTo       AnchorEdge[] @relation("EdgeTo")
-  
+
   @@unique([museumId, code])
   @@index([museumId])
   @@index([code])
   @@index([nearestStopSection])
+  @@index([museumId, isActive])    // Active anchors per museum
 }
 
-// Edges between QR anchors for graph-based routing
+/// Edges between QR anchors for graph-based routing
 model AnchorEdge {
   id            String   @id @default(cuid())
-  
+
   // Source and target anchors
   fromAnchorId  String
   toAnchorId    String
-  
+
   // Edge properties
-  walkingTimeSeconds Int      // Estimated walking time
-  distance      Float?         // Distance in meters (optional)
-  direction     String         // Human-readable: "Go straight, then turn left at the sculpture"
-  
-  // Bidirectional flag (if true, edge works both ways)
+  walkingTimeSeconds Int
+  distance      Float?
+  direction     String   @db.Text
+
+  // Bidirectional flag
   bidirectional Boolean  @default(true)
-  
-  // Reverse direction text (for bidirectional edges)
-  reverseDirection String?    // "Go back past the sculpture, turn right"
-  
+
+  // Reverse direction text
+  reverseDirection String? @db.Text
+
   // Edge type for routing preferences
-  edgeType      String   @default("normal") // "normal" | "stairs" | "elevator" | "ramp"
-  
+  edgeType      String   @default("normal")
+
   // Timestamps
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  
+  createdAt     DateTime @default(now()) @db.Timestamptz
+  updatedAt     DateTime @updatedAt @db.Timestamptz
+
   // Relations
   fromAnchor    QrAnchor @relation("EdgeFrom", fields: [fromAnchorId], references: [id], onDelete: Cascade)
   toAnchor      QrAnchor @relation("EdgeTo", fields: [toAnchorId], references: [id], onDelete: Cascade)
-  
+
   @@unique([fromAnchorId, toAnchorId])
   @@index([fromAnchorId])
   @@index([toAnchorId])
+  @@index([edgeType])              // Filter by stairs/elevator/ramp
 }
 
-// Content versioning for tracking sync history
+/// Content versioning for tracking sync history
 model ContentVersion {
   id              String   @id @default(cuid())
   museumId        String
-  
+
   // Version info
   version         Int
-  syncSource      String   // "api" | "iiif" | "web" | "manual"
-  
+  syncSource      String
+
   // Stats at this version
   galleryCount    Int
   objectCount     Int
-  
+
   // Changes
   objectsAdded    Int      @default(0)
   objectsUpdated  Int      @default(0)
   objectsRemoved  Int      @default(0)
-  
+
   // Metadata
-  syncDurationMs  Int?     // How long the sync took
-  syncNotes       String?  // Any notes about this sync
-  
+  syncDurationMs  Int?
+  syncNotes       String?  @db.Text
+
   // Timestamps
-  syncedAt        DateTime @default(now())
-  
+  syncedAt        DateTime @default(now()) @db.Timestamptz
+
   // Relations
   museum          Museum   @relation(fields: [museumId], references: [id], onDelete: Cascade)
-  
+
   @@unique([museumId, version])
   @@index([museumId])
   @@index([syncedAt])
+  @@index([museumId, syncedAt])    // Version timeline per museum
+}
+
+// =============================================================================
+// MUSEUM ADMIN DASHBOARD MODELS
+// =============================================================================
+
+/// White-label branding settings for a museum
+model MuseumBranding {
+  id                  String   @id @default(cuid())
+  museumId            String   @unique
+
+  // Visual identity
+  logoUrl             String?
+  logoWidth           Int?
+  logoHeight          Int?
+  faviconUrl          String?
+  coverImageUrl       String?
+
+  // Color palette
+  primaryColor        String   @default("#8B4513") // Terracotta default
+  secondaryColor      String   @default("#6B8E6B") // Sage default
+  accentColor         String   @default("#D4A574")
+  backgroundColor     String   @default("#F7F5F2")
+  textColor           String   @default("#2D2A27")
+
+  // Typography
+  headingFont         String?  // Google Fonts name
+  bodyFont            String?
+
+  // Tour customization
+  welcomeMessage      String?  @db.Text
+  tourCompletionMessage String? @db.Text
+  customCss           String?  @db.Text   // Advanced: custom CSS overrides
+
+  // Contact info shown in tours
+  supportEmail        String?
+  supportPhone        String?
+  websiteUrl          String?
+
+  // Feature toggles
+  showMuseStreamBranding Boolean @default(true) // "Powered by MuseStream"
+  enableFeedback      Boolean  @default(true)
+  enableQA            Boolean  @default(true)
+
+  // Timestamps
+  createdAt           DateTime @default(now()) @db.Timestamptz
+  updatedAt           DateTime @updatedAt @db.Timestamptz
+
+  // Relations
+  museum              Museum   @relation(fields: [museumId], references: [id], onDelete: Cascade)
+}
+
+/// Content approval workflow for museum-submitted content
+model ContentApproval {
+  id              String    @id @default(cuid())
+  museumId        String
+
+  // Content reference
+  contentType     String    // "object" | "gallery" | "tour" | "description" | "floorplan"
+  contentId       String    // ID of the content being approved
+  contentTitle    String    // Denormalized for listing
+  contentPreview  String?   @db.Text  // Preview of changes
+
+  // Workflow
+  status          String    @default("draft")
+  // "draft" → "submitted" → "in_review" → "approved" | "rejected" → "published"
+  submittedBy     String?   // User ID
+  reviewedBy      String?   // User ID of reviewer
+  publishedBy     String?   // User ID of publisher
+
+  // Review data
+  reviewNotes     String?   @db.Text
+  rejectionReason String?   @db.Text
+  changesSummary  String?   @db.Text  // What changed vs. current published version
+  diffJson        Json?               // Structured diff of changes
+
+  // Version
+  version         Int       @default(1)
+  previousVersion String?   // ID of the previous ContentApproval
+
+  // Timestamps
+  submittedAt     DateTime? @db.Timestamptz
+  reviewedAt      DateTime? @db.Timestamptz
+  publishedAt     DateTime? @db.Timestamptz
+  createdAt       DateTime  @default(now()) @db.Timestamptz
+  updatedAt       DateTime  @updatedAt @db.Timestamptz
+
+  // Relations
+  museum          Museum    @relation(fields: [museumId], references: [id], onDelete: Cascade)
+
+  @@index([museumId])
+  @@index([status])
+  @@index([contentType, contentId])
+  @@index([museumId, status])
+  @@index([submittedBy])
+  @@index([reviewedBy])
+}
+
+/// Revenue tracking for paid tours
+model MuseumRevenue {
+  id              String   @id @default(cuid())
+  museumId        String
+
+  // Transaction info
+  tourId          String?
+  visitorId       String?
+  transactionType String   // "tour_purchase" | "tip" | "subscription" | "refund"
+
+  // Amounts
+  grossAmount     Float    // Total charged to visitor
+  platformFee     Float    // MuseStream's cut
+  netAmount       Float    // Museum's share
+  currency        String   @default("USD")
+
+  // Payment metadata
+  paymentProvider String?  // "stripe" | "apple_iap" | "google_play"
+  paymentId       String?  // External payment ID
+  status          String   @default("completed") // "pending" | "completed" | "refunded" | "failed"
+
+  // Period (for subscriptions)
+  periodStart     DateTime? @db.Timestamptz
+  periodEnd       DateTime? @db.Timestamptz
+
+  // Timestamps
+  createdAt       DateTime @default(now()) @db.Timestamptz
+
+  // Relations
+  museum          Museum   @relation(fields: [museumId], references: [id], onDelete: Cascade)
+
+  @@index([museumId])
+  @@index([createdAt])
+  @@index([transactionType])
+  @@index([status])
+  @@index([museumId, createdAt])
+  @@index([museumId, transactionType])
 }
 
 // =============================================================================
 // TOUR AND SESSION MODELS
 // =============================================================================
 
-// A generated tour plan for a museum visit
+/// A generated tour plan for a museum visit
 model VisitPlan {
   id                   String   @id @default(cuid())
   museumId             String
   museumName           String
   estimatedDurationMin Int
-  preferences          String?  // JSON string of preferences (duration, vibe)
-  createdAt            DateTime @default(now())
-  
+  preferences          Json?    // Structured preferences (native JSON)
+  createdAt            DateTime @default(now()) @db.Timestamptz
+
   // Relations
   stops    VisitPlanStop[]
   sessions VisitSession[]
-  
+
   @@index([museumId])
+  @@index([createdAt])             // Recent plans listing
+  @@index([museumId, createdAt])   // Museum-scoped recent plans
 }
 
-// A single stop in a visit plan
+/// A single stop in a visit plan
 model VisitPlanStop {
   id                 String @id @default(cuid())
   visitPlanId        String
@@ -323,87 +801,601 @@ model VisitPlanStop {
   title              String
   sectionHint        String
   durationMin        Int
-  
+
   // Rich spoken content for the tour guide
-  shortSpokenText    String  // Legacy/fallback short text
-  walkingInstruction String  // Legacy walking instruction
-  arrivalSpoken      String? // When arriving at the stop - spatial positioning
-  lookAtSpoken       String? // Directing attention - where to look
-  contextSpoken      String? // Rich, engaging tour guide narration (main content)
-  transitionSpoken   String? // Transition to next stop - spatial movement
-  deeperSpoken       String? // Additional content for "tell me more"
-  
+  shortSpokenText    String  @db.Text
+  walkingInstruction String  @db.Text
+  arrivalSpoken      String? @db.Text
+  lookAtSpoken       String? @db.Text
+  contextSpoken      String? @db.Text
+  transitionSpoken   String? @db.Text
+  deeperSpoken       String? @db.Text
+
   // Provenance and data quality
-  dataProvenance     String  @default("placeholder") // "museum-verified" | "web-sourced" | "general-context" | "placeholder"
-  provenanceSources  String  @default("[]") // JSON array of source URLs
+  dataProvenance     String  @default("placeholder")
+  provenanceSources  Json    @default("[]")
   provenanceConfidence Float @default(0.5)
-  provenanceNote     String? // Optional note about data quality
-  
-  // Map pin location (copied from MuseumObject or manually set)
-  pinFloor           String? // Which floor this stop is on
-  pinX               Float?  // X coordinate (0-1 normalized)
-  pinY               Float?  // Y coordinate (0-1 normalized)
-  
+  provenanceNote     String? @db.Text
+
+  // Map pin location
+  pinFloor           String?
+  pinX               Float?
+  pinY               Float?
+
   // Relations
   visitPlan VisitPlan @relation(fields: [visitPlanId], references: [id], onDelete: Cascade)
-  
+
   @@unique([visitPlanId, order])
   @@index([visitPlanId])
 }
 
-// An active or completed visit session
+/// An active or completed visit session
 model VisitSession {
   id               String    @id @default(cuid())
-  visitorId        String    // Anonymous visitor ID (from cookie/localStorage)
+  visitorId        String                          // Anonymous visitor ID (localStorage)
+  userId           String?                          // Authenticated user ID (after migration)
   visitPlanId      String
   currentStopIndex Int       @default(0)
-  status           String    @default("active") // "active" | "paused" | "completed" | "abandoned"
-  startedAt        DateTime  @default(now())
-  lastActiveAt     DateTime  @default(now())
-  completedAt      DateTime?
-  
+  status           String    @default("active")
+  startedAt        DateTime  @default(now()) @db.Timestamptz
+  lastActiveAt     DateTime  @default(now()) @db.Timestamptz
+  completedAt      DateTime? @db.Timestamptz
+
   // Relations
   visitPlan VisitPlan @relation(fields: [visitPlanId], references: [id], onDelete: Cascade)
   behaviors VisitBehavior[]
-  
+
   @@index([visitorId])
+  @@index([userId])
   @@index([visitPlanId])
   @@index([status])
+  @@index([visitorId, status])           // Hot path: "find active session for visitor"
+  @@index([userId, status])              // Hot path: "find active session for user"
+  @@index([visitorId, lastActiveAt])     // Recent sessions for visitor
+  @@index([status, lastActiveAt])        // Admin: stale session cleanup
 }
 
-// Visitor preferences and interests (learned from behavior)
+/// Visitor preferences and interests (learned from behavior)
 model VisitorPreferences {
   id                String   @id @default(cuid())
-  visitorId         String   @unique // One preference record per visitor
-  topics            String   @default("[]") // JSON array of topic strings (e.g., ["ancient history", "impressionism"])
-  interests         String   @default("{}") // JSON object mapping topics to interest scores (0.0-1.0)
-  preferredDuration Int?     // Preferred tour duration in minutes
-  preferredPacing   String?  // "slow" | "normal" | "fast"
-  skippedTopics     String   @default("[]") // JSON array of topics user tends to skip
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-  
+  visitorId         String   @unique
+  topics            Json     @default("[]")
+  interests         Json     @default("{}")
+  preferredDuration Int?
+  preferredPacing   String?
+  skippedTopics     Json     @default("[]")
+  createdAt         DateTime @default(now()) @db.Timestamptz
+  updatedAt         DateTime @updatedAt @db.Timestamptz
+
   @@index([visitorId])
 }
 
-// Behavior tracking during visits
+/// Behavior tracking during visits
 model VisitBehavior {
   id                String   @id @default(cuid())
   visitorId         String
   visitSessionId    String
-  stopId            String?  // VisitPlanStop ID if applicable
-  behaviorType      String   // "linger" | "question" | "skip" | "favorite"
-  topic             String?  // Extracted topic/keyword
-  durationSeconds   Int?     // Time spent (for linger)
-  questionText      String?  // Question asked (for question type)
-  metadata          String   @default("{}") // JSON object for additional data
-  timestamp         DateTime @default(now())
-  
+  stopId            String?
+  behaviorType      String
+  topic             String?
+  durationSeconds   Int?
+  questionText      String?  @db.Text
+  metadata          Json     @default("{}")
+  timestamp         DateTime @default(now()) @db.Timestamptz
+
   // Relations
   session VisitSession @relation(fields: [visitSessionId], references: [id], onDelete: Cascade)
-  
+
   @@index([visitorId])
   @@index([visitSessionId])
   @@index([behaviorType])
   @@index([timestamp])
+  @@index([visitorId, behaviorType])     // Behavior analysis per visitor
+  @@index([visitSessionId, timestamp])   // Session timeline
+}
+
+// =============================================================================
+// ONBOARDING & INGESTION WORKFLOW MODELS
+// =============================================================================
+
+/// A museum onboarding request submitted through the self-service portal
+model OnboardingRequest {
+  id              String   @id @default(cuid())
+
+  // Museum identification
+  museumName      String
+  city            String
+  country         String?
+  externalId      String?  @unique  // Slug (e.g., "rijks", "nga"). Assigned during review.
+  officialWebsite String
+
+  // Data source hints
+  apiEndpoint     String?           // Known public API URL
+  iiifManifest    String?           // IIIF collection manifest URL
+  hasPublicApi    Boolean  @default(false)
+
+  // Submitter info
+  submittedBy     String?           // Email or name
+  notes           String?  @db.Text // Freeform notes from the submitter
+
+  // Workflow
+  status          String   @default("pending")
+  // "pending" → "reviewing" → "ingesting" → "ready" → "published"
+  //                         ↘ "rejected"
+  reviewedBy      String?           // Admin who reviewed
+  reviewNotes     String?  @db.Text
+  rejectionReason String?  @db.Text
+
+  // Timestamps
+  createdAt       DateTime @default(now()) @db.Timestamptz
+  updatedAt       DateTime @updatedAt @db.Timestamptz
+  reviewedAt      DateTime? @db.Timestamptz
+  publishedAt     DateTime? @db.Timestamptz
+
+  // Relations
+  ingestionJobs   IngestionJob[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+/// A single ingestion job run (one per source attempt)
+model IngestionJob {
+  id                  String   @id @default(cuid())
+  onboardingRequestId String?
+  museumId            String?           // Links to Museum after creation
+
+  // Job config
+  source              String            // "iiif" | "museum-api" | "web-scraper" | "manual"
+  sourceUrl           String?           // The URL being ingested from
+  providerKey         String?           // e.g., "rijks-api", "iiif-parser", "puppeteer-scraper"
+
+  // Status & progress
+  status              String   @default("queued")
+  // "queued" → "running" → "completed" | "failed" | "cancelled"
+  progress            Int      @default(0) // 0-100
+  progressMessage     String?
+
+  // Results
+  objectsFound        Int      @default(0)
+  objectsIngested     Int      @default(0)
+  objectsDeduplicated Int      @default(0)
+  galleriesFound      Int      @default(0)
+  warningCount        Int      @default(0)
+  errorMessage        String?  @db.Text
+  warnings            Json     @default("[]")
+
+  // Quality scoring
+  qualityScore        Float?            // 0-1 overall quality score
+  qualityBreakdown    Json?             // { completeness, accuracy, freshness, coverage }
+
+  // Timing
+  startedAt           DateTime? @db.Timestamptz
+  completedAt         DateTime? @db.Timestamptz
+  durationMs          Int?
+
+  // Timestamps
+  createdAt           DateTime @default(now()) @db.Timestamptz
+  updatedAt           DateTime @updatedAt @db.Timestamptz
+
+  // Relations
+  onboardingRequest   OnboardingRequest? @relation(fields: [onboardingRequestId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([museumId])
+  @@index([onboardingRequestId])
+  @@index([createdAt])
+  @@index([source, status])
+}
+
+// =============================================================================
+// TTS COST OPTIMIZATION MODELS
+// =============================================================================
+
+/// TTS usage event for cost analytics and cache optimization
+model TTSUsageEvent {
+  id              String   @id @default(cuid())
+
+  // Context
+  tourId          String?
+  stopId          String?
+  museumId        String?
+
+  // Request details
+  charCount       Int
+  textHash        String           // SHA-256 hash of text (for dedup tracking)
+  language        String
+  voiceId         String
+  provider        String           // "elevenlabs", "edge", "cache:elevenlabs", etc.
+  userTier        String           // "premium", "standard", "free", "pre-generated"
+
+  // Cache performance
+  cacheHit        Boolean          @default(false)
+  cdnHit          Boolean          @default(false)
+
+  // Cost tracking
+  costUSD         Float            @default(0)
+  durationSec     Float            @default(0)
+  latencyMs       Int              @default(0)
+
+  // Timestamp
+  timestamp       DateTime         @default(now()) @db.Timestamptz
+
+  @@index([tourId])
+  @@index([museumId])
+  @@index([textHash])
+  @@index([provider])
+  @@index([userTier])
+  @@index([cacheHit])
+  @@index([timestamp])
+  @@index([tourId, timestamp])       // Tour cost timeline
+  @@index([provider, timestamp])     // Provider usage timeline
+  @@index([userTier, timestamp])     // Tier-based analytics
+  @@index([textHash, provider])      // Popular stops per provider
+}
+
+/// Duplicate detection log — tracks which objects were flagged as duplicates
+model DeduplicationLog {
+  id              String   @id @default(cuid())
+  museumId        String
+  jobId           String?            // IngestionJob ID
+
+  // The duplicate pair
+  keepObjectId    String             // The object we kept
+  dropObjectId    String             // The external ID we dropped
+  dropTitle       String             // Title of dropped object (for audit)
+
+  // Match details
+  matchScore      Float              // 0-1 similarity score
+  matchMethod     String             // "exact-title" | "fuzzy-title" | "accession" | "external-id"
+  matchDetails    Json?              // Additional matching context
+
+  createdAt       DateTime @default(now()) @db.Timestamptz
+
+  @@index([museumId])
+  @@index([jobId])
+  @@index([matchMethod])
+}
+
+// =============================================================================
+// CONTENT MODERATION MODELS
+// =============================================================================
+// AI-powered content moderation with human-in-the-loop review.
+// Prevents misinformation, offensive content, and ensures trust & safety.
+
+/// Automated moderation flags on generated content
+model ModerationFlag {
+  id              String   @id @default(cuid())
+
+  // Content reference
+  contentType     String   // "narration" | "qa_answer" | "tour_description" | "stop_script"
+  contentId       String   // Tour stop ID, Q&A ID, etc.
+  museumId        String?
+  tourId          String?
+
+  // Flag details
+  category        String   // "bias" | "sensitivity" | "profanity" | "misinformation" | "ungrounded" | "age_inappropriate" | "missing_attribution"
+  severity        String   // "block" | "review" | "warning" | "info"
+  confidence      Float    // 0-1 confidence of the automated classifier
+  reason          String   @db.Text  // Machine-readable reason
+  detail          String?  @db.Text  // Human-readable explanation
+
+  // The flagged text span (NOT the full content — just the problematic span)
+  flaggedSpanStart Int?              // Character offset start
+  flaggedSpanEnd   Int?              // Character offset end
+  flaggedSnippet   String? @db.Text  // Short snippet for review context (max 200 chars)
+
+  // Resolution
+  status          String   @default("open")   // "open" | "confirmed" | "dismissed" | "fixed"
+  resolvedBy      String?  // User ID of reviewer
+  resolvedAt      DateTime? @db.Timestamptz
+  resolutionNote  String?  @db.Text
+
+  // Timestamps
+  createdAt       DateTime @default(now()) @db.Timestamptz
+
+  @@index([contentType, contentId])
+  @@index([category])
+  @@index([severity])
+  @@index([status])
+  @@index([museumId])
+  @@index([createdAt])
+}
+
+/// User-reported content issues (visitor reports)
+model ContentReport {
+  id              String   @id @default(cuid())
+
+  // Reporter (hashed visitor ID — no PII)
+  reporterHash    String   // Privacy-safe hash of visitor ID
+
+  // Content reference
+  contentType     String   // "narration" | "qa_answer" | "tour_description"
+  contentId       String
+  museumId        String?
+  tourId          String?
+  stopIndex       Int?     // Which stop in the tour
+
+  // Report details
+  reason          String   // "inaccurate" | "offensive" | "biased" | "outdated" | "inappropriate" | "other"
+  severity        String   @default("medium")  // "low" | "medium" | "high" | "critical"
+  description     String?  @db.Text  // Free-text from user (max 500 chars, PII-scrubbed)
+
+  // Processing
+  status          String   @default("new")  // "new" | "triaged" | "investigating" | "resolved" | "dismissed"
+  assignedTo      String?  // Curator/admin user ID
+  resolvedBy      String?
+  resolvedAt      DateTime? @db.Timestamptz
+  resolution      String?  @db.Text
+  actionTaken     String?  // "content_updated" | "content_removed" | "no_action" | "escalated"
+
+  // Deduplication
+  contentHash     String?  // Hash of the reported content for grouping
+
+  // Timestamps
+  createdAt       DateTime @default(now()) @db.Timestamptz
+  updatedAt       DateTime @updatedAt @db.Timestamptz
+
+  @@index([status])
+  @@index([reason])
+  @@index([museumId])
+  @@index([contentType, contentId])
+  @@index([reporterHash])
+  @@index([createdAt])
+  @@index([contentHash])
+}
+
+/// Versioned narration content with approval workflow
+model NarrationVersion {
+  id              String   @id @default(cuid())
+
+  // Content reference
+  stopId          String   // VisitPlanStop ID
+  museumId        String
+  tourId          String?
+
+  // Version
+  version         Int
+  parentVersionId String?  // Previous version for diff/rollback
+
+  // Content
+  narrationText   String   @db.Text  // The full narration script
+  narrationSSML   String?  @db.Text  // SSML version if available
+  language        String   @default("en")
+
+  // Provenance
+  sources         Json     @default("[]")  // Array of source references
+  provenanceScore Float    @default(0.5)   // Overall provenance confidence
+
+  // Moderation
+  moderationStatus String  @default("pending")  // "pending" | "approved" | "rejected" | "requires_review"
+  moderationFlags  Json    @default("[]")       // Serialized array of flag summaries
+  moderationScore  Float?                        // 0-1 safety score (1 = clean)
+  reviewedBy       String?
+  reviewedAt       DateTime? @db.Timestamptz
+  reviewNotes      String?  @db.Text
+
+  // State
+  isActive         Boolean @default(false)  // Currently serving this version
+  isRolledBack     Boolean @default(false)  // Was replaced by rollback
+
+  // Metadata
+  generatedBy      String  @default("ai")   // "ai" | "human" | "hybrid"
+  editedBy         String?                   // User who manually edited
+
+  // Timestamps
+  createdAt        DateTime @default(now()) @db.Timestamptz
+
+  @@unique([stopId, version])
+  @@index([stopId])
+  @@index([museumId])
+  @@index([moderationStatus])
+  @@index([isActive])
+  @@index([createdAt])
+}
+
+// =============================================================================
+// SEO & CONTENT MARKETING MODELS
+// =============================================================================
+
+/// Blog posts for content marketing and SEO
+model BlogPost {
+  id              String   @id @default(cuid())
+
+  // Content
+  title           String
+  slug            String   @unique
+  excerpt         String   @db.Text   // 160-char meta description
+  body            String   @db.Text   // Markdown content
+  coverImageUrl   String?
+
+  // SEO
+  metaTitle       String?             // Override for <title> tag
+  metaDescription String?  @db.Text   // Override for meta description
+  canonicalUrl    String?             // External canonical if cross-posted
+
+  // Taxonomy
+  tags            Json     @default("[]")  // Array of tag strings
+  category        String?             // "guides" | "hidden-gems" | "tips" | "news"
+  museumId        String?             // Related museum if applicable
+
+  // Author
+  authorName      String
+  authorImageUrl  String?
+  authorBio       String?  @db.Text
+
+  // Publishing
+  status          String   @default("draft")  // "draft" | "published" | "archived"
+  publishedAt     DateTime? @db.Timestamptz
+  featuredOrder   Int?                // If set, appears on homepage carousel
+
+  // Timestamps
+  createdAt       DateTime @default(now()) @db.Timestamptz
+  updatedAt       DateTime @updatedAt @db.Timestamptz
+
+  @@index([status])
+  @@index([slug])
+  @@index([category])
+  @@index([museumId])
+  @@index([publishedAt])
+  @@index([featuredOrder])
+}
+
+/// City landing page metadata and SEO content
+model CityLandingPage {
+  id              String   @id @default(cuid())
+
+  // Location
+  city            String   @unique
+  slug            String   @unique    // "new-york-museum-tours"
+  country         String?
+  region          String?             // "Northeast", "Île-de-France"
+
+  // SEO content
+  title           String              // "Museum Tours in New York"
+  metaDescription String   @db.Text
+  heroHeading     String              // H1 on the page
+  heroSubheading  String?  @db.Text
+  bodyContent     String?  @db.Text   // Markdown for below-the-fold content
+
+  // Images
+  heroImageUrl    String?
+  ogImageUrl      String?
+
+  // FAQ (for FAQ schema)
+  faq             Json     @default("[]")  // Array of {question, answer}
+
+  // Stats (updated periodically)
+  museumCount     Int      @default(0)
+  tourCount       Int      @default(0)
+
+  // Publishing
+  status          String   @default("draft")  // "draft" | "published"
+  publishedAt     DateTime? @db.Timestamptz
+
+  // Timestamps
+  createdAt       DateTime @default(now()) @db.Timestamptz
+  updatedAt       DateTime @updatedAt @db.Timestamptz
+
+  @@index([slug])
+  @@index([status])
+  @@index([city])
+}
+
+// =============================================================================
+// GROUP TOUR MODELS
+// =============================================================================
+// Real-time synchronized group tours with room-based state.
+
+/// A group tour room
+model GroupRoom {
+  id              String   @id @default(cuid())
+  joinCode        String   @unique       // 4-char code, case-insensitive
+  museumId        String
+  museumName      String
+  language        String   @default("en")
+  hostId          String                 // Participant ID (not user ID — anonymous)
+  visitPlanId     String?
+
+  // State
+  status          String   @default("waiting")  // waiting | active | split | completed | expired
+  currentStopIndex Int     @default(0)
+  playbackState   String   @default("paused")   // playing | paused | transitioning | waiting
+  maxParticipants Int      @default(8)
+
+  // Split state
+  activeSplitJson Json?                  // Serialized SplitPlan
+
+  // Timestamps
+  createdAt       DateTime @default(now()) @db.Timestamptz
+  expiresAt       DateTime @db.Timestamptz       // 24h after creation
+  completedAt     DateTime? @db.Timestamptz
+  updatedAt       DateTime @updatedAt @db.Timestamptz
+
+  // Relations
+  participants    RoomParticipant[]
+  messages        GroupChatMessage[]
+  favorites       GroupTourFavorite[]
+
+  @@index([joinCode])
+  @@index([status])
+  @@index([museumId])
+  @@index([createdAt])
+  @@index([expiresAt])
+}
+
+/// A participant in a group tour room
+model RoomParticipant {
+  id              String   @id @default(cuid())
+  roomId          String
+  displayName     String
+  avatarColor     String
+
+  // Role
+  role            String   @default("guest")  // host | guest
+
+  // State
+  connectionStatus String  @default("connected")  // connected | disconnected | reconnecting
+  currentStopIndex Int     @default(0)
+  isPlaying       Boolean  @default(false)
+  stepsSinceSync  Int      @default(0)
+  splitGroupId    String?
+
+  // Timestamps
+  joinedAt        DateTime @default(now()) @db.Timestamptz
+  lastHeartbeat   DateTime @default(now()) @db.Timestamptz
+  leftAt          DateTime? @db.Timestamptz
+
+  // Relations
+  room            GroupRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+  @@index([role])
+  @@index([connectionStatus])
+}
+
+/// Chat messages in a group tour
+model GroupChatMessage {
+  id              String   @id @default(cuid())
+  roomId          String
+  senderId        String         // RoomParticipant ID
+  senderName      String
+  senderColor     String
+
+  // Content
+  messageType     String         // text | emoji | system | suggestion | photo
+  content         String  @db.Text
+  stopIndex       Int?           // Which stop the message was sent at
+
+  // Timestamps
+  createdAt       DateTime @default(now()) @db.Timestamptz
+
+  // Relations
+  room            GroupRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+  @@index([createdAt])
+  @@index([roomId, createdAt])
+}
+
+/// Shared group favorites / bookmarks
+model GroupTourFavorite {
+  id              String   @id @default(cuid())
+  roomId          String
+  addedById       String         // RoomParticipant ID
+  addedByName     String
+
+  // Content
+  stopIndex       Int
+  stopTitle       String
+  note            String?  @db.Text
+
+  // Timestamps
+  addedAt         DateTime @default(now()) @db.Timestamptz
+
+  // Relations
+  room            GroupRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+  @@unique([roomId, stopIndex, addedById])
 }

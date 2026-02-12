@@ -13,17 +13,8 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
-import { PrismaLibSQL } from "@prisma/adapter-libsql";
-import { createClient } from "@libsql/client";
-
-// Initialize Prisma with libSQL adapter
-const libsql = createClient({
-  url: process.env.TURSO_DATABASE_URL || "file:prisma/dev.db",
-  authToken: process.env.TURSO_AUTH_TOKEN,
-});
-const adapter = new PrismaLibSQL(libsql);
-const prisma = new PrismaClient({ adapter });
+import { prisma } from "@/lib/db";
+import { handleDbError } from "@/lib/db-errors";
 
 // =============================================================================
 // TYPES
@@ -98,12 +89,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         );
       }
       
-      // Parse JSON fields
-      const nearbyGalleries = anchor.nearbyGalleries 
-        ? JSON.parse(anchor.nearbyGalleries) 
+      // Native JSON fields — no parsing needed
+      const nearbyGalleries = Array.isArray(anchor.nearbyGalleries)
+        ? anchor.nearbyGalleries as string[]
         : [];
-      const directions = anchor.directions 
-        ? JSON.parse(anchor.directions) 
+      const directions = (typeof anchor.directions === "object" && anchor.directions !== null)
+        ? anchor.directions as Record<string, string>
         : {};
       
       // If visitPlanId provided, calculate directions to upcoming stops
@@ -169,6 +160,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       ],
     });
     
+    // Native JSON fields — cast directly
     const anchorData: QrAnchorData[] = anchors.map((a) => ({
       id: a.id,
       code: a.code,
@@ -177,8 +169,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       locationHint: a.locationHint || undefined,
       pinX: a.pinX || undefined,
       pinY: a.pinY || undefined,
-      nearbyGalleries: a.nearbyGalleries ? JSON.parse(a.nearbyGalleries) : [],
-      directions: a.directions ? JSON.parse(a.directions) : {},
+      nearbyGalleries: Array.isArray(a.nearbyGalleries) ? a.nearbyGalleries as string[] : [],
+      directions: (typeof a.directions === "object" && a.directions !== null)
+        ? a.directions as Record<string, string> : {},
       isActive: a.isActive,
     }));
     
@@ -194,10 +187,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     
   } catch (error) {
     console.error("[QR Anchor API] GET error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to fetch QR anchors" },
-      { status: 500 }
-    );
+    return handleDbError(error, "fetch QR anchors");
   }
 }
 
@@ -244,7 +234,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
     
-    // Upsert anchor
+    // Upsert anchor — native JSON: pass objects directly
     const result = await prisma.qrAnchor.upsert({
       where: {
         museumId_code: {
@@ -260,12 +250,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         locationHint: anchor.locationHint,
         pinX: anchor.pinX,
         pinY: anchor.pinY,
-        nearbyGalleries: anchor.nearbyGalleries 
-          ? JSON.stringify(anchor.nearbyGalleries) 
-          : null,
-        directions: anchor.directions 
-          ? JSON.stringify(anchor.directions) 
-          : null,
+        nearbyGalleries: anchor.nearbyGalleries ?? null,
+        directions: anchor.directions ?? null,
         isActive: anchor.isActive ?? true,
       },
       update: {
@@ -274,12 +260,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         locationHint: anchor.locationHint,
         pinX: anchor.pinX,
         pinY: anchor.pinY,
-        nearbyGalleries: anchor.nearbyGalleries 
-          ? JSON.stringify(anchor.nearbyGalleries) 
-          : null,
-        directions: anchor.directions 
-          ? JSON.stringify(anchor.directions) 
-          : null,
+        nearbyGalleries: anchor.nearbyGalleries ?? null,
+        directions: anchor.directions ?? null,
         isActive: anchor.isActive ?? true,
       },
     });
@@ -298,10 +280,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     
   } catch (error) {
     console.error("[QR Anchor API] POST error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to save QR anchor" },
-      { status: 500 }
-    );
+    return handleDbError(error, "save QR anchor");
   }
 }
 
@@ -332,10 +311,7 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
     
   } catch (error) {
     console.error("[QR Anchor API] DELETE error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to delete QR anchor" },
-      { status: 500 }
-    );
+    return handleDbError(error, "delete QR anchor");
   }
 }
 
@@ -351,7 +327,7 @@ async function calculateDirectionsToStops(
     id: string;
     floor: string;
     locationName: string;
-    directions: string | null;
+    directions: unknown; // Native JSON type
   },
   visitPlanId: string,
   storedDirections: Record<string, string>

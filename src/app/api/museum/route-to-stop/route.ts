@@ -11,9 +11,8 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
-import { PrismaLibSQL } from "@prisma/adapter-libsql";
-import { createClient } from "@libsql/client";
+import { prisma } from "@/lib/db";
+import { handleDbError } from "@/lib/db-errors";
 import {
   buildAnchorGraph,
   hasRoutingData,
@@ -24,14 +23,6 @@ import {
   type AnchorEdge,
   type RouteStep,
 } from "@/lib/anchor-routing";
-
-// Initialize Prisma with libSQL adapter
-const libsql = createClient({
-  url: process.env.TURSO_DATABASE_URL || "file:prisma/dev.db",
-  authToken: process.env.TURSO_AUTH_TOKEN,
-});
-const adapter = new PrismaLibSQL(libsql);
-const prisma = new PrismaClient({ adapter });
 
 // =============================================================================
 // TYPES
@@ -230,11 +221,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<RouteRespo
     
   } catch (error) {
     console.error("[Route API] Error:", error);
-    return NextResponse.json({
-      success: false,
-      hasRoutingData: false,
-      error: "Failed to calculate route",
-    }, { status: 500 });
+    return handleDbError(error, "calculate route");
   }
 }
 
@@ -353,9 +340,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     
   } catch (error) {
     console.error("[Route API] POST Error:", error);
-    return NextResponse.json({
-      success: false,
-      error: "Failed to create edges",
-    }, { status: 500 });
+    return handleDbError(error, "create edges");
   }
 }

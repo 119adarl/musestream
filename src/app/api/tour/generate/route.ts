@@ -163,8 +163,32 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
   if (isRateLimited(rlResult)) return rlResult as NextResponse<GenerateTourResponse>;
   const rateLimitTicket = rlResult;
 
+  // ── BILLING: Check subscription tour limits ──
+  // Authenticated users are gated by their plan's tour allowance.
+  // Anonymous visitors fall through to the legacy per-visitor cap below.
+  const authSession = await import("@/lib/auth").then((m) => m.auth());
+  if (authSession?.user?.id) {
+    const { recordTourUsage } = await import("@/lib/billing/usage");
+    const usage = await recordTourUsage(authSession.user.id);
+    if (!usage.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `You've used all ${usage.tourLimit} tour${usage.tourLimit === 1 ? "" : "s"} for this billing period. Upgrade your plan for more tours.`,
+          usageInfo: {
+            toursUsed: usage.toursUsed,
+            tourLimit: usage.tourLimit,
+            toursRemaining: usage.toursRemaining,
+          },
+        } as GenerateTourResponse,
+        { status: 402 },
+      );
+    }
+  }
+
   // ── SECURITY: Cap total tours per visitor to prevent DB bloat ──
   // A patient attacker could generate 720 tours/day even within rate limits.
+  // This legacy cap still protects anonymous (unauthenticated) visitors.
   const visitorId = request.headers.get("x-visitor-id");
   if (visitorId) {
     const MAX_TOURS_PER_VISITOR = 50;

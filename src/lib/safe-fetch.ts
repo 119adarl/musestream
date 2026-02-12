@@ -8,10 +8,14 @@
  * Only these domains can be fetched
  */
 const ALLOWED_DOMAINS = [
-  "api.artic.edu",           // Art Institute of Chicago
-  "collectionapi.metmuseum.org", // Metropolitan Museum of Art
-  "api.si.edu",              // Smithsonian
-  "iiif.bodleian.ox.ac.uk",  // Example IIIF endpoint
+  "api.artic.edu",                    // Art Institute of Chicago
+  "collectionapi.metmuseum.org",      // Metropolitan Museum of Art
+  "api.si.edu",                       // Smithsonian
+  "iiif.bodleian.ox.ac.uk",           // Example IIIF endpoint
+  "www.rijksmuseum.nl",               // Rijksmuseum API
+  "api.collection.cooperhewitt.org",  // Cooper Hewitt API
+  "api.nga.gov",                      // National Gallery of Art API
+  "www.nga.gov",                      // NGA website
 ];
 
 /**

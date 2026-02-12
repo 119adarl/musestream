@@ -361,10 +361,27 @@ export function privacyHash(input: string): string {
 /** Telemetry sink — receives validated events */
 export type TelemetrySink = (event: TelemetryEvent) => void;
 
-/** Default sink: structured JSON to stdout */
+/** Default sink: structured JSON to stdout (legacy — use productionSink in prod) */
 export const stdoutSink: TelemetrySink = (event) => {
   console.log(JSON.stringify(event));
 };
+
+/**
+ * Lazy-loaded production sink — routes to PostHog, Sentry, Prometheus, PagerDuty.
+ * Falls back to stdoutSink if the observability module fails to load.
+ */
+let _productionSinkCache: TelemetrySink | null = null;
+export function getProductionSink(): TelemetrySink {
+  if (_productionSinkCache) return _productionSinkCache;
+  try {
+    // Dynamic import to avoid circular dependency at module load time
+    const mod = require("../observability/pipeline");
+    _productionSinkCache = mod.productionSink as TelemetrySink;
+    return _productionSinkCache;
+  } catch {
+    return stdoutSink;
+  }
+}
 
 /** In-memory sink for testing */
 export function createTestSink(): { sink: TelemetrySink; events: TelemetryEvent[] } {
@@ -391,8 +408,12 @@ export function emitEvent(
   category: EventCategory,
   type: EventType,
   payload: EventPayload,
-  sink: TelemetrySink = stdoutSink,
+  sink?: TelemetrySink,
 ): { event: TelemetryEvent; piiScan: PIIScanResult } {
+  // Default to production multi-sink in prod, stdout in dev/test
+  const activeSink = sink ?? (
+    process.env.NODE_ENV === "production" ? getProductionSink() : stdoutSink
+  );
   const piiScan = scanForPII(payload as unknown as Record<string, unknown>);
 
   // HARD FAIL: If PII is detected, do NOT emit — return violation
@@ -420,7 +441,7 @@ export function emitEvent(
     schemaVersion: TELEMETRY_SCHEMA_VERSION,
   };
 
-  sink(event);
+  activeSink(event);
   return { event, piiScan };
 }
 

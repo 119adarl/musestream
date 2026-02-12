@@ -1,0 +1,80 @@
+/**
+ * =============================================================================
+ * CRON: DAILY MUSEUM DATA REFRESH
+ * =============================================================================
+ *
+ * Triggered by external cron scheduler (Vercel Cron, Railway Cron, etc.)
+ *
+ * POST /api/cron/refresh-museums
+ *   Header: Authorization: Bearer <CRON_SECRET>
+ *
+ * Vercel cron config (vercel.json):
+ *   {
+ *     "crons": [{
+ *       "path": "/api/cron/refresh-museums",
+ *       "schedule": "0 3 * * *"
+ *     }]
+ *   }
+ *
+ * This endpoint:
+ *   1. Finds museums with stale data (>24h since last sync)
+ *   2. Re-runs ingestion pipelines for each
+ *   3. Deduplicates and scores quality
+ *   4. Reports results
+ */
+
+import { NextRequest, NextResponse } from "next/server";
+import { runRefreshBatch } from "@/lib/content-ingestion/refresh-worker";
+
+export const maxDuration = 300; // 5 minute timeout for Vercel
+
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  // Authenticate — only cron scheduler should call this
+  const authHeader = request.headers.get("authorization");
+  const cronSecret = process.env.CRON_SECRET;
+
+  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+    return NextResponse.json(
+      { success: false, error: "Unauthorized" },
+      { status: 401 }
+    );
+  }
+
+  try {
+    console.log("[Cron] Museum refresh triggered");
+
+    const result = await runRefreshBatch();
+
+    return NextResponse.json({
+      success: true,
+      ...result,
+    });
+  } catch (error) {
+    console.error("[Cron] Refresh failed:", error);
+    return NextResponse.json(
+      {
+        success: false,
+        error: error instanceof Error ? error.message : "Refresh batch failed",
+      },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * GET — Show cron status (for monitoring dashboards)
+ */
+export async function GET(): Promise<NextResponse> {
+  return NextResponse.json({
+    success: true,
+    endpoint: "/api/cron/refresh-museums",
+    method: "POST",
+    schedule: "Daily at 3:00 AM UTC",
+    authentication: "Bearer token via CRON_SECRET env var",
+    configuration: {
+      REFRESH_STALE_HOURS: process.env.REFRESH_STALE_HOURS || "24",
+      REFRESH_BATCH_SIZE: process.env.REFRESH_BATCH_SIZE || "10",
+      REFRESH_DELAY_MS: process.env.REFRESH_DELAY_MS || "5000",
+    },
+  });
+}

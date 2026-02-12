@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { handleDbError } from "@/lib/db-errors";
 import { extractTopics, calculateInterestDelta } from "@/lib/visitor-memory";
 import type { BehaviorEvent } from "@/lib/visitor-memory";
 import { safeJsonParse } from "@/lib/safe-json";
@@ -73,9 +74,10 @@ export async function POST(request: NextRequest): Promise<NextResponse<{ success
       ? behavior.stopId
       : undefined;
     // Strip metadata to a small, flat allowlist of keys — prevent DB bloat
+    // Native JSON type: pass object directly (no JSON.stringify needed for storage)
     const safeMetadata = typeof behavior.metadata === "object" && behavior.metadata !== null
-      ? JSON.stringify(behavior.metadata).slice(0, 1000)
-      : "{}";
+      ? JSON.parse(JSON.stringify(behavior.metadata).slice(0, 1000))
+      : {};
 
     // Verify session belongs to visitor
     const session = await prisma.visitSession.findFirst({
@@ -139,14 +141,15 @@ export async function POST(request: NextRequest): Promise<NextResponse<{ success
         where: { visitorId },
       });
 
+      // Native JSON fields — no parsing needed, just type assertion
       const currentTopics: string[] = existingPrefs
-        ? safeJsonParse(existingPrefs.topics, [])
+        ? (Array.isArray(existingPrefs.topics) ? existingPrefs.topics as string[] : [])
         : [];
       const currentInterests: Record<string, number> = existingPrefs
-        ? safeJsonParse(existingPrefs.interests, {})
+        ? (typeof existingPrefs.interests === "object" && existingPrefs.interests !== null ? existingPrefs.interests as Record<string, number> : {})
         : {};
       const currentSkipped: string[] = existingPrefs
-        ? safeJsonParse(existingPrefs.skippedTopics, [])
+        ? (Array.isArray(existingPrefs.skippedTopics) ? existingPrefs.skippedTopics as string[] : [])
         : [];
 
       // Update topics list
@@ -171,19 +174,19 @@ export async function POST(request: NextRequest): Promise<NextResponse<{ success
         updatedSkipped = updatedSkipped.filter((t) => !topics.includes(t));
       }
 
-      // Save updated preferences
+      // Save updated preferences — native JSON fields, no stringify needed
       await prisma.visitorPreferences.upsert({
         where: { visitorId },
         create: {
           visitorId,
-          topics: JSON.stringify(updatedTopics),
-          interests: JSON.stringify(updatedInterests),
-          skippedTopics: JSON.stringify(updatedSkipped),
+          topics: updatedTopics,
+          interests: updatedInterests,
+          skippedTopics: updatedSkipped,
         },
         update: {
-          topics: JSON.stringify(updatedTopics),
-          interests: JSON.stringify(updatedInterests),
-          skippedTopics: JSON.stringify(updatedSkipped),
+          topics: updatedTopics,
+          interests: updatedInterests,
+          skippedTopics: updatedSkipped,
         },
       });
     }
@@ -192,9 +195,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<{ success
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error tracking behavior:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to track behavior" },
-      { status: 500 }
-    );
+    return handleDbError(error, "track behavior");
   }
 }

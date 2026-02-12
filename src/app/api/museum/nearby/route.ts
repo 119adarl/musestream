@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { handleDbError } from "@/lib/db-errors";
 
 /**
  * Known museum coordinates (geolocation was removed from DB schema).
@@ -109,10 +110,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (error) {
     console.error("Nearby museum error:", error);
-    return NextResponse.json({
-      success: false,
-      error: "Failed to find nearby museums",
-    }, { status: 500 });
+    return handleDbError(error, "find nearby museums");
   }
 }
 

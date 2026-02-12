@@ -212,3 +212,102 @@ export type {
   AudioQualityGateResult,
   RemediationAction,
 } from "./audio-quality-gate";
+
+// =============================================================================
+// COST OPTIMIZATION SYSTEM
+// =============================================================================
+//
+// Reduces ElevenLabs TTS costs from $1.50/tour to <$0.10/tour:
+//
+//   1. Redis cache (30-day TTL) — eliminates repeat synthesis
+//   2. Audio CDN (R2/S3 + CloudFront) — sub-50ms edge delivery
+//   3. Batch synthesizer — reduces per-call overhead
+//   4. Tier router — premium=ElevenLabs, free=Edge TTS ($0)
+//   5. Usage tracker — cost analytics and popular stop identification
+//   6. Pre-generator — weekly warm-up of top 100 tours
+//
+// Target: 85% cost reduction at 10K tours/day scale.
+
+// Redis TTS Cache
+export {
+  redisTTSCache,
+  generateRedisCacheKey,
+} from "./redis-cache";
+
+export type {
+  RedisCachedAudio,
+  RedisCacheStats,
+} from "./redis-cache";
+
+// Audio CDN (Cloudflare R2 / AWS S3)
+export {
+  audioCDN,
+  generateObjectKey,
+  hashTextForCDN,
+} from "./audio-cdn";
+
+export type {
+  CDNUploadResult,
+  CDNConfig,
+  CDNStats,
+} from "./audio-cdn";
+
+// Batch TTS Synthesizer
+export {
+  synthesizeBatch,
+  estimateBatchCost,
+} from "./batch-synthesizer";
+
+export type {
+  BatchRequest,
+  BatchResult,
+  BatchStopResult,
+  BatchProgress,
+  BatchStop,
+} from "./batch-synthesizer";
+
+// Tier Router
+export {
+  synthesizeWithTier,
+  detectUserTier,
+  getRoutingDecision,
+  getTierCostProfile,
+} from "./tier-router";
+
+export type {
+  UserTier,
+  RoutingDecision,
+  TierSynthesisRequest,
+  TierSynthesisResult,
+} from "./tier-router";
+
+// Usage Tracker
+export {
+  trackTTSUsage,
+  hashTextForTracking,
+  getAnalyticsDashboard,
+  getTopStopsForPreGeneration,
+  startUsageTracking,
+  stopUsageTracking,
+  resetUsageCounters,
+} from "./usage-tracker";
+
+export type {
+  TTSUsageEvent,
+  CostBreakdown,
+  PopularStop,
+  DailyMetrics,
+  AnalyticsDashboard,
+} from "./usage-tracker";
+
+// Pre-Generator
+export {
+  runPreGeneration,
+  preGenerateTour,
+} from "./pre-generator";
+
+export type {
+  PreGenResult,
+  PreGenProgress,
+  PreGenTour,
+} from "./pre-generator";

@@ -95,3 +95,6 @@ export * from "./audio-time-sync-engine";
 export * from "./spatial-coherence-engine";
 export * from "./preference-fidelity-engine";
 export * from "./narrative-smoothness-engine";
+export * from "./situational-awareness-engine";
+export * from "./social-presence-engine";
+export * from "./cultural-fluidity-engine";

@@ -774,6 +774,47 @@ import type {
   SmoothnessEvaluation, SmoothnessEnhancement, SmoothnessHardFail,
   SmoothnessAnalysis, SmoothnessTest,
 } from "./narrative-smoothness-engine";
+import {
+  simulateSituationalTour,
+  simulateSituationalCycle,
+  analyzeSituationalTour,
+  runSituationalTests,
+  situationalConfigForCycle,
+} from "./situational-awareness-engine";
+import type {
+  BehavioralScenario, BehavioralSignal, AdaptationDecision, AdaptedStop,
+  SituationalTour, TimingPreservation, ComplexityPreservation,
+  EmotionalPreservation, UnsafeInference, SituationalHardFail,
+  SituationalAnalysis, SituationalTest,
+} from "./situational-awareness-engine";
+
+import {
+  simulateSocialPresenceTour,
+  simulateSocialPresenceCycle,
+  analyzeSocialPresenceTour,
+  runSocialPresenceTests,
+  socialPresenceConfigForCycle,
+} from "./social-presence-engine";
+import type {
+  GroupComposition, GroupMember, GroupProfile,
+  SocialPresenceStop, PronounProfile, PromptClassification,
+  SocialPresenceTour, PronounConsistencyResult, PromptDistribution,
+  KidsAbstractionCheck, ScaffoldingAnalysis, StructuralDivergenceFromSolo,
+  SocialPresenceHardFail, SocialPresenceAnalysis, SocialPresenceTest,
+} from "./social-presence-engine";
+
+import {
+  simulateCulturalFluidityTour,
+  simulateCulturalFluidityCycle,
+  analyzeCulturalFluidityTour,
+  runCulturalFluidityTests,
+  culturalFluidityConfigForCycle,
+} from "./cultural-fluidity-engine";
+import type {
+  MuseumCulture, CulturalNormProfile, CulturalStop,
+  RhythmProfile, RTLIntegrity, CulturalFluidityTour,
+  CulturalFluidityAnalysis, CulturalFluidityHardFail, CulturalFluidityTest,
+} from "./cultural-fluidity-engine";
 
 // =============================================================================
 

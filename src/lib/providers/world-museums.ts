@@ -44,6 +44,15 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     hasLocalData: false,
   },
   {
+    id: "cooperhewitt",
+    name: "Cooper Hewitt, Smithsonian Design Museum",
+    city: "New York",
+    country: "USA",
+    address: "2 East 91st Street, New York, NY 10128",
+    provenance: "museum-verified",
+    hasLocalData: true,
+  },
+  {
     id: "amnh",
     name: "American Museum of Natural History",
     city: "New York",
@@ -80,13 +89,13 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     hasLocalData: true,
   },
   {
-    id: "national-gallery-dc",
+    id: "nga",
     name: "National Gallery of Art",
     city: "Washington D.C.",
     country: "USA",
     address: "6th & Constitution Ave NW, Washington, DC 20565",
-    provenance: "general-context",
-    hasLocalData: false,
+    provenance: "museum-verified",
+    hasLocalData: true,
   },
   {
     id: "hirshhorn",
@@ -450,12 +459,12 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
 
   // === NETHERLANDS ===
   {
-    id: "rijksmuseum",
+    id: "rijks",
     name: "Rijksmuseum",
     city: "Amsterdam",
     country: "Netherlands",
     address: "Museumstraat 1, 1071 XX Amsterdam",
-    provenance: "general-context",
+    provenance: "museum-verified",
     hasLocalData: true,
   },
   {

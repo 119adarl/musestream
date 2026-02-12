@@ -24,6 +24,9 @@ import {
 } from "./sufficiency-check";
 import { aicIngestionProvider } from "./providers/aic-ingestion";
 import { metIngestionProvider } from "./providers/met-ingestion";
+import { rijksIngestionProvider } from "./providers/rijks-ingestion";
+import { cooperHewittIngestionProvider } from "./providers/cooperhewitt-ingestion";
+import { ngaIngestionProvider } from "./providers/nga-ingestion";
 
 // =============================================================================
 // PROVIDER REGISTRY
@@ -32,6 +35,9 @@ import { metIngestionProvider } from "./providers/met-ingestion";
 const providers: ContentIngestionProvider[] = [
   aicIngestionProvider,
   metIngestionProvider,
+  rijksIngestionProvider,
+  cooperHewittIngestionProvider,
+  ngaIngestionProvider,
 ];
 
 /**
@@ -39,6 +45,21 @@ const providers: ContentIngestionProvider[] = [
  */
 export function getIngestionProvider(museumId: string): ContentIngestionProvider | undefined {
   return providers.find(p => p.canHandle(museumId));
+}
+
+/**
+ * Register a new provider at runtime (for IIIF and scraper providers
+ * created dynamically during museum onboarding).
+ */
+export function registerProvider(provider: ContentIngestionProvider): void {
+  // Avoid duplicates
+  const existingIdx = providers.findIndex(p => p.id === provider.id);
+  if (existingIdx >= 0) {
+    providers[existingIdx] = provider;
+  } else {
+    providers.push(provider);
+  }
+  console.log(`[Pipeline] Registered provider: ${provider.id} (${provider.supportedMuseums.join(", ")})`);
 }
 
 /**
@@ -179,7 +200,7 @@ async function storeIngestionResult(
       officialWebsite: museum.officialWebsite,
       apiEndpoint: museum.apiEndpoint,
       iiifManifest: museum.iiifManifest,
-      openingHours: museum.openingHours ? JSON.stringify(museum.openingHours) : null,
+      openingHours: museum.openingHours ?? null,
       layoutNotes: museum.layoutNotes,
       floorCount: museum.floorCount,
       entranceInfo: museum.entranceInfo,
@@ -198,7 +219,7 @@ async function storeIngestionResult(
       officialWebsite: museum.officialWebsite,
       apiEndpoint: museum.apiEndpoint,
       iiifManifest: museum.iiifManifest,
-      openingHours: museum.openingHours ? JSON.stringify(museum.openingHours) : null,
+      openingHours: museum.openingHours ?? null,
       layoutNotes: museum.layoutNotes,
       floorCount: museum.floorCount,
       entranceInfo: museum.entranceInfo,

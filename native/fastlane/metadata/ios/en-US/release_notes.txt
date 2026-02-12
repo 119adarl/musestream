@@ -1,0 +1,12 @@
+Welcome to MuseStream 1.0!
+
+• AI-generated personalized audio tours for hundreds of museums
+• Premium neural voices powered by ElevenLabs
+• Background audio playback — keep your phone in your pocket
+• QR code scanning for instant exhibit information
+• Bluetooth beacon support for automatic stop detection
+• Indoor maps with turn-by-turn navigation
+• Tour history and bookmarks
+• Offline tour downloads for areas with poor connectivity
+
+We'd love your feedback — tap Settings > Send Feedback to tell us what you think!

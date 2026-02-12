@@ -1,0 +1,117 @@
+# =============================================================================
+# FASTLANE — Automated App Store & Play Store submission
+# =============================================================================
+#
+# Lanes:
+#   ios:
+#     fastlane ios beta       → TestFlight upload
+#     fastlane ios release    → App Store submission
+#     fastlane ios screenshots → Generate App Store screenshots
+#
+#   android:
+#     fastlane android beta    → Internal testing track
+#     fastlane android release → Production release
+#
+# Prerequisites:
+#   - EAS Build artifacts (IPA/AAB) downloaded locally
+#   - App Store Connect API key in ./credentials/AuthKey.p8
+#   - Google Play service account JSON in ./credentials/
+#   - `gem install fastlane`
+#
+# =============================================================================
+
+# ─── iOS Lanes ───────────────────────────────────────────────────────────────
+
+platform :ios do
+  desc "Push a new beta build to TestFlight"
+  lane :beta do
+    # Use EAS to build, then Fastlane to submit
+    sh("cd .. && npx eas-cli build --platform ios --profile production --non-interactive")
+
+    api_key = app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_KEY_ISSUER_ID"],
+      key_filepath: "./credentials/AuthKey.p8",
+    )
+
+    # Download latest IPA from EAS
+    sh("cd .. && npx eas-cli build:list --platform ios --status finished --limit 1 --json > /tmp/eas-build.json")
+
+    upload_to_testflight(
+      api_key: api_key,
+      skip_submission: false,
+      skip_waiting_for_build_processing: true,
+      distribute_external: false,
+      changelog: last_git_commit[:message],
+    )
+  end
+
+  desc "Submit to App Store for review"
+  lane :release do
+    api_key = app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_KEY_ISSUER_ID"],
+      key_filepath: "./credentials/AuthKey.p8",
+    )
+
+    deliver(
+      api_key: api_key,
+      submit_for_review: true,
+      automatic_release: true,
+      force: true,
+      metadata_path: "./fastlane/metadata/ios",
+      screenshots_path: "./fastlane/screenshots/ios",
+      precheck_include_in_app_purchases: false,
+      submission_information: {
+        add_id_info_uses_idfa: false,
+        export_compliance_uses_encryption: false,
+      },
+    )
+  end
+
+  desc "Generate App Store screenshots"
+  lane :screenshots do
+    capture_screenshots(
+      workspace: "./ios/MuseStream.xcworkspace",
+      scheme: "MuseStreamUITests",
+      devices: [
+        "iPhone 16 Pro Max",
+        "iPhone 16",
+        "iPad Pro (12.9-inch) (6th generation)",
+      ],
+      languages: ["en-US", "es-ES", "fr-FR", "de-DE", "ja"],
+      output_directory: "./fastlane/screenshots/ios",
+      clear_previous_screenshots: true,
+    )
+  end
+end
+
+# ─── Android Lanes ───────────────────────────────────────────────────────────
+
+platform :android do
+  desc "Push to internal testing track"
+  lane :beta do
+    sh("cd .. && npx eas-cli build --platform android --profile production --non-interactive")
+
+    upload_to_play_store(
+      json_key: "./credentials/google-play-service-account.json",
+      track: "internal",
+      release_status: "draft",
+      aab: "../android/app/build/outputs/bundle/release/app-release.aab",
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+    )
+  end
+
+  desc "Promote to production"
+  lane :release do
+    upload_to_play_store(
+      json_key: "./credentials/google-play-service-account.json",
+      track: "production",
+      release_status: "completed",
+      metadata_path: "./fastlane/metadata/android",
+      skip_upload_changelogs: false,
+    )
+  end
+end

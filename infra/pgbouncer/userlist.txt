@@ -1,0 +1,12 @@
+; PgBouncer user authentication file
+; Format: "username" "password"
+; In production, use scram-sha-256 hashed passwords
+; Generate with: echo -n "md5$(echo -n 'passwordusername' | md5sum | cut -d' ' -f1)"
+;
+; IMPORTANT: Replace these with real credentials in production.
+; This file should NOT be committed with real passwords.
+; Use environment variables or a secrets manager.
+
+"musestream" "CHANGE_ME_IN_PRODUCTION"
+"musestream_admin" "CHANGE_ME_IN_PRODUCTION"
+"musestream_monitor" "CHANGE_ME_IN_PRODUCTION"
