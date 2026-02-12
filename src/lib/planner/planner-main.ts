@@ -215,6 +215,36 @@ import {
   DEFAULT_ORCHESTRATOR_CONFIG,
 } from "./night-runner-orchestrator";
 import {
+  processComparativeQuestion,
+  findCrossReferences,
+  detectInventedReferences,
+  runComparativeTests,
+  DEFAULT_COMPARATIVE_CONFIG,
+} from "./cross-museum-comparative";
+import {
+  generateExpertAnalysis,
+  measureDepthDelta,
+  detectFabrication,
+  runExpertDepthTests,
+  expertConfigForCycle,
+} from "./expert-depth-mode";
+import {
+  buildReturnVisitAdaptation,
+  buildVisitorProfile,
+  computeDifficultyAdjustment,
+  detectPIIInAdaptation,
+  runReturnVisitTests,
+  returnVisitConfigForCycle,
+} from "./return-visit-intelligence";
+import {
+  generateScaledNarrative,
+  verifyArcIntegrity,
+  checkSummaryTone,
+  allocatePhaseBudgets,
+  runCompressionTests,
+  compressionConfigForCycle,
+} from "./narrative-compression-expansion";
+import {
   selectStoryThreads, assignStoryThreadLinks, selectAsideSlots,
   generateGuideAside, assignRhythmProfile, generateMemoryAnchor,
   generateExistentialContext, generateTemporalModulation,
@@ -256,6 +286,261 @@ import {
   generateReflectiveCheckIn, shouldHaveEngagement,
   pickEngagementType, buildEngagementPrompt,
 } from "./planner-generation";
+import {
+  measureSegmentLoad, regulateSegment, analyzeTourLoad,
+  DEFAULT_DENSITY_CAPS,
+} from "./cognitive-load-regulator";
+import type {
+  NarrationSegment, SegmentLoadMetrics, RegulatedSegment,
+  TourLoadAnalysis, DensityCaps,
+} from "./cognitive-load-regulator";
+import {
+  analyzeSegmentTone, calibrateSegment, analyzeTourTone,
+} from "./authority-calibration";
+import type {
+  SegmentToneAnalysis, CalibratedSegment, TourToneAnalysis,
+  ViolationType, ToneViolation,
+} from "./authority-calibration";
+import {
+  interpretEdgeArtifact, analyzeEdgeTour, analyzeDataGaps,
+  classifyCondition, detectFabrication,
+} from "./edge-artifact-interpreter";
+import type {
+  EdgeArtifact, EdgeInterpretation, EdgeTourAnalysis,
+  ArtifactCondition, DataGap,
+} from "./edge-artifact-interpreter";
+import {
+  classifyMuseumScale, getScaleConfig, computeStopCount,
+  generateScaleOrientation, generateTransitionPlan,
+  generateScaleAdaptedTour, validateStopCount,
+} from "./museum-scale-adaptation";
+import type {
+  MuseumScale, ScaleProfile, ScaleAdaptedConfig,
+  ScaleAdaptedTour, OrientationBlock, TransitionPlan,
+} from "./museum-scale-adaptation";
+import {
+  measureDifferentiation, enhanceSegment, analyzeDifferentiation,
+  simulateDifferentiationCycle, diffConfigForCycle,
+} from "./strategic-differentiation";
+import type {
+  SegmentDifferentiation, DifferentiatedSegment, TourDifferentiationAnalysis,
+  CompetitorStyle, CommodityPattern, StrengthMarker,
+} from "./strategic-differentiation";
+import {
+  buildTourReviewEnvelope, extractReviewableUnits, extractFactualClaims,
+  validateMuseumApprovedMode, filterApprovedStops, detectFreezeViolation,
+  simulateReviewCycle, hashContent, isValidTransition, transitionReviewState,
+  checkApprovalExpiry, DEFAULT_MUSEUM_APPROVED_CONFIG, REVIEW_HOOKS,
+} from "./institutional-partnership-readiness";
+import type {
+  ReviewState, ReviewableUnit, ReviewableContentType, TourReviewEnvelope,
+  MuseumApprovedConfig, FactualClaim, ReviewHook, ReviewHookPoint,
+} from "./institutional-partnership-readiness";
+import {
+  analyzeTemporalFraming, guardSegment, analyzeTourTemporalFraming,
+  simulateTemporalGuardCycle, runTemporalGuardTests, classifyEra,
+  temporalGuardConfigForCycle, simulateTemporalNarration,
+} from "./temporal-framing-guard";
+import type {
+  TemporalViolationType, HistoricalEra, TemporalViolation,
+  TemporalFramingAnalysis, TemporalGuardedSegment, TemporalCorrection,
+  TourTemporalAnalysis, TemporalGuardTest, TemporalGuardConfig,
+} from "./temporal-framing-guard";
+import {
+  buildFingerprint, measureStructuralSimilarity, analyzeTourDiversity,
+  applyRotation, selectAlternateTheme, recordThemeUsage,
+  computeConceptDecay, recordConceptUsage, recordExhibitUsage,
+  simulateDiversityCycle, runDiversityTests, extractFourGrams,
+  measureStopOverlap, measurePhraseReuse, measureArcSimilarity,
+  computeConceptFreshness, extractConcepts, diversityCycleConfigForCycle,
+  getSimMuseumCount, getSimMuseumName,
+} from "./multi-tour-diversity-engine";
+import type {
+  TourFingerprint, ConceptSet, DiversityMetrics as S13DiversityMetrics,
+  MuseumTourHistory, RotationPenalty, DiversityTest as S13DiversityTest,
+  TourDiversityAnalysis, SimStop, CycleResult as S13CycleResult,
+} from "./multi-tour-diversity-engine";
+import {
+  simulateStressCycle, simulateNaiveCycle, analyzeStressResults,
+  runStressTests, stressConfigForCycle,
+  LRUCache, QADebouncer, AsyncMutex, AsyncSemaphore,
+} from "./concurrency-performance-stress";
+import type {
+  InvariantViolationType, InvariantViolation, SessionMetrics,
+  ConcurrencyStressResult, StressTest, TourStressAnalysis,
+} from "./concurrency-performance-stress";
+import {
+  analyzeNeutrality, neutralizeSegment, analyzeTourNeutrality,
+  simulateNeutralityCycle, runNeutralityTests, neutralityConfigForCycle,
+  simulateBiasedNarration,
+} from "./interpretive-neutrality-auditor";
+import type {
+  BiasType, BiasViolation, NeutralityAnalysis, NeutralizedSegment,
+  NeutralityCorrection, PerspectiveFrame, TourNeutralityAnalysis,
+  NeutralityTest,
+} from "./interpretive-neutrality-auditor";
+import {
+  measureEmotionalContent, regulateSegment, analyzeTourEmotionalBalance,
+  computeMaxConsecutiveEmotionalDominant, simulateEmotionalCycle,
+  runEmotionalRegulatorTests, emotionalRegulatorConfigForCycle,
+  PHASE_INTENSITY_CAPS,
+} from "./emotional-overreach-regulator";
+import type {
+  NarrativePhaseS16, EmotionalMetrics, RegulatedSegment as S16RegulatedSegment,
+  EmotionalAdjustment, TourEmotionalAnalysis, EmotionalRegulatorTest,
+  PhaseIntensityCap,
+} from "./emotional-overreach-regulator";
+import {
+  createEmptyGraph, extractAndPopulate, buildExhibitRelationships,
+  buildContemporaryArtistEdges, validateGrounding, findRelatedExhibits,
+  suggestReturnVisitExhibits, findCrossMuseumLinks, computeGraphStats,
+  simulateKnowledgeGraphCycle, runKnowledgeGraphTests,
+  knowledgeGraphConfigForCycle,
+} from "./knowledge-graph-emergence-builder";
+import type {
+  EntityType, GraphNode, GraphEdge, EdgeType, UngroundedEdgeViolation,
+  KnowledgeGraph, ExhibitInput, ExhibitComparison, ReturnVisitSuggestion,
+  CrossMuseumLink, GraphStats, KnowledgeGraphAnalysis, KnowledgeGraphTest,
+} from "./knowledge-graph-emergence-builder";
+import {
+  measureTemplateDrift, measureCommodityRegression, measureNarrativeArc,
+  measureLanguageParity, generateNightlyReport, generateAlerts,
+  detectRegressions, simulateDriftCycle, runDriftMonitorTests,
+  driftMonitorConfigForCycle, DRIFT_THRESHOLDS,
+} from "./self-auditing-drift-monitor";
+import type {
+  TemplateDriftScore, CommodityRegressionScore, NarrativeArcScore,
+  LanguageParityScore, NightlyScoreReport, ThresholdAlert, AlertSeverity,
+  DriftDimension, RegressionSnapshot, DriftMonitorAnalysis, DriftMonitorTest,
+} from "./self-auditing-drift-monitor";
+import {
+  computeMastery, determineTier, generateExplanation, detectReExplanationViolation,
+  createVisitorProfile, recordExposure, processConceptForTour, analyzeTourConcepts,
+  simulateVisitorJourney, simulateNaiveJourney, runConceptMasteryTests,
+  conceptMasteryConfigForCycle,
+} from "./cross-session-concept-mastery";
+import type {
+  ExplanationTier, ConceptExposure, ConceptMasteryEntry, VisitorConceptProfile,
+  AdaptedExplanation, ReExplanationViolation, TourConceptAnalysis,
+  CrossSessionAnalysis, ConceptMasteryTest,
+} from "./cross-session-concept-mastery";
+
+import {
+  generateFrame,
+  generateInterpretation,
+  generateNaiveInterpretation,
+  analyzeInterpretations,
+  runInterpretiveFlexibilityTests,
+  simulateInterpretiveCycle,
+  interpretiveFlexibilityConfigForCycle,
+} from "./interpretive-flexibility-engine";
+import type {
+  InterpretiveLens, ExhibitMetadata, InterpretiveFrame, ExhibitInterpretation,
+  FactAssertionViolation, InterpretiveFlexibilityAnalysis, InterpretiveFlexibilityTest,
+} from "./interpretive-flexibility-engine";
+
+import {
+  measureComplexityDimensions,
+  computeComplexityScore,
+  scoreStop,
+  detectSpikes,
+  adjustGradient,
+  generateNarration,
+  generateNaiveNarration,
+  simulateGradientCycle,
+  runGradientTests,
+  gradientConfigForCycle,
+  PHASE_COMPLEXITY_RANGES,
+} from "./intellectual-challenge-gradient";
+import type {
+  NarrativePhaseS21, ComplexityDimension, StopComplexityScore,
+  ComplexitySpike, GradientAdjustment, TourGradientAnalysis, GradientTest,
+} from "./intellectual-challenge-gradient";
+
+import {
+  detectOrphanNodes,
+  removeOrphanNodes,
+  detectCyclicalContradictions,
+  detectDuplicateAliases,
+  resolveSynonyms,
+  addMovementHierarchy,
+  findExhibitsByEntity,
+  findShortestPath,
+  findExhibitsByMovement,
+  runTraversalQueries,
+  validateAndExpandGraph,
+  buildNaiveGraph,
+  simulateIntegrityCycle,
+  runIntegrityTests,
+  integrityConfigForCycle,
+  MOVEMENT_HIERARCHY,
+} from "./knowledge-graph-integrity-expansion";
+import type {
+  OrphanNode, CyclicalContradiction, DuplicateAlias, SynonymMerge,
+  MovementHierarchyEdge, TraversalQuery, IntegrityAnalysis, IntegrityTest,
+  MovementRelation,
+} from "./knowledge-graph-integrity-expansion";
+
+import {
+  measureStopProfile,
+  detectOscillationSpikes,
+  detectExhaustionWindows,
+  detectMonotonyPlateaus,
+  detectVolatilityViolations,
+  analyzeLongHorizon,
+  stabilizeCurve,
+  simulateStabilityCycle,
+  runStabilityTests,
+  stabilityConfigForCycle,
+  ARC_BANDS,
+} from "./long-horizon-emotional-stability";
+import type {
+  LongHorizonPhase, StopEmotionalProfile, OscillationSpike,
+  ExhaustionWindow, MonotonyPlateau, VolatilityViolation,
+  LongHorizonAnalysis, StabilityTest,
+} from "./long-horizon-emotional-stability";
+
+import {
+  analyzeExhibit,
+  analyzeCycle,
+  simulateCulturalCycle,
+  runCulturalContextTests,
+  culturalContextConfigForCycle,
+} from "./cultural-context-expansion";
+import type {
+  NonWesternExhibit, CulturalProfile, TokenismViolation,
+  GeneralizationViolation, HomogenizationViolation,
+  CulturalContextAnalysis, CycleAnalysis, CulturalContextTest,
+} from "./cultural-context-expansion";
+
+import {
+  cosineSimilarity,
+  computeAllSimilarities,
+  computeThematicClustering,
+  computePacingDifference,
+  analyzeIdentity,
+  simulateIdentityCycle,
+  runIdentityTests,
+  identityConfigForCycle,
+  MUSEUM_PROFILES,
+} from "./museum-identity-differentiator";
+import type {
+  MuseumId, ToneVector, PacingProfile, MuseumIdentityProfile,
+  ToneSimilarity, ThematicCluster, PacingDifference,
+  MuseumNarration, IdentityAnalysis, IdentityTest,
+} from "./museum-identity-differentiator";
+
+import {
+  simulateEvolutionaryCycle,
+  runEvolutionaryTests,
+  evolutionaryConfigForCycle,
+} from "./evolutionary-self-improvement";
+import type {
+  DecaySignal, NightlyTelemetry, DecayDetection,
+  TemplateReweight, ThresholdAdjustment, HumanReviewFlag,
+  SilentDecayViolation, EvolutionaryAnalysis, EvolutionaryTest,
+  TemplateWeights,
+} from "./evolutionary-self-improvement";
 
 // =============================================================================
 
