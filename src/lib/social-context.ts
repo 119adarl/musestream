@@ -4,7 +4,7 @@
  * Kids Mode, Date Mode, Friends Mode
  */
 
-export type SocialMode = "solo" | "kids" | "date" | "friends" | "scholarly";
+export type SocialMode = "solo" | "kids" | "date" | "friends" | "scholarly" | "field_trip" | "creator";
 
 /** Kids age bracket — affects vocabulary, sentence length, themes */
 export type KidsAgeRange = "4-6" | "7-10" | "11-14";
@@ -135,6 +135,26 @@ export function getSocialContext(mode: SocialMode): SocialContext {
         includeQuestions: false,
         includeDebates: true,
         includeFunFacts: false,
+      },
+    },
+    field_trip: {
+      mode: "field_trip",
+      adjustments: {
+        sentenceLength: "short",
+        tone: "conversational",
+        includeQuestions: true,
+        includeDebates: false,
+        includeFunFacts: true,
+      },
+    },
+    creator: {
+      mode: "creator",
+      adjustments: {
+        sentenceLength: "short",
+        tone: "conversational",
+        includeQuestions: false,
+        includeDebates: false,
+        includeFunFacts: true,
       },
     },
   };
