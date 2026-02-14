@@ -88,7 +88,7 @@ export async function POST(
 
     // ── 1b. Coverage tier check ────────────────────────────────────────────
     const { assessMuseumCoverage } = await import("@/lib/live-museum-data");
-    const coverage = assessMuseumCoverage(museumId);
+    const coverage = await assessMuseumCoverage(museumId);
 
     if (!coverage.canGenerateTour) {
       issues.push({
@@ -105,7 +105,7 @@ export async function POST(
     // ── 2. Museum resolution ───────────────────────────────────────────────
 
     const dbMuseum = await getMuseumContent(museumId);
-    const syncedMuseum = getSyncedMuseum(museumId);
+    const syncedMuseum = await getSyncedMuseum(museumId);
     const staticMuseum = getMuseum(museumId);
 
     if (!dbMuseum && !syncedMuseum && !staticMuseum) {

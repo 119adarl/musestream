@@ -687,6 +687,7 @@ export default function StartPage() {
   // Step 3: Building + launch
   const [buildState, setBuildState] = useState<BuildState>({ step: "idle", message: "" });
   const sessionIdRef = useRef<string | null>(null);
+  const buildAbortRef = useRef<AbortController | null>(null);
 
   // Banner / dialog
   const [sessionBannerDismissed, setSessionBannerDismissed] = useState(false);
@@ -979,12 +980,24 @@ export default function StartPage() {
     router.push(`/visit?museum=${selectedMuseum.id}&autoplay=true`);
   }, [selectedMuseum, buildState.visitPlan, guideCharacter, socialMode, audienceConfig.type, contentPrefs, familyOptions, accessibilityProfile, router]);
 
+  const handleCancelBuild = useCallback(() => {
+    buildAbortRef.current?.abort();
+    buildAbortRef.current = null;
+    setBuildState({ step: "idle", message: "" });
+  }, []);
+
   const handleStartTour = async () => {
     if (!selectedMuseum || !preflightReady) return;
+
+    // Create an AbortController so the user can cancel
+    const ac = new AbortController();
+    buildAbortRef.current = ac;
+
     try {
       setBuildState({ step: "resolving", message: "" });
       console.log("[Pipeline 1/5 →] Preferences received", { museum: selectedMuseum.id, duration, vibe, language });
       await new Promise((r) => setTimeout(r, 200)); // let overlay render
+      if (ac.signal.aborted) return;
 
       setBuildState({ step: "syncing", message: "" });
       let syncData: { success: boolean; error?: string };
@@ -992,18 +1005,20 @@ export default function StartPage() {
         const syncResult = await safeFetchJSON<{ success: boolean; error?: string }>("/api/museum/sync", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: true }),
-          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+          signal: ac.signal,
         });
         syncData = syncResult.data;
       } catch (syncErr) {
+        if (ac.signal.aborted) return;
         // Retry with cache on failure (also with timeout)
         const retryResult = await safeFetchJSON<{ success: boolean; error?: string }>("/api/museum/sync", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: false }),
-          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+          signal: ac.signal,
         });
         syncData = retryResult.data;
       }
+      if (ac.signal.aborted) return;
       if (!syncData.success) {
         failBuild(extractPipelineFailure(syncData), syncData.error || "Museum data could not be loaded.");
         return;
@@ -1019,7 +1034,7 @@ export default function StartPage() {
       }>("/api/tour/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-visitor-id": visitorId, "x-language": language },
-        signal: AbortSignal.timeout(60_000), // generation can be slow — 60 s
+        signal: ac.signal,
         body: JSON.stringify({
           museumId: selectedMuseum.id,
           preferences: {
@@ -1040,6 +1055,7 @@ export default function StartPage() {
           ...(selectedExhibitionId && exhibitionMode ? { exhibitionId: selectedExhibitionId, exhibitionMode } : {}),
         }),
       });
+      if (ac.signal.aborted) return;
       if (!generateData.success || !generateData.visitPlan) {
         failBuild(extractPipelineFailure(generateData), generateData.error || "Tour generation did not produce a valid plan.");
         return;
@@ -1050,6 +1066,7 @@ export default function StartPage() {
       sessionIdRef.current = generateData.sessionId || null;
       setBuildState({ step: "done", message: "", visitPlan: generateData.visitPlan });
     } catch (err) {
+      if (ac.signal.aborted) return; // User cancelled — don't show error
       const sfErr = err as SafeFetchError;
       if (sfErr.status === 429) {
         // Rate-limited: show dedicated countdown banner, not a generic error
@@ -1102,6 +1119,7 @@ export default function StartPage() {
             language={language}
             museumName={selectedMuseum?.name || ""}
             onNavigate={handleLaunchNavigate}
+            onCancel={handleCancelBuild}
             onDismissError={() => setBuildState({ step: "idle", message: "" })}
             onRateLimitExpired={() => setBuildState((prev) => ({ ...prev, rateLimitRetryAfterSec: 0 }))}
           />

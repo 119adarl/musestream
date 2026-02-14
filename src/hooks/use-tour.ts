@@ -16,6 +16,7 @@ import {
   type EmotionalState 
 } from "@/lib/emotional-awareness";
 import type { GuideCharacterType } from "@/lib/tts/types";
+import { cacheVisitPlan } from "@/lib/offline/tour-cache-manager";
 
 // =============================================================================
 // RESILIENT FETCH HELPER — shared module
@@ -1066,6 +1067,25 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       }
 
       loadPlan(data.visitPlan);
+
+      // ── Cache tour for offline use (runs in background) ──────────────
+      // The tour starts playing immediately; caching happens in parallel.
+      cacheVisitPlan(data.visitPlan).catch((err) =>
+        console.warn("[Tour] Background cache failed:", err)
+      );
+
+      // Also push the VisitPlan JSON into the Service Worker's cache
+      // so /api/tour/{id} resolves from SW cache when offline.
+      if (navigator.serviceWorker?.controller) {
+        navigator.serviceWorker.controller.postMessage({
+          type: "CACHE_VISIT_PLAN",
+          tourId: data.visitPlan.id,
+          visitPlanJson: JSON.stringify({
+            success: true,
+            visitPlan: data.visitPlan,
+          }),
+        });
+      }
       
       if (data.sessionId) {
         setSessionId(data.sessionId);

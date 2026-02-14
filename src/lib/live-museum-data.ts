@@ -284,8 +284,8 @@ export async function fetchLiveMuseumData(museumId: string): Promise<LiveMuseumS
   }
 
   // ── Source 2: Sync providers (AIC, etc.) ──────────────────────────
-  const syncedData: MuseumData | null = getSyncedMuseum(museumId) || null;
-  const syncIsStale = isMuseumStale(museumId);
+  const syncedData: MuseumData | null = (await getSyncedMuseum(museumId)) || null;
+  const syncIsStale = await isMuseumStale(museumId);
 
   if (syncedData && syncedData.sections.length > 0) {
     dataSources.push({
@@ -629,7 +629,7 @@ export interface MuseumCoverageStatus {
  * This should be called early — before fetching live data — to give
  * users an honest answer about what's possible.
  */
-export function assessMuseumCoverage(museumId: string): MuseumCoverageStatus {
+export async function assessMuseumCoverage(museumId: string): Promise<MuseumCoverageStatus> {
   const availableSources: string[] = [];
   const missingSources: string[] = [];
 
@@ -642,7 +642,7 @@ export function assessMuseumCoverage(museumId: string): MuseumCoverageStatus {
   }
 
   // Check sync provider availability
-  const syncedData = getSyncedMuseum(museumId);
+  const syncedData = await getSyncedMuseum(museumId);
   if (syncedData) {
     availableSources.push("live museum API data");
   } else {

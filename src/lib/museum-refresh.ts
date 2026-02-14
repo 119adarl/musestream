@@ -343,7 +343,7 @@ export async function refreshMuseumData(
   let wasRefreshed = false;
 
   // ── 1. Check current data age ────────────────────────────────────────
-  const existing = getSyncedMuseum(museumId);
+  const existing = await getSyncedMuseum(museumId);
   const currentAge = existing?.syncMeta?.lastSyncedAt
     ? sourceAgeMs(existing.syncMeta.lastSyncedAt)
     : Infinity;

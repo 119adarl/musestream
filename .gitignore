@@ -54,3 +54,6 @@ prisma/dev.db
 
 # TTS cache
 .cache/
+
+# Test results (CI artifacts)
+test-results/

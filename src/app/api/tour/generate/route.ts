@@ -48,12 +48,21 @@ import {
 } from "@/lib/live-museum-data";
 import {
   refreshMuseumData,
-  getActiveExhibitions,
-  getExhibitionsEndingSoon,
+  getActiveExhibitions as getActiveExhibitionsFromRefresh,
+  getExhibitionsEndingSoon as getExhibitionsEndingSoonFromRefresh,
   getRefreshSummary,
   type RefreshResult,
   type FreshnessCertificate,
 } from "@/lib/museum-refresh";
+import {
+  getActiveExhibitions as getActiveTemporaryExhibitions,
+  exhibitionToExhibitCandidates,
+  calculateBlendConfig,
+  blendExhibitCandidates,
+  runDeprecationSweep,
+  type ExhibitionTourMode,
+  type TemporaryExhibition,
+} from "@/lib/exhibition-engine";
 import {
   createProvenanceInfo,
   createGeneralContextProvenance,
@@ -61,6 +70,13 @@ import {
   PROVENANCE_CONFIDENCE,
 } from "@/lib/provenance";
 import { generatePersonalizedGreeting } from "@/lib/visitor-memory";
+import {
+  buildVisitHistoryDigest,
+  buildReturnVisitConstraints,
+  type VisitHistoryDigest,
+  type ReturnVisitConstraints,
+  type ReturnVisitMode,
+} from "@/lib/return-visit-digest";
 import { transformGalleryTitle } from "@/lib/tour-content-generator";
 import type { VisitPlan, VisitPlanStop, GenerateTourResponse, DataProvenance, ProvenanceInfo, TourConflict } from "@/types/tour";
 import type { RichTourStop } from "@/types/tour-stop";
@@ -218,7 +234,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     logPipelineStep("preferences_received", "started");
 
     const body = await request.json();
-    const { museumId: rawMuseumId, preferences = {} } = body;
+    const { museumId: rawMuseumId, preferences = {}, visitHistory: rawVisitHistory, returnMode: rawReturnMode, exhibitionId: rawExhibitionId, exhibitionMode: rawExhibitionMode } = body;
 
     // ── SECURITY: Validate all inputs server-side ──
     // museumId: must be a short alphanumeric+hyphen string
@@ -308,6 +324,29 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       `maxGap=${visitorPathProfile.maxWalkingOrderGap}`,
     );
     
+    // ── Return-visit intelligence ─────────────────────────────────────────
+    // Parse visit history digest if this is a returning visitor.
+    // The client sends a compact digest (NO raw history) — built from
+    // localStorage via return-visit-digest.ts.
+    const VALID_RETURN_MODES: ReturnVisitMode[] = ["never_repeat", "revisit_deeper", "show_missed"];
+    const returnMode: ReturnVisitMode | undefined =
+      VALID_RETURN_MODES.includes(rawReturnMode as ReturnVisitMode) ? rawReturnMode as ReturnVisitMode : undefined;
+
+    let returnVisitDigest: VisitHistoryDigest | null = null;
+    let returnVisitConstraints: ReturnVisitConstraints | null = null;
+
+    if (rawVisitHistory && typeof rawVisitHistory === "object" && returnMode) {
+      // The client sends the pre-built digest directly (not raw history)
+      const d = rawVisitHistory as VisitHistoryDigest;
+      if (d.museumId === museumId && d.visitCount > 0 && Array.isArray(d.seenStopTitles)) {
+        returnVisitDigest = { ...d, mode: returnMode };
+        console.log(
+          `[ReturnVisit] Visitor #${d.visitCount + 1} at ${d.museumName} | mode=${returnMode}` +
+          ` | seen=${d.seenStopTitles.length} stops | interests=[${(d.topInterests || []).slice(0, 3).join(", ")}]`,
+        );
+      }
+    }
+
     // Generate narrative structure for story-based tour
     // Will be populated after we know the museum name
     let narrativeStructure: NarrativeStructure | null = null;
@@ -332,7 +371,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
 
     // ── Museum coverage check (BEFORE any data fetching) ──────────────
     const { assessMuseumCoverage } = await import("@/lib/live-museum-data");
-    const coverage = assessMuseumCoverage(museumId);
+    const coverage = await assessMuseumCoverage(museumId);
     if (!coverage.canGenerateTour) {
       const failure = pipelineFailure(
         "museum_resolved",
@@ -420,7 +459,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
 
     // ── Keep legacy references alive so downstream code doesn't break ──
     const dbMuseum = await getMuseumContent(museumId);
-    const syncedMuseum = getSyncedMuseum(museumId);
+    const syncedMuseum = await getSyncedMuseum(museumId);
     const staticMuseum = getMuseum(museumId);
 
     // ── DB quality gate: having DB objects is not enough; they need DESCRIPTIONS ──
@@ -814,7 +853,96 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     }
     
     console.log(`[NarrativeFirst] Found ${exhibitCandidates.length} exhibit candidates`);
-    
+
+    // ── Apply return-visit constraints to filter/re-rank exhibit candidates ──
+    if (returnVisitDigest) {
+      const allSectionNames = [...new Set(exhibitCandidates.map(ec => ec.section).filter(Boolean) as string[])];
+      returnVisitConstraints = buildReturnVisitConstraints(returnVisitDigest, allSectionNames);
+
+      const beforeCount = exhibitCandidates.length;
+
+      if (returnVisitConstraints.excludeStopTitles.length > 0) {
+        const excludeSet = new Set(returnVisitConstraints.excludeStopTitles.map(t => t.toLowerCase()));
+        // In "never_repeat" mode, exclude previously seen stops entirely.
+        // Keep at least 60% of candidates so the tour builder has enough to work with.
+        const filtered = exhibitCandidates.filter(ec => !excludeSet.has(ec.title.toLowerCase()));
+        if (filtered.length >= Math.max(5, Math.ceil(exhibitCandidates.length * 0.4))) {
+          exhibitCandidates = filtered;
+          console.log(`[ReturnVisit] Excluded ${beforeCount - exhibitCandidates.length} previously seen stops`);
+        } else {
+          console.log(`[ReturnVisit] Would have excluded too many stops (${beforeCount - filtered.length}/${beforeCount}). Keeping all candidates.`);
+        }
+      }
+
+      if (returnVisitConstraints.prioritizeStopTitles.length > 0) {
+        const prioritySet = new Set(returnVisitConstraints.prioritizeStopTitles.map(t => t.toLowerCase()));
+        // Boost priority candidates to the front
+        exhibitCandidates.sort((a, b) => {
+          const aP = prioritySet.has(a.title.toLowerCase()) ? 1 : 0;
+          const bP = prioritySet.has(b.title.toLowerCase()) ? 1 : 0;
+          return bP - aP;
+        });
+        console.log(`[ReturnVisit] Prioritized ${returnVisitConstraints.prioritizeStopTitles.length} favorite stops`);
+      }
+
+      if (returnVisitConstraints.prioritizeSections.length > 0) {
+        const sectionPriority = new Set(returnVisitConstraints.prioritizeSections.map(s => s.toLowerCase()));
+        // Boost candidates from priority sections
+        exhibitCandidates.sort((a, b) => {
+          const aP = a.section && sectionPriority.has(a.section.toLowerCase()) ? 1 : 0;
+          const bP = b.section && sectionPriority.has(b.section.toLowerCase()) ? 1 : 0;
+          return bP - aP;
+        });
+        console.log(`[ReturnVisit] Prioritized sections: ${returnVisitConstraints.prioritizeSections.join(", ")}`);
+      }
+
+      console.log(`[ReturnVisit] Candidates after filtering: ${exhibitCandidates.length} (from ${beforeCount})`);
+    }
+
+    // ── Blend temporary exhibition content if requested ──────────────────
+    const VALID_EXHIBITION_MODES: ExhibitionTourMode[] = [
+      "exhibition_only", "exhibition_focused", "blended", "permanent_with_peek",
+    ];
+    const exhibitionMode: ExhibitionTourMode | undefined =
+      VALID_EXHIBITION_MODES.includes(rawExhibitionMode as ExhibitionTourMode)
+        ? (rawExhibitionMode as ExhibitionTourMode)
+        : undefined;
+
+    let activeExhibition: TemporaryExhibition | null = null;
+
+    // Run deprecation sweep to ensure exhibition statuses are current
+    runDeprecationSweep(museumId);
+
+    if (rawExhibitionId && typeof rawExhibitionId === "string" && exhibitionMode) {
+      // Specific exhibition requested
+      const { getExhibitionById } = await import("@/lib/exhibition-engine");
+      activeExhibition = getExhibitionById(museumId, rawExhibitionId);
+    } else if (exhibitionMode) {
+      // No specific exhibition — use the first active one
+      const activeExhibitions = getActiveTemporaryExhibitions(museumId);
+      if (activeExhibitions.length > 0) {
+        activeExhibition = activeExhibitions[0];
+      }
+    }
+
+    if (activeExhibition && exhibitionMode) {
+      const exhCandidates = exhibitionToExhibitCandidates(activeExhibition);
+      const blendConfig = calculateBlendConfig(activeExhibition, targetStops, exhibitionMode, tourLanguage);
+
+      console.log(
+        `[Exhibition] Blending "${activeExhibition.title}" (${exhCandidates.length} artworks)` +
+        ` | mode=${exhibitionMode} | exhStops=${blendConfig.exhibitionStops} | permStops=${blendConfig.permanentStops}`,
+      );
+
+      exhibitCandidates = blendExhibitCandidates(
+        exhCandidates,
+        exhibitCandidates,
+        blendConfig,
+      );
+
+      console.log(`[Exhibition] Blended candidates: ${exhibitCandidates.length}`);
+    }
+
     // Build the narrative-first tour
     let narrativeTour: NarrativeTour | null = null;
     try {

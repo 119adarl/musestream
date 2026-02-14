@@ -105,12 +105,12 @@ function matchAgainstStops(
 /**
  * Match OCR text against museum exhibits/sections
  */
-function matchAgainstMuseum(
+async function matchAgainstMuseum(
   ocrText: string,
   museumId: string
-): ScanMatch[] {
+): Promise<ScanMatch[]> {
   const matches: ScanMatch[] = [];
-  const museum = getSyncedMuseum(museumId);
+  const museum = await getSyncedMuseum(museumId);
   
   if (!museum) return matches;
   
@@ -270,7 +270,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ScanRespo
     }
     
     // Match against museum exhibits/sections
-    const museumMatches = matchAgainstMuseum(ocrText, museumId);
+    const museumMatches = await matchAgainstMuseum(ocrText, museumId);
     allMatches.push(...museumMatches);
     
     // Deduplicate and sort by confidence

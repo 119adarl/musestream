@@ -4209,6 +4209,14 @@ export interface VisitPlanStop {
   /** Full provenance metadata with sources and confidence */
   provenanceInfo: ProvenanceInfo;
   
+  // ── Map pin location (for floorplan overlay) ───────────────────────────
+  /** Floor identifier matching FloorplanImage.floor (e.g. "1", "2", "B1") */
+  pinFloor?: string;
+  /** Normalized X position on the floorplan image (0-1) */
+  pinX?: number;
+  /** Normalized Y position on the floorplan image (0-1) */
+  pinY?: number;
+
   // Legacy fields for backward compatibility (deprecated)
   /** @deprecated Use narrative.spokenNarration instead */
   shortSpokenText?: string;

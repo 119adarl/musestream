@@ -21,13 +21,43 @@ interface OfflineBannerProps {
   currentStopIndex?: number;
   /** Minimal mode - just show icon, expand on tap */
   minimal?: boolean;
+  /** When set to "cached", show the subtle "using cached data" banner instead of error */
+  mode?: "auto" | "cached" | "no-cache";
+  /** Number of pending queued questions */
+  pendingQuestions?: number;
 }
+
+// ── Localized "using cached data" messages ──────────────────────────────────
+const CACHED_MESSAGES: Record<string, { banner: string; pending: (n: number) => string }> = {
+  en: {
+    banner: "Offline \u2014 using cached data",
+    pending: (n) => `${n} question${n === 1 ? "" : "s"} queued`,
+  },
+  es: {
+    banner: "Sin conexi\u00f3n \u2014 usando datos guardados",
+    pending: (n) => `${n} pregunta${n === 1 ? "" : "s"} en cola`,
+  },
+  he: {
+    banner: "\u05dc\u05d0 \u05de\u05d7\u05d5\u05d1\u05e8 \u2014 \u05e9\u05d9\u05de\u05d5\u05e9 \u05d1\u05e0\u05ea\u05d5\u05e0\u05d9\u05dd \u05e9\u05de\u05d5\u05e8\u05d9\u05dd",
+    pending: (n) => `${n} \u05e9\u05d0\u05dc\u05d5\u05ea \u05d1\u05ea\u05d5\u05e8`,
+  },
+  fr: {
+    banner: "Hors ligne \u2014 donn\u00e9es en cache",
+    pending: (n) => `${n} question${n === 1 ? "" : "s"} en file`,
+  },
+  de: {
+    banner: "Offline \u2014 zwischengespeicherte Daten",
+    pending: (n) => `${n} Frage${n === 1 ? "" : "n"} in Warteschlange`,
+  },
+};
 
 export function OfflineBanner({
   language = "en",
   tourId,
   currentStopIndex,
   minimal = false,
+  mode = "auto",
+  pendingQuestions = 0,
 }: OfflineBannerProps) {
   const {
     isOffline,
@@ -41,6 +71,43 @@ export function OfflineBanner({
   
   // Don't show if everything is fine
   if (!isOffline && !isDegraded) return null;
+
+  // ── Subtle "cached" mode banner ──────────────────────────────────────
+  if (mode === "cached" || (mode === "auto" && isOffline && capabilities.canContinueTour)) {
+    const msgs = CACHED_MESSAGES[language] || CACHED_MESSAGES.en;
+    return (
+      <AnimatePresence>
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -10 }}
+          className="flex items-center gap-2 px-4 py-2 bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-lg"
+        >
+          <svg
+            className="w-4 h-4 text-stone-500 dark:text-stone-400 flex-shrink-0"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-2.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"
+            />
+          </svg>
+          <span className="text-sm text-stone-600 dark:text-stone-300">
+            {msgs.banner}
+          </span>
+          {pendingQuestions > 0 && (
+            <span className="text-xs text-stone-400 dark:text-stone-500 ml-auto">
+              {msgs.pending(pendingQuestions)}
+            </span>
+          )}
+        </motion.div>
+      </AnimatePresence>
+    );
+  }
   
   if (minimal) {
     return (

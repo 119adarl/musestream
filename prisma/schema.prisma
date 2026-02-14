@@ -10,13 +10,11 @@
 //   - Timestamps: @db.Timestamptz for timezone-aware timestamps
 
 generator client {
-  provider        = "prisma-client-js"
-  previewFeatures = ["metrics", "tracing"]
+  provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 // =============================================================================
