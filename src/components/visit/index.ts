@@ -12,3 +12,7 @@ export { StopNavigator, type StopNavigatorProps, type PrimaryAction } from "./st
 export { useQAPanel, type QAPanelConfig } from "./qa-panel";
 export { SilenceMomentOverlay, type SilenceMomentOverlayProps } from "./silence-moment-overlay";
 export { ExhibitionCountdownBadge, type ExhibitionCountdownBadgeProps } from "./exhibition-countdown-badge";
+export { FamilyKidsControls } from "./family-kids-controls";
+export { FieldTripControls } from "./field-trip-controls";
+export { CoupleControls } from "./couple-controls";
+export { PostTourSummaryOverlay } from "./post-tour-summary-overlay";

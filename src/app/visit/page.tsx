@@ -184,6 +184,10 @@ import {
   StopNavigator,
   SilenceMomentOverlay,
   useQAPanel,
+  FamilyKidsControls,
+  FieldTripControls,
+  CoupleControls,
+  PostTourSummaryOverlay,
   type PrimaryAction,
 } from "@/components/visit";
 
@@ -2043,165 +2047,32 @@ function VisitContent() {
 
       {/* Post-Tour Summary — shown after celebration */}
       <AnimatePresence>
-        {showPostTourSummary && postTourSummary && (
-          <motion.div
-            key="post-tour-summary"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-background overflow-y-auto"
-          >
-            <div className="min-h-dvh flex flex-col items-center px-4 py-8 safe-area-top safe-area-bottom">
-              <VisitSummaryCard
-                summary={postTourSummary}
-                language={language as Language}
-                onClose={handleBack}
-                onViewFavorites={() => {
-                  // Scroll to highlights section (already part of summary card)
-                  announce(language === "es" ? "Mostrando favoritos" : language === "he" ? "\u05de\u05e6\u05d9\u05d2 \u05de\u05d5\u05e2\u05d3\u05e4\u05d9\u05dd" : "Showing favorites");
-                }}
-              />
-
-              {/* ── Post-tour feedback (quick, optional) ──────────── */}
-              <PostTourFeedback language={language} />
-
-              {/* ── Personalized recommendations (what to explore next) ── */}
-              {(recommendations.length > 0 || recommendedMiniTour) && visitPlan && (
-                <div className="w-full max-w-md mt-6">
-                  <PostTourRecommendations
-                    recommendations={recommendations}
-                    miniTour={recommendedMiniTour}
-                    profile={interestProfile}
-                    topInterests={recTopInterests}
-                    museumName={visitPlan.museumName}
-                    onExploreMore={() => router.push("/")}
-                  />
-                </div>
-              )}
-
-              {/* ── Session export + bibliography (scholarly mode) ────── */}
-              {isScholarlyMode && visitPlan && (
-                <div className="w-full max-w-md mt-4 space-y-2">
-                  <div className="flex justify-center">
-                    <SessionExportButton
-                      sessionData={{
-                        version: "1.0",
-                        exportedAt: new Date(),
-                        museum: { id: visitPlan.museumId, name: visitPlan.museumName }, 
-                        tour: {
-                          language: language as Language,
-                          duration: postTourSummary.totalDurationMin,
-                          vibe: postTourSummary.tourVibe || "highlights",
-                          socialMode: socialMode,
-                          generatedAt: new Date(tourStartedAtRef.current),
-                        },
-                        stops: (postTourSummary.allStops || []).map((s) => ({
-                          title: s.title,
-                          section: s.section,
-                          confidenceScore: s.interestScore,
-                          sourceTier: "general" as const,
-                          culturalContextShown: false,
-                          timeSpent: s.timeSpent,
-                          questions: [],
-                          rating: s.isFavorite ? "loved" as const : undefined,
-                        })),
-                        privacyNotice: getExportPrivacyNotice(language as Language),
-                      }}
-                    />
-                  </div>
-                  <div className="flex justify-center">
-                    <BibliographyExport
-                      stops={visitPlan.stops}
-                      museumName={visitPlan.museumName || museumId}
-                      museumId={museumId}
-                      museumCity=""
-                      language={language}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Bottom actions */}
-              <div className="w-full max-w-md mt-6 space-y-3">
-                {shareVisitSummary && (
-                  <div className="flex gap-2">
-                    {/* Copy a short recap to clipboard */}
-                    <button
-                      onClick={async () => {
-                        const text = generateShareTextFromSummary(shareVisitSummary);
-                        try {
-                          await navigator.clipboard.writeText(text);
-                          announce(language === "es" ? "Copiado" : language === "he" ? "\u05d4\u05d5\u05e2\u05ea\u05e7" : "Copied!");
-                        } catch { /* clipboard not available */ }
-                      }}
-                      className="flex-1 py-4 rounded-2xl bg-muted text-foreground font-medium hover:bg-muted/80 transition-colors flex items-center justify-center gap-2 min-h-[44px]"
-                    >
-                      {language === "es" ? "Copiar resumen" : language === "he" ? "\u05d4\u05e2\u05ea\u05e7 \u05e1\u05d9\u05db\u05d5\u05dd" : "Copy recap"}
-                    </button>
-                    {/* Full shareable card */}
-                    <button
-                      onClick={() => setShowShareCard(true)}
-                      className="flex-1 py-4 rounded-2xl bg-[var(--sage)] text-white font-medium hover:bg-[var(--sage)]/90 transition-colors flex items-center justify-center gap-2 min-h-[44px]"
-                    >
-                      <Share2 className="w-5 h-5" />
-                      {language === "es" ? "Crear tarjeta" : language === "he" ? "\u05e6\u05d5\u05e8 \u05db\u05e8\u05d8\u05d9\u05e1" : "Share card"}
-                    </button>
-                  </div>
-                )}
-                <button
-                  onClick={() => router.push("/")}
-                  className="w-full py-4 rounded-2xl bg-[var(--terracotta)] text-white font-medium hover:bg-[var(--terracotta)]/90 transition-colors flex items-center justify-center gap-2 min-h-[44px]"
-                >
-                  {language === "es"
-                    ? "Iniciar otro recorrido"
-                    : language === "he"
-                      ? "\u05d4\u05ea\u05d7\u05dc \u05e1\u05d9\u05d5\u05e8 \u05e0\u05d5\u05e1\u05e3"
-                      : "Start another tour"}
-                </button>
-                {/* View tour history */}
-                <button
-                  onClick={() => router.push("/history")}
-                  className="w-full py-3.5 rounded-xl bg-muted/50 text-muted-foreground hover:bg-muted transition-colors flex items-center justify-center gap-2 min-h-[44px]"
-                >
-                  {language === "es"
-                    ? "Ver mis recorridos"
-                    : language === "he"
-                      ? "\u05d4\u05e1\u05d9\u05d5\u05e8\u05d9\u05dd \u05e9\u05dc\u05d9"
-                      : "My tour history"}
-                </button>
-                <button
-                  onClick={handleBack}
-                  className="w-full py-3 rounded-xl text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-2 min-h-[44px] text-sm"
-                >
-                  {language === "es"
-                    ? "Volver al inicio"
-                    : language === "he"
-                      ? "\u05d7\u05d6\u05e8\u05d4 \u05dc\u05d3\u05e3 \u05d4\u05d1\u05d9\u05ea"
-                      : "Back to start"}
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ShareableCard overlay */}
-      <AnimatePresence>
-        {showShareCard && shareVisitSummary && (
-          <motion.div
-            key="share-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] bg-background overflow-y-auto"
-          >
-            <div className="min-h-dvh flex flex-col items-center px-4 py-8 safe-area-top safe-area-bottom">
-              <ShareableCard
-                summary={shareVisitSummary}
-                onClose={() => setShowShareCard(false)}
-              />
-            </div>
-          </motion.div>
+        {showPostTourSummary && postTourSummary && visitPlan && (
+          <PostTourSummaryOverlay
+            postTourSummary={postTourSummary}
+            language={language}
+            isScholarlyMode={isScholarlyMode}
+            socialMode={socialMode}
+            visitPlan={visitPlan}
+            tourStartedAt={tourStartedAtRef.current}
+            recommendations={recommendations}
+            recommendedMiniTour={recommendedMiniTour}
+            interestProfile={interestProfile}
+            recTopInterests={recTopInterests}
+            shareVisitSummary={shareVisitSummary}
+            showShareCard={showShareCard}
+            setShowShareCard={setShowShareCard}
+            generateShareTextFromSummary={generateShareTextFromSummary}
+            announce={announce}
+            onBack={handleBack}
+            onStartNewTour={() => router.push("/")}
+            onViewHistory={() => router.push("/history")}
+            onViewFavorites={() => {
+              announce(language === "es" ? "Mostrando favoritos" : language === "he" ? "\u05de\u05e6\u05d9\u05d2 \u05de\u05d5\u05e2\u05d3\u05e4\u05d9\u05dd" : "Showing favorites");
+            }}
+            onExploreMore={() => router.push("/")}
+            feedbackElement={<PostTourFeedback language={language} />}
+          />
         )}
       </AnimatePresence>
 
@@ -2502,486 +2373,75 @@ function VisitContent() {
           />
         )}
 
-        {/* ── Couple experience: conversation starter between stops ──── */}
-        <AnimatePresence>
-          {isCoupleMode && activeConvStarter && !isPlaying && (
-            <ConversationStarterCard
-              starter={activeConvStarter}
-              language={language}
-              onDismiss={() => setActiveConvStarter(null)}
-              onEngaged={() => {
-                setEngagedConversations(prev => [...prev, activeConvStarter]);
-                setActiveConvStarter(null);
-              }}
-            />
-          )}
-        </AnimatePresence>
-
-        {/* ── Couple / shared controls row ──────────────────────────── */}
+        {/* ── Couple experience controls ──────────────────────────── */}
         {isCoupleMode && (
-          <div className="flex items-center gap-2 pt-1">
-            {/* Save this moment — with heart reaction for couple mode */}
-            <button
-              onClick={() => saveMoment("heart")}
-              disabled={!currentStop}
-              className={`flex-1 py-2 min-h-[44px] text-sm transition-colors flex items-center justify-center gap-1.5 rounded-xl disabled:opacity-30 disabled:pointer-events-none ${
-                justSaved
-                  ? "text-rose-500 bg-rose-500/10"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              aria-label={vl.saveMoment}
-            >
-              <Heart className={`w-4 h-4 ${justSaved ? "fill-rose-500" : ""}`} />
-              {justSaved ? vl.momentSaved : vl.saveMoment}
-            </button>
-
-            {/* Speaker / Headphones toggle */}
-            <button
-              onClick={() => {
-                if (audioMode === "headphones") {
-                  setAudioMode("speaker");
-                  setShowSpeakerWarning(true);
-                  setTimeout(() => setShowSpeakerWarning(false), 4000);
-                } else {
-                  setAudioMode("headphones");
-                  setShowSpeakerWarning(false);
-                }
-                haptic();
-              }}
-              className="flex-1 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl"
-              aria-label={audioMode === "headphones" ? vl.headphonesMode : vl.speakerMode}
-            >
-              {audioMode === "headphones" ? (
-                <><Headphones className="w-4 h-4" />{vl.headphonesMode}</>
-              ) : (
-                <><Volume1 className="w-4 h-4" />{vl.speakerMode}</>
-              )}
-            </button>
-          </div>
-        )}
-
-        {/* Shared favorites wall (couple mode) */}
-        {isCoupleMode && (
-          <SharedFavoritesPanel
-            wall={sharedWall}
-            partner1Name={typeof window !== "undefined" ? sessionStorage.getItem("visitorName") || "You" : "You"}
-            partner2Name={couplePartnerName || (language === "es" ? "Pareja" : language === "he" ? "בן/בת הזוג" : "Partner")}
+          <CoupleControls
             language={language}
-            expanded={showSharedWall}
-            onToggle={() => setShowSharedWall(prev => !prev)}
+            vl={vl}
+            isPlaying={isPlaying}
+            currentStop={currentStop}
+            currentStopIndex={currentStopIndex}
+            visitPlan={visitPlan}
+            hasNextStop={hasNextStop}
+            activeConvStarter={activeConvStarter}
+            setActiveConvStarter={setActiveConvStarter}
+            engagedConversations={engagedConversations}
+            setEngagedConversations={setEngagedConversations}
+            saveMoment={saveMoment}
+            justSaved={justSaved}
+            audioMode={audioMode}
+            setAudioMode={setAudioMode}
+            showSpeakerWarning={showSpeakerWarning}
+            setShowSpeakerWarning={setShowSpeakerWarning}
+            sharedWall={sharedWall}
+            showSharedWall={showSharedWall}
+            setShowSharedWall={setShowSharedWall}
+            couplePartnerName={couplePartnerName}
+            sharedFavorites={sharedFavorites}
+            jumpToStop={jumpToStop}
+            speakCurrentStop={speakCurrentStop}
+            copyJoinUrl={copyJoinUrl}
+            joinLinkCopied={joinLinkCopied}
+            museumId={museumId}
+            showOurEvening={showOurEvening}
+            setShowOurEvening={setShowOurEvening}
           />
         )}
 
-        {/* Speaker etiquette warning — auto-dismiss */}
-        <AnimatePresence>
-          {showSpeakerWarning && (
-            <motion.p
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              className="text-xs text-amber-600 dark:text-amber-400 text-center px-4"
-            >
-              {vl.speakerWarning}
-            </motion.p>
-          )}
-        </AnimatePresence>
-
-        {/* Mid-tour adjust — Shorten / Deepen (couple or anyone) */}
-        {isCoupleMode && visitPlan && currentStopIndex < (visitPlan.stops.length - 2) && (
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                // Shorten: skip to last 2 stops
-                const remaining = visitPlan.stops.length - currentStopIndex;
-                if (remaining > 3) {
-                  const target = visitPlan.stops.length - 2;
-                  jumpToStop(target);
-                  haptic();
-                }
-              }}
-              className="flex-1 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 rounded-lg"
-            >
-              <Timer className="w-3.5 h-3.5" />
-              {vl.shortenTour}
-            </button>
-            <button
-              onClick={() => {
-                // Deepen: replay current stop with longer narration
-                speakCurrentStop();
-                haptic();
-              }}
-              className="flex-1 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 rounded-lg"
-            >
-              <Layers className="w-3.5 h-3.5" />
-              {vl.deepenTour}
-            </button>
-          </div>
-        )}
-
-        {/* Join my tour — copy a link for the second device */}
-        {isCoupleMode && visitPlan && (
-          <button
-            onClick={() => {
-              const character = typeof window !== "undefined"
-                ? sessionStorage.getItem("guideCharacter") || "warm"
-                : "warm";
-              copyJoinUrl({
-                museumId,
-                visitPlanId: visitPlan.id,
-                stopIndex: currentStopIndex,
-                language,
-                guideCharacter: character,
-              });
-              haptic();
-            }}
-            className="w-full py-1.5 text-xs text-muted-foreground/60 hover:text-muted-foreground transition-colors text-center flex items-center justify-center gap-1"
-          >
-            <Heart className="w-3 h-3" />
-            {joinLinkCopied ? (language === "es" ? "Enlace copiado" : language === "he" ? "הקישור הועתק" : "Link copied!") : vl.joinTour}
-          </button>
-        )}
-
-        {/* "Our Evening" souvenir — show at end of tour */}
-        {isCoupleMode && visitPlan && !hasNextStop && sharedFavorites.length > 0 && (
-          <button
-            onClick={() => setShowOurEvening(true)}
-            className="w-full py-3 mt-1 rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 text-white font-medium text-sm transition-all hover:from-rose-600 hover:to-pink-600 flex items-center justify-center gap-2 shadow-lg shadow-rose-500/20"
-          >
-            <Sparkles className="w-4 h-4" />
-            {language === "es" ? "Nuestra noche" : language === "he" ? "הערב שלנו" : "Our Evening"}
-          </button>
-        )}
-
-        {/* ── Family / kids controls row ──────────────────────────── */}
+        {/* ── Family / kids controls ──────────────────────────── */}
         {isKidsMode && (
-          <>
-            {/* "Tell me more" button — expands narration for curious kids */}
-            <button
-              onClick={() => {
-                setShowTellMeMore(true);
-                speakCurrentStop();
-                haptic();
-              }}
-              disabled={isPlaying || !currentStop}
-              className="w-full py-2.5 text-sm font-medium text-amber-600 hover:text-amber-700 bg-amber-50 dark:bg-amber-950/20 hover:bg-amber-100 dark:hover:bg-amber-950/30 transition-colors rounded-xl flex items-center justify-center gap-2 disabled:opacity-30 disabled:pointer-events-none"
-            >
-              <Sparkles className="w-4 h-4" />
-              {vl.tellMeMore}
-            </button>
-
-            {/* Snack break / we're tired — gated by parent lock */}
-            {!parentLockActive && (
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    setShowBreakMenu(true);
-                    if (isPlaying) togglePlayPause();
-                    haptic();
-                  }}
-                  className="flex-1 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl"
-                >
-                  <Coffee className="w-4 h-4" />
-                  {vl.snackBreak}
-                </button>
-                <button
-                  onClick={() => {
-                    setShowBreakMenu(true);
-                    if (isPlaying) togglePlayPause();
-                    haptic();
-                  }}
-                  className="flex-1 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl"
-                >
-                  {vl.wereTired}
-                </button>
-              </div>
-            )}
-
-            {/* Parent lock toggle — long-press (2 s) required to unlock */}
-            <button
-              onPointerDown={() => {
-                if (parentLockActive) {
-                  // Start long-press timer to unlock
-                  parentLockTimerRef.current = setTimeout(() => {
-                    setParentLockActive(false);
-                    haptic([50, 100, 50]);
-                    parentLockTimerRef.current = null;
-                  }, 2000);
-                } else {
-                  // Instant lock
-                  setParentLockActive(true);
-                  haptic();
-                }
-              }}
-              onPointerUp={() => {
-                // Cancel long-press if released early
-                if (parentLockTimerRef.current) {
-                  clearTimeout(parentLockTimerRef.current);
-                  parentLockTimerRef.current = null;
-                }
-              }}
-              onPointerLeave={() => {
-                if (parentLockTimerRef.current) {
-                  clearTimeout(parentLockTimerRef.current);
-                  parentLockTimerRef.current = null;
-                }
-              }}
-              className="w-full py-1.5 text-[11px] text-muted-foreground/50 hover:text-muted-foreground transition-colors text-center flex items-center justify-center gap-1 select-none"
-            >
-              {parentLockActive ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-              {parentLockActive ? vl.unlockHint : vl.parentLock}
-            </button>
-          </>
-        )}
-
-        {/* Break menu overlay — real rerouting actions for restroom/cafe */}
-        <AnimatePresence>
-          {showBreakMenu && (
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 10 }}
-              className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200/30 dark:border-amber-800/20 space-y-3"
-            >
-              <p className="text-sm font-medium text-foreground text-center">
-                {language === "he" ? "בסדר, נחכה. קחו את הזמן." : language === "es" ? "Tómense su tiempo. Los esperamos." : "Take your time. We\u2019ll be here."}
-              </p>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => {
-                    // Speak restroom directions based on current stop
-                    const restroomDir = language === "es"
-                      ? "Busca las señales de baños. Suelen estar cerca de las escaleras o la entrada principal."
-                      : language === "he"
-                        ? "חפשו שלטים לשירותים. הם בדרך כלל ליד המדרגות או הכניסה הראשית."
-                        : "Look for restroom signs. They\u2019re usually near the staircases or main entrance.";
-                    speakText(restroomDir);
-                    setShowBreakMenu(false);
-                  }}
-                  className="flex-1 py-2 text-xs text-muted-foreground hover:text-foreground bg-background rounded-lg border border-border flex items-center justify-center gap-1"
-                >
-                  {vl.nearbyRestrooms}
-                </button>
-                <button
-                  onClick={() => {
-                    // Speak cafe directions
-                    const cafeDir = language === "es"
-                      ? "El café suele estar en la planta baja o cerca de la tienda del museo. Pregunta a cualquier empleado."
-                      : language === "he"
-                        ? "בית הקפה בדרך כלל בקומת הקרקע או ליד חנות המוזיאון. שאלו כל עובד."
-                        : "The caf\u00e9 is usually on the ground floor or near the museum shop. Ask any staff member.";
-                    speakText(cafeDir);
-                    setShowBreakMenu(false);
-                  }}
-                  className="flex-1 py-2 text-xs text-muted-foreground hover:text-foreground bg-background rounded-lg border border-border flex items-center justify-center gap-1"
-                >
-                  <Coffee className="w-3 h-3" />
-                  {vl.nearbyCafe}
-                </button>
-              </div>
-              <button
-                onClick={() => {
-                  setShowBreakMenu(false);
-                  haptic();
-                }}
-                className="w-full py-2.5 text-sm font-medium text-amber-700 bg-amber-100 dark:bg-amber-900/30 hover:bg-amber-200 dark:hover:bg-amber-900/50 rounded-xl transition-colors"
-              >
-                {vl.resumeTour}
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Museum etiquette coaching — gentle, periodic reminders for families */}
-        {isKidsMode && currentStopIndex > 0 && currentStopIndex % 4 === 0 && !walkingTransition && !isPlaying && (
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="text-[11px] text-amber-600/70 text-center px-4 flex items-center justify-center gap-1"
-          >
-            <Hand className="w-3 h-3" />
-            {currentStopIndex % 8 === 0
-              ? vl.insideVoices
-              : currentStopIndex % 8 === 4
-                ? vl.dontTouch
-                : vl.stayClose}
-          </motion.p>
+          <FamilyKidsControls
+            language={language}
+            vl={vl}
+            isPlaying={isPlaying}
+            walkingTransition={walkingTransition}
+            currentStop={currentStop}
+            currentStopIndex={currentStopIndex}
+            speakCurrentStop={speakCurrentStop}
+            togglePlayPause={togglePlayPause}
+            speakText={speakText}
+            parentLockActive={parentLockActive}
+            setParentLockActive={setParentLockActive}
+            parentLockTimerRef={parentLockTimerRef}
+            showBreakMenu={showBreakMenu}
+            setShowBreakMenu={setShowBreakMenu}
+            showTellMeMore={showTellMeMore}
+            setShowTellMeMore={setShowTellMeMore}
+          />
         )}
 
         {/* ── Field trip student controls ────────────────────────── */}
         {isFieldTripMode && (
-          <>
-            {/* Teacher announcement banner */}
-            <AnimatePresence>
-              {fieldTripAnnouncement && (
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className="w-full p-3 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-xl"
-                >
-                  <div className="flex items-start gap-2">
-                    <Megaphone className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
-                    <div className="flex-1">
-                      <p className="text-xs font-medium text-blue-800 dark:text-blue-200 mb-0.5">From your teacher</p>
-                      <p className="text-sm text-blue-700 dark:text-blue-300">{fieldTripAnnouncement}</p>
-                    </div>
-                    <button
-                      onClick={() => setFieldTripAnnouncement(null)}
-                      className="text-blue-400 hover:text-blue-600"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Active quiz question */}
-            <AnimatePresence>
-              {activeQuiz && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  className="w-full p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl space-y-3"
-                >
-                  <div className="flex items-center gap-2">
-                    <Award className="w-4 h-4 text-amber-600" />
-                    <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">Quiz Question</p>
-                  </div>
-                  <p className="text-sm text-amber-900 dark:text-amber-100 font-medium">{activeQuiz.question}</p>
-                  {activeQuiz.curriculumConnection && (
-                    <p className="text-xs text-amber-600/80 italic">{activeQuiz.curriculumConnection}</p>
-                  )}
-                  {activeQuiz.type === "multiple_choice" && activeQuiz.options && (
-                    <div className="space-y-2">
-                      {activeQuiz.options.map((opt, idx) => (
-                        <button
-                          key={idx}
-                          onClick={async () => {
-                            if (fieldTripSessionId) {
-                              await fetch("/api/fieldtrip", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                  action: "answer_quiz",
-                                  sessionId: fieldTripSessionId,
-                                  studentId: searchParams.get("studentId") || "student",
-                                  questionId: activeQuiz.id,
-                                  answer: idx,
-                                }),
-                              });
-                            }
-                            setActiveQuiz(null);
-                          }}
-                          className="w-full text-left text-sm p-2.5 rounded-lg border border-amber-200 hover:border-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/30 transition-colors"
-                        >
-                          <span className="font-mono text-xs text-amber-600 mr-2">{String.fromCharCode(65 + idx)}.</span>
-                          {opt.length > 80 ? opt.slice(0, 77) + "..." : opt}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {activeQuiz.type === "open_ended" && (
-                    <form
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        const input = (e.target as HTMLFormElement).elements.namedItem("answer") as HTMLInputElement;
-                        if (fieldTripSessionId && input.value.trim()) {
-                          await fetch("/api/fieldtrip", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                              action: "answer_quiz",
-                              sessionId: fieldTripSessionId,
-                              studentId: searchParams.get("studentId") || "student",
-                              questionId: activeQuiz.id,
-                              answer: input.value.trim(),
-                            }),
-                          });
-                        }
-                        setActiveQuiz(null);
-                      }}
-                      className="flex gap-2"
-                    >
-                      <input
-                        name="answer"
-                        type="text"
-                        placeholder="Type your answer..."
-                        className="flex-1 text-sm px-3 py-2 border border-amber-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-300 bg-white dark:bg-amber-950/20"
-                      />
-                      <button type="submit" className="px-3 py-2 bg-amber-600 text-white rounded-lg text-sm hover:bg-amber-700 transition-colors">
-                        Submit
-                      </button>
-                    </form>
-                  )}
-                  {activeQuiz.type === "true_false" && (
-                    <div className="flex gap-3">
-                      {["True", "False"].map((label, idx) => (
-                        <button
-                          key={label}
-                          onClick={async () => {
-                            if (fieldTripSessionId) {
-                              await fetch("/api/fieldtrip", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                  action: "answer_quiz",
-                                  sessionId: fieldTripSessionId,
-                                  studentId: searchParams.get("studentId") || "student",
-                                  questionId: activeQuiz.id,
-                                  answer: idx === 0,
-                                }),
-                              });
-                            }
-                            setActiveQuiz(null);
-                          }}
-                          className="flex-1 text-sm py-2.5 rounded-lg border border-amber-200 hover:border-amber-400 hover:bg-amber-100 font-medium transition-colors"
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Field trip info bar */}
-            <div className="w-full flex items-center justify-center gap-2 py-1 text-xs text-sage-600">
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>Field trip mode</span>
-              {fieldTripSessionId && <span className="text-stone-400">&middot; Session active</span>}
-            </div>
-          </>
+          <FieldTripControls
+            language={language}
+            fieldTripAnnouncement={fieldTripAnnouncement}
+            setFieldTripAnnouncement={setFieldTripAnnouncement}
+            activeQuiz={activeQuiz}
+            setActiveQuiz={setActiveQuiz}
+            fieldTripSessionId={fieldTripSessionId}
+            fieldTripPaused={fieldTripPaused}
+          />
         )}
-
-        {/* Field trip — paused by teacher overlay */}
-        <AnimatePresence>
-          {isFieldTripMode && fieldTripPaused && (
-            <motion.div
-              key="field-trip-paused"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 z-[80] bg-black/60 flex flex-col items-center justify-center"
-            >
-              <motion.div
-                initial={{ scale: 0.9 }}
-                animate={{ scale: 1 }}
-                className="bg-white dark:bg-stone-900 rounded-2xl p-8 max-w-sm mx-4 text-center space-y-4"
-              >
-                <div className="w-16 h-16 bg-blue-100 dark:bg-blue-900/30 rounded-full flex items-center justify-center mx-auto">
-                  <Pause className="w-8 h-8 text-blue-600" />
-                </div>
-                <h2 className="text-lg font-semibold text-stone-900 dark:text-stone-100">Tour Paused</h2>
-                <p className="text-sm text-stone-500 dark:text-stone-400">
-                  Your teacher has paused the tour for a group discussion. Please look up and join the conversation!
-                </p>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {/* Data freshness timestamp — subtle, informational */}
         {visitPlan?.dataFreshness?.label && (
