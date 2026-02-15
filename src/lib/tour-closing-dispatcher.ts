@@ -225,14 +225,14 @@ const LOVED_PHRASES: Record<Language, string[]> = {
 
 const CURIOUS_PHRASES: Record<Language, string[]> = {
   en: [
-    "You asked great questions today. That curiosity — don't lose it. It's what makes art come alive.",
-    "I loved your questions. A real guide lives for visitors like you — the ones who want to know more.",
-    "Your curiosity today turned this from a tour into a conversation. That's rare, and I appreciate it.",
+    "You asked great questions today. That curiosity is what makes a museum visit meaningful.",
+    "Your questions today added real depth to this tour. That kind of engagement makes a difference.",
+    "Your curiosity today turned this from a tour into a conversation. That's worth noting.",
   ],
   es: [
-    "Hiciste grandes preguntas hoy. Esa curiosidad — no la pierdas. Es lo que hace que el arte cobre vida.",
-    "Me encantaron tus preguntas. Un guía de verdad vive para visitantes como tú.",
-    "Tu curiosidad hoy convirtió esto de un recorrido en una conversación. Eso es raro, y lo aprecio.",
+    "Hiciste grandes preguntas hoy. Esa curiosidad es lo que hace que una visita al museo sea significativa.",
+    "Tus preguntas hoy le dieron verdadera profundidad a este recorrido. Ese tipo de participación marca la diferencia.",
+    "Tu curiosidad hoy convirtió esto de un recorrido en una conversación. Eso vale la pena señalar.",
   ],
   he: [
     "שאלת שאלות מעולות היום. הסקרנות הזו — אל תאבד אותה. היא מה שמחיה את האמנות.",

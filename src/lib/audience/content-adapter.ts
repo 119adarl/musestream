@@ -991,6 +991,16 @@ export const BANNED_AUDIENCE_PHRASES: Array<{ pattern: RegExp; reason: string }>
   { pattern: /one of my favorites to share/i, reason: "Influencer tone" },
   { pattern: /this is a highlight of our collection/i, reason: "Implies institutional affiliation" },
 
+  // Over-interpretation / opinion-as-authority (institutional risk)
+  { pattern: /the real story is/i, reason: "Over-interpretation: claims exclusive knowledge" },
+  { pattern: /what really matters is/i, reason: "Over-interpretation: imposes subjective value as fact" },
+  { pattern: /the truth is/i, reason: "Over-interpretation: claims definitive truth" },
+  { pattern: /my favou?rite/i, reason: "Personal preference reads as institutional ranking" },
+  { pattern: /I love this/i, reason: "Personal opinion risks institutional endorsement reading" },
+  { pattern: /the first time I saw this/i, reason: "Fabricated personal memory (AI)" },
+  { pattern: /I shouldn't play favou?rites/i, reason: "Fabricated personal guilt" },
+  { pattern: /stole ideas/i, reason: "Defamation risk: accusation of theft" },
+
   // Cringe multilingual (Spanish)
   { pattern: /¡Niños, vengan aquí!/i, reason: "Performative / condescending (es)" },
   { pattern: /Te va a encantar esto/i, reason: "Pressure / hype (es)" },

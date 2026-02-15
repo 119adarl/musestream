@@ -49,8 +49,13 @@ import {
 } from "./speed-mode";
 import {
   simplifyVocabulary,
+  simplifyVocabularyDeep,
   splitLongSentences,
+  splitLongSentencesDeep,
 } from "./relaxed-mode";
+import {
+  upgradeShallowInsights as upgradeShallowInsightsInScript,
+} from "./intellectual-depth-mode";
 import {
   createMicroLearningChunk,
   formatMicroLearningChunk,
@@ -1109,16 +1114,16 @@ function generateFallbackVisualDescription(description: string, language: Langua
 function generateFallbackWhyItExists(title: string, description: string, language: Language): string {
   const templates: Record<Language, string[]> = {
     en: [
-      `We don't know the full story of why ${title} was made. But someone sat down and decided this needed to exist.`,
-      `Somebody made this. That's what I keep coming back to — a real person chose to make this.`,
+      `The full story of why ${title} was made isn't entirely known. What we can say is that it was deliberately created — someone chose to bring this into the world.`,
+      `The circumstances behind this work's creation aren't fully documented. But the fact that it exists tells us someone had a reason to make it.`,
     ],
     es: [
-      `No sabemos la historia completa de por qué se hizo ${title}. Pero alguien se sentó y decidió que esto debía existir.`,
-      `Alguien hizo esto. Eso es lo que me sigue llamando la atención — una persona real decidió hacer esto.`,
+      `La historia completa de por qué se hizo ${title} no se conoce del todo. Lo que podemos decir es que fue creado deliberadamente.`,
+      `Las circunstancias detrás de la creación de esta obra no están completamente documentadas. Pero el hecho de que exista nos dice que alguien tuvo una razón para hacerla.`,
     ],
     he: [
-      `אנחנו לא יודעים את הסיפור המלא למה ${title} נוצר. אבל מישהו ישב והחליט שזה צריך להתקיים.`,
-      `מישהו עשה את זה. זה מה שלא מפסיק לעניין אותי — בן אדם אמיתי בחר ליצור את זה.`,
+      `הסיפור המלא מאחורי יצירת ${title} אינו ידוע במלואו. מה שאפשר לומר הוא שזה נוצר בכוונה — מישהו בחר להביא את זה לעולם.`,
+      `הנסיבות מאחורי יצירת העבודה הזו אינן מתועדות במלואן. אבל העובדה שזה קיים אומרת לנו שמישהו מצא סיבה ליצור אותה.`,
     ],
   };
   
@@ -1132,16 +1137,16 @@ function generateFallbackWhyItExists(title: string, description: string, languag
 function generateFallbackWhyItSurvived(title: string, language: Language): string {
   const templates: Record<Language, string[]> = {
     en: [
-      `The fact that this is still here — that's not obvious. A lot didn't make it.`,
-      `Someone kept this safe. Maybe on purpose, maybe by luck. Either way, it's here.`,
+      `The fact that this is still here isn't something to take for granted. Many works from the same period were lost to time, conflict, or neglect.`,
+      `Its survival likely involved some combination of deliberate preservation and fortunate circumstances — though the specifics aren't always documented.`,
     ],
     es: [
-      `El hecho de que esto siga aquí — no es algo obvio. Mucho no sobrevivió.`,
-      `Alguien mantuvo esto a salvo. Quizás a propósito, quizás por suerte. De cualquier manera, está aquí.`,
+      `El hecho de que esto siga aquí no es algo que se deba dar por sentado. Muchas obras del mismo período se perdieron por el tiempo, conflictos o descuido.`,
+      `Su supervivencia probablemente involucró alguna combinación de preservación deliberada y circunstancias afortunadas — aunque los detalles no siempre están documentados.`,
     ],
     he: [
-      `העובדה שזה עדיין כאן — זה לא מובן מאליו. הרבה לא שרד.`,
-      `מישהו שמר על זה. אולי בכוונה, אולי במזל. כך או כך, זה כאן.`,
+      `העובדה שזה עדיין כאן היא לא מובנת מאליה. עבודות רבות מאותה תקופה אבדו בגלל הזמן, סכסוכים או הזנחה.`,
+      `ההישרדות שלה ככל הנראה כללה שילוב כלשהו של שימור מכוון ונסיבות מזל — אם כי הפרטים לא תמיד מתועדים.`,
     ],
   };
   
@@ -1155,16 +1160,16 @@ function generateFallbackWhyItSurvived(title: string, language: Language): strin
 function generateFallbackWhyItIsHere(title: string, museumName: string, language: Language): string {
   const templates: Record<Language, string[]> = {
     en: [
-      `How it ended up at ${museumName} — that's its own story. But it's here now, and you're looking at it.`,
-      `It landed here at ${museumName}. That's worth something.`,
+      `How this work came to be part of ${museumName}'s collection is a story in itself — one that involves decisions by collectors, donors, and the museum over time.`,
+      `Its presence at ${museumName} reflects the museum's collecting history. The specific path it took to arrive here may involve donations, acquisitions, or transfers.`,
     ],
     es: [
-      `Cómo terminó en ${museumName} — esa es su propia historia. Pero está aquí ahora, y tú lo estás viendo.`,
-      `Terminó aquí en ${museumName}. Eso vale algo.`,
+      `Cómo esta obra llegó a formar parte de la colección de ${museumName} es una historia en sí misma — una que involucra decisiones de coleccionistas, donantes y el museo a lo largo del tiempo.`,
+      `Su presencia en ${museumName} refleja la historia de la colección del museo. El camino específico que tomó para llegar aquí puede involucrar donaciones, adquisiciones o transferencias.`,
     ],
     he: [
-      `איך זה הגיע ל${museumName} — זה סיפור בפני עצמו. אבל זה כאן עכשיו, ואתם מסתכלים על זה.`,
-      `זה נחת כאן ב${museumName}. זה שווה משהו.`,
+      `איך העבודה הזו הגיעה להיות חלק מהאוסף של ${museumName} זה סיפור בפני עצמו — כזה שכולל החלטות של אספנים, תורמים והמוזיאון לאורך זמן.`,
+      `נוכחותה ב${museumName} משקפת את היסטוריית האיסוף של המוזיאון. הנתיב הספציפי שהיא עברה כדי להגיע לכאן עשוי לכלול תרומות, רכישות או העברות.`,
     ],
   };
   
@@ -1741,6 +1746,32 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     arrivalSpoken = randomFrom(kidsArrivals[language]);
   }
 
+  if (socialMode === "intellectual" && !isFirstStop) {
+    // Intellectual depth: arrivals that set up conceptual engagement
+    const intellectualArrivals: Record<Language, string[]> = {
+      en: [
+        "Now — this is where the argument gets interesting.",
+        "What we're about to see takes everything we've discussed and complicates it.",
+        "This next piece is going to test the framework we've been building.",
+        "Here's where the conceptual thread pays off. Look closely.",
+        "This one connects to at least two ideas we've already laid down. See if you can spot them.",
+        "Before I say anything, take ten seconds and see what you notice. Then I'll tell you what the scholarship says.",
+        "This is one of those pieces where the standard reading and the deeper reading diverge. Let me show you both.",
+      ],
+      es: [
+        "Ahora — aquí es donde el argumento se pone interesante.",
+        "Lo que estamos por ver toma todo lo que discutimos y lo complica.",
+        "Esta pieza va a poner a prueba el marco que hemos construido.",
+      ],
+      he: [
+        "עכשיו — כאן הטיעון נהיה מעניין.",
+        "מה שנראה עכשיו לוקח את כל מה שדיברנו עליו ומסבך את זה.",
+        "היצירה הזו הולכת לבחון את המסגרת שבנינו.",
+      ],
+    };
+    arrivalSpoken = randomFrom(intellectualArrivals[language]);
+  }
+
   if (socialMode === "scholarly" && !isFirstStop) {
     // Scholarly: more measured, directing attention with analytical framing
     const scholarlyArrivals: Record<Language, string[]> = {
@@ -2015,11 +2046,23 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   }
 
   if (socialMode === "relaxed") {
-    // ── RELAXED MODE: Simplify vocabulary and split sentences ──────────
-    const { text: simpArrival } = simplifyVocabulary(arrivalSpoken, language);
-    arrivalSpoken = splitLongSentences(simpArrival, 12);
-    const { text: simpContext } = simplifyVocabulary(contextSpoken, language);
-    contextSpoken = splitLongSentences(simpContext, 12);
+    // ── RELAXED MODE: Deep simplification + recursive sentence splitting ──
+    const { text: simpArrival } = simplifyVocabularyDeep(arrivalSpoken, language);
+    arrivalSpoken = splitLongSentencesDeep(simpArrival, 12);
+    const { text: simpContext } = simplifyVocabularyDeep(contextSpoken, language);
+    contextSpoken = splitLongSentencesDeep(simpContext, 12);
+  }
+
+  if (socialMode === "intellectual") {
+    // ── INTELLECTUAL DEPTH MODE: Concept-first, citations in speech, cross-refs ──
+    // Upgrade shallow insights in both arrival and context
+    const { text: upgArrival, modifications: arrMods } = upgradeShallowInsightsInScript(arrivalSpoken, language);
+    arrivalSpoken = upgArrival;
+    const { text: upgContext, modifications: ctxMods } = upgradeShallowInsightsInScript(contextSpoken, language);
+    contextSpoken = upgContext;
+    if (arrMods + ctxMods > 0) {
+      console.log(`[SpokenScript] Intellectual mode: upgraded ${arrMods + ctxMods} shallow insight(s)`);
+    }
   }
 
   if (socialMode === "scholarly") {

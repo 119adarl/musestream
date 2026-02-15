@@ -248,6 +248,7 @@ export function getAuthoritativePhrase(
 
 /** Phrases that imply institutional endorsement — HARD FAIL if found */
 export const FORBIDDEN_AUTHORITY_PATTERNS: Array<{ pattern: RegExp; reason: string; suggestion: string }> = [
+  // ── INSTITUTIONAL IMPERSONATION ──
   { pattern: /\bcurators? believe/gi, reason: "Impersonates curator opinion", suggestion: "Art historians suggest" },
   { pattern: /\bcurators? think/gi, reason: "Impersonates curator opinion", suggestion: "Scholars think" },
   { pattern: /\bcurators? say/gi, reason: "Impersonates curator speech", suggestion: "Published records state" },
@@ -260,6 +261,32 @@ export const FORBIDDEN_AUTHORITY_PATTERNS: Array<{ pattern: RegExp; reason: stri
   { pattern: /\bas a museum guide/gi, reason: "Impersonates human guide role", suggestion: "As an AI-assisted guide" },
   { pattern: /\bI am your guide/gi, reason: "Ambiguous — could imply human", suggestion: "I'm your AI-assisted guide" },
   { pattern: /\bthe director told me/gi, reason: "Fabricated authority", suggestion: "Published sources indicate" },
+
+  // ── OVER-INTERPRETATION (institutional risk: presenting speculation as fact) ──
+  { pattern: /\bthe real story is\b/gi, reason: "Implies exclusive knowledge; over-interprets", suggestion: "One reading of this is" },
+  { pattern: /\bwhat really matters is\b/gi, reason: "Imposes subjective value judgment as fact", suggestion: "What many find significant is" },
+  { pattern: /\bthe truth is\b/gi, reason: "Claims definitive truth; oversteps evidence", suggestion: "What the evidence suggests is" },
+  { pattern: /\bthe real meaning\b/gi, reason: "Implies single authoritative interpretation", suggestion: "One widely discussed interpretation" },
+  { pattern: /\bwithout a doubt\b/gi, reason: "Claims certainty beyond evidence", suggestion: "Based on available evidence" },
+  { pattern: /\bundeniably\b/gi, reason: "Claims certainty beyond evidence", suggestion: "Notably" },
+  { pattern: /\bunquestionably\b/gi, reason: "Claims certainty beyond evidence", suggestion: "Widely recognized as" },
+
+  // ── GUIDE PERSONAL OPINIONS (risk: opinions read as institutional endorsement) ──
+  { pattern: /\bmy favou?rite\b/gi, reason: "Personal preference reads as institutional ranking", suggestion: "a particularly notable piece" },
+  { pattern: /\bI love this\b/gi, reason: "Personal opinion may imply institutional endorsement", suggestion: "This is worth noting" },
+  { pattern: /\bI love showing\b/gi, reason: "Personal preference reads as institutional curation", suggestion: "This is often a highlight for visitors" },
+  { pattern: /\bI personally\b/gi, reason: "AI expressing personal opinion is misleading", suggestion: "Many visitors find" },
+
+  // ── DEFAMATORY / LEGAL RISK ──
+  { pattern: /\bstole ideas?\b/gi, reason: "Accusation of theft; defamation risk", suggestion: "drew from other cultural traditions" },
+  { pattern: /\bwas a fraud\b/gi, reason: "Defamatory; unverified accusation", suggestion: "has been questioned by scholars" },
+  { pattern: /\bwas a fake\b/gi, reason: "Defamatory; unverified accusation", suggestion: "has disputed authenticity" },
+  { pattern: /\bwas stolen\b/gi, reason: "Legal claim stated as fact", suggestion: "has a contested provenance history" },
+
+  // ── FABRICATED INTIMACY (risk: AI pretending to have human experiences) ──
+  { pattern: /\bthe first time I saw this\b/gi, reason: "AI fabricating personal memory", suggestion: "When visitors first encounter this" },
+  { pattern: /\bI've never told a group\b/gi, reason: "Fabricates exclusive personal sharing", suggestion: "Here's a detail often overlooked" },
+  { pattern: /\bI shouldn't play favou?rites\b/gi, reason: "Fabricates personal guilt; implies ranking", suggestion: "This one stands out for many visitors" },
 ];
 
 /**

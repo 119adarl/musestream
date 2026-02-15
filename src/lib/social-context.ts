@@ -4,7 +4,7 @@
  * Kids Mode, Date Mode, Friends Mode
  */
 
-export type SocialMode = "solo" | "kids" | "date" | "friends" | "scholarly" | "field_trip" | "creator" | "group" | "visually_impaired" | "analytical" | "decolonial" | "speed" | "relaxed";
+export type SocialMode = "solo" | "kids" | "date" | "friends" | "scholarly" | "field_trip" | "creator" | "group" | "visually_impaired" | "analytical" | "decolonial" | "speed" | "relaxed" | "intellectual";
 
 /** Kids age bracket — affects vocabulary, sentence length, themes */
 export type KidsAgeRange = "4-6" | "7-10" | "11-14";
@@ -215,6 +215,16 @@ export function getSocialContext(mode: SocialMode): SocialContext {
         includeQuestions: true,         // gentle check-ins welcome
         includeDebates: false,         // debates add cognitive load
         includeFunFacts: true,         // light, comforting facts that reinforce
+      },
+    },
+    intellectual: {
+      mode: "intellectual",
+      adjustments: {
+        sentenceLength: "long",        // room for complex, layered ideas
+        tone: "scholarly",             // precise but warm — curator, not lecturer
+        includeQuestions: true,         // genuinely open intellectual questions
+        includeDebates: true,          // cite opposing positions
+        includeFunFacts: false,        // facts only if conceptually grounded
       },
     },
   };
@@ -941,10 +951,53 @@ export function adjustToneForSocialMode(
         .replace(/\bלהעריך\b/g, "ליהנות מ");
     }
     if (language === "es") {
-      return text
-        .replace(/\bcomplejo\b/gi, "especial")
-        .replace(/\bcontemplar\b/gi, "mirar")
-        .replace(/\bapreciar\b/gi, "disfrutar");
+      let resultado = text;
+      // 1. SIMPLIFY ACADEMIC VOCABULARY
+      resultado = resultado.replace(/\bcomplejo\b/gi, "especial");
+      resultado = resultado.replace(/\bcontemplar\b/gi, "mirar");
+      resultado = resultado.replace(/\bapreciar\b/gi, "disfrutar");
+      resultado = resultado.replace(/\byuxtaposición\b/gi, "contraste");
+      resultado = resultado.replace(/\byuxtapuesto\b/gi, "lado a lado");
+      resultado = resultado.replace(/\bcomposición\b/gi, "cómo está organizado");
+      resultado = resultado.replace(/\bejemplifica\b/gi, "muestra");
+      resultado = resultado.replace(/\bepitomiza\b/gi, "es un buen ejemplo de");
+      resultado = resultado.replace(/\brenacimiento\b/gi, "una época de grandes cambios en Europa");
+      resultado = resultado.replace(/\bvanguardia\b/gi, "artistas que probaban cosas nuevas");
+      resultado = resultado.replace(/\bpostmodernismo\b/gi, "arte reciente que cuestiona ideas anteriores");
+      resultado = resultado.replace(/\babstracción\b/gi, "formas y colores en vez de imágenes realistas");
+      resultado = resultado.replace(/\bfigurativo\b/gi, "que muestra personas u objetos reales");
+      resultado = resultado.replace(/\bminimalismo\b/gi, "simple, con muy pocos elementos");
+      resultado = resultado.replace(/\bsurrealismo\b/gi, "como un sueño");
+      resultado = resultado.replace(/\bimpresionismo\b/gi, "pintura que captura la sensación de un momento");
+      resultado = resultado.replace(/\bexpresionismo\b/gi, "arte que muestra sentimientos fuertes");
+      resultado = resultado.replace(/\bcubismo\b/gi, "arte que muestra las cosas desde muchos ángulos a la vez");
+      resultado = resultado.replace(/\bestético\b/gi, "bonito");
+      resultado = resultado.replace(/\bevocador\b/gi, "conmovedor");
+      resultado = resultado.replace(/\bprocedencia\b/gi, "de dónde viene");
+      resultado = resultado.replace(/\biconografía\b/gi, "los símbolos y lo que significan");
+      resultado = resultado.replace(/\bmecenazgo\b/gi, "apoyo de una persona rica");
+      resultado = resultado.replace(/\bobra\b/gi, "pieza");
+      // 2. SOFTEN INTENSITY LANGUAGE
+      resultado = resultado.replace(/\bextraordinario\b/gi, "bonito");
+      resultado = resultado.replace(/\bnotable\b/gi, "especial");
+      resultado = resultado.replace(/\bimpresionante\b/gi, "bonito");
+      resultado = resultado.replace(/\bsobrecogedor\b/gi, "muy bonito");
+      resultado = resultado.replace(/\brevolucionario\b/gi, "muy nuevo");
+      resultado = resultado.replace(/\bsin precedentes\b/gi, "el primero de su tipo");
+      resultado = resultado.replace(/\bmonumental\b/gi, "grande e importante");
+      // 3. REPLACE ENERGETIC OPENERS
+      resultado = resultado.replace(/\bMira esto\b/gi, "Observa esto con calma");
+      resultado = resultado.replace(/\b¿Estás listo\?\s*/gi, "");
+      resultado = resultado.replace(/\bVamos a sumergirnos\b/gi, "Vamos a ver");
+      resultado = resultado.replace(/\b¡Aquí vamos!\s*/gi, "Empecemos. ");
+      // 4. REDUCE RAPID-FIRE COMMANDS
+      resultado = resultado.replace(/\b¡Mira!\s*/gi, "Mira con calma. ");
+      resultado = resultado.replace(/\brápidamente\b/gi, "despacio");
+      resultado = resultado.replace(/\bAntes de seguir,\s*/gi, "Cuando estés listo, ");
+      resultado = resultado.replace(/\bSigamos\b/gi, "Continuemos cuando quieras");
+      // 5. CLEAN UP
+      resultado = resultado.replace(/\s{2,}/g, " ").trim();
+      return resultado;
     }
     let result = text;
     // 1. SIMPLIFY ACADEMIC VOCABULARY
@@ -990,7 +1043,21 @@ export function adjustToneForSocialMode(
     result = result.replace(/\bReal talk —\s*/gi, "");
     result = result.replace(/\bFun fact\.\s*/gi, "Here's something nice to know. ");
     result = result.replace(/\bBetween you and me —\s*/gi, "Just between us — ");
-    // 4. CLEAN UP
+    result = result.replace(/\bCheck this out\b/gi, "Have a look at this");
+    result = result.replace(/\bAre you ready\?\s*/gi, "");
+    result = result.replace(/\bLet's dive in\b/gi, "Let's take a look");
+    result = result.replace(/\bBuckle up\b/gi, "");
+    result = result.replace(/\bHere we go!\s*/gi, "Let's begin. ");
+    // 4. REDUCE RAPID-FIRE COMMANDS to gentle invitations
+    result = result.replace(/\bLook at this!\s*/gi, "Have a look here. ");
+    result = result.replace(/\bLook!\s*/gi, "Look gently. ");
+    result = result.replace(/\bNow,?\s+quickly\b/gi, "Now, gently");
+    result = result.replace(/\bquickly\b/gi, "slowly");
+    result = result.replace(/\bBefore we move on,\s*/gi, "When you're ready, ");
+    result = result.replace(/\bLet's keep going\b/gi, "Let's carry on when you're ready");
+    result = result.replace(/\bmoving on\b/gi, "going forward");
+    result = result.replace(/\bLet's hurry\b/gi, "Let's take our time");
+    // 5. CLEAN UP
     result = result.replace(/\s{2,}/g, " ").trim();
     return result;
   }
@@ -1010,6 +1077,44 @@ export function adjustToneForSocialMode(
     return text
       .replace(/\bThis shows\b/g, "Based on available scholarship, this appears to show")
       .replace(/\bThis is\b/g, "This work is");
+  }
+
+  if (mode === "intellectual") {
+    // Intellectual depth mode: precise but warm, conceptually rich,
+    // upgrade shallow observations, hedge where uncertain, welcome jargon.
+    let result = text;
+
+    // 1. UPGRADE SHALLOW DESCRIPTIONS — "This is a painting of" → conceptual framing
+    result = result.replace(
+      /\bThis is a (?:painting|sculpture|work|piece) (?:of|depicting|showing) /gi,
+      "What we're looking at is a work that engages with ",
+    );
+
+    // 2. UPGRADE WEAK TEMPORAL FRAMING — "Created in 1889" → "In 1889, at the height of..."
+    result = result.replace(
+      /\b(?:Created|Made|Painted|Completed) in (\d{3,4})\b/gi,
+      (_m, year) => `In ${year} — at a moment when the field was shifting —`,
+    );
+
+    // 3. REPLACE UNEARNED SUPERLATIVES with grounded claims
+    result = result.replace(/\bone of the (?:greatest|most famous|most important) works\b/gi, "a work that catalysed a major shift in the field");
+    result = result.replace(/\bchanged art forever\b/gi, "forced a rethinking of what was possible");
+    result = result.replace(/\bThis changed everything\b/gi, "This reframed the conversation");
+
+    // 4. ADD SCHOLARLY HEDGING to absolute claims
+    result = result.replace(/\bThis means\b/g, "The prevailing reading suggests");
+    result = result.replace(/\bThis proves\b/g, "This supports the argument that");
+    result = result.replace(/\bObviously\b/g, "It's widely accepted that");
+    result = result.replace(/\bobviously\b/g, "on the evidence available,");
+    result = result.replace(/\bClearly\b/g, "The evidence suggests");
+    result = result.replace(/\bclearly\b/g, "the evidence suggests");
+
+    // 5. KEEP TECHNICAL VOCABULARY — intellectual visitors WANT jargon
+    // (Do NOT simplify chiaroscuro, sfumato, iconography, etc.)
+
+    // 6. CLEAN UP
+    result = result.replace(/\s{2,}/g, " ").trim();
+    return result;
   }
 
   return text;

@@ -153,7 +153,9 @@ import {
 } from "./speed-mode";
 import {
   simplifyVocabulary,
+  simplifyVocabularyDeep,
   splitLongSentences,
+  splitLongSentencesDeep,
   generateStopRecap,
   generateRunningRecap,
   selectRelaxedTransition,
@@ -161,8 +163,36 @@ import {
   buildRelaxedWelcome,
   buildRelaxedClosing,
   selectRepetitionMarker,
+  injectBreathingPauses,
+  pauseMarkersToSSML,
+  generateParaphraseRestatement,
+  insertMidNarrationCheckIn,
+  extractMainIdea,
+  generateCrossStopBridge,
   RELAXED_MAX_FK_GRADE,
+  RELAXED_SSML_RATE,
+  RELAXED_SSML_VOLUME,
 } from "./relaxed-mode";
+import {
+  upgradeShallowInsights,
+  auditForShallowInsight,
+  selectCitationForContext,
+  selectCrossMuseumRef,
+  selectConceptForStop,
+  generateConceptIntroduction,
+  generateConceptBackReference,
+  generateConceptForwardSeed,
+  selectIntellectualTransition,
+  selectIntellectualSilence,
+  selectHistoriographicShift,
+  selectDomainPrompt,
+  CONCEPT_DOMAIN_MAP,
+  buildIntellectualWelcome,
+  buildIntellectualClosing,
+  detectWeakComparisons,
+  type ConceptStackEntry,
+  type ConceptDomain,
+} from "./intellectual-depth-mode";
 import { BACK_REFERENCE_PHRASES } from "./tour-memory";
 import { buildAccessPolicy } from "@/types/tour";
 import { scoreNarrativeContinuity, type NarrativeBeats, type NarrativeContinuityScore } from "./narrative-engine";
@@ -704,37 +734,37 @@ const HARD_SENTENCE_CAP = 25;
 // Colloquial colour — warm guide phrasing injected occasionally
 // ---------------------------------------------------------------------------
 
-/** Sentence starters that sound like a real guide talking */
+/** Sentence starters that sound like a real guide talking — warm but not opinionated */
 const COLLOQUIAL_OPENERS: Record<string, string[]> = {
   en: [
     "Here's the thing.",
-    "You know what's wild?",
-    "Honestly?",
+    "Here's what makes this interesting.",
     "So here's what happened.",
-    "Between you and me —",
-    "Get this.",
+    "Notice this.",
     "Okay, so —",
-    "Fun fact.",
-    "Real talk —",
-    "I love this part.",
+    "Here's a detail worth knowing.",
+    "This is where it gets interesting.",
+    "Something people often find surprising —",
+    "Worth pausing on —",
+    "Pay attention to this part.",
   ],
   es: [
     "Fíjate en esto.",
-    "¿Sabes qué es increíble?",
-    "Sinceramente?",
+    "Esto es lo que lo hace interesante.",
     "Lo que pasó fue esto.",
-    "Entre tú y yo —",
-    "Mira esto.",
-    "Me encanta esta parte.",
+    "Observa esto.",
+    "Aquí es donde se pone interesante.",
+    "Algo que a menudo sorprende —",
+    "Vale la pena detenerse en esto.",
   ],
   he: [
-    "תשמע, זה מדהים.",
-    "אתה יודע מה מטורף?",
-    "בכנות?",
+    "שים לב לזה.",
+    "הנה מה שמעניין כאן.",
     "אז ככה זה היה.",
-    "בינינו —",
-    "תקשיב לזה.",
-    "אני אוהב את החלק הזה.",
+    "הנה פרט ששווה לדעת.",
+    "כאן זה נהיה מעניין.",
+    "משהו שאנשים לעתים קרובות מוצאים מפתיע —",
+    "שווה לעצור על זה.",
   ],
 };
 
@@ -4217,7 +4247,7 @@ export function writeScripts(
     : generateOrientationScript(plannedTour, modeConfig);
   if (plannedTour.socialMode === "relaxed" && orientationScript.plainText) {
     orientationScript.ssml = wrapSSML(
-      `<prosody rate="85%" volume="medium">${enrichSSML(orientationScript.plainText)}</prosody>`,
+      `<prosody rate="${RELAXED_SSML_RATE}" volume="${RELAXED_SSML_VOLUME}">${enrichSSML(orientationScript.plainText)}</prosody>`,
     );
   }
   console.log(`[TourScriptwriter] Orientation: ${orientationScript.plainText.split(/\s+/).length} words${plannedTour.socialMode === "speed" ? " (skipped — speed mode)" : ""}`);
@@ -4338,7 +4368,40 @@ export function writeScripts(
       );
       checkInScriptSSML = ci.ssml;
       checkInPlainText = ci.plainText;
-      console.log(`[TourScriptwriter] Check-in at stop ${index + 1}: "${ci.plainText.slice(0, 60)}…"`);
+
+      // BILINGUAL PARITY: If the check-in is in English but the tour is in
+      // Spanish, replace it with a language-appropriate equivalent.
+      // The planner generates English-only check-ins; this ensures parity.
+      if (language === "es" && /\b(how are you|are you comfortable|everything making sense|want me to repeat|take a breath|doing okay)\b/i.test(checkInPlainText)) {
+        const esCheckIns = [
+          "¿Cómo estás? ¿Quieres que repita algo?",
+          "¿Estás cómodo? Podemos descansar cuando quieras.",
+          "¿El ritmo está bien? Puedo ir más despacio.",
+          "¿Todo claro? Solo dime y lo explico de nuevo.",
+          "¿Quieres escuchar eso otra vez? No hay problema.",
+          "Respira tranquilo. No hay prisa. Vamos a tu ritmo.",
+          "¿Quieres que repita lo más importante? Con gusto.",
+        ];
+        const esFollowUps = [
+          "Bien. Sigamos a este paso.",
+          "No hay problema. Déjame saber si quieres que vaya más despacio.",
+          "Tómate tu tiempo. Estoy aquí.",
+          "Claro. Lo digo otra vez, un poco diferente.",
+          "Me alegra que me digas. Voy a mantenerlo simple y claro.",
+        ];
+        const q = esCheckIns[index % esCheckIns.length];
+        const f = esFollowUps[index % esFollowUps.length];
+        checkInPlainText = `${q} ${f}`;
+        checkInScriptSSML = wrapSSML([
+          breathPause(),
+          soft(enrichSSML(q)),
+          pause(plannedTour.tourMode === "quick" ? 800 : 1200),
+          `<prosody rate="98%">${enrichSSML(f)}</prosody>`,
+          pause(plannedTour.tourMode === "quick" ? 1500 : 2500),
+        ].join(" "));
+      }
+
+      console.log(`[TourScriptwriter] Check-in at stop ${index + 1}: "${checkInPlainText.slice(0, 60)}…"`);
     }
 
     // Generate imagination prompt SSML (2–3 per tour)
@@ -5018,6 +5081,195 @@ export function writeScripts(
   }
 
   // ══════════════════════════════════════════════════════════════════════════
+  // INTELLECTUAL DEPTH MODE ENHANCEMENTS
+  // Inject citations into speech, add cross-museum references, build concept
+  // stacking across stops, upgrade shallow observations, detect weak
+  // comparisons, replace transitions with conceptual bridges.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (plannedTour.socialMode === "intellectual") {
+    const lang = language;
+    let totalShallowUpgraded = 0;
+    let citationsAdded = 0;
+    let crossRefsAdded = 0;
+    let conceptsIntroduced = 0;
+    let backReferencesAdded = 0;
+    let weakComparisonsDetected = 0;
+    const conceptStack: ConceptStackEntry[] = [];
+    const usedCitations: string[] = [];
+    const usedCrossRefs: string[] = [];
+    const usedConcepts: string[] = [];
+
+    for (let i = 0; i < scriptedStops.length; i++) {
+      const stop = scriptedStops[i];
+      const exhibit = stop.exhibit || (stop as PlannedStop);
+      const desc = (exhibit as { description?: string }).description || "";
+      const medium = (exhibit as { medium?: string }).medium || "";
+      const culture = (exhibit as { culture?: string }).culture || "";
+      const period = (exhibit as { period?: string }).period || "";
+      const artist = (exhibit as { artist?: string }).artist || "";
+      const title = (exhibit as { title?: string }).title || stop.title || "";
+      const progress = i / scriptedStops.length;
+
+      // 1) SHALLOW INSIGHT UPGRADE — Replace dead descriptions, dimension dumps, weak claims
+      if (stop.guideScriptPlainText) {
+        const { text: cleaned, modifications } = upgradeShallowInsights(stop.guideScriptPlainText, lang);
+        stop.guideScriptPlainText = cleaned;
+        totalShallowUpgraded += modifications;
+      }
+      if (stop.deeperLayerPlainText) {
+        const { text: cleaned } = upgradeShallowInsights(stop.deeperLayerPlainText, lang);
+        stop.deeperLayerPlainText = cleaned;
+      }
+
+      // 2) WEAK COMPARISON DETECTION — Log for audit
+      if (stop.guideScriptPlainText && lang === "en") {
+        const weakFlags = detectWeakComparisons(stop.guideScriptPlainText);
+        if (weakFlags.length > 0) {
+          weakComparisonsDetected += weakFlags.length;
+          console.log(`[TourScriptwriter] Intellectual audit: Stop ${i} has ${weakFlags.length} weak comparison(s): ${weakFlags.map(f => f.matchedText).slice(0, 2).join(" | ")}`);
+        }
+      }
+
+      // 3) CONCEPT INTRODUCTION — Each stop introduces or develops a concept
+      if (lang === "en") {
+        const concept = selectConceptForStop(desc, medium, culture, usedConcepts);
+        if (concept) {
+          const intro = generateConceptIntroduction(concept, lang);
+          // Insert concept after the first sentence of the guide script
+          if (stop.guideScriptPlainText) {
+            const firstPeriod = stop.guideScriptPlainText.indexOf(". ");
+            if (firstPeriod > 0 && firstPeriod < 300) {
+              stop.guideScriptPlainText =
+                stop.guideScriptPlainText.slice(0, firstPeriod + 2) +
+                intro + " " +
+                stop.guideScriptPlainText.slice(firstPeriod + 2);
+            } else {
+              stop.guideScriptPlainText = stop.guideScriptPlainText + " " + intro;
+            }
+          }
+          conceptStack.push({
+            stopIndex: i,
+            conceptId: concept.id,
+            conceptLabel: concept.label,
+            anchorPhrase: title || `stop ${i + 1}`,
+          });
+          usedConcepts.push(concept.id);
+          conceptsIntroduced++;
+        }
+      }
+
+      // 4) CONCEPT STACKING — Back-reference earlier concepts (from stop 2 onward)
+      if (i >= 2 && conceptStack.length >= 2 && lang === "en" && Math.random() < 0.55) {
+        const backRef = generateConceptBackReference(i, conceptStack, lang);
+        if (backRef && stop.guideScriptPlainText) {
+          stop.guideScriptPlainText = stop.guideScriptPlainText + " " + backRef;
+          backReferencesAdded++;
+        }
+      }
+
+      // 4b) FORWARD-SEEDING — Plant ideas that will pay off later (early stops only)
+      if (i < scriptedStops.length * 0.4 && usedConcepts.length > 0 && lang === "en" && Math.random() < 0.3) {
+        // Look ahead for a concept that hasn't been introduced yet
+        const futureDesc = scriptedStops.slice(i + 2, i + 5)
+          .map(s => ((s.exhibit || s) as { description?: string }).description || "")
+          .join(" ");
+        const futureConcept = selectConceptForStop(futureDesc, "", "", usedConcepts);
+        if (futureConcept && stop.guideScriptPlainText) {
+          const seed = generateConceptForwardSeed(i, futureConcept.label, lang);
+          stop.guideScriptPlainText = stop.guideScriptPlainText + " " + seed;
+        }
+      }
+
+      // 5) SPOKEN CITATIONS — Weave scholarly references into narration
+      //    Target: ~40% of stops get a citation (aims for 3+ per tour)
+      if (stop.guideScriptPlainText && lang === "en" && Math.random() < 0.4) {
+        const citation = selectCitationForContext(desc, medium, period, culture, usedCitations, lang);
+        if (citation) {
+          // Insert citation after the second sentence
+          const sentences = stop.guideScriptPlainText.match(/[^.!?]+[.!?]+/g) || [];
+          if (sentences.length >= 2) {
+            const insertPoint = sentences.slice(0, 2).join("").length;
+            stop.guideScriptPlainText =
+              stop.guideScriptPlainText.slice(0, insertPoint) +
+              " " + citation.spokenForm + " " +
+              stop.guideScriptPlainText.slice(insertPoint);
+          } else {
+            stop.guideScriptPlainText = stop.guideScriptPlainText + " " + citation.spokenForm;
+          }
+          usedCitations.push(citation.author + ":" + citation.work);
+          citationsAdded++;
+        }
+      }
+
+      // 6) CROSS-MUSEUM REFERENCES — Grounded connections to other museums/works
+      //    Target: ~25% of stops (aims for 2+ per tour)
+      if (stop.guideScriptPlainText && lang === "en" && Math.random() < 0.25) {
+        const crossRef = selectCrossMuseumRef(desc, artist, culture, period, usedCrossRefs);
+        if (crossRef) {
+          stop.guideScriptPlainText = stop.guideScriptPlainText + " " + crossRef.spokenForm;
+          usedCrossRefs.push(String(crossRefsAdded));
+          crossRefsAdded++;
+        }
+      }
+
+      // 6b) HISTORIOGRAPHIC SHIFTS — How understanding has changed over time
+      //     Target: 1-2 per tour (~15% of stops)
+      if (stop.guideScriptPlainText && lang === "en" && Math.random() < 0.15) {
+        const shift = selectHistoriographicShift(desc, medium, culture, period, usedCrossRefs);
+        if (shift) {
+          stop.guideScriptPlainText = stop.guideScriptPlainText + " " + shift.spokenForm;
+        }
+      }
+
+      // 7) INTELLECTUAL TRANSITIONS — Conceptual bridges, not just directions
+      if (stop.transitionSpoken && i < scriptedStops.length - 1) {
+        const intellectualTransition = selectIntellectualTransition(i);
+        stop.transitionSpoken = intellectualTransition;
+      }
+
+      // 8) DEEPER LAYER LABEL — Intellectual framing
+      if (stop.deeperLayerPlainText) {
+        stop.deeperLayerLabel = lang === "en"
+          ? "There's a deeper conceptual layer here. Want me to unpack it?"
+          : lang === "es"
+            ? "Hay una capa conceptual más profunda aquí. ¿Quieres que la desarrolle?"
+            : "יש כאן שכבה מושגית עמוקה יותר. רוצה שאפתח אותה?";
+      }
+
+      // 9) ENGAGEMENT PROMPTS — Domain-specific intellectual questions, not generic
+      if (stop.engagementPromptPlainText && lang === "en") {
+        // Use the most recently introduced concept's domain for a targeted prompt
+        const lastConcept = conceptStack.length > 0 ? conceptStack[conceptStack.length - 1] : undefined;
+        const domain = lastConcept
+          ? (CONCEPT_DOMAIN_MAP[lastConcept.conceptId] || "art-theory")
+          : "art-theory";
+        if (Math.random() < 0.45) {
+          stop.engagementPromptPlainText = selectDomainPrompt(domain as ConceptDomain, i);
+        }
+      }
+
+      // 10) SILENCE — Directed contemplation, not empty
+      if ((stop as { fullSilencePrompt?: string }).fullSilencePrompt && lang === "en") {
+        (stop as { fullSilencePrompt?: string }).fullSilencePrompt =
+          selectIntellectualSilence(i);
+      }
+
+      // 11) SHALLOW AUDIT — Log remaining shallow patterns
+      if (stop.guideScriptPlainText && lang === "en") {
+        const audit = auditForShallowInsight(stop.guideScriptPlainText);
+        if (audit.shallowCount > 0) {
+          console.log(`[TourScriptwriter] Intellectual audit: Stop ${i} still has ${audit.shallowCount} shallow pattern(s): ${audit.flags.slice(0, 2).map(f => f.label).join(", ")}`);
+        }
+      }
+    }
+
+    console.log(`[TourScriptwriter] Intellectual mode: shallow=${totalShallowUpgraded} upgraded, citations=${citationsAdded}, crossRefs=${crossRefsAdded}, concepts=${conceptsIntroduced}, backRefs=${backReferencesAdded}, weakComps=${weakComparisonsDetected} detected`);
+
+    // Store concept stack for closing generation
+    (plannedTour as { _intellectualConceptStack?: ConceptStackEntry[] })._intellectualConceptStack = conceptStack;
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
   // DECOLONIAL MODE ENHANCEMENTS
   // Strip colonial framing, hierarchy language, pan-ethnic generalizations.
   // Surface provenance, cultural voice, and power dynamics.
@@ -5227,77 +5479,128 @@ export function writeScripts(
 
   // ══════════════════════════════════════════════════════════════════════════
   // RELAXED MODE ENHANCEMENTS
-  // Simplify vocabulary, add recaps after every stop, split long sentences,
-  // replace transitions with gentle pacing cues, add check-ins at every stop,
-  // slow down SSML prosody, and add repetition markers.
+  // Deep vocabulary simplification, recursive sentence splitting, paraphrase
+  // repetition, breathing pauses, mid-narration check-ins, running recaps at
+  // EVERY stop, gentle transitions, slow SSML prosody (80%), and generous
+  // <break> tags for someone who walks slowly and needs clarity above all.
   // ══════════════════════════════════════════════════════════════════════════
   if (plannedTour.socialMode === "relaxed") {
     const lang = language;
     let termsSimplifiedTotal = 0;
+    let paraphraseCount = 0;
+    let crossStopBridgeCount = 0;
     const previousStopTitles: string[] = [];
+    const previousMainIdeas: string[] = [];
 
     for (let i = 0; i < scriptedStops.length; i++) {
       const stop = scriptedStops[i];
 
-      // 1) SIMPLIFY VOCABULARY — replace jargon with plain language
+      // 0) CROSS-STOP BRIDGE — reference the previous stop's key idea
+      //    Gives the visitor a familiar anchor before new content begins.
+      if (i > 0 && previousMainIdeas.length > 0 && stop.guideScriptPlainText) {
+        const bridge = generateCrossStopBridge(
+          previousMainIdeas[previousMainIdeas.length - 1],
+          lang, i,
+        );
+        stop.guideScriptPlainText = `${bridge} ${stop.guideScriptPlainText}`;
+        crossStopBridgeCount++;
+      }
+
+      // 1) DEEP VOCABULARY SIMPLIFICATION — extended term list (110+ terms)
       if (stop.guideScriptPlainText) {
-        const { text: simplified, termsSimplified } = simplifyVocabulary(
+        const { text: simplified, termsSimplified } = simplifyVocabularyDeep(
           stop.guideScriptPlainText, lang,
         );
         stop.guideScriptPlainText = simplified;
         termsSimplifiedTotal += termsSimplified.length;
       }
 
-      // 2) SPLIT LONG SENTENCES — max 12 words per sentence
+      // 2) RECURSIVE SENTENCE SPLITTING — max 12 words, two-pass
       if (stop.guideScriptPlainText) {
-        stop.guideScriptPlainText = splitLongSentences(stop.guideScriptPlainText, 12);
+        stop.guideScriptPlainText = splitLongSentencesDeep(stop.guideScriptPlainText, 12);
       }
 
-      // 3) ADD STOP RECAP — "So what we just saw was..."
+      // 3) PARAPHRASE REPETITION — restate the main idea in different words
+      //    This happens INSIDE the stop, after the first key statement.
+      if (stop.guideScriptPlainText && lang === "en") {
+        const paraphrase = generateParaphraseRestatement(stop.guideScriptPlainText, lang);
+        if (paraphrase) {
+          // Insert after the first sentence
+          const firstPeriod = stop.guideScriptPlainText.indexOf(". ");
+          if (firstPeriod > 0 && firstPeriod < 200) {
+            stop.guideScriptPlainText =
+              stop.guideScriptPlainText.slice(0, firstPeriod + 2) +
+              paraphrase + " " +
+              stop.guideScriptPlainText.slice(firstPeriod + 2);
+            paraphraseCount++;
+          }
+        }
+      }
+
+      // 4) MID-NARRATION CHECK-IN — reassurance after the main idea
+      //    "Are you with me so far?" inserted after the 2nd sentence
+      if (stop.guideScriptPlainText && i > 0) {
+        stop.guideScriptPlainText = insertMidNarrationCheckIn(
+          stop.guideScriptPlainText, lang, i,
+        );
+      }
+
+      // 5) ADD STOP RECAP — "So what we just saw was..."
       if (stop.guideScriptPlainText) {
         const recap = generateStopRecap(stop.guideScriptPlainText, lang, i);
         stop.guideScriptPlainText = `${stop.guideScriptPlainText} ${recap}`;
       }
 
-      // 4) ADD RUNNING RECAP — every 2nd stop, remind them of what we've seen
-      if (i > 0 && i % 2 === 0 && previousStopTitles.length > 0) {
+      // 6) ADD RUNNING RECAP — at EVERY stop (not every 2nd)
+      //    For slow-walking visitors, frequent reminders prevent disorientation
+      if (i > 0 && previousStopTitles.length > 0) {
         const runningRecap = generateRunningRecap(previousStopTitles, lang);
         if (runningRecap && stop.guideScriptPlainText) {
           stop.guideScriptPlainText = `${runningRecap} ${stop.guideScriptPlainText}`;
         }
       }
 
-      // 5) REPLACE TRANSITIONS — gentle, reassuring, no-rush
+      // 7) INJECT BREATHING PAUSES — deliberate silence between ideas
+      if (stop.guideScriptPlainText) {
+        stop.guideScriptPlainText = injectBreathingPauses(stop.guideScriptPlainText);
+      }
+
+      // 8) REPLACE TRANSITIONS — gentle, reassuring, no-rush
       if (i < scriptedStops.length - 1) {
         stop.transitionSpoken = selectRelaxedTransition(lang, i);
       }
 
-      // 6) ADD CHECK-IN — at every stop (not just every 2-3)
+      // 9) ADD END-OF-STOP CHECK-IN — reassurance before moving on
       if (i > 0 && !stop.checkInPlainText) {
         const checkIn = selectRelaxedCheckIn(lang, i);
-        // Append to end of stop narration, before transition
         if (stop.guideScriptPlainText) {
           stop.guideScriptPlainText += ` ${checkIn}`;
         }
       }
 
-      // 7) SIMPLIFY DEEPER LAYER — if it exists, simplify it too
+      // 10) SIMPLIFY DEEPER LAYER — deep simplification + splitting
       if (stop.deeperLayerPlainText) {
-        const { text: simplifiedDeep } = simplifyVocabulary(stop.deeperLayerPlainText, lang);
-        stop.deeperLayerPlainText = splitLongSentences(simplifiedDeep, 12);
+        const { text: simplifiedDeep } = simplifyVocabularyDeep(stop.deeperLayerPlainText, lang);
+        stop.deeperLayerPlainText = splitLongSentencesDeep(simplifiedDeep, 12);
         stop.deeperLayerLabel = lang === "en" ? "Would you like to know more? Just say 'tell me more.'"
           : lang === "es" ? "¿Quieres saber más? Solo di 'cuéntame más.'"
           : "רוצה לדעת עוד? פשוט תגיד 'ספר לי עוד.'";
       }
 
-      // 8) REGENERATE SSML — calm, slow pace with generous pauses
+      // 11) REGENERATE SSML — calm, slow pace (80%) with SSML <break> tags
       if (stop.guideScriptPlainText) {
+        const ssmlText = pauseMarkersToSSML(enrichSSML(stop.guideScriptPlainText));
         stop.guideScriptSSML = wrapSSML(
-          `<prosody rate="85%" volume="medium">${enrichSSML(stop.guideScriptPlainText)}</prosody>`,
+          `<prosody rate="${RELAXED_SSML_RATE}" volume="${RELAXED_SSML_VOLUME}">${ssmlText}</prosody>`,
         );
-        // Recalculate duration: ~130 words/min at 85% speed
+        // Recalculate duration: ~120 words/min at 80% speed (slower than before)
         const wc = stop.guideScriptPlainText.split(/\s+/).filter(w => w.length > 0).length;
-        stop.guideScriptDurationSec = Math.ceil((wc / 130) * 60);
+        stop.guideScriptDurationSec = Math.ceil((wc / 120) * 60);
+      }
+
+      // Track main ideas for cross-stop bridges (BEFORE recaps/pauses alter the text)
+      if (stop.guideScriptPlainText) {
+        previousMainIdeas.push(extractMainIdea(stop.guideScriptPlainText, lang));
       }
 
       // Track titles for running recaps
@@ -5305,10 +5608,11 @@ export function writeScripts(
       if (title) previousStopTitles.push(title);
     }
 
-    console.log(`[TourScriptwriter] Relaxed mode: ${termsSimplifiedTotal} terms simplified, ${scriptedStops.length} stops enhanced`);
+    console.log(`[TourScriptwriter] Relaxed mode: ${termsSimplifiedTotal} terms simplified, ${paraphraseCount} paraphrases added, ${crossStopBridgeCount} cross-stop bridges, ${scriptedStops.length} stops enhanced`);
   }
 
   // ── RELAXED MODE OPENING ──────────────────────────────────────────────
+  // Use slower SSML rate (80%) consistently
   if (plannedTour.socialMode === "relaxed") {
     const relaxedWelcome = buildRelaxedWelcome(
       plannedTour.museum?.name || "the museum",
@@ -5318,11 +5622,11 @@ export function writeScripts(
     );
     opening = {
       ssml: wrapSSML(
-        `<prosody rate="85%" volume="medium">${emphasis(enrichSSML(relaxedWelcome), "moderate")}</prosody>`,
+        `<prosody rate="${RELAXED_SSML_RATE}" volume="${RELAXED_SSML_VOLUME}">${emphasis(enrichSSML(relaxedWelcome), "moderate")}</prosody>`,
       ),
       plainText: relaxedWelcome,
     };
-    console.log(`[TourScriptwriter] Relaxed mode: opening replaced (${relaxedWelcome.split(/\s+/).length} words)`);
+    console.log(`[TourScriptwriter] Relaxed mode: opening replaced (${relaxedWelcome.split(/\s+/).length} words, rate=${RELAXED_SSML_RATE})`);
   }
 
   // ── RELAXED MODE CLOSING ──────────────────────────────────────────────
@@ -5330,11 +5634,11 @@ export function writeScripts(
     const relaxedClose = buildRelaxedClosing(language);
     closing = {
       ssml: wrapSSML(
-        `<prosody rate="85%" volume="medium">${emphasis(enrichSSML(relaxedClose), "moderate")}</prosody>`,
+        `<prosody rate="${RELAXED_SSML_RATE}" volume="${RELAXED_SSML_VOLUME}">${emphasis(enrichSSML(relaxedClose), "moderate")}</prosody>`,
       ),
       plainText: relaxedClose,
     };
-    console.log(`[TourScriptwriter] Relaxed mode: closing replaced (${relaxedClose.split(/\s+/).length} words)`);
+    console.log(`[TourScriptwriter] Relaxed mode: closing replaced (${relaxedClose.split(/\s+/).length} words, rate=${RELAXED_SSML_RATE})`);
   }
 
   // ── ANALYTICAL MODE OPENING ─────────────────────────────────────────────
@@ -5367,6 +5671,31 @@ export function writeScripts(
       plainText: analyticalClose.spokenText,
     };
     console.log(`[TourScriptwriter] Analytical mode: closing replaced with evidence-summary version`);
+  }
+
+  // ── INTELLECTUAL MODE OPENING ───────────────────────────────────────────
+  if (plannedTour.socialMode === "intellectual") {
+    const intellectualWelcome = buildIntellectualWelcome(
+      plannedTour.museum?.name || "the museum",
+      scriptedStops.length,
+      language,
+    );
+    opening = {
+      ssml: opening.ssml,
+      plainText: intellectualWelcome,
+    };
+    console.log(`[TourScriptwriter] Intellectual mode: opening replaced with concept-first welcome`);
+  }
+
+  // ── INTELLECTUAL MODE CLOSING ───────────────────────────────────────────
+  if (plannedTour.socialMode === "intellectual") {
+    const conceptStack = (plannedTour as { _intellectualConceptStack?: ConceptStackEntry[] })._intellectualConceptStack || [];
+    const intellectualClose = buildIntellectualClosing(conceptStack, language);
+    closing = {
+      ssml: closing.ssml,
+      plainText: intellectualClose,
+    };
+    console.log(`[TourScriptwriter] Intellectual mode: closing replaced with concept-synthesis version`);
   }
 
   console.log(`[TourScriptwriter] Closing: ${closing.plainText.split(/\s+/).length} words`);

@@ -243,7 +243,7 @@ function buildNarrationEN(art: RecognizedArtwork): string {
     ]));
   } else {
     parts.push(pickRandom([
-      `I think this might be ${art.title}. Let me tell you what I know.`,
+      `This appears to be ${art.title}. Here's what we know about it.`,
       `This looks like ${art.title} — here's why it matters.`,
     ]));
   }

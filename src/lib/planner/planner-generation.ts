@@ -2046,6 +2046,7 @@ export function generateClosingLoop(
   isAnalyticalMode = false,
   isDecolonialMode = false,
   isRelaxedMode = false,
+  isIntellectualMode = false,
 ): ClosingLoop {
   const templates = CLOSING_LOOP_TEMPLATES[language] || CLOSING_LOOP_TEMPLATES.en;
 
@@ -2053,24 +2054,53 @@ export function generateClosingLoop(
   let themeReframe: string;
   let lookAhead: string | undefined;
 
-  if (isRelaxedMode && language === "en") {
-    // ── RELAXED RECAP ─────────────────────────────────────────────────────
-    // Simple, clear, naming concrete objects by title. No abstract threads.
+  if (isIntellectualMode && language === "en") {
+    // ── INTELLECTUAL RECAP ──────────────────────────────────────────────
+    // Concept-stacking synthesis: name the threads, show how they connect
     const recentTitles = previousStops
       .slice(-3)
       .map(s => s.exhibit?.title || s.title || "that piece")
       .filter(Boolean);
 
     if (recentTitles.length >= 2) {
-      emergingSummary = `Let me just remind you what we've seen so far. We looked at ${recentTitles.slice(0, -1).join(", ")} and ${recentTitles[recentTitles.length - 1]}.`;
+      emergingSummary = `Let me trace the conceptual thread we've been building. Through ${recentTitles.slice(0, -1).join(", ")} and ${recentTitles[recentTitles.length - 1]}, we've been testing the same idea from different angles.`;
     } else {
-      emergingSummary = `Let me remind you of what we've been looking at.`;
+      emergingSummary = `Let me connect the conceptual threads we've been building.`;
     }
 
-    themeReframe = `The thing that connects them is ${findEmergingThread(previousStops, theme)}. That's the thread. Nice and simple.`;
+    themeReframe = `The deeper argument emerging across these stops is about ${findEmergingThread(previousStops, theme)}. That's not just a theme — it's a scholarly position, and what's remarkable is how consistently the objects themselves support it. The next piece is going to complicate that position.`;
 
     if (Math.random() > 0.4) {
-      lookAhead = `The next one is lovely. I think you'll enjoy it. We'll take our time with it.`;
+      lookAhead = `What comes next should either confirm the framework we've been building — or force us to revise it. Either way, it's interesting.`;
+    }
+  } else if (isRelaxedMode) {
+    // ── RELAXED RECAP ─────────────────────────────────────────────────────
+    // Simple, clear, naming concrete objects by title. No abstract threads.
+    const recentTitles = previousStops
+      .slice(-3)
+      .map(s => s.exhibit?.title || s.title || (language === "es" ? "esa pieza" : "that piece"))
+      .filter(Boolean);
+
+    if (language === "es") {
+      if (recentTitles.length >= 2) {
+        emergingSummary = `Déjame recordarte lo que hemos visto hasta ahora. Miramos ${recentTitles.slice(0, -1).join(", ")} y ${recentTitles[recentTitles.length - 1]}.`;
+      } else {
+        emergingSummary = `Déjame recordarte lo que hemos estado viendo.`;
+      }
+      themeReframe = `Lo que los conecta es ${findEmergingThread(previousStops, theme)}. Ese es el hilo. Sencillo.`;
+      if (Math.random() > 0.4) {
+        lookAhead = `La siguiente es preciosa. Creo que te va a gustar. Nos tomaremos nuestro tiempo con ella.`;
+      }
+    } else {
+      if (recentTitles.length >= 2) {
+        emergingSummary = `Let me just remind you what we've seen so far. We looked at ${recentTitles.slice(0, -1).join(", ")} and ${recentTitles[recentTitles.length - 1]}.`;
+      } else {
+        emergingSummary = `Let me remind you of what we've been looking at.`;
+      }
+      themeReframe = `The thing that connects them is ${findEmergingThread(previousStops, theme)}. That's the thread. Nice and simple.`;
+      if (Math.random() > 0.4) {
+        lookAhead = `The next one is worth spending time with. We'll take it at our own pace.`;
+      }
     }
   } else if (isDecolonialMode && language === "en") {
     // ── DECOLONIAL RECAP ──────────────────────────────────────────────────
@@ -2127,7 +2157,7 @@ export function generateClosingLoop(
     themeReframe = `There's a thread running through everything I've described — it's about ${findEmergingThread(previousStops, theme)}. You may have felt it already. The materials, the scale, the emotions behind each piece — they're all part of the same conversation.`;
 
     if (Math.random() > 0.5) {
-      lookAhead = `The next piece has a very different feeling. I think you'll sense the contrast immediately.`;
+      lookAhead = `The next piece has a very different feeling. The contrast should be noticeable.`;
     }
   } else if (isGroupMode && language === "en") {
     // ── GROUP-MODE RECAP ───────────────────────────────────────────────
@@ -2146,7 +2176,7 @@ export function generateClosingLoop(
     themeReframe = `There's a thread through everything we've seen — it's about ${findEmergingThread(previousStops, theme)}. Some of you probably picked up on that already. For the rest, now you'll see it everywhere.`;
 
     if (Math.random() > 0.5) {
-      lookAhead = `The next one is going to divide this group. I can already tell.`;
+      lookAhead = `The next piece often sparks different reactions in a group. Let's see what happens.`;
     }
   } else if (isDateMode && language === "en") {
     // ── DATE-MODE SHARED RECAP ─────────────────────────────────────────
@@ -2165,7 +2195,7 @@ export function generateClosingLoop(
     themeReframe = `The thread connecting what we've seen isn't complicated — it's about ${findEmergingThread(previousStops, theme)}. But how each of you reads that is probably different. And that's the interesting part.`;
 
     if (Math.random() > 0.5) {
-      lookAhead = `The next stop is one of my favorites. I'm curious what you two make of it.`;
+      lookAhead = `The next stop is one visitors often find memorable. I'm curious what you two make of it.`;
     }
   } else if (isFirstTimer && language === "en") {
     // ── FIRST-TIMER CONCRETE RECAP ────────────────────────────────────
@@ -2367,6 +2397,7 @@ export function buildCheckInAdaptations(): Record<CheckInResponseType, CheckInAd
  * @param isAnalyticalMode — if true, use evidence-focused check-in questions
  * @param isDecolonialMode — if true, use power/provenance-focused check-in questions
  * @param isRelaxedMode — if true, use gentle comfort-oriented check-in questions
+ * @param isIntellectualMode — if true, use concept-synthesis check-in questions
  */
 export function generateReflectiveCheckIn(
   stopIndex: number,
@@ -2377,26 +2408,31 @@ export function generateReflectiveCheckIn(
   isAnalyticalMode = false,
   isDecolonialMode = false,
   isRelaxedMode = false,
+  isIntellectualMode = false,
 ): ReflectiveCheckIn {
-  const questions = isRelaxedMode
-    ? RELAXED_CHECKIN_QUESTIONS
-    : isDecolonialMode
-      ? DECOLONIAL_CHECKIN_QUESTIONS
-      : isAnalyticalMode
-        ? ANALYTICAL_CHECKIN_QUESTIONS
-      : isVIMode
-        ? VI_CHECKIN_QUESTIONS
-        : isGroupMode
-          ? GROUP_CHECKIN_QUESTIONS
-          : isDateMode
-            ? DATE_CHECKIN_QUESTIONS
-            : isFirstTimer ? FIRST_TIMER_CHECKIN_QUESTIONS : CHECKIN_QUESTIONS;
-  const followUps = isRelaxedMode
-    ? RELAXED_CHECKIN_FOLLOWUPS
-    : isDecolonialMode
-      ? DECOLONIAL_CHECKIN_FOLLOWUPS
-      : isAnalyticalMode
-        ? ANALYTICAL_CHECKIN_FOLLOWUPS
+  const questions = isIntellectualMode
+    ? INTELLECTUAL_CHECKIN_QUESTIONS
+    : isRelaxedMode
+      ? RELAXED_CHECKIN_QUESTIONS
+      : isDecolonialMode
+        ? DECOLONIAL_CHECKIN_QUESTIONS
+        : isAnalyticalMode
+          ? ANALYTICAL_CHECKIN_QUESTIONS
+        : isVIMode
+          ? VI_CHECKIN_QUESTIONS
+          : isGroupMode
+            ? GROUP_CHECKIN_QUESTIONS
+            : isDateMode
+              ? DATE_CHECKIN_QUESTIONS
+              : isFirstTimer ? FIRST_TIMER_CHECKIN_QUESTIONS : CHECKIN_QUESTIONS;
+  const followUps = isIntellectualMode
+    ? INTELLECTUAL_CHECKIN_FOLLOWUPS
+    : isRelaxedMode
+      ? RELAXED_CHECKIN_FOLLOWUPS
+      : isDecolonialMode
+        ? DECOLONIAL_CHECKIN_FOLLOWUPS
+        : isAnalyticalMode
+          ? ANALYTICAL_CHECKIN_FOLLOWUPS
         : isVIMode
           ? VI_CHECKIN_FOLLOWUPS
           : isGroupMode
@@ -2494,6 +2530,10 @@ const RELAXED_CHECKIN_QUESTIONS: string[] = [
   "Doing okay? We can take a break whenever you like.",
   "Want me to repeat the main point of what we just saw?",
   "Take a breath. There's no rush. We go at your speed.",
+  "Let me know if I'm going too fast. I can say it again.",
+  "Shall I go over the key point one more time?",
+  "How are your legs? Need a rest? We have plenty of time.",
+  "Still with me? Just nod or say yes and we'll continue.",
 ];
 
 const RELAXED_CHECKIN_FOLLOWUPS: string[] = [
@@ -2504,4 +2544,27 @@ const RELAXED_CHECKIN_FOLLOWUPS: string[] = [
   "Of course. I'll say it again, a bit differently this time.",
   "I'm glad you told me. I'll keep things simple and clear.",
   "Wonderful. Let's gently move on when you're ready.",
+  "Okay. Here it is again, in different words.",
+  "Good. I'll keep it even simpler from here on.",
+  "Take all the time you need. I'm right here.",
+];
+
+const INTELLECTUAL_CHECKIN_QUESTIONS: string[] = [
+  "We've been building a conceptual thread. Is it landing, or would you like me to draw the connections more explicitly?",
+  "I've introduced several ideas. Which one is resonating most? I can develop it further.",
+  "Are the cross-references useful, or would you prefer I focus on what's in front of us?",
+  "We've covered a lot of ground — conceptually and physically. Shall I pull the threads together before we continue?",
+  "I'm citing some specific scholarship. Is that helpful, or would you prefer I focus on the objects themselves?",
+  "The concepts are getting denser. Want me to slow down and unpack the last one more carefully?",
+  "We're about halfway through. Any ideas you want to push back on? I mean that genuinely.",
+];
+
+const INTELLECTUAL_CHECKIN_FOLLOWUPS: string[] = [
+  "Good. Let me connect that thread to what we're about to see — it'll become clearer.",
+  "I appreciate the pushback. Let me revise the argument as we continue.",
+  "Fair point. I'll keep the references tight and focus on the visual evidence.",
+  "Let me synthesize the last few stops before we move on, then.",
+  "Noted. I'll develop that concept further at the next stop.",
+  "Good question. The next piece should answer it — or at least sharpen it.",
+  "That's the kind of question the tour is designed to generate. Let's see where it leads.",
 ];

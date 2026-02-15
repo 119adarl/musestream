@@ -604,7 +604,7 @@ function generateTransition(theme: EventTheme, index: number): string {
     "That was beautiful. But what's waiting around the corner? Even more so.",
     "Let's keep walking. The story isn't done.",
     "Take a breath. Then follow me.",
-    "Ready? The next stop is my favorite tonight.",
+    "Ready? The next stop is one visitors often find especially compelling at night.",
   ];
   return transitions[index % transitions.length];
 }

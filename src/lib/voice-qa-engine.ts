@@ -321,9 +321,9 @@ const ACKNOWLEDGMENTS: Record<Language, Record<QuestionCategory, string[]>> = {
       "Ah, the person behind the work.",
     ],
     comparison: [
-      "I love that you noticed a connection.",
-      "Sharp eye — let me compare.",
-      "That's exactly the kind of thing a guide notices.",
+      "Good eye — you noticed a connection there.",
+      "Sharp observation — let me draw that comparison.",
+      "That's exactly the kind of connection worth exploring.",
     ],
     provenance: [
       "The story of how this got here matters.",
@@ -522,7 +522,7 @@ const DEEPER_OFFERS: Record<Language, string[]> = {
 
 const TOO_DEEP_PHRASES: Record<Language, string[]> = {
   en: [
-    "I love your curiosity! Let's save the rest for later and keep exploring.",
+    "Great curiosity! Let's save the rest for later and keep exploring.",
     "We could talk about this all day — but there's more to see. Shall we move on?",
     "Great questions. Let's carry that curiosity to the next stop.",
   ],

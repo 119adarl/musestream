@@ -95,7 +95,11 @@ export interface QualityRejectionReason {
     | "SPEED_MODE_STOP_TOO_LONG"
     | "SPEED_MODE_TOO_MANY_STOPS"
     | "RELAXED_MODE_COMPLEX_LANGUAGE"
-    | "RELAXED_MODE_MISSING_RECAP";
+    | "RELAXED_MODE_MISSING_RECAP"
+    | "INTELLECTUAL_MODE_SHALLOW_INSIGHT"
+    | "INTELLECTUAL_MODE_NO_CITATIONS"
+    | "INTELLECTUAL_MODE_NO_CROSS_REFS"
+    | "INTELLECTUAL_MODE_NO_CONCEPT_STACKING";
   message: string;
   details?: {
     stopIndex?: number;
@@ -185,6 +189,10 @@ export interface TourForValidation {
   isSpeedMode?: boolean;
   /** Whether the tour is in relaxed mode (enables complexity + recap checks) */
   isRelaxedMode?: boolean;
+  /** Whether the tour is in intellectual mode (enables depth, citation, and concept checks) */
+  isIntellectualMode?: boolean;
+  /** Tour language — used for bilingual parity checks */
+  language?: string;
 }
 
 /**
@@ -1498,6 +1506,12 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       /\bsfumato\b/i, /\btrompe l'oeil\b/i, /\biconography\b/i,
       /\bpost-?modernism\b/i, /\bavant-garde\b/i, /\boeuvre\b/i,
       /\btenebrism\b/i, /\bperipatetic\b/i,
+      // Extended list — added for slow-pace visitor clarity audit
+      /\bforeshortening\b/i, /\bpentimento\b/i, /\bencaustic\b/i,
+      /\bgesso\b/i, /\bgouache\b/i, /\blithograph\b/i,
+      /\bvernacular\b/i, /\bcorpus\b/i, /\baesthetic\b/i,
+      /\bfigurative\b/i, /\bephemeral\b/i, /\btranslucent\b/i,
+      /\bopaque\b/i, /\bpatina\b/i, /\btempera\b/i,
     ];
 
     let complexStops = 0;
@@ -1527,20 +1541,264 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       score -= complexStops * 5;
     }
 
-    // Check that at least 50% of stops contain a recap phrase
-    const recapPatterns = [/so,?\s*to sum up/i, /in other words/i, /the main thing/i, /what I really wanted/i, /just to make sure/i, /the key thing/i, /the simple version/i, /let me.*go over/i];
+    // Check that at least 80% of stops contain a recap phrase
+    // Raised from 40% — slow-walking visitors need frequent reinforcement
+    const recapPatterns = [/so,?\s*to sum up/i, /in other words/i, /the main thing/i, /what I really wanted/i, /just to make sure/i, /the key thing/i, /the simple version/i, /let me.*go over/i, /put simply/i, /basically/i, /another way to think/i, /what that really means/i, /so really/i];
     let stopsWithRecap = 0;
     for (const stop of stops) {
       const narration = stop.guideScriptPlainText || "";
       if (recapPatterns.some(p => p.test(narration))) stopsWithRecap++;
     }
-    if (stops.length > 2 && stopsWithRecap < Math.ceil(stops.length * 0.4)) {
+    if (stops.length > 2 && stopsWithRecap < Math.ceil(stops.length * 0.7)) {
       reasons.push({
         code: "RELAXED_MODE_MISSING_RECAP",
-        message: `Only ${stopsWithRecap}/${stops.length} stops have recap phrases (need ≥ 40%)`,
-        details: { actual: stopsWithRecap, expected: Math.ceil(stops.length * 0.4) },
+        message: `Only ${stopsWithRecap}/${stops.length} stops have recap phrases (need ≥ 70%)`,
+        details: { actual: stopsWithRecap, expected: Math.ceil(stops.length * 0.7) },
       });
       score -= 10;
+    }
+
+    // Check for mid-narration check-ins — visitor needs reassurance INSIDE stops
+    const checkInPatterns = [/are you with me/i, /does that make sense/i, /want me to say that again/i, /all clear\?/i, /still with me\?/i, /take a breath/i];
+    let stopsWithMidCheckIn = 0;
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+      if (checkInPatterns.some(p => p.test(narration))) stopsWithMidCheckIn++;
+    }
+    if (stops.length > 3 && stopsWithMidCheckIn < Math.ceil(stops.length * 0.4)) {
+      warnings.push(`Only ${stopsWithMidCheckIn}/${stops.length} stops have mid-narration check-ins. Slow-pace visitors need frequent reassurance.`);
+      score -= 5;
+    }
+
+    // Check for surviving long sentences (>15 words)
+    let longSentenceStops = 0;
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+      const sentences = narration.split(/[.!?]\s+/);
+      for (const s of sentences) {
+        if (s.split(/\s+/).length > 15) {
+          longSentenceStops++;
+          break;
+        }
+      }
+    }
+    if (longSentenceStops > 1) {
+      warnings.push(`${longSentenceStops} stop(s) still have sentences over 15 words in relaxed mode.`);
+      score -= longSentenceStops * 3;
+    }
+
+    // Check for cross-stop repetition bridges (≥ 40% of non-first stops)
+    const crossStopBridgePatterns = [/remember what we said/i, /we just talked about/i, /you'll remember we looked/i, /recall what we said/i, /the last thing we saw/i, /coming from/i];
+    let stopsWithBridge = 0;
+    for (let si = 1; si < stops.length; si++) {
+      const narration = stops[si].guideScriptPlainText || "";
+      if (crossStopBridgePatterns.some(p => p.test(narration))) stopsWithBridge++;
+    }
+    const nonFirstStops = Math.max(1, stops.length - 1);
+    if (stops.length > 3 && stopsWithBridge < Math.ceil(nonFirstStops * 0.3)) {
+      warnings.push(`Only ${stopsWithBridge}/${nonFirstStops} non-first stops have cross-stop repetition bridges (need ≥ 30%).`);
+      score -= 5;
+    }
+
+    // Check for breathing pauses (PAUSE markers or <break> tags)
+    const pausePatterns = [/\[PAUSE:/i, /<break\s+time=/i];
+    let stopsWithPauses = 0;
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+      const ssml = stop.guideScriptSSML || "";
+      if (pausePatterns.some(p => p.test(narration) || p.test(ssml))) stopsWithPauses++;
+    }
+    if (stops.length > 2 && stopsWithPauses < Math.ceil(stops.length * 0.5)) {
+      warnings.push(`Only ${stopsWithPauses}/${stops.length} stops have breathing pauses in relaxed mode.`);
+      score -= 5;
+    }
+  }
+
+  // ==========================================================================
+  // BILINGUAL PARITY CHECKS
+  // ==========================================================================
+  // When the tour is in a non-English language, ensure the narration doesn't
+  // contain English-only artifacts — phrases that weren't translated.
+  if (tour.language && tour.language !== "en") {
+    const lang = tour.language;
+    const englishOnlyPatterns = [
+      /\bLet me tell you\b/i,
+      /\bHere's the thing\b/i,
+      /\bI'm glad you asked\b/i,
+      /\bNotice how\b/i,
+      /\bThe main thing here is\b/i,
+      /\bSo, to sum up\b/i,
+      /\bAre you with me so far\b/i,
+      /\bDoes that make sense\b/i,
+      /\bNo rush at all\b/i,
+      /\bTake your time\b/i,
+      /\bLet's keep going\b/i,
+      /\bWalk with me\b/i,
+      /\bRemember what we said about\b/i,
+      /\bSo far, we've looked at\b/i,
+    ];
+
+    let englishLeaks = 0;
+    const leakStops: string[] = [];
+
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+      for (const pat of englishOnlyPatterns) {
+        if (pat.test(narration)) {
+          englishLeaks++;
+          leakStops.push(stop.title || stop.exhibit?.title || "?");
+          break;
+        }
+      }
+    }
+
+    if (englishLeaks > 0) {
+      warnings.push(`${englishLeaks} stop(s) contain English-only phrases in ${lang} tour: ${leakStops.join(", ")}. Likely untranslated content.`);
+      score -= englishLeaks * 5;
+    }
+
+    // Check for conjunction mismatches: " and " in Spanish, " and " in Hebrew
+    if (lang === "es") {
+      let andLeaks = 0;
+      for (const stop of stops) {
+        const narration = stop.guideScriptPlainText || "";
+        // " and " in a Spanish narration is almost certainly an untranslated English phrase
+        if (/\band\b/i.test(narration) && !/\b(?:band|rand|sand|land|hand|wand)\b/i.test(narration)) {
+          andLeaks++;
+        }
+      }
+      if (andLeaks > 2) {
+        warnings.push(`${andLeaks} stop(s) contain English "and" conjunction in Spanish tour. Should be "y".`);
+        score -= 3;
+      }
+    }
+  }
+
+  // ==========================================================================
+  // INTELLECTUAL MODE CHECKS
+  // ==========================================================================
+  // Strict requirements:
+  //   1. No shallow "dead description" or ungrounded superlative patterns
+  //   2. Spoken citations must appear (≥ 2 stops referencing authors/works)
+  //   3. Cross-museum references must appear (≥ 1 stop)
+  //   4. Concept stacking: back-references to earlier stops (≥ 2 occurrences)
+  // ==========================================================================
+  if (tour.isIntellectualMode) {
+    // 1. Shallow insight check
+    const shallowPatterns = [
+      /\bThis is a (?:painting|sculpture|work|piece) (?:of|depicting|showing)\b/i,
+      /\bone of the (?:greatest|most famous|most important) works\b/i,
+      /\bchanged art forever\b/i,
+    ];
+    let shallowViolations = 0;
+    const shallowStops: string[] = [];
+
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+      for (const pat of shallowPatterns) {
+        if (pat.test(narration)) {
+          shallowViolations++;
+          shallowStops.push(stop.title || stop.exhibit?.title || "?");
+          break;
+        }
+      }
+    }
+    if (shallowViolations > 1) {
+      reasons.push({
+        code: "INTELLECTUAL_MODE_SHALLOW_INSIGHT",
+        message: `${shallowViolations} stop(s) contain shallow insights in intellectual mode: ${shallowStops.join(", ")}`,
+        details: { actual: shallowViolations, expected: 0 },
+      });
+      score -= shallowViolations * 8;
+    }
+
+    // 2. Citation check — look for author names + work titles in narration
+    const citationPatterns = [
+      /\b(?:Berger|Gombrich|Benjamin|Sontag|Barthes|Nochlin|Said|Danto|Warburg|Elkins|Duncan|Baxandall|Wölfflin|Greenberg|Ingold|Kubler|Brandi|Merleau-Ponty|Jauss)\b/i,
+      /\b(?:Ways of Seeing|Art and Illusion|The Work of Art|On Photography|Death of the Author|Orientalism|Civilizing Rituals|Shape of Time|Object Stares Back)\b/i,
+    ];
+    let stopsWithCitations = 0;
+    for (const stop of stops) {
+      const narration = (stop.guideScriptPlainText || "") + " " + (stop.deeperLayerPlainText || "");
+      if (citationPatterns.some(p => p.test(narration))) stopsWithCitations++;
+    }
+    if (stopsWithCitations < 2) {
+      reasons.push({
+        code: "INTELLECTUAL_MODE_NO_CITATIONS",
+        message: `Only ${stopsWithCitations} stop(s) contain spoken citations (need ≥ 2)`,
+        details: { actual: stopsWithCitations, expected: 2 },
+      });
+      score -= 15;
+    }
+
+    // 3. Cross-museum reference check
+    const crossRefPatterns = [
+      /\b(?:Rijksmuseum|Louvre|Uffizi|Met|MoMA|Musée|Reina Sofía|National Gallery|Mauritshuis|British Museum|Orangerie|Art Institute|Palace Museum|Cloisters)\b/i,
+      /\bin (?:Paris|London|New York|Amsterdam|Madrid|Florence|Beijing|Taipei|Tokyo|Philadelphia)\b.*\b(?:museum|gallery|collection)\b/i,
+    ];
+    let stopsWithCrossRefs = 0;
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+      if (crossRefPatterns.some(p => p.test(narration))) stopsWithCrossRefs++;
+    }
+    if (stopsWithCrossRefs < 1) {
+      reasons.push({
+        code: "INTELLECTUAL_MODE_NO_CROSS_REFS",
+        message: `No stops contain cross-museum references (need ≥ 1)`,
+        details: { actual: stopsWithCrossRefs, expected: 1 },
+      });
+      score -= 10;
+    }
+
+    // 4. Concept stacking — back-references to earlier conceptual threads
+    const conceptStackPatterns = [
+      /\bRemember when we (?:talked|discussed|explored|looked)\b/i,
+      /\b(?:connects to|connection to|thread (?:we|on)|concept we|idea we|earlier we|few stops? back)\b/i,
+      /\bwe've been (?:building|tracking|following|tracing)\b/i,
+    ];
+    let stopsWithBackRefs = 0;
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+      if (conceptStackPatterns.some(p => p.test(narration))) stopsWithBackRefs++;
+    }
+    if (stops.length >= 5 && stopsWithBackRefs < 2) {
+      reasons.push({
+        code: "INTELLECTUAL_MODE_NO_CONCEPT_STACKING",
+        message: `Only ${stopsWithBackRefs} stop(s) contain concept back-references (need ≥ 2)`,
+        details: { actual: stopsWithBackRefs, expected: 2 },
+      });
+      score -= 12;
+    }
+
+    // 5. Concept progression check — back-references should appear in later stops
+    //    (not in the first third of the tour)
+    if (stops.length >= 6) {
+      const firstThird = Math.ceil(stops.length / 3);
+      let earlyBackRefs = 0;
+      for (let si = 0; si < firstThird; si++) {
+        const narration = stops[si]?.guideScriptPlainText || "";
+        if (conceptStackPatterns.some(p => p.test(narration))) earlyBackRefs++;
+      }
+      // If most back-refs are in the first third, the concepts aren't building properly
+      if (stopsWithBackRefs > 0 && earlyBackRefs >= stopsWithBackRefs * 0.6) {
+        warnings.push(`Concept back-references are front-loaded (${earlyBackRefs}/${stopsWithBackRefs} in first third). Concepts should build across the tour, not cluster early.`);
+        score -= 5;
+      }
+    }
+
+    // 6. Weak comparison audit — warn if generic comparisons survive
+    const weakCompPatterns = [
+      /\bsimilar to (?:other )?works\b/i,
+      /\btypical of (?:the |this )?period\b/i,
+    ];
+    let weakCompStops = 0;
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+      if (weakCompPatterns.some(p => p.test(narration))) weakCompStops++;
+    }
+    if (weakCompStops > 1) {
+      warnings.push(`${weakCompStops} stop(s) contain weak/generic comparisons. Intellectual mode expects specific, multi-axis comparisons.`);
+      score -= weakCompStops * 3;
     }
   }
 

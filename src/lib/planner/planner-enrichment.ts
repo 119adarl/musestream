@@ -86,30 +86,30 @@ const AMBIGUITY_ACK_TEMPLATES: { pattern: RegExp; lines: string[] }[] = [
   {
     pattern: /identity|self|human/i,
     lines: [
-      "We've been circling identity all tour. The honest answer is: we still don't know who these people fully were. And maybe that's the point — identity is always unfinished.",
-      "That question about identity I planted earlier? It's still open. No one knows for certain, and I think that's what makes it worth carrying with you.",
+      "We've been circling identity all tour. The honest answer is: we still don't know who these people fully were. And perhaps that's the point — identity is always unfinished.",
+      "The question about identity we raised earlier remains open. No one knows for certain, and that openness is part of what makes it worth carrying with you.",
     ],
   },
   {
     pattern: /beauty|truth/i,
     lines: [
-      "We've followed beauty through every room. I still can't give you one definition. The truth is, every era rewrites the answer, and ours is no different.",
-      "The thread about beauty? It remains unresolved. Honestly, I think it's supposed to. The question is the gift, not the answer.",
+      "We've followed beauty through every room. There's no single definition that captures it. Every era rewrites the answer, and ours is no different.",
+      "The thread about beauty remains unresolved. Perhaps it's meant to be. The question itself may be more valuable than any definitive answer.",
     ],
   },
   {
     pattern: /innovation|tradition/i,
     lines: [
-      "That tension between old and new we've been tracking? It's still alive. No one knows where the line is — and honestly, I think that's what keeps art moving.",
-      "I told you this thread wouldn't resolve. The argument between tradition and innovation is still open — and it's still productive. That's not a failure. That's how culture works.",
+      "That tension between old and new we've been tracking is still alive. The line between tradition and innovation has never been settled — and that openness is part of what keeps art evolving.",
+      "As anticipated, this thread doesn't resolve neatly. The argument between tradition and innovation remains open — and productive. That's not a failure. That's how culture works.",
     ],
   },
 ];
 
 const AMBIGUITY_ACK_FALLBACK: string[] = [
-  "The thread I planted early on? It remains open. Honestly, I don't think it has a final answer — and I think that's what makes it worth thinking about after you leave.",
-  "We followed this question all tour. I can't resolve it for you. No one can. But now you know why it matters — and that's more valuable than a neat answer.",
-  "I promised you honesty. Here it is: this question is still open. It's bigger than this museum, bigger than any single visit. But now it's yours to carry.",
+  "The thread we raised early on remains open. It may not have a final answer — and that openness is what makes it worth thinking about after you leave.",
+  "We followed this question all tour. It can't be resolved in a single visit. No one can resolve it definitively. But now you know why it matters — and that's more valuable than a neat answer.",
+  "Here's what we can say honestly: this question is still open. It's bigger than this museum, bigger than any single visit. But now it's yours to carry.",
 ];
 
 /**

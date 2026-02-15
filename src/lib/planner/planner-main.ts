@@ -761,7 +761,7 @@ export function buildTeaser(stop: PlannedStop): string {
  *  standard  — 60-90 min, 6-8 stops, surface + human layers, normal pacing
  *  deep      — 90-120 min, 8-12 stops, all layers by default, slow pacing
  */
-export type TourMode = "quick" | "standard" | "deep" | "family" | "date" | "group" | "visually_impaired" | "analytical" | "decolonial" | "speed" | "relaxed";
+export type TourMode = "quick" | "standard" | "deep" | "family" | "date" | "group" | "visually_impaired" | "analytical" | "decolonial" | "speed" | "relaxed" | "intellectual";
 
 /**
  * Internal config derived from a TourMode.
@@ -922,6 +922,18 @@ export const TOUR_MODE_CONFIGS: Record<TourMode, TourModeConfig> = {
     includeReflectionAct: true,    // gentle reflections welcome
     autoIncludeDeeperLayers: false, // only if visitor asks
     enableClosingLoops: true,      // recaps after every 1-2 stops
+  },
+  intellectual: {
+    label: "Intellectual Depth Tour",
+    targetStops: 8,               // enough stops to build conceptual threads
+    durationMinutes: 90,           // generous — ideas need room
+    maxMinutesPerStop: 12,         // longer stops for multi-layered narration
+    defaultLayerRecommendation: "all-layers",
+    maxCuratorInsights: 3,         // welcome — curator insights deepen the tour
+    curatorInsightChanceDelta: 0.15, // higher chance of curator insights
+    includeReflectionAct: true,    // reflections essential — synthesize concepts
+    autoIncludeDeeperLayers: true, // deeper layers always included
+    enableClosingLoops: true,      // closing loops weave conceptual threads
   },
 };
 

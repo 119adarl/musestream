@@ -166,47 +166,66 @@ export function splitLongSentences(text: string, maxWords: number = 12): string 
     }
 
     // Try to split at clause boundaries — ordered by quality
-    // Each entry: [regex for finding the boundary, whether the match text goes into the SECOND part]
-    const clauseBreaks: Array<{ pattern: RegExp; splitBefore: boolean }> = [
-      // Best: comma followed by conjunction — split BEFORE the conjunction
-      { pattern: /,\s+(?=and|but|or|which|where|when|while|because|although|so|yet)/i, splitBefore: false },
-      // Good: standalone conjunction with context on both sides
-      { pattern: /\s+(?=and\s|but\s|or\s)/i, splitBefore: false },
-      // Okay: plain comma
-      { pattern: /,\s+/i, splitBefore: false },
-      // Also okay: dash or semicolon
-      { pattern: /\s+—\s+/, splitBefore: false },
-      { pattern: /;\s+/, splitBefore: false },
+    // We search for clause boundaries near the middle and validate both halves.
+    const clausePatterns: RegExp[] = [
+      // Best: comma + conjunction
+      /,\s+(?:and|but|or|which|where|when|while|because|although|so|yet)\s/gi,
+      // Good: comma + relative pronoun / adverb
+      /,\s+(?:who|that|since|after|before|as|if)\s/gi,
+      // Okay: standalone conjunction with surrounding space
+      /\s+(?:and|but|or|while|because|so)\s+/gi,
+      // Also okay: dash, semicolon, or colon
+      /\s+—\s+/g,
+      /;\s+/g,
+      /:\s+/g,
+      // Last resort: any comma
+      /,\s+/g,
     ];
 
     let split = false;
-    for (const { pattern } of clauseBreaks) {
-      const match = sentence.match(pattern);
-      if (match && match.index !== undefined) {
-        const midPoint = sentence.length / 2;
-        const breakPos = match.index;
-        // Prefer breaks near the middle of the sentence
-        if (Math.abs(breakPos - midPoint) < midPoint * 0.7) {
-          // Split: first part = everything before the break (including comma)
-          // Second part = everything after the break separator
-          const breakEnd = breakPos + match[0].length;
-          let first = sentence.slice(0, breakEnd).trim();
-          let second = sentence.slice(breakEnd).trim();
+    const midPoint = sentence.length / 2;
 
-          // Clean up: remove trailing conjunctions/commas from first part
-          first = first.replace(/\s*(?:,|and|but|or)\s*$/, "");
-          // Add period to first part
-          if (!/[.!?]$/.test(first)) first += ".";
-          // Capitalize second part
-          second = second.charAt(0).toUpperCase() + second.slice(1);
-          // Ensure second part is non-empty and meaningful (at least 3 words)
-          if (second.split(/\s+/).length >= 3) {
-            result.push(first);
-            result.push(second);
-            split = true;
-            break;
-          }
+    for (const pattern of clausePatterns) {
+      // Find ALL matches and pick the one closest to the middle
+      let bestMatch: { index: number; length: number } | null = null;
+      let bestDist = Infinity;
+      let m: RegExpExecArray | null;
+      // Reset lastIndex for global regex
+      pattern.lastIndex = 0;
+      while ((m = pattern.exec(sentence)) !== null) {
+        const dist = Math.abs(m.index - midPoint);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestMatch = { index: m.index, length: m[0].length };
         }
+      }
+
+      if (!bestMatch) continue;
+      // Only accept splits reasonably near the middle (within 60%)
+      if (bestDist > midPoint * 0.7) continue;
+
+      const breakEnd = bestMatch.index + bestMatch.length;
+      let first = sentence.slice(0, bestMatch.index).trim();
+      let second = sentence.slice(breakEnd).trim();
+
+      // Clean up: remove trailing conjunctions/commas from first part
+      // Use word boundary (\b) to avoid stripping "and" from inside words like "stand"
+      first = first.replace(/\s*(?:,|\band\b|\bbut\b|\bor\b)\s*$/i, "").trim();
+      // Add period to first part
+      if (!/[.!?]$/.test(first)) first += ".";
+      // Capitalize second part
+      if (second.length > 0) {
+        second = second.charAt(0).toUpperCase() + second.slice(1);
+      }
+
+      // Ensure both parts are substantial — min 5 words each
+      const firstWords = first.split(/\s+/).filter(w => w.length > 0).length;
+      const secondWords = second.split(/\s+/).filter(w => w.length > 0).length;
+      if (firstWords >= 5 && secondWords >= 5) {
+        result.push(first);
+        result.push(second);
+        split = true;
+        break;
       }
     }
 
@@ -232,6 +251,10 @@ const RECAP_BRIDGES: Record<Language, string[]> = {
     "Just to make sure that was clear:",
     "The key thing about this piece:",
     "So the simple version is:",
+    "Let me say that one more time:",
+    "The most important thing to remember is:",
+    "If you take one thing from this, it's:",
+    "Here's what that was really about:",
   ],
   es: [
     "Entonces, para resumir lo que acabamos de ver:",
@@ -239,6 +262,13 @@ const RECAP_BRIDGES: Record<Language, string[]> = {
     "En otras palabras:",
     "Lo principal aquí es:",
     "Lo que realmente quería que vieras es:",
+    "Solo para asegurarme de que quedó claro:",
+    "Lo más importante de esta pieza:",
+    "Dicho de manera más simple:",
+    "Déjame decirlo una vez más:",
+    "Lo más importante para recordar es:",
+    "Si te llevas una sola cosa de esto, es:",
+    "De eso se trataba realmente:",
   ],
   he: [
     "אז, לסכם מה שראינו:",
@@ -291,6 +321,7 @@ const RUNNING_RECAP_BRIDGES: Record<Language, string[]> = {
     "Hasta ahora, hemos visto {count} cosas.",
     "Déjame recordarte lo que hemos visto.",
     "Antes de seguir — aquí es donde estamos.",
+    "Un recordatorio suave de nuestro camino hasta ahora.",
   ],
   he: [
     "עד כה, ראינו {count} דברים.",
@@ -311,11 +342,12 @@ export function generateRunningRecap(
   const bridge = bridges[Math.floor(Math.random() * bridges.length)]
     .replace("{count}", String(previousStopTitles.length));
 
-  // Name the last 2-3 stops
+  // Name the last 2-3 stops — use language-appropriate conjunctions
   const recentTitles = previousStopTitles.slice(-3);
+  const conjunction = language === "es" ? " y " : language === "he" ? " ו" : " and ";
   const titleList = recentTitles.length <= 2
-    ? recentTitles.join(" and ")
-    : `${recentTitles.slice(0, -1).join(", ")}, and ${recentTitles[recentTitles.length - 1]}`;
+    ? recentTitles.join(conjunction)
+    : `${recentTitles.slice(0, -1).join(", ")}${language === "es" ? ", y " : language === "he" ? ", ו" : ", and "}${recentTitles[recentTitles.length - 1]}`;
 
   const recalled = language === "en"
     ? `We saw ${titleList}.`
@@ -342,6 +374,10 @@ export const RELAXED_TRANSITIONS: Record<Language, string[]> = {
     "Ready? The next one is a short, easy walk. I'll go slowly.",
     "Let's drift over to the next one together. Nice and easy.",
     "Okay. When you're comfortable, let's move on.",
+    "I'll wait for you. Take all the time you need.",
+    "How are your legs? We can rest here, or we can walk slowly to the next one.",
+    "The next one is just over there. See where I'm pointing? Just a few steps.",
+    "There's a bench on the way. Want to sit? Or shall we keep going?",
   ],
   es: [
     "Tómate tu tiempo. La siguiente está muy cerca.",
@@ -350,6 +386,14 @@ export const RELAXED_TRANSITIONS: Record<Language, string[]> = {
     "Cuando quieras, sígueme. Está cerquita.",
     "Vamos despacio al siguiente. Está a la vuelta.",
     "¿Te gustaría sentarte un momento? No hay prisa.",
+    "No hay apuro ninguno. La siguiente pieza nos espera justo ahí.",
+    "¿Listo? La siguiente queda cerquita. Voy a tu paso.",
+    "Vamos juntos, con calma. No queda lejos.",
+    "Bien. Cuando te sientas cómodo, seguimos adelante.",
+    "Te espero. Tómate todo el tiempo que necesites.",
+    "¿Cómo van las piernas? Podemos descansar aquí o caminar despacio.",
+    "La siguiente está ahí. ¿Ves donde señalo? Solo unos pasitos.",
+    "Hay una banca en el camino. ¿Quieres sentarte? ¿O seguimos?",
   ],
   he: [
     "קח את הזמן. הבא ממש קרוב.",
@@ -387,6 +431,13 @@ export const RELAXED_CHECKINS: Record<Language, string[]> = {
     "¿El ritmo está bien? Puedo ir más despacio.",
     "¿Todo claro? Solo dime y lo explico de nuevo.",
     "¿Quieres escuchar eso otra vez? No hay problema.",
+    "Hay una banca cerca si necesitas sentarte.",
+    "¿Quieres que repita lo más importante? Con gusto.",
+    "Respira tranquilo. No hay examen al final. Solo estamos disfrutando.",
+    "Dime si voy muy rápido. Puedo repetirlo.",
+    "¿Quieres que repase el punto principal una vez más?",
+    "¿Cómo van las piernas? ¿Necesitas un descanso? Hay tiempo de sobra.",
+    "¿Sigues conmigo? Solo asiente y seguimos.",
   ],
   he: [
     "איך את/ה? רוצה שאחזור על משהו?",
@@ -414,18 +465,18 @@ export function buildRelaxedWelcome(
   language: Language,
 ): string {
   const welcomes: Record<Language, string> = {
-    en: `Welcome to ${museumName}. We're going to take our time today. There's no rush at all. We'll look at ${stopCount} beautiful things together. It should take about ${durationMinutes} minutes, but there's no clock. If you want to stop, rest, or hear something again — just say so. I'm here for you. Let's begin whenever you're ready.`,
-    es: `Bienvenido a ${museumName}. Hoy vamos con calma. No hay prisa. Veremos ${stopCount} cosas hermosas juntos. Debería tomar unos ${durationMinutes} minutos, pero no hay reloj. Si quieres parar, descansar o escuchar algo otra vez — solo dímelo. Estoy aquí para ti. Empezamos cuando quieras.`,
-    he: `ברוכים הבאים ל${museumName}. היום הולכים לאט. אין לחץ בכלל. נסתכל על ${stopCount} דברים יפים ביחד. זה אמור לקחת בערך ${durationMinutes} דקות, אבל אין שעון. אם תרצו לעצור, לנוח, או לשמוע משהו שוב — פשוט תגידו. אני כאן בשבילכם. מתחילים כשנוח לכם.`,
+    en: `Welcome to ${museumName}. I'm your guide today. We're going to take our time. There's no rush at all. We'll look at just ${stopCount} things together — nice and easy. It should take about ${durationMinutes} minutes. But honestly, there's no clock. We go at your pace. If you need to stop and rest, just say so. If you want me to repeat something, that's fine too. If something isn't clear, tell me and I'll explain it differently. I'm here for you. Let's begin whenever you're ready.`,
+    es: `Bienvenido ${museumName.match(/^[Ee]l\s/) ? "al" : "a"} ${museumName.replace(/^[Ee]l\s/, "")}. Soy tu guía hoy. Vamos con calma. No hay prisa. Veremos solo ${stopCount} cosas juntos — con calma. Debería tomar unos ${durationMinutes} minutos. Pero no hay reloj. Vamos a tu ritmo. Si necesitas parar y descansar, solo dime. Si quieres que repita algo, no hay problema. Si algo no queda claro, dime y lo explico de otra forma. Estoy aquí para ti. Empezamos cuando quieras.`,
+    he: `ברוכים הבאים ל${museumName}. אני המדריך שלכם היום. הולכים לאט. אין לחץ בכלל. נסתכל על ${stopCount} דברים ביחד — בנחת. זה אמור לקחת בערך ${durationMinutes} דקות. אבל אין שעון. הולכים בקצב שלכם. אם תרצו לעצור ולנוח, רק תגידו. אם תרצו שאחזור על משהו, אין בעיה. אם משהו לא ברור, ספרו לי ואני אסביר אחרת. אני כאן בשבילכם. מתחילים כשנוח לכם.`,
   };
   return welcomes[language] || welcomes.en;
 }
 
 export function buildRelaxedClosing(language: Language): string {
   const closings: Record<Language, string> = {
-    en: "And that's our tour. We took our time, and I hope it was enjoyable. Remember — you can always come back and see these pieces again. They're not going anywhere, and neither are the feelings they gave you today. Thank you for walking with me. It was a real pleasure.",
-    es: "Y ese es nuestro recorrido. Nos tomamos nuestro tiempo, y espero que haya sido agradable. Recuerda — siempre puedes volver a ver estas piezas. No van a ningún lado, y tampoco las emociones que te dieron hoy. Gracias por caminar conmigo. Fue un verdadero placer.",
-    he: "וזה הסיור שלנו. לקחנו את הזמן, ואני מקווה שנהנית. תזכור — תמיד אפשר לחזור ולראות את היצירות האלה שוב. הן לא הולכות לשום מקום, וגם לא הרגשות שהן נתנו לך היום. תודה שהלכת איתי. היה לי תענוג אמיתי.",
+    en: "And that's our tour. We did it. We took our time. We went slowly. And I hope it felt comfortable. Let me just say: every single thing we looked at today is still here. You can come back and see them again. They're not going anywhere. And you don't need to remember everything. The feelings you had — that's what matters. Thank you for walking with me today. It was a real pleasure. Take care of yourself.",
+    es: "Y ese es nuestro recorrido. Lo hicimos. Fuimos despacio. Y espero que haya sido cómodo. Solo quiero decir: todo lo que vimos hoy sigue aquí. Puedes volver a verlo. No va a ningún lado. Y no necesitas recordar todo. Los sentimientos que tuviste — eso es lo que importa. Gracias por caminar conmigo. Fue un verdadero placer. Cuídate.",
+    he: "וזה הסיור שלנו. עשינו את זה. הלכנו לאט. ואני מקווה שהיה נוח. רק רציתי להגיד: כל מה שראינו היום עדיין כאן. תמיד אפשר לחזור. הם לא הולכים לשום מקום. ולא צריך לזכור הכל. הרגשות שהיו לך — זה מה שחשוב. תודה שהלכת איתי היום. היה לי תענוג אמיתי. תשמור על עצמך.",
   };
   return closings[language] || closings.en;
 }
@@ -446,6 +497,8 @@ export const RELAXED_QA_ACKS: Record<Language, string[]> = {
     "Buena pregunta. Déjame explicar con calma.",
     "Me alegra que preguntes. Aquí va la respuesta sencilla.",
     "Claro. Déjame repasar eso para ti.",
+    "Buena pregunta. Sin problema.",
+    "Qué buena pregunta. Voy a explicarlo despacio.",
   ],
   he: [
     "שאלה יפה. בוא אסביר בפשטות.",
@@ -465,6 +518,7 @@ export const RELAXED_NARRATIVE_RETURNS: Record<Language, string[]> = {
     "Bien. Sigamos a nuestro ritmo.",
     "De acuerdo. Volvamos a donde estábamos.",
     "Sin prisa. Continuemos.",
+    "Espero que eso haya ayudado. Sin apuro.",
   ],
   he: [
     "טוב. בואו נמשיך בקצב שלנו.",
@@ -507,6 +561,9 @@ export const REPETITION_MARKERS: Record<Language, string[]> = {
     "Dicho de forma sencilla,",
     "Lo que eso realmente significa es,",
     "Básicamente,",
+    "Otra forma de pensarlo:",
+    "La versión simple:",
+    "O sea que en realidad,",
   ],
   he: [
     "במילים אחרות,",
@@ -542,3 +599,410 @@ export const RELAXED_WORD_LIMITS = {
  * Relaxed mode enforces grade ≤ 6 everywhere.
  */
 export const RELAXED_MAX_FK_GRADE = 6;
+
+// =============================================================================
+// CROSS-STOP REPETITION — Reference the previous stop's key idea
+// =============================================================================
+
+const CROSS_STOP_BRIDGES: Record<Language, string[]> = {
+  en: [
+    "Remember what we said about {prev}? Good. Now let's look at something different.",
+    "So we just talked about {prev}. This next one is different, but just as interesting.",
+    "You'll remember we looked at {prev}. Keep that in mind — this one connects to it.",
+    "Before we start, recall what we said about {prev}. Now, here's something new.",
+    "The last thing we saw was about {prev}. This one tells a different story.",
+    "Coming from {prev}, let's see what this one shows us.",
+  ],
+  es: [
+    "¿Recuerdas lo que dijimos sobre {prev}? Bien. Ahora veamos algo diferente.",
+    "Acabamos de hablar de {prev}. Este es diferente, pero igual de interesante.",
+    "Recuerda que vimos {prev}. Tenlo en mente — este se conecta.",
+    "Antes de empezar, recuerda lo que dijimos sobre {prev}. Ahora, aquí hay algo nuevo.",
+    "Lo último que vimos fue sobre {prev}. Este cuenta otra historia.",
+    "Viniendo de {prev}, veamos qué nos muestra este.",
+  ],
+  he: [
+    "זוכר/ת מה שאמרנו על {prev}? טוב. עכשיו בואו נראה משהו אחר.",
+    "דיברנו על {prev}. הבא שונה, אבל לא פחות מעניין.",
+    "תזכור/י שראינו {prev}. עכשיו, הנה משהו חדש.",
+  ],
+};
+
+/**
+ * Generate a cross-stop bridge that references the previous stop's key idea.
+ * This gives the slow-walking visitor a familiar anchor before new content.
+ */
+export function generateCrossStopBridge(
+  previousMainIdea: string,
+  language: Language,
+  stopIndex: number,
+): string {
+  const pool = CROSS_STOP_BRIDGES[language] || CROSS_STOP_BRIDGES.en;
+  const template = pool[stopIndex % pool.length];
+
+  // Shorten the previous idea to max 10 words, but cut at a natural boundary
+  const words = previousMainIdea.split(/\s+/);
+  let shortPrev: string;
+  if (words.length <= 10) {
+    shortPrev = previousMainIdea;
+  } else {
+    // Find a natural cut point: after a content word, not after a preposition/article
+    const stopWords = new Set(["the", "a", "an", "of", "in", "at", "by", "to", "for", "with", "from", "on", "and", "or", "but", "about", "how", "that", "this", "was", "is"]);
+    let cutAt = 10;
+    for (let j = 9; j >= 6; j--) {
+      if (!stopWords.has(words[j].toLowerCase().replace(/[.,;!?]$/, ""))) {
+        cutAt = j + 1;
+        break;
+      }
+    }
+    shortPrev = words.slice(0, cutAt).join(" ");
+  }
+
+  return template.replace("{prev}", shortPrev.toLowerCase());
+}
+
+/**
+ * SSML speech rate for relaxed mode.
+ * 80% is noticeably calm without sounding artificially slow.
+ * Was 85% — reduced after pacing audit for slow-walking visitors.
+ */
+export const RELAXED_SSML_RATE = "80%";
+
+/**
+ * SSML volume for relaxed mode — slightly below default, warm.
+ */
+export const RELAXED_SSML_VOLUME = "medium";
+
+// =============================================================================
+// BREATHING ROOM — Inject deliberate silence between ideas
+// =============================================================================
+
+/**
+ * Insert gentle pauses between sentences in plain text.
+ * For SSML, these become <break> tags. For plain text, they're marked
+ * with the PAUSE_MARKER which the SSML enricher translates.
+ *
+ * Strategy:
+ * - After every 2nd sentence: short pause (500ms)
+ * - After a recap or re-statement: medium pause (800ms)
+ * - Between major ideas: long pause (1200ms)
+ */
+export const PAUSE_MARKER_SHORT = "[PAUSE:500ms]";
+export const PAUSE_MARKER_MEDIUM = "[PAUSE:800ms]";
+export const PAUSE_MARKER_LONG = "[PAUSE:1200ms]";
+
+/**
+ * Inject breathing pauses between sentences.
+ * Every 2 sentences get a short pause. After recap phrases, a medium pause.
+ */
+export function injectBreathingPauses(text: string): string {
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  if (sentences.length <= 2) return text;
+
+  const result: string[] = [];
+  const recapPhrases = /so,?\s*to sum up|in other words|the main thing|what I really wanted|just to make sure|the key thing|the simple version|let me.*go over|put simply|basically|another way to think/i;
+
+  for (let i = 0; i < sentences.length; i++) {
+    result.push(sentences[i]);
+
+    // After recap phrases: medium pause
+    if (recapPhrases.test(sentences[i])) {
+      result.push(PAUSE_MARKER_MEDIUM);
+    }
+    // Every 2nd sentence: short pause
+    else if (i > 0 && i % 2 === 1 && i < sentences.length - 1) {
+      result.push(PAUSE_MARKER_SHORT);
+    }
+  }
+
+  return result.join(" ");
+}
+
+/**
+ * Convert pause markers in plain text to SSML <break> tags.
+ */
+export function pauseMarkersToSSML(text: string): string {
+  return text
+    .replace(/\[PAUSE:500ms\]/g, '<break time="500ms"/>')
+    .replace(/\[PAUSE:800ms\]/g, '<break time="800ms"/>')
+    .replace(/\[PAUSE:1200ms\]/g, '<break time="1200ms"/>');
+}
+
+// =============================================================================
+// PARAPHRASE REPETITION — Restate the key idea in different words
+// =============================================================================
+
+/**
+ * Generate a paraphrase of the first sentence using a different phrasing.
+ * This is NOT a recap (which summarises). This is re-statement —
+ * the same idea expressed in simpler or different words, in the same stop.
+ */
+export function generateParaphraseRestatement(
+  narrationText: string,
+  language: Language,
+): string {
+  if (language !== "en") return "";
+
+  // Extract the first complete sentence
+  const firstSentenceMatch = narrationText.match(/^[^.!?]+[.!?]/);
+  if (!firstSentenceMatch) return "";
+  const firstSentence = firstSentenceMatch[0].replace(/[.!?]$/, "").trim();
+
+  // If the sentence is already short (≤ 8 words), no need to re-state
+  if (firstSentence.split(/\s+/).length <= 8) return "";
+
+  const markers = REPETITION_MARKERS.en;
+  const marker = markers[Math.floor(Math.random() * markers.length)];
+
+  // Simplify the first sentence: drop prepositional phrases, keep subject + verb + core object
+  const simplified = firstSentence
+    .replace(/\b(?:which|that|who) [^,]+,?/gi, "")  // Drop relative clauses
+    .replace(/\b(?:in|at|by|with|from|through|during|before|after) [\w\s]{3,20}(?=[,.]|$)/gi, "")  // Drop prepositional phrases
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+  // Helper: ensure the restated text starts lowercase (the marker provides the capital)
+  const lowercaseStart = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+  // If simplification produced something meaningfully shorter, use it
+  if (simplified.length < firstSentence.length * 0.8 && simplified.split(/\s+/).length >= 3) {
+    return `${marker} ${lowercaseStart(simplified)}.`;
+  }
+
+  // Fallback: use the first 8 words
+  const shortVersion = firstSentence.split(/\s+/).slice(0, 8).join(" ");
+  return `${marker} ${lowercaseStart(shortVersion)}.`;
+}
+
+// =============================================================================
+// ONE-MAIN-IDEA EXTRACTION — Ensure each stop has a clear takeaway
+// =============================================================================
+
+/**
+ * Extract the single most important sentence from a narration.
+ * Used to build the "main idea" that gets repeated.
+ */
+export function extractMainIdea(narrationText: string, _language: Language): string {
+  const sentences = narrationText.split(/[.!?]\s+/).filter(s => s.trim().length > 5);
+  if (sentences.length === 0) return narrationText.slice(0, 60);
+
+  // Heuristic: the "main idea" is usually in the first 2 sentences.
+  // Prefer sentences that contain meaning-words over factual detail.
+  const meaningSignals = /\b(because|means|shows|reveals|tells us|important|matters|connects|story|why)\b/i;
+
+  for (const s of sentences.slice(0, 3)) {
+    if (meaningSignals.test(s)) {
+      return s.replace(/[.!?]$/, "").trim();
+    }
+  }
+
+  // Fallback: first sentence
+  return sentences[0].replace(/[.!?]$/, "").trim();
+}
+
+// =============================================================================
+// EXPANDED COMPLEX TERM LIST — Additional terms for thorough simplification
+// =============================================================================
+
+const ADDITIONAL_COMPLEX_TERMS: TermDefinition[] = [
+  { pattern: /\battributed to\b/gi, replacement: "thought to be made by" },
+  { pattern: /\battribution\b/gi, replacement: "deciding who made it" },
+  { pattern: /\bretrospective\b/gi, replacement: "a look back at someone's work" },
+  { pattern: /\bcontemporary art\b/gi, replacement: "art made today" },
+  { pattern: /\bcontemporary\b/gi, replacement: "modern-day" },
+  { pattern: /\bgenre painting\b/gi, replacement: "painting of everyday life" },
+  { pattern: /\bgenre\b/gi, replacement: "type" },
+  { pattern: /\bvernacular\b/gi, replacement: "local" },
+  { pattern: /\bcorpus\b/gi, replacement: "collection of works" },
+  { pattern: /\bcurated\b/gi, replacement: "chosen and arranged" },
+  { pattern: /\bcurator\b/gi, replacement: "the person who looks after the collection" },
+  { pattern: /\baesthetic\b/gi, replacement: "visual" },
+  { pattern: /\baesthetics\b/gi, replacement: "ideas about beauty" },
+  { pattern: /\bmedium\b/gi, replacement: "material" },
+  { pattern: /\bmotif\b/gi, replacement: "repeated pattern" },
+  { pattern: /\bperspective\b/gi, replacement: "way of showing depth" },
+  { pattern: /\bforeshortening\b/gi, replacement: "making something look shorter to show depth" },
+  { pattern: /\bvanishing point\b/gi, replacement: "the point where lines meet in the distance" },
+  { pattern: /\bpentimento\b/gi, replacement: "a change the artist made that shows through" },
+  { pattern: /\bunderdrawing\b/gi, replacement: "the sketch underneath the paint" },
+  { pattern: /\bglaze\b/gi, replacement: "thin layer of colour" },
+  { pattern: /\bgesso\b/gi, replacement: "white coating on the surface" },
+  { pattern: /\bcanvas\b/gi, replacement: "cloth surface" },
+  { pattern: /\bfigurative\b/gi, replacement: "showing real things" },
+  { pattern: /\babstract\b/gi, replacement: "not showing real things" },
+  { pattern: /\binstallation\b/gi, replacement: "artwork that fills a room" },
+  { pattern: /\bsite-specific\b/gi, replacement: "made for this exact place" },
+  { pattern: /\bephemeral\b/gi, replacement: "temporary" },
+  { pattern: /\bmonumental\b/gi, replacement: "very large" },
+  { pattern: /\bintimate\b/gi, replacement: "small and personal" },
+  { pattern: /\bpigment\b/gi, replacement: "colour powder" },
+  { pattern: /\bpalette\b/gi, replacement: "range of colours" },
+  { pattern: /\bluminous\b/gi, replacement: "glowing" },
+  { pattern: /\btranslucent\b/gi, replacement: "partly see-through" },
+  { pattern: /\bopaque\b/gi, replacement: "solid, not see-through" },
+  { pattern: /\bpatina\b/gi, replacement: "surface colour that comes with age" },
+  { pattern: /\bgilded\b/gi, replacement: "covered in gold" },
+  { pattern: /\bgilt\b/gi, replacement: "gold-covered" },
+  { pattern: /\bencaustic\b/gi, replacement: "painting with hot wax" },
+  { pattern: /\btempera\b/gi, replacement: "paint made with egg" },
+  { pattern: /\bgouache\b/gi, replacement: "thick water paint" },
+  { pattern: /\blithograph\b/gi, replacement: "print from a flat stone" },
+  { pattern: /\betching\b/gi, replacement: "print made by scratching into metal" },
+  { pattern: /\bwoodcut\b/gi, replacement: "print from carved wood" },
+  { pattern: /\bacquisition\b/gi, replacement: "how the museum got it" },
+];
+
+/**
+ * Extended vocabulary simplification — applies original + additional terms.
+ */
+export function simplifyVocabularyDeep(
+  text: string,
+  language: Language,
+): { text: string; termsSimplified: string[] } {
+  // First pass: original terms
+  let { text: result, termsSimplified } = simplifyVocabulary(text, language);
+
+  if (language !== "en") return { text: result, termsSimplified };
+
+  // Second pass: additional terms
+  for (const term of ADDITIONAL_COMPLEX_TERMS) {
+    const freshRegex = new RegExp(term.pattern.source, term.pattern.flags);
+    if (freshRegex.test(result)) {
+      termsSimplified.push(term.pattern.source.replace(/\\b/g, "").replace(/[()]/g, ""));
+      const replaceRegex = new RegExp(term.pattern.source, term.pattern.flags);
+      result = result.replace(replaceRegex, term.replacement);
+    }
+  }
+
+  // Fix sentence-initial lowercase
+  result = result.replace(/(^|[.!?]\s+)([a-z])/g, (_, prefix, letter) => prefix + letter.toUpperCase());
+
+  return { text: result, termsSimplified };
+}
+
+// =============================================================================
+// RECURSIVE SENTENCE SPLITTING — for very long sentences
+// =============================================================================
+
+/**
+ * Split sentences recursively — if a first split still leaves a long segment,
+ * split again. Prevents 25+ word sentences from surviving.
+ * Up to 3 passes, plus a hard-cap fallback for truly stubborn sentences.
+ */
+export function splitLongSentencesDeep(text: string, maxWords: number = 12): string {
+  // Multi-pass splitting using the clause-aware splitter
+  let result = text;
+  for (let pass = 0; pass < 3; pass++) {
+    const before = result;
+    result = splitLongSentences(result, maxWords);
+    if (result === before) break; // No further splits possible
+  }
+
+  // Hard fallback: any surviving sentence > maxWords+5 gets forcefully broken
+  // at a word boundary, ensuring both halves are at least 4 words
+  const sentences = result.split(/(?<=[.!?])\s+/);
+  const final: string[] = [];
+  for (const sentence of sentences) {
+    const words = sentence.split(/\s+/);
+    if (words.length > maxWords + 5) {
+      // Find a conjunction or comma near the middle to split at
+      let splitAt = -1;
+      const mid = Math.floor(words.length / 2);
+      // Search outward from midpoint for a conjunction
+      for (let offset = 0; offset < mid; offset++) {
+        for (const pos of [mid + offset, mid - offset]) {
+          if (pos >= 4 && pos <= words.length - 4) {
+            const word = words[pos].toLowerCase().replace(/[,;]/g, "");
+            if (["and", "but", "or", "so", "which", "where", "because", "when", "while"].includes(word)) {
+              splitAt = pos;
+              break;
+            }
+          }
+        }
+        if (splitAt >= 0) break;
+      }
+
+      if (splitAt >= 0) {
+        const first = words.slice(0, splitAt).join(" ").replace(/[,;]$/, "");
+        const second = words.slice(splitAt).join(" ");
+        final.push(first + ".");
+        final.push(second.charAt(0).toUpperCase() + second.slice(1));
+      } else {
+        // No conjunction found — split at midpoint
+        const first = words.slice(0, mid).join(" ").replace(/[,;]$/, "");
+        const second = words.slice(mid).join(" ");
+        final.push(first + ".");
+        final.push(second.charAt(0).toUpperCase() + second.slice(1));
+      }
+    } else {
+      final.push(sentence);
+    }
+  }
+
+  return final.join(" ");
+}
+
+// =============================================================================
+// MID-NARRATION CHECK-IN — Insert reassurance inside the narration
+// =============================================================================
+
+const MID_NARRATION_CHECKINS: Record<Language, string[]> = {
+  en: [
+    "Are you with me so far?",
+    "Does that make sense?",
+    "Want me to say that again?",
+    "All clear? Good.",
+    "Still with me? Great.",
+    "Take a breath. No rush.",
+    "Shall I slow down?",
+    "Just checking — was that clear?",
+    "Need me to repeat that?",
+    "Comfortable? Good. Let me go on.",
+  ],
+  es: [
+    "¿Me sigues hasta aquí?",
+    "¿Tiene sentido?",
+    "¿Quieres que lo repita?",
+    "¿Todo claro? Bien.",
+    "¿Sigues conmigo? Muy bien.",
+    "Respira. Sin prisa.",
+    "¿Quieres que vaya más despacio?",
+    "Solo verifico — ¿quedó claro?",
+    "¿Necesitas que lo repita?",
+    "¿Cómodo? Bien. Sigo entonces.",
+  ],
+  he: [
+    "את/ה איתי עד כאן?",
+    "זה ברור?",
+    "רוצה שאחזור על זה?",
+    "הכל ברור? מצוין.",
+  ],
+};
+
+/**
+ * Insert a mid-narration check-in after the first main idea in a stop.
+ * This gives the visitor a chance to ask for repetition before the guide
+ * moves on to additional details.
+ */
+export function insertMidNarrationCheckIn(
+  narrationText: string,
+  language: Language,
+  stopIndex: number,
+): string {
+  const pool = MID_NARRATION_CHECKINS[language] || MID_NARRATION_CHECKINS.en;
+  const checkIn = pool[stopIndex % pool.length];
+
+  // Find the end of the 2nd sentence (after the main idea)
+  const sentenceEnds = [...narrationText.matchAll(/[.!?]\s+/g)];
+  if (sentenceEnds.length >= 2) {
+    const insertPos = (sentenceEnds[1].index ?? 0) + sentenceEnds[1][0].length;
+    return (
+      narrationText.slice(0, insertPos) +
+      `${PAUSE_MARKER_SHORT} ${checkIn} ${PAUSE_MARKER_SHORT} ` +
+      narrationText.slice(insertPos)
+    );
+  }
+
+  // If only 1 sentence, append at end
+  return `${narrationText} ${checkIn}`;
+}

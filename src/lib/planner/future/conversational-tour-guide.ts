@@ -414,8 +414,8 @@ const ACKNOWLEDGMENTS: Record<QuestionCategory, string[]> = {
   ],
   interpretive: [
     "That's a really thoughtful question.",
-    "I love that you're asking that.",
-    "You know, I think about that every time I'm here.",
+    "That's worth exploring — good question.",
+    "That question comes up often, and for good reason.",
     "That's exactly the kind of question this piece invites.",
   ],
   comparative: [
@@ -701,10 +701,10 @@ function generatePersonalConnectionAnswer(
   tone: MuseumVoiceTone,
 ): string {
   const PERSONAL_TEMPLATES = [
-    `Every time I stand in front of ${context.title}, I notice something new. Today it's the way the light falls. It makes me think about how we only ever see one version of anything — and there's always more.`,
-    `What moves me about ${context.title} is the human need behind it. Someone made this because they had to. Not because anyone asked them to. That urgency — I think we all recognize it.`,
-    `I'll be honest — the first time I saw this, I didn't get it. But now, after spending so much time here, ${context.title} has become one of the pieces I come back to when I need to feel something real.`,
-    `What I love about ${context.title} is that it doesn't try to impress you. It just exists, quietly, waiting for you to meet it halfway. That patience — that's rare, in art and in life.`,
+    `Every time you stand in front of ${context.title}, you might notice something different. Today it could be the way the light falls. It speaks to how we only ever see one version of anything — and there's always more.`,
+    `What many visitors find compelling about ${context.title} is the human need behind it. Someone made this with urgency — not because anyone asked them to. That urgency is something most people recognize.`,
+    `${context.title} is a piece that often grows on people over time. It rewards repeated visits — details that weren't obvious at first become clearer with familiarity.`,
+    `What stands out about ${context.title} is that it doesn't try to impress you. It exists quietly, waiting for you to meet it halfway. That patience is rare, in art and in life.`,
   ];
   return pickRandom(PERSONAL_TEMPLATES);
 }

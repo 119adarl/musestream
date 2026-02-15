@@ -1568,12 +1568,12 @@ const VULNERABILITY_TEMPLATES: {
       {
         kind: "scholarly-debate",
         subject: "disputed attribution of the work",
-        spokenText: "There's real disagreement about who actually made this. Some scholars say one thing, others say another — and honestly, the evidence doesn't settle it.",
+        spokenText: "There's genuine scholarly disagreement about who made this. Different art historians have proposed different attributions — and the current evidence hasn't settled the question definitively.",
       },
       {
         kind: "personal-uncertainty",
         subject: "whether the credited artist truly painted it",
-        spokenText: "The label says one name, but I've seen convincing arguments for at least two others. I don't think anyone really knows for sure.",
+        spokenText: "The label credits one name, but published scholarship has proposed at least two other attributions. It's a question that remains open among specialists.",
       },
     ],
   },

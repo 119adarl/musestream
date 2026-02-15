@@ -308,8 +308,8 @@ const MODE_LABELS: Record<Language, Record<ReturnVisitMode, { label: string; des
       description: "A completely fresh tour — nothing you've seen before",
     },
     revisit_deeper: {
-      label: "Go deeper on my favorites",
-      description: "Return to the pieces you loved with richer stories",
+      label: "Go deeper on your highlights",
+      description: "Return to the pieces that stood out to you, with richer stories",
     },
     show_missed: {
       label: "Show me what I missed",

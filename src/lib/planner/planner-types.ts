@@ -902,8 +902,8 @@ export interface PlannedTour {
   /** Visitor profile for language adaptation (jargon, reassurance, etc.) */
   visitorProfile?: VisitorProfile;
 
-  /** Social mode — solo, date, kids, friends, scholarly, group, visually_impaired, analytical, decolonial, speed, relaxed, etc. */
-  socialMode?: "solo" | "kids" | "date" | "friends" | "scholarly" | "field_trip" | "creator" | "group" | "visually_impaired" | "analytical" | "decolonial" | "speed" | "relaxed";
+  /** Social mode — solo, date, kids, friends, scholarly, group, visually_impaired, analytical, decolonial, speed, relaxed, intellectual, etc. */
+  socialMode?: "solo" | "kids" | "date" | "friends" | "scholarly" | "field_trip" | "creator" | "group" | "visually_impaired" | "analytical" | "decolonial" | "speed" | "relaxed" | "intellectual";
 
   // ── Narrative engine fields ──────────────────────────────────────────
   /** The central question that threads through every stop */

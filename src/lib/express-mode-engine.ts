@@ -561,7 +561,9 @@ function buildRouteSummary(
       return `${names.length} must-see${names.length > 1 ? "s" : ""} in about ${min} minutes: ${nameList}. ${route}.`;
     },
     es: (names, min, bf) => {
-      const nameList = names.join(", ");
+      const nameList = names.length <= 2
+        ? names.join(" y ")
+        : `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
       const route = bf ? "Puedes verlos todos sin retroceder" : "Esta es la ruta más rápida";
       return `${names.length} imprescindible${names.length > 1 ? "s" : ""} en ~${min} minutos: ${nameList}. ${route}.`;
     },

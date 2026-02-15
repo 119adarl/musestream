@@ -597,14 +597,14 @@ const ENGAGEMENT_TEMPLATES: Record<AudienceSegment, Record<string, string[]>> = 
       "Real talk — this painting broke every rule of its time. Sound familiar?",
     ],
     social_insight: [
-      "If this artist had a finsta, this would be the post they'd never delete.",
-      "This is basically the 1800s version of going viral. The art world couldn't stop talking.",
-      "If you could caption this for social media, what would you write?",
+      "The reception of this work was immediate — contemporaries couldn't stop discussing it.",
+      "This became one of the most talked-about works of its era. The debate shaped what came next.",
+      "If you could describe this to someone who hasn't seen it, what would you say first?",
     ],
     debate_starter: [
-      "Some scholars say this is genius. Others say it's overrated. What's your read?",
-      "Here's the thing — this artist stole ideas from other cultures. Is that art or appropriation?",
-      "Was this artist ahead of their time, or just lucky to be in the right place? Debate.",
+      "Critical opinion on this has been divided. Some scholars see it as groundbreaking; others find it derivative. What stands out to you?",
+      "This artist drew from multiple cultural traditions — a practice that scholars continue to debate in terms of influence versus appropriation. What do you notice?",
+      "Was this artist ahead of their time, or a product of fortunate circumstances? The evidence supports different readings.",
     ],
   },
   adults_casual: {
