@@ -364,10 +364,10 @@ const REFLECTION_TEMPLATES: Record<Language, string[]> = {
 
 const PRESENT_DAY_TEMPLATES: Record<Language, string[]> = {
   en: [
-    "This matters today because the questions these artists wrestled with — identity, meaning, belonging — are exactly the questions scrolling through your feed tonight. The canvas changed. The struggle didn't.",
-    "This matters today because we live in a world that moves so fast, we rarely stop to ask why. These artists stopped. They looked. They made something that lasts. In an age of infinite content, that kind of attention is revolutionary.",
-    "This matters today because the tension between tradition and innovation, between power and resistance — it's not history. It's the morning news. It's your workplace. It's your family dinner table.",
-    "This matters today because beauty, truth, conflict — they didn't stay behind in these galleries. You carry them with you into a world that desperately needs people who've learned to look slowly and think deeply.",
+    "This matters today because the questions these artists wrestled with — who am I, where do I belong, what do I owe to others — haven't been answered yet. Every generation thinks they're new questions. They're not.",
+    "This matters today because the attention required to make these works — years of looking, failing, starting over — is exactly the kind of attention our world is designed to prevent. These objects are evidence that slow, sustained focus produces things that last.",
+    "This matters today because the tension between tradition and rebellion, between power and resistance — that's not something that ended when these works were finished. It's still playing out in your city, your institutions, your own decisions.",
+    "This matters today because the conflicts we saw — who owns culture, who gets to tell the story, what counts as truth — those are the arguments shaping policy, education, and public life right now. These aren't historical questions. They're live ones.",
   ],
   es: [
     "Esto importa hoy porque las preguntas con las que estos artistas lucharon — identidad, significado, pertenencia — son exactamente las que aparecen en tu feed esta noche. El lienzo cambió. La lucha no.",
@@ -388,10 +388,10 @@ const PRESENT_DAY_TEMPLATES: Record<Language, string[]> = {
 
 const THANK_YOU_TEMPLATES: Record<Language, string[]> = {
   en: [
-    "Thank you for walking with me through these halls today. I mean that. You gave your time and attention to something that most people rush past, and that matters. It was a genuine honor to share this with you.",
-    "Thank you for walking with me today. Not just for your time — for your curiosity. For stopping when something moved you. For asking questions I didn't expect. That's what makes guiding worth doing.",
-    "Thank you for walking with me through {museum} today. You could have wandered alone, read the labels, moved on. Instead, you chose to really see. And that choice — that's what made this tour something worth remembering.",
-    "Thank you for walking with me. For trusting me with your time in this place. I hope something we saw today stays with you — not as a fact, but as a feeling. That's all I could ask for as a guide.",
+    "Thank you for walking with me through these halls today. I hope I added something to what you would have found on your own — a detail, a question, a connection you might not have made. That's all a guide can really do.",
+    "Thank you for walking with me today. For your patience with the stops that didn't land, and your attention at the ones that did. Every tour teaches me something new — this one included.",
+    "Thank you for walking with me through {museum} today. There's always more here than one tour can cover, and what we saw was one story out of hundreds these walls could tell. I hope it was a good one.",
+    "Thank you for walking with me. If even one piece we saw today changes how you look at something tomorrow — a building, a face, a color — then this was worth both our time.",
   ],
   es: [
     "Gracias por caminar conmigo por estos pasillos hoy. Lo digo en serio. Diste tu tiempo y atención a algo que la mayoría pasa corriendo, y eso importa. Fue un verdadero honor compartir esto contigo.",
@@ -432,6 +432,14 @@ export const FORBIDDEN_CLOSING_PATTERNS: RegExp[] = [
   /hope to see you again/i,
   /please rate (?:our|this|the|your)/i,
   /don['']?t forget to/i,
+  // Presentism — anachronistic projection of modern concepts onto historical works.
+  // The present-day connection should find genuine resonance, not force-fit modern buzzwords.
+  /\bjust like (?:us|we do) today\b/i,
+  /\bahead of (?:his|her|their) time\b/i,  // every era is its own time
+  /\bif (?:he|she|they) were alive today\b/i,
+  /\bwould have loved (?:social media|the internet|instagram|tiktok)\b/i,
+  /\bthe original influencer\b/i,
+  /\ban? early (?:feminist|activist|environmentalist)\b/i,  // requires careful contextual evidence
 ];
 
 // =============================================================================
@@ -589,18 +597,27 @@ export function validateStructuredClosing(
   }
 
   // ── Rule 2: present-day connection must contain contemporary tie ──
+  // Markers are split into STRONG (explicitly about the visitor's world) and
+  // WEAK (temporal words that could appear in art-historical description).
+  // Require at least one STRONG marker, or two WEAK markers as evidence.
   const pdLower = closing.presentDayConnection.toLowerCase();
-  const HAS_CONTEMPORARY_MARKERS = [
-    "today", "matters today", "right now", "this matters",
-    "our time", "your life", "your world", "modern", "contemporary",
-    "current", "still", "every day", "tonight", "morning news",
-    "feed", "workplace", "21st century", "digital", "social media",
-    "hoy", "importa hoy", "ahora mismo",
-    "היום", "חשוב היום", "עכשיו",
+  const STRONG_MARKERS = [
+    "matters today", "this matters", "right now", "your life",
+    "your world", "your city", "your decisions", "our world",
+    "policy", "education", "public life",
+    "importa hoy", "tu vida",
+    "חשוב היום", "החיים שלך",
   ];
-  const hasContemporary = HAS_CONTEMPORARY_MARKERS.some((m) => pdLower.includes(m));
-  if (!hasContemporary) {
-    errors.push("Present-day connection lacks a contemporary tie (no markers like 'today', 'right now', 'this matters').");
+  const WEAK_MARKERS = [
+    "today", "tonight", "our time", "modern", "contemporary",
+    "current", "still", "every day",
+    "hoy", "ahora mismo",
+    "היום", "עכשיו",
+  ];
+  const hasStrong = STRONG_MARKERS.some((m) => pdLower.includes(m));
+  const weakCount = WEAK_MARKERS.filter((m) => pdLower.includes(m)).length;
+  if (!hasStrong && weakCount < 2) {
+    errors.push("Present-day connection lacks a strong contemporary tie (no markers like 'matters today', 'your life', 'your world', or at least two temporal markers).");
   }
 
   // ── Rule 3: thank-you must use first-person guide voice ──

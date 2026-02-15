@@ -190,28 +190,65 @@ export const MUSEUM_ETIQUETTE: Record<Language, {
  */
 export const JARGON_REPLACEMENTS: Record<Language, Record<string, string>> = {
   en: {
+    // Technique terms
     "chiaroscuro": "dramatic light and shadow",
     "sfumato": "soft, smoky shading",
     "impasto": "thick, textured paint",
     "tenebrism": "very dark backgrounds with bright subjects",
-    "provenance": "the history of who owned it",
+    "en plein air": "painted outdoors",
+    "gouache": "opaque watercolor",
+    "contrapposto": "a relaxed standing pose",
+    "foreshortening": "making things look like they're coming toward you",
+    // Material terms
     "medium": "what it's made of",
+    "tempera": "paint made with egg yolk",
+    "fresco": "painting directly on wet plaster",
+    "patina": "the aged surface color",
+    "gilt": "covered in gold",
+    "gilded": "covered in gold leaf",
+    // Composition / form terms
     "composition": "how everything is arranged",
     "perspective": "how the artist creates depth",
-    "fresco": "painting directly on wet plaster",
-    "tempera": "paint made with egg yolk",
-    "gouache": "opaque watercolor",
     "triptych": "a painting in three panels",
     "diptych": "a painting in two panels",
-    "en plein air": "painted outdoors",
+    "polyptych": "a painting in multiple panels",
+    "bas-relief": "sculpture that sticks out a little from a flat surface",
+    "high relief": "sculpture that sticks out a lot from a flat surface",
+    // Subject / content terms
     "vanitas": "a reminder that life is short",
     "allegory": "a story with hidden meaning",
     "iconography": "symbolic images",
-    "patina": "the aged surface color",
-    "gilt": "covered in gold",
-    "bas-relief": "sculpture that sticks out a little from a flat surface",
-    "contrapposto": "a relaxed standing pose",
-    "foreshortening": "making things look like they're coming toward you",
+    "genre painting": "a scene from everyday life",
+    "the Passion": "the story of the final days of Jesus",
+    "devotional": "made for private prayer",
+    "secular": "non-religious",
+    // Museum / provenance terms
+    "provenance": "the history of who owned it",
+    "attribution": "who experts think made it",
+    "school of": "made by students or followers of",
+    "after": "a copy or imitation of",
+    "circa": "around the year",
+    // Architecture terms visitors encounter
+    "altarpiece": "a large decorated panel behind a church altar",
+    "predella": "a row of small paintings below the main scene",
+    "nave": "the central hall of a church",
+    "apse": "the curved area at the end of a church",
+    "gallery": "a room or section of the museum",
+    "barrel-vaulted": "with a curved ceiling like a tunnel",
+    "barrel vault": "a curved ceiling like a tunnel",
+    "rotunda": "the big round room",
+    "atrium": "the large open entrance area",
+    "colonnade": "a row of columns",
+    "vestibule": "the small entrance room",
+    "loggia": "a covered outdoor walkway",
+    "pediment": "the triangular section above the entrance",
+    "portico": "the covered porch with columns at the entrance",
+    // Period terms
+    "antiquity": "the ancient world, before about 500 AD",
+    "the Renaissance": "a period of artistic rebirth in Europe, roughly 1400-1600",
+    "Baroque": "a dramatic, ornate style popular in the 1600s",
+    "Impressionism": "a style focused on light and color, popular in the late 1800s",
+    "Modernism": "art that broke traditional rules, starting around 1900",
   },
   es: {
     "claroscuro": "luz y sombra dramáticas",
@@ -244,28 +281,34 @@ export const JARGON_REPLACEMENTS: Record<Language, Record<string, string>> = {
  */
 export const ENCOURAGEMENT_MESSAGES: Record<Language, string[]> = {
   en: [
+    // Behavior-validating (references what the visitor has done)
+    "You've been really looking — not just glancing. That's what good museum visits look like.",
+    "The fact that you stopped to listen this long means you're getting more out of this than most visitors.",
+    "You know what? Most people rush through. You're actually taking it in.",
+    "If you noticed anything about the last piece — a color, a shape, a feeling — you're doing this right.",
+    // Philosophy-lite (still grounded)
     "Trust your instincts — if you like it, that's enough.",
-    "Experts disagree about this stuff all the time.",
-    "There's no 'correct' feeling to have here.",
-    "If something catches your eye, stay with it. That's how this works.",
-    "Nobody gets all of it on the first visit. Nobody.",
-    "The best reaction is an honest one.",
+    "Experts disagree about this stuff all the time. Your opinion counts too.",
+    "There's no 'correct' feeling to have here. Whatever you felt is valid.",
+    "Nobody gets all of it on the first visit. Nobody. Not even the guides.",
   ],
   es: [
+    "Has estado mirando de verdad — no solo echando un vistazo. Así se hace una buena visita.",
+    "El hecho de que te detuviste a escuchar todo esto significa que estás aprovechando más que la mayoría.",
+    "¿Sabes qué? La mayoría de la gente pasa de largo. Tú lo estás absorbiendo.",
     "Confía en tus instintos — si te gusta, es suficiente.",
     "Los expertos no se ponen de acuerdo sobre esto todo el tiempo.",
     "No hay un sentimiento 'correcto' aquí.",
-    "Si algo te llama la atención, quédate con eso. Así funciona.",
-    "Nadie lo capta todo en la primera visita. Nadie.",
-    "La mejor reacción es una honesta.",
+    "Nadie lo capta todo en la primera visita. Nadie. Ni los guías.",
   ],
   he: [
+    "את/ה באמת מסתכל/ת — לא רק מציץ/ה. ככה נראה ביקור טוב במוזיאון.",
+    "העובדה שנעצרת להקשיב עד כאן אומרת שאת/ה מפיק/ה מזה יותר מרוב המבקרים.",
+    "אתה יודע מה? רוב האנשים ממהרים. את/ה באמת סופג/ת את זה.",
     "סמכו על האינסטינקטים שלכם — אם זה מוצא חן בעיניכם, זה מספיק.",
-    "מומחים חולקים על הדברים האלה כל הזמן.",
-    "אין פה הרגשה 'נכונה'.",
-    "אם משהו תופס את העין, תישארו איתו. ככה זה עובד.",
-    "אף אחד לא קולט הכל בביקור הראשון. אף אחד.",
-    "התגובה הכי טובה היא כנה.",
+    "מומחים חולקים על הדברים האלה כל הזמן. גם הדעה שלכם חשובה.",
+    "אין פה הרגשה 'נכונה'. מה שהרגשתם זה בסדר.",
+    "אף אחד לא קולט הכל בביקור הראשון. אף אחד. אפילו לא המדריכים.",
   ],
 };
 
@@ -274,21 +317,39 @@ export const ENCOURAGEMENT_MESSAGES: Record<Language, string[]> = {
  */
 export const SIMPLE_EXPLANATIONS: Record<Language, Record<string, string>> = {
   en: {
+    // Identity / confidence questions
     "why is this famous": "Great question! Fame in art often comes from being first to do something, having a cool story, or just... being in the right museum. Sometimes a painting is famous because it changed how people thought about art.",
     "what am I supposed to feel": "Whatever you feel is exactly right. Art isn't a test. Some people cry at paintings, others shrug. Both are valid. I'll share some context, but your reaction is yours.",
     "I don't get it": "That's totally okay! Not everything clicks for everyone. The art world loves making things seem complicated. Let me explain what's actually going on here...",
     "is this actually good": "Honestly? 'Good' is subjective. What you can ask is: Does it make you feel something? Does it make you think? Does it show skill? If yes to any of those, it's doing its job.",
     "why is it worth so much": "Art prices are wild, right? Value comes from rarity, historical importance, who made it, who owned it, and sometimes just rich people competing. The price tag doesn't determine if YOU should like it.",
+    // Practical museum questions
+    "what's a gallery": "A gallery is just a room in the museum. Some museums number them, some name them. Think of it like chapters in a book — each room usually has a theme.",
+    "why is everything behind glass": "Glass protects fragile things from moisture, dust, and accidental touches. The oils on our skin can damage old surfaces over time. Some things are so old or delicate that even room air could harm them.",
+    "why is it so dark in here": "Low lighting protects the art. Colors in old paintings can fade under bright light, so museums keep it dim. Your eyes will adjust in a minute.",
+    "what's an installation": "An installation is art that fills a whole room — it's not just something on a wall. You walk into it or around it. Think of it as art you experience with your whole body, not just your eyes.",
+    "what does contemporary mean": "Contemporary art is art made by living artists or artists from roughly the last 50 years. It's the newest stuff, and it can look very different from older art.",
+    "why are there no labels": "Some artists want you to look first and read later. Other times, the label is on the side or below. If you can't find one, I'll tell you what you need to know.",
+    "what's a permanent collection": "The permanent collection is the art the museum owns and always has on display. Temporary exhibitions come and go, but the permanent collection is the museum's core.",
+    "can I take photos": "Most museums allow photos without flash. Flash can damage old art over time. If there's a no-photos sign, it usually means the artist or lender requested it.",
+    "what does that wall text mean": "Those panels next to the art are called wall text or labels. They usually tell you the title, the artist, the date, and what it's made of. Sometimes there's a short story too.",
+    "what's a curator": "A curator is the person who decides which art goes on display and how it's arranged. Think of them as the museum's storyteller — they decide which story the rooms tell.",
   },
   es: {
     "por qué es famoso": "¡Buena pregunta! La fama en el arte a menudo viene de ser el primero en hacer algo, tener una historia interesante, o simplemente... estar en el museo correcto.",
     "qué debería sentir": "Lo que sea que sientas está exactamente bien. El arte no es un examen. Tu reacción es tuya.",
     "no lo entiendo": "¡Está totalmente bien! No todo conecta con todos. Déjame explicar qué está pasando aquí...",
+    "qué es una galería": "Una galería es simplemente una sala del museo. Piénsala como un capítulo de un libro — cada sala suele tener un tema.",
+    "por qué está todo detrás de vidrio": "El vidrio protege las cosas frágiles de la humedad, el polvo y los toques accidentales. Los aceites de nuestra piel pueden dañar superficies antiguas.",
+    "qué es una instalación": "Una instalación es arte que llena toda una sala — no es solo algo en la pared. Caminas dentro o alrededor. Es arte que experimentas con todo el cuerpo.",
   },
   he: {
     "למה זה מפורסם": "שאלה מצוינת! תהילה באמנות לעתים קרובות מגיעה מלהיות הראשון לעשות משהו, לסיפור מעניין, או פשוט... להיות במוזיאון הנכון.",
     "מה אני אמור להרגיש": "מה שאתה מרגיש זה בדיוק נכון. אמנות היא לא מבחן. התגובה שלך היא שלך.",
     "אני לא מבין": "זה בסדר גמור! לא הכל מתחבר לכולם. תן לי להסביר מה באמת קורה כאן...",
+    "מה זה גלריה": "גלריה היא פשוט חדר במוזיאון. כמו פרק בספר — בכל חדר בדרך כלל יש נושא.",
+    "למה הכל מאחורי זכוכית": "זכוכית מגינה על דברים שבירים מפני לחות, אבק ונגיעות. שמנים מהעור שלנו יכולים לפגוע במשטחים ישנים.",
+    "מה זה התקנה": "התקנה היא אמנות שממלאה חדר שלם — לא רק משהו על הקיר. הולכים בתוכה או מסביבה. זו אמנות שחווים עם כל הגוף.",
   },
 };
 
@@ -311,14 +372,23 @@ export function getEncouragementMessage(language: Language): string {
 /**
  * Replace jargon in text with simple explanations
  */
+/**
+ * Replace jargon in text with simple plain-language equivalents.
+ *
+ * DESIGN: For first-timers, jargon words are REPLACED entirely — not
+ * annotated with parenthetical definitions.  "sfumato" becomes "soft,
+ * smoky shading" — not "sfumato (soft, smoky shading)."
+ *
+ * The goal is invisibility: the visitor shouldn't notice that a
+ * technical term was simplified. They should just understand.
+ */
 export function replaceJargon(text: string, language: Language): string {
   const replacements = JARGON_REPLACEMENTS[language];
   let result = text;
   
   for (const [jargon, simple] of Object.entries(replacements)) {
-    // Replace with explanation in parentheses
     const regex = new RegExp(`\\b${jargon}\\b`, "gi");
-    result = result.replace(regex, `${jargon} (${simple})`);
+    result = result.replace(regex, simple);
   }
   
   return result;
@@ -353,11 +423,15 @@ export function getSimpleExplanation(question: string, language: Language): stri
 }
 
 /**
- * Generate opening for first-timer tour
+ * Generate opening for first-timer tour.
+ *
+ * @deprecated Use `buildWelcomeScript()` from `first-timer-experience.ts`
+ * for the full structured welcome. This function is kept for backward
+ * compatibility and returns a simpler single-paragraph version.
  */
 export function generateFirstTimerOpening(museumName: string, language: Language): string {
   const openings: Record<Language, string> = {
-    en: `Hey there! Welcome to ${museumName}. I'm your guide, and I'm genuinely excited to share this place with you. Quick heads up: you don't need to be an art expert to enjoy this. I'll explain things in plain English, and if something doesn't resonate with you — that's totally fine. Let's just have fun exploring together. Ready?`,
+    en: `Hey there! Welcome to ${museumName}. I'm your guide, and I'm genuinely excited to share this place with you. Quick heads up: you don't need to be an art expert to enjoy this. I'll explain things in plain language, and if something doesn't click — that's totally fine. Let's just have fun exploring together. Ready?`,
     
     es: `¡Hola! Bienvenido a ${museumName}. Soy tu guía, y estoy genuinamente emocionado de compartir este lugar contigo. Aviso rápido: no necesitas ser un experto en arte para disfrutar esto. Explicaré las cosas de manera simple, y si algo no te resuena — está totalmente bien. Simplemente divirtámonos explorando juntos. ¿Listo?`,
     
@@ -370,41 +444,77 @@ export function generateFirstTimerOpening(museumName: string, language: Language
 /**
  * Add encouraging transition for first-timers
  */
+/**
+ * First-timer transitions with PROGRESS SIGNPOSTING.
+ *
+ * DESIGN: First-timers need to know where they are in the tour at all times.
+ * Every transition includes: (1) progress indicator, (2) gentle motivation,
+ * (3) optional encouragement every 3rd stop.
+ *
+ * Progress phrasing varies by position:
+ *   - Early (stop 1-2): "We're just getting started"
+ *   - Middle: "That's stop N of M — about halfway"
+ *   - Late (2 left): "Almost there — just two more"
+ *   - Final: "This is our last stop"
+ */
 export function getFirstTimerTransition(stopNumber: number, totalStops: number, language: Language): string {
-  // Add encouragement every few stops
   const shouldEncourage = stopNumber > 1 && stopNumber % 3 === 0;
-  
+  const remaining = totalStops - stopNumber;
+
+  // Build progress phrase
+  let progress: string;
+  if (language === "es") {
+    if (stopNumber <= 1) progress = "Acabamos de empezar.";
+    else if (remaining <= 0) progress = "Esta es nuestra última parada.";
+    else if (remaining === 1) progress = `Esa fue la parada ${stopNumber} de ${totalStops}. Solo queda una más.`;
+    else if (remaining <= 2) progress = `Parada ${stopNumber} de ${totalStops}. Ya casi terminamos.`;
+    else if (stopNumber >= Math.floor(totalStops / 2)) progress = `Esa fue la parada ${stopNumber} de ${totalStops} — más o menos a la mitad.`;
+    else progress = `Parada ${stopNumber} de ${totalStops}.`;
+  } else if (language === "he") {
+    if (stopNumber <= 1) progress = "רק התחלנו.";
+    else if (remaining <= 0) progress = "זו התחנה האחרונה שלנו.";
+    else if (remaining === 1) progress = `זו הייתה תחנה ${stopNumber} מתוך ${totalStops}. נשאר רק עוד אחד.`;
+    else if (remaining <= 2) progress = `תחנה ${stopNumber} מתוך ${totalStops}. כמעט סיימנו.`;
+    else if (stopNumber >= Math.floor(totalStops / 2)) progress = `זו הייתה תחנה ${stopNumber} מתוך ${totalStops} — בערך באמצע.`;
+    else progress = `תחנה ${stopNumber} מתוך ${totalStops}.`;
+  } else {
+    if (stopNumber <= 1) progress = "We're just getting started.";
+    else if (remaining <= 0) progress = "This is our last stop.";
+    else if (remaining === 1) progress = `That was stop ${stopNumber} of ${totalStops}. Just one more to go.`;
+    else if (remaining <= 2) progress = `Stop ${stopNumber} of ${totalStops}. Almost there.`;
+    else if (stopNumber >= Math.floor(totalStops / 2)) progress = `That was stop ${stopNumber} of ${totalStops} — roughly halfway.`;
+    else progress = `Stop ${stopNumber} of ${totalStops}.`;
+  }
+
+  // Build transition phrase
   const transitions: Record<Language, string[]> = {
     en: [
-      "Alright, let's see what's next...",
-      "Ready for another one? No rush.",
-      "Take a breath if you need it. There's no race here.",
-      "Whenever you're ready, there's more to see.",
-      "You're doing great! Let's keep going.",
+      "Let's see what's next.",
+      "Ready for the next one? No rush.",
+      "Take a breath if you need it.",
+      "Whenever you're ready.",
     ],
     es: [
-      "Bien, veamos qué sigue...",
-      "¿Listo para otro? Sin prisa.",
-      "Toma un respiro si lo necesitas. No hay carrera aquí.",
-      "Cuando estés listo, hay más por ver.",
-      "¡Lo estás haciendo genial! Sigamos.",
+      "Veamos qué sigue.",
+      "¿Listo para el siguiente? Sin prisa.",
+      "Toma un respiro si necesitas.",
+      "Cuando estés listo.",
     ],
     he: [
-      "בסדר, בואו נראה מה הבא...",
-      "מוכנים לעוד אחד? בלי לחץ.",
-      "קחו נשימה אם צריך. אין פה מירוץ.",
-      "כשתהיו מוכנים, יש עוד מה לראות.",
-      "אתם עושים מעולה! בואו נמשיך.",
+      "בואו נראה מה הבא.",
+      "מוכנים להבא? בלי לחץ.",
+      "קחו נשימה אם צריך.",
+      "כשתהיו מוכנים.",
     ],
   };
-  
+
   const transitionList = transitions[language];
-  let transition = transitionList[stopNumber % transitionList.length];
-  
+  let transition = `${progress} ${transitionList[stopNumber % transitionList.length]}`;
+
   if (shouldEncourage) {
-    transition = `${getEncouragementMessage(language)} ${transition}`;
+    transition = `${progress} ${getEncouragementMessage(language)} ${transitionList[stopNumber % transitionList.length]}`;
   }
-  
+
   return transition;
 }
 

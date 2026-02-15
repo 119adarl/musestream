@@ -22,6 +22,36 @@ import {
   adjustPOVForCouple,
 } from "./social-context";
 import {
+  selectDatePrompt,
+  selectWhisperedAside,
+  trimFactsForDateMode,
+} from "./date-mode";
+import {
+  adjustPOVForGroup,
+  softenForGroup,
+  selectGroupPoll,
+  selectPhotoStop,
+} from "./group-mode";
+import {
+  translateVisualToSensory,
+  enrichColorsWithAssociations,
+  selectPacingPause,
+} from "./visually-impaired-mode";
+import {
+  stripFluff as stripAnalyticalFluff,
+} from "./analytical-mode";
+import {
+  stripColonialTerms,
+} from "./decolonial-mode";
+import {
+  compressForSpeed,
+  SPEED_WORD_LIMITS,
+} from "./speed-mode";
+import {
+  simplifyVocabulary,
+  splitLongSentences,
+} from "./relaxed-mode";
+import {
   createMicroLearningChunk,
   formatMicroLearningChunk,
   isComplexStop,
@@ -1881,8 +1911,8 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     }
   }
 
-  if (socialContext.adjustments.includeDebates && socialMode === "friends") {
-    // Friends: debate prompts on ~40% of stops (was 20%)
+  if (socialContext.adjustments.includeDebates && (socialMode === "friends" || socialMode === "group")) {
+    // Friends/Group: debate prompts on ~40% of stops
     const debateQuestions = generateDebateQuestions(cleanTitle, cleanDesc, language);
     if (debateQuestions.length > 0 && Math.random() < 0.4) {
       const question = debateQuestions[Math.floor(Math.random() * debateQuestions.length)];
@@ -1891,23 +1921,105 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   }
 
   if (socialMode === "date") {
-    // Apply couple POV: "you" → "you two" naturally
+    // ── DATE MODE: Full couple experience ────────────────────────────────
+    // 1. POV: "you" → "you two" naturally
     arrivalSpoken = adjustPOVForCouple(arrivalSpoken, language);
     lookAtSpoken = adjustPOVForCouple(lookAtSpoken, language);
     contextSpoken = adjustPOVForCouple(contextSpoken, language);
 
-    // Inject a conversation starter every 2-3 stops (not during walking or first stop)
-    const shouldInjectStarter =
-      !isFirstStop &&
-      (stopIndex % 3 === 1 || (stopIndex % 3 === 2 && Math.random() < 0.4));
+    // 2. Trim fact density — couples don't need a lecture
+    contextSpoken = trimFactsForDateMode(contextSpoken, language);
 
-    if (shouldInjectStarter) {
-      const starters = generateDateConversationStarters(cleanTitle, cleanDesc, language);
-      if (starters.length > 0) {
-        const starter = starters[Math.floor(Math.random() * starters.length)];
-        contextSpoken = `${contextSpoken} ${starter}`;
+    // 3. Progressive date prompt — escalates from light → medium → deep
+    const datePrompt = selectDatePrompt(stopIndex, totalStops, language);
+    if (datePrompt) {
+      contextSpoken = `${contextSpoken} ${datePrompt}`;
+    }
+
+    // 4. Whispered aside on ~30% of stops — the guide shares something personal
+    if (!isFirstStop && Math.random() < 0.3) {
+      const aside = selectWhisperedAside(language);
+      arrivalSpoken = `${aside} ${arrivalSpoken}`;
+    }
+  }
+
+  if (socialMode === "group") {
+    // ── GROUP MODE: Multi-person experience ──────────────────────────────
+    // 1. POV: singular → natural group plural
+    arrivalSpoken = adjustPOVForGroup(arrivalSpoken, language);
+    lookAtSpoken = adjustPOVForGroup(lookAtSpoken, language);
+    contextSpoken = adjustPOVForGroup(contextSpoken, language);
+
+    // 2. Soften academic register for mixed expertise
+    contextSpoken = softenForGroup(contextSpoken, language);
+
+    // 3. Group poll on ~40% of non-first stops
+    if (!isFirstStop && Math.random() < 0.4) {
+      const poll = selectGroupPoll(language);
+      contextSpoken = `${contextSpoken} ${poll}`;
+    }
+
+    // 4. Photo stop on ~20% of stops
+    if (!isFirstStop && Math.random() < 0.2) {
+      const photo = selectPhotoStop(language);
+      contextSpoken = `${contextSpoken} ${photo}`;
+    }
+  }
+
+  if (socialMode === "visually_impaired") {
+    // ── VISUALLY IMPAIRED MODE: Sensory-first experience ───────────────
+    // All visual language → sensory-inclusive language
+    arrivalSpoken = translateVisualToSensory(arrivalSpoken, language);
+    contextSpoken = translateVisualToSensory(contextSpoken, language);
+    // Enrich colors for EN
+    if (language === "en") {
+      contextSpoken = enrichColorsWithAssociations(contextSpoken, language);
+    }
+    // Pacing pause on longer descriptions
+    if (contextSpoken.length > 250) {
+      const pause = selectPacingPause(language);
+      const mid = Math.floor(contextSpoken.length / 2);
+      const sentEnd = contextSpoken.indexOf(". ", mid);
+      if (sentEnd > 0 && sentEnd < contextSpoken.length - 40) {
+        contextSpoken =
+          contextSpoken.slice(0, sentEnd + 1) +
+          ` ${pause} ` +
+          contextSpoken.slice(sentEnd + 1);
       }
     }
+  }
+
+  if (socialMode === "analytical") {
+    // ── ANALYTICAL MODE: Evidence-first, no emotional fluff ─────────────
+    // Strip fluff from both arrival and context
+    const { text: cleanedArrival } = stripAnalyticalFluff(arrivalSpoken, language);
+    arrivalSpoken = cleanedArrival;
+    const { text: cleanedContext } = stripAnalyticalFluff(contextSpoken, language);
+    contextSpoken = cleanedContext;
+  }
+
+  if (socialMode === "decolonial") {
+    // ── DECOLONIAL MODE: Strip colonial framing, hierarchy language ──────
+    const { text: cleanedArrival } = stripColonialTerms(arrivalSpoken, language);
+    arrivalSpoken = cleanedArrival;
+    const { text: cleanedContext } = stripColonialTerms(contextSpoken, language);
+    contextSpoken = cleanedContext;
+  }
+
+  if (socialMode === "speed") {
+    // ── SPEED MODE: Compress everything, strip preambles, hard word cap ──
+    const { text: compArrival } = compressForSpeed(arrivalSpoken, language, SPEED_WORD_LIMITS.opening.max);
+    arrivalSpoken = compArrival;
+    const { text: compContext } = compressForSpeed(contextSpoken, language, SPEED_WORD_LIMITS.middle.max);
+    contextSpoken = compContext;
+  }
+
+  if (socialMode === "relaxed") {
+    // ── RELAXED MODE: Simplify vocabulary and split sentences ──────────
+    const { text: simpArrival } = simplifyVocabulary(arrivalSpoken, language);
+    arrivalSpoken = splitLongSentences(simpArrival, 12);
+    const { text: simpContext } = simplifyVocabulary(contextSpoken, language);
+    contextSpoken = splitLongSentences(simpContext, 12);
   }
 
   if (socialMode === "scholarly") {

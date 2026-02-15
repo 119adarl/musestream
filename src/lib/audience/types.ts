@@ -315,36 +315,36 @@ export const AUDIENCE_PROFILES: Record<AudienceType, AudienceProfile> = {
   accessible: {
     type: "accessible",
     displayName: {
-      en: "Accessibility Focus",
-      es: "Enfoque de Accesibilidad",
-      he: "דגש על נגישות",
+      en: "Sensory-First Tour",
+      es: "Tour Sensorial",
+      he: "סיור חושי",
     },
     description: {
-      en: "Detailed descriptions, clear navigation",
-      es: "Descripciones detalladas, navegación clara",
-      he: "תיאורים מפורטים, ניווט ברור",
+      en: "Rich descriptions of shape, texture, material, and scale. Clear step-by-step navigation. No vision required.",
+      es: "Descripciones ricas de forma, textura, material y escala. Navegación paso a paso. No se requiere visión.",
+      he: "תיאורים עשירים של צורה, מרקם, חומר וגודל. ניווט צעד אחר צעד. לא נדרשת ראייה.",
     },
     icon: "Accessibility",
     content: {
       complexity: 3,
       includeReferences: false,
       includeTechnicalDetails: false,
-      includeQuestions: true,
+      includeQuestions: true,     // "Can you picture that?" check-ins
       includeFunFacts: true,
-      includeInteractive: false,
-      segmentLength: "medium",
+      includeInteractive: false,  // no visual interactive elements
+      segmentLength: "short",     // shorter segments for mental image construction
     },
     tone: {
       formality: 2,
       energy: 2,
       playful: false,
-      storytelling: true,
-      academic: false,
+      storytelling: true,         // story-first, not fact-first
+      academic: false,            // never academic
     },
     pacing: {
-      rate: "slow",
-      pauseFrequency: "frequent",
-      stopTimeMultiplier: 1.5,
+      rate: "slow",               // slower than standard — visitor builds mental images
+      pauseFrequency: "frequent", // frequent pauses between description phases
+      stopTimeMultiplier: 1.8,    // 80% more time per stop for rich descriptions
     },
   },
 };

@@ -74,8 +74,95 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { PlannedTour, PlannedStop, GuideThinking, MeaningLayers, TourMode, TourModeConfig, EngagementPrompt } from "./tour-planner";
-import { resolveModeConfig } from "./tour-planner";
+import type { PlannedTour, PlannedStop, GuideThinking, MeaningLayers, TourMode, TourModeConfig, EngagementPrompt, VisitorProfile } from "./tour-planner";
+import { resolveModeConfig, FIRST_TIMER_VISITOR_PROFILE, DEFAULT_VISITOR_PROFILE } from "./tour-planner";
+import { replaceJargon } from "./first-timer";
+import {
+  selectDateTransition,
+  selectDatePrompt,
+  selectDateSilence,
+  selectWhisperedAside,
+  trimFactsForDateMode,
+  softenAuthoritativeTone,
+  buildDateClosing,
+  buildDateWelcome,
+  getDateComfortScore,
+  generateSkipSuggestion,
+  resetDateTourState,
+} from "./date-mode";
+import {
+  adjustPOVForGroup,
+  softenForGroup,
+  selectGroupPoll,
+  selectGroupTransition,
+  selectPhotoStop,
+  selectExpertiseBridge,
+  selectBoredomAcknowledgment,
+  selectRegroupCue,
+  selectGroupSilence,
+  selectEnergyReset,
+  selectOptionalDepth,
+  selectSplitOpinion,
+  buildGroupWelcome,
+  buildGroupClosing,
+} from "./group-mode";
+import {
+  translateVisualToSensory,
+  enrichColorsWithAssociations,
+  describeScaleForBlindVisitor,
+  getTactileDescription,
+  selectSpatialWalkingCue,
+  selectEnvironmentCue,
+  selectPacingPause,
+  selectVISilence,
+  selectVIArrival,
+  getVISpatialPhrase,
+  buildVisuallyImpairedWelcome,
+  buildVisuallyImpairedClosing,
+} from "./visually-impaired-mode";
+import {
+  stripFluff,
+  selectEpistemicMarker,
+  selectLogicalConnector,
+  selectAnalyticalHook,
+  auditEvidenceLinks,
+  buildAnalyticalWelcome,
+  buildAnalyticalClosing,
+} from "./analytical-mode";
+import {
+  stripColonialTerms,
+  detectPanEthnicGeneralizations,
+  selectDecolonialHook,
+  selectProvenanceQuestion,
+  selectCulturalVoiceBridge,
+  selectLivingTraditionReminder,
+  selectDecolonialSilence,
+  buildDecolonialWelcome,
+  buildDecolonialClosing,
+} from "./decolonial-mode";
+import {
+  compressForSpeed,
+  stripPreambles,
+  stripTrailingReflections,
+  truncateToWordLimit,
+  buildSpeedWelcome,
+  buildSpeedClosing,
+  selectSpeedTransition,
+  selectSkipOffer,
+  SPEED_WORD_LIMITS,
+} from "./speed-mode";
+import {
+  simplifyVocabulary,
+  splitLongSentences,
+  generateStopRecap,
+  generateRunningRecap,
+  selectRelaxedTransition,
+  selectRelaxedCheckIn,
+  buildRelaxedWelcome,
+  buildRelaxedClosing,
+  selectRepetitionMarker,
+  RELAXED_MAX_FK_GRADE,
+} from "./relaxed-mode";
 import { BACK_REFERENCE_PHRASES } from "./tour-memory";
 import { buildAccessPolicy } from "@/types/tour";
 import { scoreNarrativeContinuity, type NarrativeBeats, type NarrativeContinuityScore } from "./narrative-engine";
@@ -377,6 +464,13 @@ export interface ScriptedStop extends PlannedStop {
   /** Optional deeper layer script (spoken only if user is curious) */
   deeperLayerScriptSSML?: string;
   deeperLayerPlainText?: string;
+  
+  /**
+   * First-timer-friendly label for the "go deeper" button.
+   * Instead of "Want to go deeper?" (which sounds intimidating),
+   * uses "Want to hear more about this?" or similar plain language.
+   */
+  deeperLayerLabel?: string;
   
   /** Interactive engagement prompt SSML (spoken at end of stop) */
   engagementPromptSSML?: string;
@@ -774,21 +868,28 @@ const OVER_EXPLANATION_PATTERNS: [RegExp, string][] = [
   [/\bWhat you need to know is\b/gi,               ""],
 
   // AI-generated filler words — dead giveaways of machine text
+  // NOTE: Only strip sentence-initial adverbs used as empty fillers.
+  // "Remarkably, this survived..." is valid when the content IS remarkable.
+  // We strip the weakest forms ("In fact," "Indeed," "Fascinatingly,") which
+  // are almost never substantive, but keep "Remarkably" and "Notably" only
+  // in their sentence-phrase forms ("It's remarkable that...").
   [/\bIn fact,?\s*/gi,                              ""],
   [/\bIndeed,?\s*/gi,                               ""],
-  [/\bInterestingly,?\s*/gi,                        ""],
   [/\bFascinatingly,?\s*/gi,                        ""],
-  [/\bRemarkably,?\s*/gi,                           ""],
-  [/\bNotably,?\s*/gi,                              ""],
-  [/\bIt['']s fascinating that\b/gi,               ""],
-  [/\bIt['']s remarkable that\b/gi,                ""],
+  [/\bIt['']s fascinating that\b/gi,               "Here's the thing —"],
+  [/\bIt['']s remarkable that\b/gi,                "Get this —"],
   [/\bIt['']s interesting to note that\b/gi,       ""],
   [/\bIt['']s worth mentioning that\b/gi,          ""],
 
-  // PowerPoint-narrator crutches
-  [/\bLet me tell you (?:about |that )?/gi,        ""],
+  // PowerPoint-narrator crutches — but preserve legitimate guide phrasing
+  // NOTE: "Let me tell you" is a REQUIRED AGENTS.md phrase ("Let me tell you
+  // why this matters"). Only strip the weakened forms ("Let me tell you about",
+  // "Let me tell you that") — keep the direct form.
+  [/\bLet me tell you about\s/gi,                   ""],
+  [/\bLet me tell you that\s/gi,                    ""],
   [/\bAllow me to\b/gi,                            ""],
-  [/\bI['']d like to (?:draw your attention to|point out)\b/gi, ""],
+  [/\bI['']d like to draw your attention to\b/gi,  "Look at"],
+  [/\bI['']d like to point out\b/gi,               "Notice"],
   [/\bIt['']s no (?:exaggeration|surprise) to say (?:that )?/gi, ""],
 ];
 
@@ -969,8 +1070,11 @@ const TEXTBOOK_SIGNALS: { pattern: RegExp; label: string }[] = [
   { pattern: /\bthe corpus\b/i, label: "the corpus" },
   { pattern: /\bcritical analysis\b/i, label: "critical analysis" },
   { pattern: /\bexquisite craftsmanship\b/i, label: "exquisite craftsmanship" },
-  { pattern: /\bart historians\b/i, label: "art historians" },
-  { pattern: /\bscholars\b/i, label: "scholars" },
+  // NOTE: "scholars" and "art historians" are REQUIRED by AGENTS.md conflict
+  // narration ("Scholars still disagree about..."). Only flag the distancing
+  // forms where they're used to avoid stating an opinion directly.
+  { pattern: /\bart historians (?:have noted|observe|suggest|argue)\b/i, label: "art historians (hedging)" },
+  { pattern: /\bscholars (?:have noted|observe|suggest|have long)\b/i, label: "scholars (hedging)" },
   { pattern: /\bunparalleled\b/i, label: "unparalleled" },
   { pattern: /\bcan be observed\b/i, label: "can be observed" },
   { pattern: /\bis widely regarded\b/i, label: "is widely regarded" },
@@ -978,12 +1082,14 @@ const TEXTBOOK_SIGNALS: { pattern: RegExp; label: string }[] = [
   { pattern: /\bseminal work\b/i, label: "seminal work" },
   { pattern: /\bprofound influence\b/i, label: "profound influence" },
   // Passive voice clustering (3+ in one block = textbook)
-  { pattern: /\bwas created\b/i, label: "passive: was created" },
-  { pattern: /\bwas painted\b/i, label: "passive: was painted" },
-  { pattern: /\bwas commissioned\b/i, label: "passive: was commissioned" },
-  { pattern: /\bwas completed\b/i, label: "passive: was completed" },
-  { pattern: /\bwas designed\b/i, label: "passive: was designed" },
-  { pattern: /\bwas constructed\b/i, label: "passive: was constructed" },
+  // Only flag AGENTLESS passives (no "by" agent). "Was painted by Rembrandt" is
+  // legitimate guide language; "was painted in 1654" is textbook inventory.
+  { pattern: /\bwas created(?!\s+by)\b/i, label: "passive: was created" },
+  { pattern: /\bwas painted(?!\s+by)\b/i, label: "passive: was painted" },
+  { pattern: /\bwas commissioned(?!\s+by)\b/i, label: "passive: was commissioned" },
+  { pattern: /\bwas completed(?!\s+by)\b/i, label: "passive: was completed" },
+  { pattern: /\bwas designed(?!\s+by)\b/i, label: "passive: was designed" },
+  { pattern: /\bwas constructed(?!\s+by)\b/i, label: "passive: was constructed" },
   { pattern: /\bis composed of\b/i, label: "passive: is composed of" },
   // Dimensions / measurements (textbook inventory style)
   { pattern: /\d+\s*(?:cm|centimeters?|inches|by|×)\s*\d+/i, label: "dimensions" },
@@ -1183,7 +1289,7 @@ export function applyCognitiveLoadAdjustments(
 }
 
 // ---------------------------------------------------------------------------
-// Master naturalizer
+// Primary naturalizer pipeline
 // ---------------------------------------------------------------------------
 
 /**
@@ -1400,21 +1506,36 @@ import type { EmotionalTone } from "@/types/tour";
  * This is the primary mechanism for making each stop *sound* different.
  */
 function emotionProsody(text: string, tone: EmotionalTone): string {
+  // Content-aware prosody: short fragments get more dramatic treatment,
+  // longer passages get steadier delivery to prevent listener fatigue.
+  const wordCount = text.split(/\s+/).length;
+  const isShort = wordCount < 10;
+
   switch (tone) {
     case "curiosity":
-      return `<prosody rate="102%">${text}</prosody>`;
+      return isShort
+        ? `<prosody rate="105%" pitch="+1st">${text}</prosody>`
+        : `<prosody rate="102%">${text}</prosody>`;
     case "wonder":
-      return `<prosody rate="slow" pitch="+2st">${text}</prosody>`;
+      return isShort
+        ? `<prosody rate="x-slow" pitch="+2st" volume="soft">${text}</prosody>`
+        : `<prosody rate="slow" pitch="+1st">${text}</prosody>`;
     case "reverence":
       return `<prosody rate="x-slow" volume="soft">${text}</prosody>`;
     case "melancholy":
-      return `<prosody rate="slow" volume="soft" pitch="-2st">${text}</prosody>`;
+      return isShort
+        ? `<prosody rate="x-slow" volume="soft" pitch="-3st">${text}</prosody>`
+        : `<prosody rate="slow" volume="soft" pitch="-2st">${text}</prosody>`;
     case "playfulness":
-      return `<prosody rate="108%" pitch="+3st">${text}</prosody>`;
+      return isShort
+        ? `<prosody rate="112%" pitch="+3st">${text}</prosody>`
+        : `<prosody rate="105%" pitch="+2st">${text}</prosody>`;
     case "admiration":
       return `<prosody rate="slow" pitch="+1st">${text}</prosody>`;
     case "discomfort":
-      return `<prosody rate="92%" pitch="-1st">${text}</prosody>`;
+      return isShort
+        ? `<prosody rate="88%" pitch="-2st">${text}</prosody>`
+        : `<prosody rate="92%" pitch="-1st">${text}</prosody>`;
     case "critique":
       return measured(text);
     default:
@@ -1469,32 +1590,32 @@ function dramaticBeat(): string {
 const STOP_REFLECTIONS: Record<Language, Record<NarrativePhase, string[]>> = {
   en: {
     orientation: [
-      "Hold that thought. It'll mean more by the end.",
-      "Keep that feeling. We'll build on it.",
-      "That's where our story begins. Everything else grows from here.",
-      "File this away. It matters more than you think right now.",
-      "Remember this moment. You'll see it differently later.",
+      "That's our starting point. It'll look different once you've seen what comes next.",
+      "Simple beginning. Don't be fooled — it gets more complicated from here.",
+      "Good place to start. There's a reason I picked this one first.",
+      "Tuck that observation away. You'll want it later when things get interesting.",
+      "First impressions matter here. Remember what caught your eye — we'll come back to it.",
     ],
     rising: [
-      "Let that sit with you for a moment.",
-      "There's a thread forming. Can you feel it?",
-      "Something is building here. Stay with me.",
-      "We're getting closer to the heart of it.",
-      "Each stop adds a layer. This one runs deep.",
+      "Notice a pattern forming? That's not accidental.",
+      "We're deeper in now. The connections between stops are getting harder to ignore.",
+      "This is where the tour gets interesting. The easy answers stop working.",
+      "The first few stops were warm-up. Now the real questions start.",
+      "See how this one echoes what we saw earlier? That rhyme matters.",
     ],
     climax: [
-      "This is the heart of it. Let it land.",
-      "Feel the weight of what we've just seen.",
-      "Sometimes the most powerful thing is to just stand here.",
-      "No words needed. Just be with it.",
-      "This is what the whole tour has been leading to.",
+      "Everything we've seen so far has been building to this. You'll see why in a moment.",
+      "This is where the threads come together. The earlier stops weren't random — they were preparation.",
+      "If one piece on this tour changes how you think about the rest, it might be this one.",
+      "Stand here for a moment. Not because I'm telling you to — because this one earns it.",
+      "I've walked people past this a hundred times. It hits different every time.",
     ],
     reflection: [
-      "This isn't just history. This is us.",
-      "What you're feeling right now — that's the point.",
-      "Carry this with you. Not the facts. The feeling.",
-      "The story doesn't end here. You're part of it now.",
-      "Art doesn't ask you to understand. It asks you to feel.",
+      "We started in one place, and we've ended up somewhere different. That's the point of walking through a museum.",
+      "Not everything we saw today has easy answers. That's a sign of good art, not bad curation.",
+      "The pieces talk to each other if you let them. What we just saw changes how you read the earlier stops.",
+      "Take this with you — not the dates, not the names. The questions that don't have clean answers.",
+      "Museums aren't archives. They're arguments. What we just walked through was one possible argument.",
     ],
   },
   es: {
@@ -1607,22 +1728,22 @@ const SPATIAL_PHRASES: Record<Language, {
       "Join me right here.",
     ],
     noticeThis: [
-      "Notice this.",
-      "Look at this detail.",
-      "See this?",
-      "Watch this part.",
+      "Now look at the lower right corner —",
+      "Follow the line from the center outward —",
+      "Check the surface — lean in and see the texture —",
+      "Look at where the light hits hardest —",
     ],
     lookHere: [
-      "Look here.",
-      "Right here.",
-      "Focus on this.",
-      "Your eyes here.",
+      "Look at the gap between the figures.",
+      "Right where the two colors meet.",
+      "See where the brushwork changes?",
+      "Focus on the hands.",
     ],
     comeCloser: [
-      "Come closer.",
-      "Step in a bit.",
-      "Lean in.",
-      "Get close to this.",
+      "Get close enough to see the individual strokes.",
+      "Step in — you can see the underpainting through the surface.",
+      "Lean in close. There's a detail here you'll miss from where you are.",
+      "Come closer — the scale changes everything when you're right in front of it.",
     ],
   },
   es: {
@@ -1715,53 +1836,55 @@ const STORY_HOOK_TEMPLATES: Record<Language, {
 }> = {
   en: {
     timeTravel: [
-      "Imagine standing here {year} years ago.",
-      "Close your eyes. It\u2019s {year}.",
-      "Picture this moment {year} years ago.",
-      "Transport yourself back {year} years.",
-      "For a moment, step back in time.",
+      "The hands that made this were calloused. It was {year} — and someone had something to prove.",
+      "When this was made, the world looked nothing like today. {year} — no electricity, no museums. Just intent.",
+      "Somewhere, {year} years ago, someone put this down and walked away from it. That moment matters.",
+      "Before this was behind glass, it was in someone's hands. Wet. Unfinished. Full of doubt.",
+      "This existed before your country did. {year} years of people stopping right where you're standing.",
     ],
     question: [
-      "What do you think happened right before this was made?",
-      "What\u2019s the first thing your eye goes to? Hold that.",
-      "If you could ask the person who made this one question, what would it be?",
-      "Does this look finished to you? Think about that.",
-      "What\u2019s this piece trying to say? Don\u2019t overthink it.",
+      "What's the first thing your eye goes to? Hold that. Now ask yourself — did {artist} want you to look there?",
+      "Here's a question: does this look like the work of someone who was happy? Look closer.",
+      "Most labels give you a title and a date. But what would you call this if you didn't know either?",
+      "If this were made today, would it be controversial? More than you'd think.",
+      "Look at the edges. The parts that aren't the main event. What's happening there?",
     ],
     tension: [
-      "Something was changing when this was made. You can see it in the work.",
-      "This was made during a turning point. The tension shows.",
-      "There\u2019s a before and after to this piece. See if you can find the line.",
+      "Two forces are at war in this piece. One is tradition. The other is someone who's done playing by the rules.",
+      "This wasn't supposed to look like this. The convention at the time was the opposite. {artist} knew that.",
+      "Look at this and the work next to it. One followed the rules. This one broke them. On purpose.",
+      "There's a crack in this — not physical. Ideological. The artist was caught between two worlds.",
+      "The people who paid for this wanted one thing. The person who made it gave them something else entirely.",
     ],
     sensory: [
-      "Feel the weight of what\u2019s before you.",
-      "Let your eyes rest here for a moment.",
-      "Breathe. Really look.",
-      "There\u2019s something here most people miss.",
-      "Stand still. Let this find you.",
+      "Start from the bottom and let your eyes move up slowly. The composition changes halfway.",
+      "Step back three feet. Now lean in close. It's almost two different works at two different distances.",
+      "Ignore the center for a moment. Look at the corners, the margins — that's where the honesty lives.",
+      "There's a texture here you can almost feel. Run your eyes along the surface. See the hand?",
+      "Squint. Let the details blur. What shape emerges? That's the architecture underneath.",
     ],
     humanMoment: [
-      "This was made by hand. Every mark was a choice.",
-      "Someone spent real time on this \u2014 and decided it was done.",
-      "A human being made this. That\u2019s always worth remembering.",
-      "Think about the person behind this. What were they trying to say?",
-      "Step closer. There\u2019s usually more here than you expect.",
+      "Somewhere, {artist} stopped working on this and decided — it's done. That decision haunts every artist.",
+      "The person who made this woke up that morning not knowing if it would work. That uncertainty is in the brushstrokes.",
+      "Behind every museum piece is a person who was probably underpaid, overworked, and terrified of failure. {artist} was no exception.",
+      "This wasn't made in a vacuum. It was made in a room, probably cold, probably small, with other work piled around it.",
+      "You're looking at thousands of hours of practice. Not talent — practice. The difference matters.",
     ],
     // ── NEW: Stakes hooks — why this matters right now ──────────────────
     stakes: [
-      "This almost didn\u2019t survive. The fact that you\u2019re seeing it is the end of a very unlikely story.",
-      "People fought over this. Literally. What you\u2019re looking at changed someone\u2019s life.",
-      "This was controversial when it was made. Some things haven\u2019t changed.",
-      "There\u2019s a reason this is behind glass. It\u2019s not just old \u2014 it\u2019s dangerous to certain ideas.",
-      "When this was first shown, people walked out. Let\u2019s see what they couldn\u2019t handle.",
+      "This almost didn't survive. War, neglect, deliberate destruction — and yet here it is, in front of you.",
+      "This object has been owned, looted, sold, and argued over. Its provenance alone is a novel.",
+      "When this was first exhibited, the critical response was savage. {artist} never fully recovered.",
+      "This was censored in its time. Not for obscenity — for challenging the people who held power.",
+      "Governments have claimed this. Museums have fought over it. The question of who owns it isn't settled.",
     ],
     // ── NEW: Twist hooks — the unexpected angle ────────────────────────
     twist: [
-      "Everything you assume about this is probably wrong. Let me show you why.",
-      "The label tells you one thing. The story is completely different.",
-      "Here\u2019s what the museum doesn\u2019t put on the wall text.",
-      "Most people glance at this and move on. That\u2019s exactly what the artist didn\u2019t want.",
-      "This looks simple. It took {artist} years to make it look that way.",
+      "The label says one thing. But look at it for thirty seconds and you start to wonder if the label got it right.",
+      "This looks straightforward until you know the backstory. Then you can't unsee the contradiction.",
+      "There's a detail here that scholars have argued about for decades. I'll point it out — you decide.",
+      "Most visitors assume they know what this is about. Curators have a different reading entirely.",
+      "This took {artist} years. Not because it was hard to make — because it was hard to get right.",
     ],
   },
   es: {
@@ -1890,7 +2013,8 @@ function getStoryHook(
 }
 
 /**
- * Calculate years ago from a date string
+ * Calculate years ago from a date string.
+ * Returns just the number (e.g. "400") for hook template interpolation.
  */
 function getYearsAgo(dateString?: string): string {
   if (!dateString) return "hundreds of";
@@ -1915,6 +2039,35 @@ function getYearsAgo(dateString?: string): string {
   }
   
   return "hundreds of";
+}
+
+/**
+ * Return a relatable time anchor for first-timers.
+ *
+ * Converts raw "years ago" into something a non-historian can grasp:
+ *   - "about 150 years ago — around the time the telephone was invented"
+ *   - "about 500 years ago — before anyone knew the Americas existed"
+ *
+ * Used to replace raw numbers in hooks for first-timer mode.
+ */
+export function getRelatableTimeAnchor(dateString?: string): string {
+  if (!dateString) return "a very long time ago";
+
+  const yearMatch = dateString.match(/\d{4}/);
+  if (!yearMatch) return "a very long time ago";
+
+  const year = parseInt(yearMatch[0]);
+  const yearsAgo = new Date().getFullYear() - year;
+
+  if (yearsAgo < 30) return "just a few decades ago";
+  if (yearsAgo < 80) return "before most people alive today were born";
+  if (yearsAgo < 150) return `about ${yearsAgo} years ago — before cars or airplanes existed`;
+  if (yearsAgo < 250) return `about ${yearsAgo} years ago — around the time of the American Revolution`;
+  if (yearsAgo < 400) return `about ${yearsAgo} years ago — around the time Shakespeare was writing`;
+  if (yearsAgo < 600) return `about ${yearsAgo} years ago — before anyone in Europe knew the Americas existed`;
+  if (yearsAgo < 1000) return `about ${yearsAgo} years ago — during the Middle Ages`;
+  if (yearsAgo < 2500) return `over ${Math.round(yearsAgo / 100) * 100} years ago — from the ancient world`;
+  return `thousands of years ago — from a world completely unlike ours`;
 }
 
 /**
@@ -1997,12 +2150,11 @@ const INTUITION_PHRASES: Record<Language, {
       "No need to linger here if you'd rather keep moving.",
     ],
     hiddenGem: [
-      "Most people walk right past this. Their loss.",
-      "Here's something the crowds miss.",
-      "Between you and me, this is underrated.",
-      "This one doesn't get the attention it deserves.",
-      "I always make sure to stop here, even when I'm alone.",
-      "This is my little secret. Don't tell the tour groups.",
+      "This one doesn't have a famous name attached to it. That's exactly why I want to show it to you.",
+      "You won't find this in the guidebook. It's the kind of thing you discover on your fifth or sixth visit.",
+      "The marquee works get the crowds. This one gets the curators' respect. There's a difference.",
+      "I could walk you past this. Most tours do. But there's something here worth seeing.",
+      "No blockbuster reputation. No gift shop postcard. Just genuinely good work that rewards attention.",
     ],
   },
   es: {
@@ -2392,8 +2544,8 @@ export function extractVisualDetails(exhibit: ExhibitData): string[] {
 const MEDIUM_STORIES: Record<string, string[]> = {
   // Painting mediums
   "oil on canvas": [
-    "This was painted in oils — layer after careful layer, each one drying for days before the next could be applied. The artist lived with this painting for weeks, constantly revising.",
-    "Oil paint lets you rework endlessly — smear, scrape, rebuild. You can almost feel the artist wrestling with the surface, never quite satisfied.",
+    "Oil dries slowly — which means the artist could change their mind. If you look closely, there are often earlier versions hiding underneath. X-rays of paintings like this reveal second thoughts, abandoned faces, shifted compositions.",
+    "Oil on canvas was a practical choice — canvas rolls up for transport, oil allows corrections. What we read as passion was often deliberate problem-solving by a trained professional.",
   ],
   "oil on panel": [
     "Painted on wood, not canvas — the surface is harder, smoother, almost unforgiving. Every brushstroke had to land right the first time.",
@@ -2412,12 +2564,12 @@ const MEDIUM_STORIES: Record<string, string[]> = {
   ],
   // Sculpture mediums
   "marble": [
-    "This was carved from a single block of marble — imagine the sculptor's nerve at every chisel strike, knowing one wrong move would ruin months of work.",
-    "Marble has a memory of the sea. Millions of years of compressed seashells, and someone decided to turn it into this.",
+    "Marble is a type of stone — smooth, heavy, and unforgiving. Once you chip a piece off, it's gone forever. You can't glue it back. So the sculptor had to be completely sure of every cut before making it.",
+    "This stone started on an ancient seabed. Those veins you see? That's millions of years of pressure, recorded in color. The sculptor chose this specific block for those patterns.",
   ],
   "bronze": [
-    "Bronze casting is a gamble — you sculpt in wax, encase it in a mold, melt the wax out, pour in molten metal, then break open the mold hoping it worked. You only get one shot.",
-    "Feel the weight of this in your mind. Bronze is dense, permanent. This was made to last centuries.",
+    "Bronze is a metal that lasts almost forever — fire, water, burial, centuries of neglect, it survives. That's why it was chosen. Whoever paid for this wanted it to outlast them.",
+    "Making a bronze sculpture is complicated — you start with a model in wax, then build a mold around it, melt the wax out, and pour in hot liquid metal. What looks like one solid piece probably took months to assemble.",
   ],
   "limestone": [
     "Limestone is soft enough to carve with hand tools. You can almost imagine the sculptor's fingers guiding the chisel, feeling the stone give way.",
@@ -2455,9 +2607,52 @@ const MEDIUM_STORIES: Record<string, string[]> = {
   // Ceramics
   "porcelain": [
     "Porcelain is fired at temperatures hot enough to melt metal. Getting it this thin without cracking was a closely guarded secret for centuries.",
+    "The technology to produce true porcelain was developed in China during the Han dynasty, over a thousand years before European potters could replicate it. For centuries, European courts tried and failed to match this quality.",
   ],
   "stoneware": [
     "Stoneware is tough — fired at extreme heat until it's nearly waterproof. There's an honesty to it. This was made to be used, not just admired.",
+  ],
+  "celadon": [
+    "Celadon gets its color from iron oxide in the glaze, reduced in a low-oxygen kiln. Korean and Chinese potters spent generations perfecting the exact shade — the color was meant to evoke jade, which carried deep cosmological significance.",
+  ],
+  // ── Non-European making traditions ──────────────────────────────────────
+  // These are not separate from 'art' — they ARE art. The distinction
+  // between 'craft' and 'art' is a European Enlightenment invention.
+  "batik": [
+    "Batik is a wax-resist dyeing technique practiced across Java, West Africa, and South Asia. Each layer of wax and dye requires precise temperature control and timing. The patterns often encode social status, spiritual protection, or community identity.",
+  ],
+  "kente": [
+    "Kente cloth is woven on narrow strip looms by Asante and Ewe weavers in present-day Ghana. Each pattern has a name and meaning — some are reserved for royalty, some mark life events. This isn't decoration. It's a language.",
+  ],
+  "lacquer": [
+    "Lacquerwork requires extraordinary patience. Each layer must dry and harden before the next is applied — a single piece can take months. In East Asian traditions, the lacquer tree sap is toxic to work with until fully cured, so the maker risked their health with every piece.",
+  ],
+  "jade": [
+    "Jade cannot be carved in the usual sense — it's too hard. It has to be ground and polished, slowly, over weeks or months. In Mesoamerican and Chinese traditions, jade carried spiritual significance that exceeded gold. The labor invested reflects that value.",
+  ],
+  "tapa": [
+    "Tapa cloth is made from beaten bark — usually mulberry or breadfruit. The process of soaking, beating, and drying is communal work, often done by women. The cloth carried social and ceremonial meaning that European collectors rarely understood or recorded.",
+  ],
+  "beadwork": [
+    "Each bead was placed individually. The patterns are not random — they encode identity, status, prayer, or narrative. Among many Plains and Woodland peoples, beadwork is a form of visual language as complex as any written text.",
+  ],
+  "quillwork": [
+    "Before European glass beads arrived, porcupine quills were the primary decorative material across much of North America. Quillwork required softening each quill in the mouth, dyeing it with plant pigments, and stitching it onto hide. The knowledge was often held by specific societies within a community.",
+  ],
+  "lost-wax": [
+    "The lost-wax casting technique has been independently developed across cultures — in Benin, in South India, in pre-Columbian Mesoamerica, and in ancient Mediterranean societies. Each tradition refined it differently. What they share is the paradox: to create the final piece, you must destroy the original wax model.",
+  ],
+  "coil pottery": [
+    "Coil-built pottery is made without a wheel — each ring of clay is placed by hand, smoothed, and shaped. The technique has been used for thousands of years across the Americas, Africa, and East Asia. The absence of a wheel is not a limitation — it's a different kind of control.",
+  ],
+  "bark cloth": [
+    "Bark cloth is made by stripping and beating the inner bark of certain trees until it becomes soft and flexible. Across Oceania and East Africa, it served as clothing, currency, and ceremonial material. The making process itself was often ceremonial.",
+  ],
+  "adire": [
+    "Adire is a Yoruba textile tradition from present-day Nigeria, using indigo resist-dyeing techniques. The patterns — starch-resist, tied, or stitched — carry names, proverbs, and social commentary. Each cloth is a statement.",
+  ],
+  "bronze casting": [
+    "The bronze casters of Benin produced work of a technical quality that astonished Europeans when they first encountered it in the 19th century — and then promptly looted it. The lost-wax technique used by Edo master casters produced detail that European foundries of the same period could not match.",
   ],
 };
 
@@ -2484,8 +2679,8 @@ export function generateMediumStory(exhibit: ExhibitData): string | undefined {
   if (/\b(oil)\b/i.test(mediumLower)) {
     return MEDIUM_STORIES["oil on canvas"]![0];
   }
-  if (/\b(stone|granite|basalt|jade|obsidian)\b/i.test(mediumLower)) {
-    return "This was carved from stone — each strike irreversible. The sculptor had to see the finished form inside the raw block before making a single cut.";
+  if (/\b(stone|granite|basalt|obsidian)\b/i.test(mediumLower)) {
+    return "This was carved from stone — each strike irreversible. Stone carving traditions developed independently across many cultures, each with their own relationship to the material and their own understanding of what they were bringing into being.";
   }
   if (/\b(gold|silver|precious metal)\b/i.test(mediumLower)) {
     return "Precious metal, shaped by hand. Someone melted, hammered, and polished this until it shone. The material itself was worth a fortune — which made every mistake terrifying.";
@@ -2530,16 +2725,16 @@ export function buildDimensionObservation(exhibit: ExhibitData): string | undefi
   const maxDim = Math.max(widthCm, heightCm);
 
   if (maxDim > 300) {
-    return "It's enormous — stand back and let the scale hit you. This was made to overwhelm.";
+    return "This is huge — over ten feet across. That's taller than most ceilings. It was probably made for a church or a palace, not a normal room. Step back so you can take in the whole thing.";
   }
   if (maxDim > 150) {
-    return "It's bigger than you might expect from reproductions. Stand at arm's length and take in the full composition.";
+    return "It's bigger than you'd expect from seeing it in a book or on a screen. At this size, you can't take it in with one glance — try scanning from left to right slowly. You'll see things you missed at first.";
   }
   if (maxDim < 25) {
-    return "It's surprisingly small — lean in close. All that detail packed into something you could hold in your hands.";
+    return "It's small — you could hold it in two hands. That size was intentional. It was made for one person to look at closely, probably in a private room. Step in close — you're seeing it the way it was meant to be seen.";
   }
   if (maxDim < 50) {
-    return "It's intimate in scale. Step closer — this was meant to be seen up close, like a private conversation.";
+    return "It's a small piece — about the size of a laptop screen. That means it was made for close-up viewing, probably in someone's home. Lean in.";
   }
 
   return undefined;
@@ -3145,10 +3340,18 @@ function generateStopScript(
     const silencePromptText = pickSilencePrompt(language, _stopIdx);
     const silenceDuration = FULL_SILENCE_DURATION_SEC;
 
+    // For first-timers: explain that a silence is coming so they
+    // don't think the app crashed. Add a brief "your audio is fine"
+    // preamble before the silence prompt.
+    const preamble = _activeLanguage === "en"
+      ? "Here's something I want to try. I'm going to stop talking for a few seconds. Your audio isn't broken — this is on purpose. Just look at what's in front of you and form your own impression. "
+      : "";
+
     // The prompt is spoken softly, then total silence follows
     acts.push(buildAct(
-      `${silencePromptText} [SILENCE: ${silenceDuration} seconds]`,
+      `${preamble}${silencePromptText} [SILENCE: ${silenceDuration} seconds]`,
       breathPause() +
+      (preamble ? `${enrichSSML(preamble)}${pause(400)}` : "") +
       `<prosody rate="slow" volume="soft">${enrichSSML(silencePromptText)}</prosody>` +
       pause(800) +
       `[SILENCE: ${silenceDuration} seconds]`,
@@ -3486,13 +3689,22 @@ function generateOrientationScript(
   _modeConfig: TourModeConfig,
 ): { ssml: string; plainText: string } {
   const { orientation } = tour;
+  const isFirstTimer = tour.visitorProfile?.isFirstTimer ?? false;
+
+  // ── First-timer spatial context ──────────────────────────────────────
+  // Before the normal orientation, give the first-timer a mental map:
+  // where they are, how the museum is laid out, and basic logistics.
+  const firstTimerPreamble = isFirstTimer
+    ? `Alright, here's the layout: ${orientation.museumPosition} Our tour stays mostly on this level, so you won't need to worry about stairs or elevators unless I say so. If you need a bathroom or water, just let me know and we'll find one. `
+    : "";
 
   const plainParts = [
+    firstTimerPreamble,
     orientation.museumPosition,
     orientation.storyPreview,
     orientation.teaser1,
     orientation.teaser2,
-  ];
+  ].filter(Boolean);
   const plainText = plainParts.join(" ");
 
   const isQuick = tour.tourMode === "quick";
@@ -3529,8 +3741,13 @@ function generateOrientationScript(
  */
 function generateOpeningScript(tour: PlannedTour, modeConfig: TourModeConfig): { ssml: string; plainText: string } {
   const { opening, museum } = tour;
+  const isFirstTimer = tour.visitorProfile?.isFirstTimer ?? false;
 
-  const welcomeText = `Welcome to ${museum.name}.`;
+  // For first-timers: add a settling instruction before the welcome
+  const settlingText = isFirstTimer
+    ? `Find a comfortable spot to stand. You don't need to be right next to anything yet — I'll tell you where to look. `
+    : "";
+  const welcomeText = `${settlingText}Welcome to ${museum.name}.`;
 
   // Quick mode: tighter opening — skip the contemplative hook delivery
   if (tour.tourMode === "quick") {
@@ -3993,11 +4210,53 @@ export function writeScripts(
   console.log(`[TourScriptwriter] Writing scripts for ${plannedTour.stops.length} stops (mode=${plannedTour.tourMode})`);
 
   // Generate orientation script — ALWAYS first, before any object commentary
-  const orientationScript = generateOrientationScript(plannedTour, modeConfig);
-  console.log(`[TourScriptwriter] Orientation: ${orientationScript.plainText.split(/\s+/).length} words`);
+  // Speed mode: skip orientation entirely — visitor wants to start NOW
+  // Relaxed mode: generate normally, then slow down the SSML
+  const orientationScript = plannedTour.socialMode === "speed"
+    ? { ssml: wrapSSML(""), plainText: "" }
+    : generateOrientationScript(plannedTour, modeConfig);
+  if (plannedTour.socialMode === "relaxed" && orientationScript.plainText) {
+    orientationScript.ssml = wrapSSML(
+      `<prosody rate="85%" volume="medium">${enrichSSML(orientationScript.plainText)}</prosody>`,
+    );
+  }
+  console.log(`[TourScriptwriter] Orientation: ${orientationScript.plainText.split(/\s+/).length} words${plannedTour.socialMode === "speed" ? " (skipped — speed mode)" : ""}`);
   
   // Generate opening script (follows the orientation)
-  const opening = generateOpeningScript(plannedTour, modeConfig);
+  let opening = generateOpeningScript(plannedTour, modeConfig);
+
+  // ── DATE MODE OPENING ──────────────────────────────────────────────────
+  // Replace the standard opening with a warm couple-focused welcome.
+  if (plannedTour.socialMode === "date") {
+    const dateWelcome = buildDateWelcome(
+      plannedTour.museum?.name || "the museum",
+      modeConfig.targetStops,
+      modeConfig.durationMinutes,
+      language,
+    );
+    opening = {
+      ssml: opening.ssml, // keep SSML wrapper structure
+      plainText: dateWelcome.spokenText,
+    };
+    console.log(`[TourScriptwriter] Date mode: opening replaced with couple welcome`);
+  }
+
+  // ── GROUP MODE OPENING ─────────────────────────────────────────────────
+  if (plannedTour.socialMode === "group") {
+    const groupWelcome = buildGroupWelcome(
+      plannedTour.museum?.name || "the museum",
+      modeConfig.targetStops,
+      modeConfig.durationMinutes,
+      8, // default group size
+      language,
+    );
+    opening = {
+      ssml: opening.ssml,
+      plainText: groupWelcome.spokenText,
+    };
+    console.log(`[TourScriptwriter] Group mode: opening replaced with group welcome`);
+  }
+
   console.log(`[TourScriptwriter] Opening: ${opening.plainText.split(/\s+/).length} words`);
   
   // ── Curatorial perspective — mark 1–2 stops for display rationale ────
@@ -4068,10 +4327,11 @@ export function writeScripts(
     }
 
     // Generate reflective check-in SSML (every 2-3 stops)
+    // Speed mode: skip check-ins entirely — visitor is moving too fast
     let checkInScriptSSML: string | undefined;
     let checkInPlainText: string | undefined;
 
-    if (stop.reflectiveCheckIn) {
+    if (stop.reflectiveCheckIn && plannedTour.socialMode !== "speed") {
       const ci = generateCheckInScript(
         stop.reflectiveCheckIn,
         plannedTour.tourMode === "quick",
@@ -4082,10 +4342,11 @@ export function writeScripts(
     }
 
     // Generate imagination prompt SSML (2–3 per tour)
+    // Speed mode: skip — no time for imagination exercises
     let imaginationPromptSSML: string | undefined;
     let imaginationPromptPlainText: string | undefined;
 
-    if (stop.imaginationPrompt) {
+    if (stop.imaginationPrompt && plannedTour.socialMode !== "speed") {
       const ip = stop.imaginationPrompt;
       imaginationPromptPlainText = ip.spokenPrompt;
       imaginationPromptSSML = wrapSSML([
@@ -4138,6 +4399,261 @@ export function writeScripts(
     };
   });
 
+  // ══════════════════════════════════════════════════════════════════════════
+  // FIRST-TIMER PROGRESS SIGNPOSTING
+  // Inject "Stop 3 of 8" at the beginning of each stop's narration so the
+  // visitor always knows where they are in the tour.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (plannedTour.visitorProfile?.includeProgressSignposting) {
+    for (let i = 0; i < scriptedStops.length; i++) {
+      const stopNum = i + 1;
+      const total = scriptedStops.length;
+      let progressText: string;
+
+      if (stopNum === 1) {
+        progressText = `This is our first stop — ${total} in total. No rush.`;
+      } else if (stopNum === total) {
+        progressText = `This is our last stop.`;
+      } else if (stopNum >= Math.floor(total / 2) && stopNum <= Math.ceil(total / 2) + 1) {
+        progressText = `Stop ${stopNum} of ${total} — about halfway through.`;
+      } else if (total - stopNum <= 1) {
+        progressText = `Stop ${stopNum} of ${total} — almost done.`;
+      } else {
+        progressText = `Stop ${stopNum} of ${total}.`;
+      }
+
+      scriptedStops[i].guideScriptPlainText =
+        `${progressText} ${scriptedStops[i].guideScriptPlainText}`;
+    }
+    console.log(`[TourScriptwriter] First-timer: progress signposting added`);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // FIRST-TIMER SPATIAL TRANSITIONS
+  // For each non-final stop, prepend a spatial direction to the walking
+  // commentary so the visitor knows WHERE to go, not just what to think about.
+  // Uses the next stop's walkingCommentary.passingBy when available.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (plannedTour.visitorProfile?.isFirstTimer) {
+    for (let i = 0; i < scriptedStops.length - 1; i++) {
+      const nextStop = plannedTour.stops[i + 1];
+      const passingBy = nextStop?.walkingCommentary?.passingBy;
+      const spatialText = passingBy
+        ? `Follow me — we're going ${passingBy.replace(/\.$/, "").trim()}. I'll tell you when we've arrived.`
+        : "Follow me — I'll let you know when we get there.";
+
+      // Prepend spatial direction to the walking commentary of the NEXT stop
+      if (scriptedStops[i + 1].walkingCommentaryPlainText) {
+        scriptedStops[i + 1].walkingCommentaryPlainText =
+          `${spatialText} ${scriptedStops[i + 1].walkingCommentaryPlainText}`;
+      } else {
+        scriptedStops[i + 1].walkingCommentaryPlainText = spatialText;
+      }
+    }
+    console.log(`[TourScriptwriter] First-timer: spatial transitions injected for ${scriptedStops.length - 1} stops`);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // DATE MODE ENHANCEMENTS
+  // For couples: lighter facts, shared prompts, whispered asides, couple
+  // transitions, and progressive intimacy escalation.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (plannedTour.socialMode === "date") {
+    resetDateTourState(); // Reset per-tour state (ambient markers, etc.)
+    const lang = language;
+
+    for (let i = 0; i < scriptedStops.length; i++) {
+      const stop = scriptedStops[i];
+
+      // 1. Trim fact density and soften authoritative tone
+      stop.guideScriptPlainText = trimFactsForDateMode(stop.guideScriptPlainText, lang);
+      stop.guideScriptPlainText = softenAuthoritativeTone(stop.guideScriptPlainText, lang);
+      if (stop.deeperLayerPlainText) {
+        stop.deeperLayerPlainText = trimFactsForDateMode(stop.deeperLayerPlainText, lang);
+      }
+
+      // 2. Progressive date prompt — escalates light → medium → deep
+      const datePrompt = selectDatePrompt(i, scriptedStops.length, lang);
+      if (datePrompt) {
+        stop.guideScriptPlainText = `${stop.guideScriptPlainText} ${datePrompt}`;
+      }
+
+      // 2b. Date comfort check — offer to skip awkward stops
+      const exhibit = plannedTour.stops[i]?.exhibit;
+      if (exhibit) {
+        const comfortScore = getDateComfortScore(
+          exhibit.description || exhibit.shortDescription || "",
+          exhibit.title || "",
+        );
+        if (comfortScore < 0.5) {
+          const skipOffer = generateSkipSuggestion(lang);
+          stop.guideScriptPlainText = `${skipOffer} ${stop.guideScriptPlainText}`;
+        }
+      }
+
+      // 3. Whispered aside on ~25% of non-first stops
+      if (i > 0 && Math.random() < 0.25) {
+        const aside = selectWhisperedAside(lang);
+        stop.guideScriptPlainText = `${aside} ${stop.guideScriptPlainText}`;
+      }
+
+      // 4. Prepend date-friendly transition to walking commentary
+      // Keep existing wayfinding but add breathing room for conversation.
+      if (i < scriptedStops.length - 1) {
+        const dateTransition = selectDateTransition(lang);
+        if (stop.walkingCommentaryPlainText) {
+          stop.walkingCommentaryPlainText = `${dateTransition} ${stop.walkingCommentaryPlainText}`;
+        } else {
+          stop.walkingCommentaryPlainText = dateTransition;
+        }
+      }
+
+      // 5. Override deeper-layer label for couples
+      if (stop.deeperLayerPlainText) {
+        stop.deeperLayerLabel = lang === "es"
+          ? "¿Quieren saber más sobre esta? Solo si les interesa."
+          : lang === "he"
+            ? "רוצים לשמוע עוד על זו? רק אם מתחשק."
+            : "Want to hear more about this one? Only if you're curious.";
+      }
+
+      // 6. Replace solo silence prompts with couple-framed ones
+      if (stop.hasFullSilence && stop.fullSilencePrompt) {
+        stop.fullSilencePrompt = selectDateSilence(lang);
+      }
+
+      // 7. Rewrite engagement prompt text for couple address
+      if (stop.engagementPromptPlainText && lang === "en") {
+        stop.engagementPromptPlainText = stop.engagementPromptPlainText
+          .replace(/\bWould you like\b/gi, "Would you two like")
+          .replace(/\bDo you want\b/gi, "Do you two want")
+          .replace(/\bTap if you\b/gi, "Tap if either of you")
+          .replace(/\bWhat do you think\b/gi, "What do you two think");
+      }
+    }
+
+    console.log(`[TourScriptwriter] Date mode: enhanced ${scriptedStops.length} stops with couple prompts, transitions, and fact trimming`);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // GROUP MODE ENHANCEMENTS
+  // For groups of 4-12: plural POV, group polls, photo stops, expertise
+  // bridges, boredom acknowledgments, regrouping cues, and transitions
+  // designed for moving multiple people.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (plannedTour.socialMode === "group") {
+    const lang = language;
+    let pollsInjected = 0;
+    let photosInjected = 0;
+    let expertiseBridgesInjected = 0;
+
+    for (let i = 0; i < scriptedStops.length; i++) {
+      const stop = scriptedStops[i];
+
+      // 1. POV: singular → natural group plural
+      stop.guideScriptPlainText = adjustPOVForGroup(stop.guideScriptPlainText, lang);
+      if (stop.deeperLayerPlainText) {
+        stop.deeperLayerPlainText = adjustPOVForGroup(stop.deeperLayerPlainText, lang);
+      }
+
+      // 2. Soften academic register for mixed expertise
+      stop.guideScriptPlainText = softenForGroup(stop.guideScriptPlainText, lang);
+
+      // 3. Group poll every 2-3 stops (~50% of eligible stops)
+      if (i > 0 && i % 2 === 0 && Math.random() < 0.5 && pollsInjected < 3) {
+        const poll = selectGroupPoll(lang);
+        stop.guideScriptPlainText = `${stop.guideScriptPlainText} ${poll}`;
+        pollsInjected++;
+      }
+
+      // 4. Photo stop acknowledgment — weighted toward visually striking stops
+      // Check if this stop has visual details or is a "famous" piece
+      const stopExhibit = plannedTour.stops[i]?.exhibit;
+      const hasVisualDetails = stopExhibit?.visualDetails && stopExhibit.visualDetails.length > 20;
+      const isVisuallyStriking = hasVisualDetails || (stopExhibit?.title && /painting|portrait|sculpture|mural|fresco/i.test(stopExhibit.title + " " + (stopExhibit.description || "")));
+      const photoChance = isVisuallyStriking ? 0.4 : 0.15;
+      if (i > 0 && Math.random() < photoChance && photosInjected < 2) {
+        const photoPrompt = selectPhotoStop(lang);
+        stop.guideScriptPlainText = `${stop.guideScriptPlainText} ${photoPrompt}`;
+        photosInjected++;
+      }
+
+      // 5. Expertise bridge on early-middle stops (~30% chance, max 2)
+      if (i > 0 && i < scriptedStops.length - 1 && Math.random() < 0.3 && expertiseBridgesInjected < 2) {
+        const bridge = selectExpertiseBridge(lang);
+        stop.guideScriptPlainText = `${bridge} ${stop.guideScriptPlainText}`;
+        expertiseBridgesInjected++;
+      }
+
+      // 6. Boredom acknowledgment on one mid-tour stop
+      if (i === Math.floor(scriptedStops.length / 2)) {
+        const ack = selectBoredomAcknowledgment(lang);
+        stop.guideScriptPlainText = `${ack} ${stop.guideScriptPlainText}`;
+      }
+
+      // 6b. Energy reset at 60-70% of tour (natural fatigue point)
+      const progress = i / Math.max(scriptedStops.length - 1, 1);
+      if (progress >= 0.6 && progress <= 0.75 && i > 0) {
+        const reset = selectEnergyReset(lang);
+        stop.guideScriptPlainText = `${reset} ${stop.guideScriptPlainText}`;
+      }
+
+      // 6c. Optional depth offer when deeper layer exists
+      if (stop.deeperLayerPlainText) {
+        const offer = selectOptionalDepth(lang);
+        stop.deeperLayerLabel = offer;
+      }
+
+      // 6d. Split-opinion framing for stops with conflict
+      const stopData = plannedTour.stops[i];
+      if (stopData?.conflict) {
+        const splitFrame = selectSplitOpinion(lang);
+        stop.guideScriptPlainText = `${splitFrame} ${stop.guideScriptPlainText}`;
+      }
+
+      // 7. Prepend group transition (with regroup cue on ~30% of stops, always on first)
+      if (i < scriptedStops.length - 1) {
+        const transition = selectGroupTransition(lang);
+        const needsRegroup = i === 0 || Math.random() < 0.3;
+        const withRegroup = needsRegroup
+          ? `${selectRegroupCue(lang)} ${transition}`
+          : transition;
+        if (stop.walkingCommentaryPlainText) {
+          stop.walkingCommentaryPlainText = `${withRegroup} ${stop.walkingCommentaryPlainText}`;
+        } else {
+          stop.walkingCommentaryPlainText = withRegroup;
+        }
+      }
+
+      // 8. Replace solo silence prompts with group-framed ones
+      if (stop.hasFullSilence && stop.fullSilencePrompt) {
+        stop.fullSilencePrompt = selectGroupSilence(lang);
+      }
+
+      // 9. Override deeper-layer label for groups — invite subgroup opt-in
+      // This gets overridden again by 6c (selectOptionalDepth) which is
+      // the richer version. Keep this as fallback for stops without deeper content.
+      if (stop.deeperLayerPlainText && !stop.deeperLayerLabel) {
+        stop.deeperLayerLabel = lang === "es"
+          ? "Esto es para los curiosos del grupo — toquen si quieren más."
+          : lang === "he"
+            ? "זה לסקרנים בקבוצה — לחצו אם רוצים עוד."
+            : "This one's for the curious ones in the group — tap if you want more.";
+      }
+
+      // 10. Rewrite engagement prompts for group address
+      if (stop.engagementPromptPlainText && lang === "en") {
+        stop.engagementPromptPlainText = stop.engagementPromptPlainText
+          .replace(/\bWould you like\b/gi, "Would anyone like")
+          .replace(/\bDo you want\b/gi, "Does anyone want")
+          .replace(/\bTap if you\b/gi, "Tap if any of you")
+          .replace(/\bWhat do you think\b/gi, "What do you all think");
+      }
+    }
+
+    console.log(`[TourScriptwriter] Group mode: enhanced ${scriptedStops.length} stops (polls=${pollsInjected}, photos=${photosInjected}, bridges=${expertiseBridgesInjected})`);
+  }
+
   // ── Variation audit — log diversity metrics ─────────────────────────
   const variationAudit = variationTracker.audit();
   console.log(`[TourScriptwriter] Variation: score=${variationAudit.score}/100 (${variationAudit.passes ? "PASS" : "REVIEW"}) | ${variationTracker.summary()}`);
@@ -4148,12 +4664,719 @@ export function writeScripts(
   }
 
   // Generate closing script
-  const closing = generateClosingScript(plannedTour, modeConfig);
+  let closing = generateClosingScript(plannedTour, modeConfig);
+
+  // ── FIRST-TIMER CLOSING RECAP ────────────────────────────────────────
+  // Before the abstract closing, give first-timers a concrete "what we saw"
+  // recap that names the actual stops. This grounds the closing in their
+  // real experience rather than abstract themes.
+  if (plannedTour.visitorProfile?.isFirstTimer) {
+    const stopNames = scriptedStops
+      .slice(0, 5) // Don't list all if > 5
+      .map(s => s.exhibit?.title || (s as PlannedStop).title || "")
+      .filter(Boolean);
+    const lastStop = scriptedStops[scriptedStops.length - 1];
+    const lastTitle = lastStop?.exhibit?.title || (lastStop as unknown as PlannedStop)?.title || "that last piece";
+
+    let recap: string;
+    if (stopNames.length >= 3) {
+      recap = `So — we started with ${stopNames[0]}, moved through ${stopNames.slice(1, -1).join(", ")}, and ended here with ${lastTitle}. That's ${scriptedStops.length} stops. You just did a museum tour.`;
+    } else {
+      recap = `That was ${scriptedStops.length} stops. You just walked through a museum tour. Well done.`;
+    }
+
+    closing = {
+      ssml: closing.ssml,
+      plainText: `${recap} ${closing.plainText}`,
+    };
+  }
+
+  // ── DATE MODE CLOSING ─────────────────────────────────────────────────
+  // Replace the standard closing with one designed for shared memory.
+  if (plannedTour.socialMode === "date") {
+    const stopTitles = scriptedStops
+      .map(s => s.exhibit?.title || (s as PlannedStop).title || "")
+      .filter(Boolean);
+    const dateClose = buildDateClosing(
+      stopTitles,
+      plannedTour.museum?.name || "this museum",
+      language,
+    );
+    closing = {
+      ssml: closing.ssml, // keep SSML wrapper
+      plainText: dateClose.spokenText,
+    };
+    console.log(`[TourScriptwriter] Date mode: closing replaced with shared-memory version`);
+  }
+
+  // ── GROUP MODE CLOSING ─────────────────────────────────────────────────
+  if (plannedTour.socialMode === "group") {
+    const stopTitles = scriptedStops
+      .map(s => s.exhibit?.title || (s as PlannedStop).title || "")
+      .filter(Boolean);
+    const groupClose = buildGroupClosing(
+      stopTitles,
+      plannedTour.museum?.name || "this museum",
+      8,
+      language,
+    );
+    closing = {
+      ssml: closing.ssml,
+      plainText: groupClose.spokenText,
+    };
+    console.log(`[TourScriptwriter] Group mode: closing replaced with group version`);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // VISUALLY IMPAIRED MODE ENHANCEMENTS
+  // For blind/low-vision visitors: sensory translation, tactile descriptions,
+  // body-relative scale, spatial orientation, pacing pauses, color associations,
+  // environment descriptions, and walking cues that don't require sight.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (plannedTour.socialMode === "visually_impaired") {
+    const lang = language;
+    let tactileInjected = 0;
+    let scaleInjected = 0;
+    let environmentInjected = 0;
+    let colorEnriched = 0;
+
+    for (let i = 0; i < scriptedStops.length; i++) {
+      const stop = scriptedStops[i];
+      const exhibit = stop.exhibit || (stop as PlannedStop);
+      const progress = i / scriptedStops.length;
+
+      // 1) VISUAL → SENSORY TRANSLATION — The most critical pass
+      //    Replace ALL sight-dependent language with sensory-inclusive alternatives
+      if (stop.guideScriptPlainText) {
+        stop.guideScriptPlainText = translateVisualToSensory(stop.guideScriptPlainText, lang);
+      }
+      if (stop.deeperLayerPlainText) {
+        stop.deeperLayerPlainText = translateVisualToSensory(stop.deeperLayerPlainText, lang);
+      }
+
+      // 2) COLOR ENRICHMENT — Don't just say "blue"; say "blue — a cool, deep color like water"
+      if (stop.guideScriptPlainText && lang === "en") {
+        const before = stop.guideScriptPlainText;
+        stop.guideScriptPlainText = enrichColorsWithAssociations(stop.guideScriptPlainText, lang);
+        if (stop.guideScriptPlainText !== before) colorEnriched++;
+      }
+
+      // 3) TACTILE MATERIAL DESCRIPTIONS — How would this feel to touch?
+      const medium = (exhibit as { medium?: string }).medium;
+      if (medium && tactileInjected < 4) {
+        const tactileDesc = getTactileDescription(medium);
+        if (tactileDesc && stop.guideScriptPlainText) {
+          stop.guideScriptPlainText += ` ${tactileDesc}`;
+          tactileInjected++;
+        }
+      }
+
+      // 4) BODY-RELATIVE SCALE — "About as tall as you" not "182 cm"
+      const dimensions = (exhibit as { dimensions?: string }).dimensions;
+      if (dimensions && scaleInjected < 3) {
+        const dimMatch = dimensions.match(
+          /(\d+(?:\.\d+)?)\s*[×x]\s*(\d+(?:\.\d+)?)\s*(cm|in|mm|m|ft)/i
+        );
+        if (dimMatch) {
+          let w = parseFloat(dimMatch[1]);
+          let h = parseFloat(dimMatch[2]);
+          const unit = dimMatch[3].toLowerCase();
+          if (unit === "in") { w *= 2.54; h *= 2.54; }
+          if (unit === "mm") { w /= 10; h /= 10; }
+          if (unit === "m") { w *= 100; h *= 100; }
+          if (unit === "ft") { w *= 30.48; h *= 30.48; }
+          const scaleDesc = describeScaleForBlindVisitor(w, h, lang);
+          if (scaleDesc && stop.guideScriptPlainText) {
+            stop.guideScriptPlainText += ` ${scaleDesc}`;
+            scaleInjected++;
+          }
+        }
+      }
+
+      // 5) ENVIRONMENT DESCRIPTION — What does the room feel like?
+      //    Add at the first stop and every 3rd stop
+      if (environmentInjected < 3 && (i === 0 || i % 3 === 0)) {
+        const envCue = selectEnvironmentCue(lang);
+        if (stop.arrivalSpoken) {
+          stop.arrivalSpoken = `${envCue} ${stop.arrivalSpoken}`;
+        } else if (stop.guideScriptPlainText) {
+          stop.guideScriptPlainText = `${envCue} ${stop.guideScriptPlainText}`;
+        }
+        environmentInjected++;
+      }
+
+      // 6) SPATIAL WALKING CUES — Replace visual-landmark transitions
+      if (stop.transitionSpoken) {
+        stop.transitionSpoken = translateVisualToSensory(stop.transitionSpoken, lang);
+        // Add a body-relative walking cue
+        if (i < scriptedStops.length - 1 && i % 2 === 0) {
+          const walkCue = selectSpatialWalkingCue(lang);
+          stop.transitionSpoken = `${walkCue} ${stop.transitionSpoken}`;
+        }
+      }
+
+      // 7) PACING PAUSES — After rich descriptions, give time to build mental image
+      if (stop.guideScriptPlainText && stop.guideScriptPlainText.length > 300) {
+        const pause = selectPacingPause(lang);
+        // Insert after the first major descriptive passage
+        const midpoint = Math.floor(stop.guideScriptPlainText.length / 2);
+        const sentenceEnd = stop.guideScriptPlainText.indexOf(". ", midpoint);
+        if (sentenceEnd > 0 && sentenceEnd < stop.guideScriptPlainText.length - 50) {
+          stop.guideScriptPlainText =
+            stop.guideScriptPlainText.slice(0, sentenceEnd + 1) +
+            ` ${pause} ` +
+            stop.guideScriptPlainText.slice(sentenceEnd + 1);
+        }
+      }
+
+      // 8) DEEPER LAYER LABEL — Make clear it's optional, no visual cue
+      if (stop.deeperLayerPlainText) {
+        stop.deeperLayerLabel = lang === "en"
+          ? "I can tell you more about this if you'd like. Just say 'tell me more.'"
+          : lang === "es"
+            ? "Puedo contarte más si quieres. Solo di 'cuéntame más.'"
+            : "אני יכול לספר עוד אם תרצה. פשוט אמור 'ספר לי עוד.'";
+      }
+
+      // 9) ENGAGEMENT PROMPT — No visual instructions
+      if (stop.engagementPromptPlainText) {
+        stop.engagementPromptPlainText = translateVisualToSensory(
+          stop.engagementPromptPlainText, lang
+        );
+      }
+
+      // 10) SILENCE PROMPTS — Override with non-visual silence moments
+      if ((stop as { fullSilencePrompt?: string }).fullSilencePrompt) {
+        (stop as { fullSilencePrompt?: string }).fullSilencePrompt = selectVISilence(lang);
+      }
+
+      // 11) ARRIVAL — Override with VI-specific arrival announcement
+      if (stop.arrivalSpoken && i > 0) {
+        // Keep environment cue (injected in step 5) + add VI arrival
+        const viArrival = selectVIArrival(lang);
+        if (!stop.arrivalSpoken.includes("echo") && !stop.arrivalSpoken.includes("ceiling")) {
+          stop.arrivalSpoken = viArrival;
+        }
+      }
+    }
+
+    console.log(`[TourScriptwriter] VI mode: sensory=${scriptedStops.length} stops translated, tactile=${tactileInjected}, scale=${scaleInjected}, env=${environmentInjected}, color=${colorEnriched}`);
+  }
+
+  // ── VISUALLY IMPAIRED MODE OPENING ──────────────────────────────────────
+  if (plannedTour.socialMode === "visually_impaired") {
+    const viWelcome = buildVisuallyImpairedWelcome(
+      plannedTour.museum?.name || "the museum",
+      modeConfig.targetStops,
+      modeConfig.durationMinutes,
+      language,
+    );
+    opening = {
+      ssml: opening.ssml,
+      plainText: viWelcome.spokenText,
+    };
+    console.log(`[TourScriptwriter] VI mode: opening replaced with sensory-first welcome`);
+  }
+
+  // ── VISUALLY IMPAIRED MODE CLOSING ──────────────────────────────────────
+  if (plannedTour.socialMode === "visually_impaired") {
+    const stopTitles = scriptedStops
+      .map(s => s.exhibit?.title || (s as PlannedStop).title || "")
+      .filter(Boolean);
+    const viClose = buildVisuallyImpairedClosing(
+      stopTitles,
+      plannedTour.museum?.name || "this museum",
+      language,
+    );
+    closing = {
+      ssml: closing.ssml,
+      plainText: viClose.spokenText,
+    };
+    console.log(`[TourScriptwriter] VI mode: closing replaced with sensory-first version`);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // ANALYTICAL MODE ENHANCEMENTS
+  // For engineers/analysts: strip emotional fluff, add epistemic markers,
+  // enforce evidence-linked claims, logical connectors, structured hooks.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (plannedTour.socialMode === "analytical") {
+    const lang = language;
+    let totalFluffStripped = 0;
+    let epistemicMarkersAdded = 0;
+    let logicalConnectorsAdded = 0;
+
+    for (let i = 0; i < scriptedStops.length; i++) {
+      const stop = scriptedStops[i];
+      const progress = i / scriptedStops.length;
+
+      // 1) FLUFF STRIPPING — Remove emotional filler, vague metaphors, unfounded claims
+      if (stop.guideScriptPlainText) {
+        const { text: cleaned, modifications } = stripFluff(stop.guideScriptPlainText, lang);
+        stop.guideScriptPlainText = cleaned;
+        totalFluffStripped += modifications;
+      }
+      if (stop.deeperLayerPlainText) {
+        const { text: cleaned } = stripFluff(stop.deeperLayerPlainText, lang);
+        stop.deeperLayerPlainText = cleaned;
+      }
+
+      // 2) EPISTEMIC MARKERS — Add confidence level to key claims
+      //    On ~40% of stops, prefix a major claim with an epistemic marker
+      if (stop.guideScriptPlainText && Math.random() < 0.4) {
+        const exhibit = stop.exhibit || (stop as PlannedStop);
+        const provenance = (exhibit as { provenance?: string }).provenance;
+        const level = provenance === "museum-verified"
+          ? "confirmed"
+          : provenance === "web-sourced"
+            ? "probable"
+            : "uncertain";
+        const marker = selectEpistemicMarker(level as "confirmed" | "probable" | "uncertain", lang);
+        // Insert after first sentence
+        const firstPeriod = stop.guideScriptPlainText.indexOf(". ");
+        if (firstPeriod > 0 && firstPeriod < 200) {
+          stop.guideScriptPlainText =
+            stop.guideScriptPlainText.slice(0, firstPeriod + 2) +
+            `${marker} ` +
+            stop.guideScriptPlainText.slice(firstPeriod + 2);
+          epistemicMarkersAdded++;
+        }
+      }
+
+      // 3) LOGICAL CONNECTORS — Add structural markers at transitions
+      if (stop.transitionSpoken && i < scriptedStops.length - 1) {
+        const connectorType = i < scriptedStops.length * 0.3
+          ? "sequential"
+          : i < scriptedStops.length * 0.7
+            ? "evidential"
+            : "conclusive";
+        const connector = selectLogicalConnector(connectorType, lang);
+        if (Math.random() < 0.35) {
+          stop.transitionSpoken = `${stop.transitionSpoken} ${connector}`;
+          logicalConnectorsAdded++;
+        }
+      }
+
+      // 4) DEEPER LAYER LABEL — Analytical framing, not emotional
+      if (stop.deeperLayerPlainText) {
+        stop.deeperLayerLabel = lang === "en"
+          ? "There's more technical detail on this piece. Want the full analysis?"
+          : lang === "es"
+            ? "Hay más detalle técnico sobre esta pieza. ¿Quieres el análisis completo?"
+            : "יש עוד פרט טכני על היצירה. רוצה את הניתוח המלא?";
+      }
+
+      // 5) ENGAGEMENT PROMPT — No "feel" questions; structural questions only
+      if (stop.engagementPromptPlainText) {
+        const { text: cleaned } = stripFluff(stop.engagementPromptPlainText, lang);
+        stop.engagementPromptPlainText = cleaned;
+      }
+
+      // 6) ANALYTICAL HOOK INJECTION — Replace emotional hooks with structural ones
+      //    On first 2 stops (orientation): process/evidence hooks
+      //    On middle stops: constraint/comparison hooks
+      //    On final stops: mechanism/conclusive hooks
+      if (stop.guideScriptPlainText && lang === "en") {
+        const hookType: "process" | "constraint" | "evidence" | "comparison" | "mechanism" =
+          progress < 0.25 ? (Math.random() < 0.5 ? "process" : "evidence")
+          : progress < 0.75 ? (Math.random() < 0.5 ? "constraint" : "comparison")
+          : "mechanism";
+        const analyticalHook = selectAnalyticalHook(hookType, lang);
+        // Prepend analytical hook if the first sentence looks emotional/vague
+        const firstSentence = stop.guideScriptPlainText.split(". ")[0] || "";
+        const isEmotionalOpen = /\b(imagine|feel|magic|soul|haunt|beautiful|stunning|breathtaking|something about)\b/i.test(firstSentence);
+        if (isEmotionalOpen) {
+          const restAfterFirst = stop.guideScriptPlainText.indexOf(". ");
+          if (restAfterFirst > 0) {
+            stop.guideScriptPlainText = analyticalHook + " " + stop.guideScriptPlainText.slice(restAfterFirst + 2);
+          }
+        }
+      }
+
+      // 7) SILENCE OVERRIDE — Analytical silence is directed observation, not meditation
+      if ((stop as { fullSilencePrompt?: string }).fullSilencePrompt && lang === "en") {
+        const analyticalSilences = [
+          "I'm going to be quiet for a moment. Use this time to identify the structural elements we've discussed. What holds this composition together?",
+          "Thirty seconds of independent analysis. Look for the technical choices we've been tracking.",
+          "Pause here. Examine the surface treatment, the material joins, the scale relationships. I'll resume shortly.",
+          "Silent observation time. Focus on what's verifiable — material, condition, technique. Ten seconds.",
+        ];
+        (stop as { fullSilencePrompt?: string }).fullSilencePrompt =
+          analyticalSilences[i % analyticalSilences.length];
+      }
+
+      // 8) EVIDENCE AUDIT — Flag ungrounded claims (log only, don't block)
+      if (stop.guideScriptPlainText && lang === "en") {
+        const audit = auditEvidenceLinks(stop.guideScriptPlainText);
+        if (audit.ungroundedClaims > 0) {
+          console.log(`[TourScriptwriter] Analytical audit: Stop ${i} has ${audit.ungroundedClaims} ungrounded claim(s): ${audit.flags.slice(0, 2).join(" | ")}`);
+        }
+      }
+    }
+
+    console.log(`[TourScriptwriter] Analytical mode: fluff=${totalFluffStripped} stripped, epistemic=${epistemicMarkersAdded}, connectors=${logicalConnectorsAdded}`);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // DECOLONIAL MODE ENHANCEMENTS
+  // Strip colonial framing, hierarchy language, pan-ethnic generalizations.
+  // Surface provenance, cultural voice, and power dynamics.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (plannedTour.socialMode === "decolonial") {
+    const lang = language;
+    let totalColonialTermsStripped = 0;
+    let provenanceHooksAdded = 0;
+    let culturalVoiceBridgesAdded = 0;
+
+    for (let i = 0; i < scriptedStops.length; i++) {
+      const stop = scriptedStops[i];
+      const exhibit = stop.exhibit || (stop as PlannedStop);
+      const culture = (exhibit as { culture?: string }).culture || "";
+      const progress = i / scriptedStops.length;
+
+      // 1) COLONIAL TERM STRIPPING — Remove hierarchy, othering, erasure, euphemisms
+      if (stop.guideScriptPlainText) {
+        const { text: cleaned, modifications } = stripColonialTerms(stop.guideScriptPlainText, lang);
+        stop.guideScriptPlainText = cleaned;
+        totalColonialTermsStripped += modifications;
+      }
+      if (stop.deeperLayerPlainText) {
+        const { text: cleaned } = stripColonialTerms(stop.deeperLayerPlainText, lang);
+        stop.deeperLayerPlainText = cleaned;
+      }
+      if (stop.transitionSpoken) {
+        const { text: cleaned } = stripColonialTerms(stop.transitionSpoken, lang);
+        stop.transitionSpoken = cleaned;
+      }
+
+      // 2) PAN-ETHNIC GENERALIZATION CHECK — Log warnings for audit
+      if (stop.guideScriptPlainText && lang === "en") {
+        const flags = detectPanEthnicGeneralizations(stop.guideScriptPlainText);
+        if (flags.length > 0) {
+          console.log(`[TourScriptwriter] Decolonial audit: Stop ${i} has ${flags.length} pan-ethnic generalization(s): ${flags.map(f => f.found).join(", ")}`);
+        }
+      }
+
+      // 3) PROVENANCE HOOKS — Replace default story hooks with provenance-aware ones
+      //    ~35% of stops get a decolonial hook prepended
+      if (stop.guideScriptPlainText && lang === "en" && Math.random() < 0.35) {
+        const hook = selectDecolonialHook(lang);
+        const firstPeriod = stop.guideScriptPlainText.indexOf(". ");
+        if (firstPeriod > 0 && firstPeriod < 200) {
+          stop.guideScriptPlainText =
+            hook + " " + stop.guideScriptPlainText.slice(firstPeriod + 2);
+          provenanceHooksAdded++;
+        }
+      }
+
+      // 4) CULTURAL VOICE BRIDGE — After the main narration, add a reminder that
+      //    the museum's reading is not the only reading (~40% of stops)
+      if (stop.guideScriptPlainText && lang === "en" && Math.random() < 0.4) {
+        const bridge = selectCulturalVoiceBridge(lang);
+        stop.guideScriptPlainText = stop.guideScriptPlainText + " " + bridge;
+        culturalVoiceBridgesAdded++;
+      }
+
+      // 5) LIVING TRADITION REMINDER — For objects from living cultures,
+      //    append a reminder (~50% chance when culture field is present)
+      if (culture && lang === "en" && Math.random() < 0.5) {
+        const reminder = selectLivingTraditionReminder(lang);
+        if (stop.guideScriptPlainText) {
+          stop.guideScriptPlainText = stop.guideScriptPlainText + " " + reminder;
+        }
+      }
+
+      // 6) PROVENANCE QUESTION — On ~25% of stops, inject a power question
+      if (stop.engagementPromptPlainText && lang === "en" && Math.random() < 0.25) {
+        stop.engagementPromptPlainText = selectProvenanceQuestion(lang);
+      }
+
+      // 7) SILENCE OVERRIDE — Decolonial silence acknowledges limits of outsider voice
+      if ((stop as { fullSilencePrompt?: string }).fullSilencePrompt && lang === "en") {
+        (stop as { fullSilencePrompt?: string }).fullSilencePrompt =
+          selectDecolonialSilence(lang);
+      }
+
+      // 8) DEEPER LAYER LABEL — Frame as "another perspective", not just "more info"
+      if (stop.deeperLayerPlainText) {
+        stop.deeperLayerLabel = lang === "en"
+          ? "There's more to this story — including perspectives the main label doesn't include. Want to hear it?"
+          : lang === "es"
+            ? "Hay más en esta historia — incluyendo perspectivas que la etiqueta principal no incluye. ¿Quieres escucharlo?"
+            : "יש עוד לסיפור הזה — כולל נקודות מבט שהתווית הראשית לא כוללת. רוצה לשמוע?";
+      }
+    }
+
+    console.log(`[TourScriptwriter] Decolonial mode: colonial_terms=${totalColonialTermsStripped} stripped, hooks=${provenanceHooksAdded}, bridges=${culturalVoiceBridgesAdded}`);
+  }
+
+  // ── DECOLONIAL MODE OPENING ───────────────────────────────────────────
+  if (plannedTour.socialMode === "decolonial") {
+    const decolonialWelcome = buildDecolonialWelcome(
+      plannedTour.museum?.name || "the museum",
+      language,
+    );
+    opening = {
+      ssml: opening.ssml,
+      plainText: decolonialWelcome,
+    };
+    console.log(`[TourScriptwriter] Decolonial mode: opening replaced with critical-context welcome`);
+  }
+
+  // ── DECOLONIAL MODE CLOSING ───────────────────────────────────────────
+  if (plannedTour.socialMode === "decolonial") {
+    const decolonialClose = buildDecolonialClosing(language);
+    closing = {
+      ssml: closing.ssml,
+      plainText: decolonialClose,
+    };
+    console.log(`[TourScriptwriter] Decolonial mode: closing replaced with decolonial version`);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // SPEED MODE ENHANCEMENTS
+  // Strip preambles, reflections, and bloat. Compress every stop to ≤60 words.
+  // Replace transitions with directional-only cues. Kill deeper layers,
+  // engagement prompts, and closing loops entirely.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (plannedTour.socialMode === "speed") {
+    const lang = language;
+    let totalWordsRemoved = 0;
+
+    for (let i = 0; i < scriptedStops.length; i++) {
+      const stop = scriptedStops[i];
+
+      // 1) COMPRESS MAIN NARRATION — strip preambles + reflections + truncate
+      if (stop.guideScriptPlainText) {
+        const { text: compressed, originalWords, finalWords } = compressForSpeed(
+          stop.guideScriptPlainText, lang, SPEED_WORD_LIMITS.middle.max,
+        );
+        stop.guideScriptPlainText = compressed;
+        totalWordsRemoved += (originalWords - finalWords);
+      }
+
+      // 2) KILL DEEPER LAYERS — speed visitor will never tap "tell me more"
+      (stop as Record<string, unknown>).deeperLayerPlainText = undefined;
+      (stop as Record<string, unknown>).deeperLayerLabel = undefined;
+
+      // 3) KILL ENGAGEMENT PROMPTS — visitor is moving, not reflecting
+      (stop as Record<string, unknown>).engagementPromptPlainText = undefined;
+
+      // 4) REPLACE TRANSITIONS — directional only, no narrative
+      if (i < scriptedStops.length - 1) {
+        stop.transitionSpoken = selectSpeedTransition(lang, i);
+      } else {
+        (stop as Record<string, unknown>).transitionSpoken = undefined;
+      }
+
+      // 5) COMPRESS WALKING COMMENTARY — max 15 words
+      if (stop.walkingCommentaryPlainText) {
+        stop.walkingCommentaryPlainText = truncateToWordLimit(
+          stop.walkingCommentaryPlainText, 15,
+        );
+      }
+
+      // 6) KILL REFLECTIONS AND SILENCE PROMPTS — no lingering
+      (stop as { fullSilencePrompt?: string }).fullSilencePrompt = undefined;
+      (stop as { closingLoop?: unknown }).closingLoop = undefined;
+
+      // 7) ADD SKIP OFFER — on stops 2-4 (not first, not last)
+      if (i > 0 && i < scriptedStops.length - 1 && Math.random() < 0.4) {
+        if (stop.guideScriptPlainText) {
+          stop.guideScriptPlainText += " " + selectSkipOffer(lang);
+        }
+      }
+
+      // 8) REGENERATE SSML — rebuild from compressed plain text at fast pace
+      if (stop.guideScriptPlainText) {
+        stop.guideScriptSSML = wrapSSML(
+          `<prosody rate="115%">${enrichSSML(stop.guideScriptPlainText)}</prosody>`,
+        );
+        // Recalculate duration: ~170 words/min at 115% speed ≈ ~195 wpm
+        const wc = stop.guideScriptPlainText.split(/\s+/).filter(w => w.length > 0).length;
+        stop.guideScriptDurationSec = Math.ceil((wc / 195) * 60);
+      }
+    }
+
+    console.log(`[TourScriptwriter] Speed mode: ${totalWordsRemoved} words removed across ${scriptedStops.length} stops`);
+  }
+
+  // ── SPEED MODE OPENING ────────────────────────────────────────────────
+  if (plannedTour.socialMode === "speed") {
+    const speedWelcome = buildSpeedWelcome(
+      plannedTour.museum?.name || "the museum",
+      scriptedStops.length,
+      language,
+    );
+    opening = {
+      ssml: wrapSSML(lively(enrichSSML(speedWelcome))),
+      plainText: speedWelcome,
+    };
+    console.log(`[TourScriptwriter] Speed mode: opening replaced (${speedWelcome.split(/\s+/).length} words)`);
+  }
+
+  // ── SPEED MODE CLOSING ────────────────────────────────────────────────
+  if (plannedTour.socialMode === "speed") {
+    const speedClose = buildSpeedClosing(language);
+    closing = {
+      ssml: wrapSSML(lively(enrichSSML(speedClose))),
+      plainText: speedClose,
+    };
+    console.log(`[TourScriptwriter] Speed mode: closing replaced (${speedClose.split(/\s+/).length} words)`);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // RELAXED MODE ENHANCEMENTS
+  // Simplify vocabulary, add recaps after every stop, split long sentences,
+  // replace transitions with gentle pacing cues, add check-ins at every stop,
+  // slow down SSML prosody, and add repetition markers.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (plannedTour.socialMode === "relaxed") {
+    const lang = language;
+    let termsSimplifiedTotal = 0;
+    const previousStopTitles: string[] = [];
+
+    for (let i = 0; i < scriptedStops.length; i++) {
+      const stop = scriptedStops[i];
+
+      // 1) SIMPLIFY VOCABULARY — replace jargon with plain language
+      if (stop.guideScriptPlainText) {
+        const { text: simplified, termsSimplified } = simplifyVocabulary(
+          stop.guideScriptPlainText, lang,
+        );
+        stop.guideScriptPlainText = simplified;
+        termsSimplifiedTotal += termsSimplified.length;
+      }
+
+      // 2) SPLIT LONG SENTENCES — max 12 words per sentence
+      if (stop.guideScriptPlainText) {
+        stop.guideScriptPlainText = splitLongSentences(stop.guideScriptPlainText, 12);
+      }
+
+      // 3) ADD STOP RECAP — "So what we just saw was..."
+      if (stop.guideScriptPlainText) {
+        const recap = generateStopRecap(stop.guideScriptPlainText, lang, i);
+        stop.guideScriptPlainText = `${stop.guideScriptPlainText} ${recap}`;
+      }
+
+      // 4) ADD RUNNING RECAP — every 2nd stop, remind them of what we've seen
+      if (i > 0 && i % 2 === 0 && previousStopTitles.length > 0) {
+        const runningRecap = generateRunningRecap(previousStopTitles, lang);
+        if (runningRecap && stop.guideScriptPlainText) {
+          stop.guideScriptPlainText = `${runningRecap} ${stop.guideScriptPlainText}`;
+        }
+      }
+
+      // 5) REPLACE TRANSITIONS — gentle, reassuring, no-rush
+      if (i < scriptedStops.length - 1) {
+        stop.transitionSpoken = selectRelaxedTransition(lang, i);
+      }
+
+      // 6) ADD CHECK-IN — at every stop (not just every 2-3)
+      if (i > 0 && !stop.checkInPlainText) {
+        const checkIn = selectRelaxedCheckIn(lang, i);
+        // Append to end of stop narration, before transition
+        if (stop.guideScriptPlainText) {
+          stop.guideScriptPlainText += ` ${checkIn}`;
+        }
+      }
+
+      // 7) SIMPLIFY DEEPER LAYER — if it exists, simplify it too
+      if (stop.deeperLayerPlainText) {
+        const { text: simplifiedDeep } = simplifyVocabulary(stop.deeperLayerPlainText, lang);
+        stop.deeperLayerPlainText = splitLongSentences(simplifiedDeep, 12);
+        stop.deeperLayerLabel = lang === "en" ? "Would you like to know more? Just say 'tell me more.'"
+          : lang === "es" ? "¿Quieres saber más? Solo di 'cuéntame más.'"
+          : "רוצה לדעת עוד? פשוט תגיד 'ספר לי עוד.'";
+      }
+
+      // 8) REGENERATE SSML — calm, slow pace with generous pauses
+      if (stop.guideScriptPlainText) {
+        stop.guideScriptSSML = wrapSSML(
+          `<prosody rate="85%" volume="medium">${enrichSSML(stop.guideScriptPlainText)}</prosody>`,
+        );
+        // Recalculate duration: ~130 words/min at 85% speed
+        const wc = stop.guideScriptPlainText.split(/\s+/).filter(w => w.length > 0).length;
+        stop.guideScriptDurationSec = Math.ceil((wc / 130) * 60);
+      }
+
+      // Track titles for running recaps
+      const title = stop.exhibit?.title || (stop as Record<string, unknown>).title as string || "";
+      if (title) previousStopTitles.push(title);
+    }
+
+    console.log(`[TourScriptwriter] Relaxed mode: ${termsSimplifiedTotal} terms simplified, ${scriptedStops.length} stops enhanced`);
+  }
+
+  // ── RELAXED MODE OPENING ──────────────────────────────────────────────
+  if (plannedTour.socialMode === "relaxed") {
+    const relaxedWelcome = buildRelaxedWelcome(
+      plannedTour.museum?.name || "the museum",
+      scriptedStops.length,
+      modeConfig.durationMinutes,
+      language,
+    );
+    opening = {
+      ssml: wrapSSML(
+        `<prosody rate="85%" volume="medium">${emphasis(enrichSSML(relaxedWelcome), "moderate")}</prosody>`,
+      ),
+      plainText: relaxedWelcome,
+    };
+    console.log(`[TourScriptwriter] Relaxed mode: opening replaced (${relaxedWelcome.split(/\s+/).length} words)`);
+  }
+
+  // ── RELAXED MODE CLOSING ──────────────────────────────────────────────
+  if (plannedTour.socialMode === "relaxed") {
+    const relaxedClose = buildRelaxedClosing(language);
+    closing = {
+      ssml: wrapSSML(
+        `<prosody rate="85%" volume="medium">${emphasis(enrichSSML(relaxedClose), "moderate")}</prosody>`,
+      ),
+      plainText: relaxedClose,
+    };
+    console.log(`[TourScriptwriter] Relaxed mode: closing replaced (${relaxedClose.split(/\s+/).length} words)`);
+  }
+
+  // ── ANALYTICAL MODE OPENING ─────────────────────────────────────────────
+  if (plannedTour.socialMode === "analytical") {
+    const analyticalWelcome = buildAnalyticalWelcome(
+      plannedTour.museum?.name || "the museum",
+      modeConfig.targetStops,
+      modeConfig.durationMinutes,
+      language,
+    );
+    opening = {
+      ssml: opening.ssml,
+      plainText: analyticalWelcome.spokenText,
+    };
+    console.log(`[TourScriptwriter] Analytical mode: opening replaced with evidence-first welcome`);
+  }
+
+  // ── ANALYTICAL MODE CLOSING ─────────────────────────────────────────────
+  if (plannedTour.socialMode === "analytical") {
+    const stopTitles = scriptedStops
+      .map(s => s.exhibit?.title || (s as PlannedStop).title || "")
+      .filter(Boolean);
+    const analyticalClose = buildAnalyticalClosing(
+      stopTitles,
+      plannedTour.museum?.name || "this museum",
+      language,
+    );
+    closing = {
+      ssml: closing.ssml,
+      plainText: analyticalClose.spokenText,
+    };
+    console.log(`[TourScriptwriter] Analytical mode: closing replaced with evidence-summary version`);
+  }
+
   console.log(`[TourScriptwriter] Closing: ${closing.plainText.split(/\s+/).length} words`);
   
   // Generate final reflection script (personal takeaway)
-  const finalReflection = generateFinalReflectionScript(plannedTour, modeConfig);
-  console.log(`[TourScriptwriter] Final Reflection: ${finalReflection.plainText.split(/\s+/).length} words`);
+  // Speed mode: skip — the closing IS the final word
+  const finalReflection = plannedTour.socialMode === "speed"
+    ? { ssml: wrapSSML(""), plainText: "" }
+    : generateFinalReflectionScript(plannedTour, modeConfig);
+  console.log(`[TourScriptwriter] Final Reflection: ${finalReflection.plainText.split(/\s+/).length} words${plannedTour.socialMode === "speed" ? " (skipped — speed mode)" : ""}`);
 
   // ── Reflective conclusion ────────────────────────────────────────────
   // The tour's final movement: revisit the arc, connect to today,
@@ -4183,9 +5406,12 @@ export function writeScripts(
     language: plannedTour.language,
   };
 
-  const reflectiveConclusion = plannedTour.tourMode === "quick"
-    ? generateShortReflectiveConclusion(conclusionCtx)
-    : generateReflectiveConclusion(conclusionCtx);
+  // Speed mode: skip reflective conclusion entirely
+  const reflectiveConclusion = plannedTour.socialMode === "speed"
+    ? { arcRecap: "", humanConnection: "", exhibitTeaser: "", personalReflection: "", plainText: "" }
+    : plannedTour.tourMode === "quick"
+      ? generateShortReflectiveConclusion(conclusionCtx)
+      : generateReflectiveConclusion(conclusionCtx);
 
   // SSML rendering for the reflective conclusion
   const reflectiveConclusionSSMLParts = [
@@ -4255,7 +5481,8 @@ export function writeScripts(
   }
 
   // ── "After you leave" — whispered parting thought ────────────────────
-  const afterYouLeavePlainText = plannedTour.afterYouLeave || "";
+  // Speed mode: skip entirely — visitor is already out the door
+  const afterYouLeavePlainText = plannedTour.socialMode === "speed" ? "" : (plannedTour.afterYouLeave || "");
   const afterYouLeaveSSMLParts = afterYouLeavePlainText ? [
     pause(plannedTour.tourMode === "deep" ? 3000 : 2000),
     `<prosody rate="x-slow" volume="x-soft" pitch="-3st">${enrichSSML(afterYouLeavePlainText)}</prosody>`,
@@ -4272,7 +5499,8 @@ export function writeScripts(
   }
 
   // ── Revisit hooks — gentle references to uncovered areas/future ──────
-  const revisitHookItems = generateRevisitHooks(plannedTour, language);
+  // Speed mode: skip — visitor is out the door
+  const revisitHookItems = plannedTour.socialMode === "speed" ? [] : generateRevisitHooks(plannedTour, language);
   const revisitHooksPlainText = revisitHookItems.map(h => h.text).join(" ");
   const revisitHooksSSMLParts = revisitHookItems.flatMap(h => [
     breathPause(),
@@ -4297,7 +5525,7 @@ export function writeScripts(
   let guideSignaturePlainText: string | undefined;
   let guideSignatureRecurringPhrase: string | undefined;
 
-  if (guideCharacter) {
+  if (guideCharacter && plannedTour.socialMode !== "speed") {
     const sig = getGuideSignatureEnding(guideCharacter, language);
     guideSignaturePlainText = sig.cadence;
     guideSignatureRecurringPhrase = sig.recurringPhrase;
@@ -4309,6 +5537,34 @@ export function writeScripts(
     console.log(
       `[TourScriptwriter] Guide signature (${guideCharacter}): "${sig.recurringPhrase}"`,
     );
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // FIRST-TIMER JARGON PASS
+  // If the visitor profile says avoidJargon, replace ALL technical terms in
+  // every plain-text field with their plain-language equivalents.  This runs
+  // AFTER all narration is finalised so it catches jargon from hooks,
+  // descriptions, layers, transitions, closing loops — everything.
+  // ══════════════════════════════════════════════════════════════════════════
+  const vp = plannedTour.visitorProfile;
+  if (vp?.avoidJargon) {
+    const lang = language;
+    const dejargon = (text: string | undefined) => text ? replaceJargon(text, lang) : text;
+
+    // De-jargon all stop scripts + add first-timer-friendly deeper layer labels
+    for (const stop of scriptedStops) {
+      stop.guideScriptPlainText = dejargon(stop.guideScriptPlainText) || stop.guideScriptPlainText;
+      if (stop.deeperLayerPlainText) {
+        stop.deeperLayerPlainText = dejargon(stop.deeperLayerPlainText);
+        stop.deeperLayerLabel = "Want to hear more about this one? No pressure — just tap if you're curious.";
+      }
+      if (stop.walkingCommentaryPlainText) stop.walkingCommentaryPlainText = dejargon(stop.walkingCommentaryPlainText);
+      if (stop.checkInPlainText) stop.checkInPlainText = dejargon(stop.checkInPlainText);
+      if (stop.engagementPromptPlainText) stop.engagementPromptPlainText = dejargon(stop.engagementPromptPlainText);
+      if (stop.imaginationPromptPlainText) stop.imaginationPromptPlainText = dejargon(stop.imaginationPromptPlainText);
+    }
+
+    console.log(`[TourScriptwriter] First-timer: jargon replacement applied to all ${scriptedStops.length} stops`);
   }
 
   return {

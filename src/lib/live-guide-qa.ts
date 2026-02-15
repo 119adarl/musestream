@@ -56,6 +56,8 @@ export interface LiveGuideQAInput {
   totalStops?: number;
   /** Previous questions in this conversation */
   previousQuestions?: string[];
+  /** Social mode — affects Q&A acknowledgment style */
+  socialMode?: string;
 }
 
 export interface LiveGuideQAResponse {
@@ -420,19 +422,274 @@ export function analyzeQuestion(question: string, language: Language): {
  * This integrates the Q&A naturally into the tour narrative
  */
 export function generateLiveGuideResponse(input: LiveGuideQAInput): LiveGuideQAResponse {
-  const { question, currentStop, language, narrativeContext } = input;
+  const { question, currentStop, language, narrativeContext, socialMode } = input;
   
   // Analyze the question
   const analysis = analyzeQuestion(question, language);
   
-  // Select appropriate acknowledgment
-  const acknowledgment = selectAcknowledgment(analysis, language);
+  // Select appropriate acknowledgment — group mode uses group-specific phrasing
+  let acknowledgment: string;
+  if (socialMode === "group") {
+    const groupAcks: Record<string, string[]> = {
+      en: [
+        "Good question from the group — let me answer that real quick.",
+        "Someone asked a great question. Short answer for everyone:",
+        "Hold on, everyone. This is a good one.",
+        "Glad someone spoke up. Here's the deal:",
+        "Great question — and the rest of you should hear this too.",
+      ],
+      es: [
+        "Buena pregunta del grupo — déjenme responder rápido.",
+        "Alguien hizo una gran pregunta. Respuesta corta para todos:",
+        "Esperen todos. Esta es buena.",
+        "Me alegra que alguien pregunte. Así está la cosa:",
+        "Gran pregunta — y el resto debería escuchar esto también.",
+      ],
+      he: [
+        "שאלה טובה מהקבוצה — תנו לי לענות מהר.",
+        "מישהו שאל שאלה מעולה. תשובה קצרה לכולם:",
+        "רגע, כולם. זו שאלה טובה.",
+        "שמח שמישהו פתח את הפה. ככה זה עובד:",
+        "שאלה מצוינת — וכל השאר צריכים לשמוע את זה גם.",
+      ],
+    };
+    const pool = groupAcks[language] || groupAcks.en;
+    acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "analytical") {
+    const analyticalAcks: Record<string, string[]> = {
+      en: [
+        "Good question. Here's what the evidence shows.",
+        "Legitimate question. Let me give you the documented answer.",
+        "That has a specific answer. Here it is.",
+        "Fair question. The data indicates the following.",
+        "Let me address that with what we actually know.",
+      ],
+      es: [
+        "Buena pregunta. Esto es lo que muestra la evidencia.",
+        "Pregunta legítima. Aquí está la respuesta documentada.",
+        "Eso tiene una respuesta específica.",
+      ],
+      he: [
+        "שאלה טובה. הנה מה שהראיות מראות.",
+        "שאלה לגיטימית. הנה התשובה המתועדת.",
+        "לזה יש תשובה ספציפית.",
+      ],
+    };
+    const pool = analyticalAcks[language] || analyticalAcks.en;
+    acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "visually_impaired") {
+    const viAcks: Record<string, string[]> = {
+      en: [
+        "Good question. Let me answer that.",
+        "I'm glad you asked. Here's the thing:",
+        "That's a great question. Let me tell you.",
+        "Sure — here's what I can tell you about that.",
+        "You're onto something. Let me explain.",
+      ],
+      es: [
+        "Buena pregunta. Déjame responder.",
+        "Me alegra que preguntes. El tema es:",
+        "Excelente pregunta. Te cuento.",
+      ],
+      he: [
+        "שאלה טובה. תן לי לענות.",
+        "אני שמח ששאלת. ככה זה עובד:",
+        "שאלה מצוינת. אני מסביר.",
+      ],
+    };
+    const pool = viAcks[language] || viAcks.en;
+    acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "decolonial") {
+    const decolonialAcks: Record<string, string[]> = {
+      en: [
+        "That's exactly the kind of question this tour is built around.",
+        "Good. Let me answer that honestly, not defensively.",
+        "That's a fair question. Let me give you what I know and be clear about what I don't.",
+        "I'm glad you asked that. It's uncomfortable, and it should be.",
+        "That question gets at something most museum tours skip over entirely.",
+      ],
+      es: [
+        "Esa es exactamente el tipo de pregunta en torno a la cual está construido este recorrido.",
+        "Bien. Déjame responder eso con honestidad, no a la defensiva.",
+        "Es una pregunta justa. Déjame darte lo que sé y ser claro sobre lo que no sé.",
+      ],
+      he: [
+        "זו בדיוק סוג השאלה שהסיור הזה בנוי סביבה.",
+        "טוב. תן/י לי לענות על זה בכנות, לא בהגנתיות.",
+        "זו שאלה הוגנת. תן/י לי לתת לך מה שאני יודע/ת.",
+      ],
+    };
+    const pool = decolonialAcks[language] || decolonialAcks.en;
+    acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "speed") {
+    const speedAcks: Record<string, string[]> = {
+      en: [
+        "Quick answer:",
+        "Short version:",
+        "In brief:",
+      ],
+      es: [
+        "Respuesta rápida:",
+        "En resumen:",
+      ],
+      he: [
+        "בקצרה:",
+        "תשובה מהירה:",
+      ],
+    };
+    const pool = speedAcks[language] || speedAcks.en;
+    acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "relaxed") {
+    const relaxedAcks: Record<string, string[]> = {
+      en: [
+        "That's a lovely question. Let me explain simply.",
+        "Good question. Let me answer that clearly.",
+        "I'm glad you asked. Here's the simple answer.",
+        "Of course. Let me go over that for you.",
+        "No problem. Let me explain that again, nice and slow.",
+      ],
+      es: [
+        "Buena pregunta. Déjame explicar con calma.",
+        "Me alegra que preguntes. Aquí va la respuesta sencilla.",
+        "Claro. Déjame repasar eso para ti.",
+      ],
+      he: [
+        "שאלה יפה. בוא אסביר בפשטות.",
+        "שאלה טובה. הנה תשובה ברורה.",
+        "שמח שאת/ה שואל/ת. בוא נעבור על זה.",
+      ],
+    };
+    const pool = relaxedAcks[language] || relaxedAcks.en;
+    acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+  } else {
+    acknowledgment = selectAcknowledgment(analysis, language);
+  }
   
   // Generate answer that references the current stop
   const answer = generateStopReferencedAnswer(input, analysis);
   
-  // Generate bridge back to narrative
-  const narrativeReconnection = selectNarrativeReconnection(analysis, language, narrativeContext);
+  // Generate bridge back to narrative — group mode uses inclusive return
+  let narrativeReconnection: string;
+  if (socialMode === "group") {
+    const groupReturns: Record<string, string[]> = {
+      en: [
+        "Good. Now, everyone — back to the main story.",
+        "Thanks for the question. So, where was I? Right — everyone look here.",
+        "Now that we've cleared that up — let me get back on track for the whole group.",
+        "Alright, everyone back with me? Let's continue.",
+      ],
+      es: [
+        "Bien. Ahora, todos — de vuelta a la historia principal.",
+        "Gracias por la pregunta. ¿Dónde estaba? Sí — todos miren aquí.",
+        "Ahora que aclaramos eso — déjenme retomar para todo el grupo.",
+        "¿Todos conmigo? Sigamos.",
+      ],
+      he: [
+        "טוב. עכשיו, כולם — חזרה לסיפור המרכזי.",
+        "תודה על השאלה. אז, איפה הייתי? נכון — כולם תסתכלו פה.",
+        "עכשיו שזה ברור — תנו לי לחזור למסלול בשביל כל הקבוצה.",
+        "כולם איתי? ממשיכים.",
+      ],
+    };
+    const pool = groupReturns[language] || groupReturns.en;
+    narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "analytical") {
+    const analyticalReturns: Record<string, string[]> = {
+      en: [
+        "Good. Resuming the analysis.",
+        "Back to the evidence. Where were we —",
+        "Right. Continuing with the technical assessment.",
+        "Noted. Now — back to the data on this piece.",
+      ],
+      es: [
+        "Bien. Reanudando el análisis.",
+        "De vuelta a la evidencia.",
+        "Continuando con la evaluación técnica.",
+      ],
+      he: [
+        "טוב. חוזרים לניתוח.",
+        "חזרה לראיות.",
+        "ממשיכים עם ההערכה הטכנית.",
+      ],
+    };
+    const pool = analyticalReturns[language] || analyticalReturns.en;
+    narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "visually_impaired") {
+    const viReturns: Record<string, string[]> = {
+      en: [
+        "Good. Now let me get back to describing this piece.",
+        "Alright — back to where we were. So, this piece —",
+        "Thanks for asking. Now, let me continue with the description.",
+        "Coming back to what we were exploring —",
+        "Okay — let me pick up where I left off. So —",
+      ],
+      es: [
+        "Bien. Ahora déjame volver a describir esta pieza.",
+        "De acuerdo — de vuelta a donde estábamos.",
+        "Gracias por preguntar. Déjame continuar con la descripción.",
+      ],
+      he: [
+        "טוב. עכשיו תנו לי לחזור לתיאור היצירה.",
+        "בסדר — חזרה למקום שהיינו.",
+        "תודה על השאלה. אני ממשיך עם התיאור.",
+      ],
+    };
+    const pool = viReturns[language] || viReturns.en;
+    narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "decolonial") {
+    const decolonialReturns: Record<string, string[]> = {
+      en: [
+        "Good question. Now, coming back to what we're looking at here...",
+        "That connects directly to this next piece, actually.",
+        "Let's hold that thought — it's going to come up again.",
+        "Coming back to this room, and bringing that question with us...",
+        "Thank you for raising that. Now — let me tell you the rest of this object's story.",
+      ],
+      es: [
+        "Buena pregunta. Ahora, volviendo a lo que estamos viendo aquí...",
+        "Eso conecta directamente con la siguiente pieza, en realidad.",
+        "Guardemos ese pensamiento — va a volver a surgir.",
+      ],
+      he: [
+        "שאלה טובה. עכשיו, חוזרים למה שאנחנו מסתכלים עליו כאן...",
+        "זה מתחבר ישירות ליצירה הבאה, בעצם.",
+        "בואו נחזיק את המחשבה הזו — היא תעלה שוב.",
+      ],
+    };
+    const pool = decolonialReturns[language] || decolonialReturns.en;
+    narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "speed") {
+    const speedReturns: Record<string, string[]> = {
+      en: ["Moving on.", "Next.", "Let's keep going.", "Onward."],
+      es: ["Continuamos.", "Siguiente.", "Vamos."],
+      he: ["ממשיכים.", "הלאה.", "יאללה."],
+    };
+    const pool = speedReturns[language] || speedReturns.en;
+    narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "relaxed") {
+    const relaxedReturns: Record<string, string[]> = {
+      en: [
+        "Alright. Let's carry on at our own pace.",
+        "Good. Now, back to where we were.",
+        "Okay. Let's gently continue.",
+        "No rush. Let's pick up where we left off.",
+      ],
+      es: [
+        "Bien. Sigamos a nuestro ritmo.",
+        "De acuerdo. Volvamos a donde estábamos.",
+        "Sin prisa. Continuemos.",
+      ],
+      he: [
+        "טוב. בואו נמשיך בקצב שלנו.",
+        "בסדר. חזרה למקום שהיינו.",
+        "אין לחץ. בואו נמשיך.",
+      ],
+    };
+    const pool = relaxedReturns[language] || relaxedReturns.en;
+    narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
+  } else {
+    narrativeReconnection = selectNarrativeReconnection(analysis, language, narrativeContext);
+  }
   
   // Combine all elements naturally
   const fullResponse = combineResponse(acknowledgment, answer, narrativeReconnection, language);

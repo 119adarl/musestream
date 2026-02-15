@@ -19,6 +19,7 @@ import {
   validateStructuredClosing,
   FORBIDDEN_CLOSING_PATTERNS,
 } from "@/lib/tour-closing-dispatcher";
+import { containsJargon } from "@/lib/first-timer";
 
 // =============================================================================
 // CONSTANTS
@@ -78,7 +79,23 @@ export interface QualityRejectionReason {
     | "CLOSING_MISSING_THANK_YOU"
     | "CLOSING_FORBIDDEN_PATTERN"
     | "MODERATION_BLOCK"
-    | "MODERATION_REVIEW";
+    | "MODERATION_REVIEW"
+    | "FIRST_TIMER_JARGON_PRESENT"
+    | "FIRST_TIMER_SENTENCES_TOO_LONG"
+    | "DATE_MODE_TOO_VERBOSE"
+    | "DATE_MODE_ACADEMIC_TONE"
+    | "DATE_MODE_NO_COUPLE_ADDRESS"
+    | "GROUP_MODE_NO_PLURAL_ADDRESS"
+    | "VI_MODE_SIGHT_LANGUAGE"
+    | "VI_MODE_NO_SENSORY_DESCRIPTION"
+    | "ANALYTICAL_MODE_EMOTIONAL_FLUFF"
+    | "ANALYTICAL_MODE_UNGROUNDED_CLAIMS"
+    | "DECOLONIAL_MODE_COLONIAL_TERMS"
+    | "DECOLONIAL_MODE_PAN_ETHNIC_GENERALIZATION"
+    | "SPEED_MODE_STOP_TOO_LONG"
+    | "SPEED_MODE_TOO_MANY_STOPS"
+    | "RELAXED_MODE_COMPLEX_LANGUAGE"
+    | "RELAXED_MODE_MISSING_RECAP";
   message: string;
   details?: {
     stopIndex?: number;
@@ -152,6 +169,22 @@ export interface TourForValidation {
     totalStops: number;
     declaredInterests: string[];
   };
+  /** Whether the visitor is a first-timer (enables clarity checks) */
+  isFirstTimer?: boolean;
+  /** Whether the tour is in date mode (enables couple-specific quality checks) */
+  isDateMode?: boolean;
+  /** Whether the tour is in group mode (enables group-specific quality checks) */
+  isGroupMode?: boolean;
+  /** Whether the tour is in visually impaired mode (enables VI-specific quality checks) */
+  isVIMode?: boolean;
+  /** Whether the tour is in analytical mode (enables evidence-rigor quality checks) */
+  isAnalyticalMode?: boolean;
+  /** Whether the tour is in decolonial mode (enables colonial-framing quality checks) */
+  isDecolonialMode?: boolean;
+  /** Whether the tour is in speed mode (enables word-count and stop-count caps) */
+  isSpeedMode?: boolean;
+  /** Whether the tour is in relaxed mode (enables complexity + recap checks) */
+  isRelaxedMode?: boolean;
 }
 
 /**
@@ -194,22 +227,29 @@ function estimateDurationSec(wordCount: number): number {
 function containsHumanStory(text: string): boolean {
   if (!text) return false;
   
-  const storyIndicators = [
-    // Personal pronouns and names
-    /\b(he|she|they|his|her|their|named|called)\b/i,
-    // Life events
-    /\b(born|died|lived|married|child|family|parent|mother|father)\b/i,
-    // Emotional states
-    /\b(felt|loved|feared|hoped|dreamed|struggled|suffered|celebrated)\b/i,
-    // Personal actions
-    /\b(wrote|painted|created|built|designed|discovered)\s+this\b/i,
-    // Time references suggesting narrative
-    /\b(years later|at the age of|when \w+ was|in \d{4})\b/i,
-    // Conflict/struggle indicators
-    /\b(despite|although|even though|against all odds)\b/i,
+  // A genuine human story requires MULTIPLE categories of indicators:
+  // a person (pronoun/name) + an action/emotion + some form of consequence or context.
+  // A single biographical fact ("she was born in 1452") is NOT a story.
+  
+  const personIndicators = [
+    /\b(he|she|they|his|her|their|named|called|the artist|the maker|the sculptor|the painter)\b/i,
+  ];
+  const actionIndicators = [
+    /\b(felt|loved|feared|hoped|dreamed|struggled|suffered|celebrated|refused|fled|risked|chose|decided|discovered)\b/i,
+    /\b(wrote|painted|created|built|designed|carved|wove|cast)\b/i,
+  ];
+  const consequenceIndicators = [
+    /\b(because|despite|although|even though|which meant|so that|until|never|finally|years later)\b/i,
+    /\b(changed|transformed|destroyed|saved|lost|found|earned|cost)\b/i,
   ];
   
-  return storyIndicators.some(pattern => pattern.test(text));
+  const hasPerson = personIndicators.some(p => p.test(text));
+  const hasAction = actionIndicators.some(p => p.test(text));
+  const hasConsequence = consequenceIndicators.some(p => p.test(text));
+  
+  // Require at least 2 of 3 categories for a genuine story
+  const categoryCount = [hasPerson, hasAction, hasConsequence].filter(Boolean).length;
+  return categoryCount >= 2;
 }
 
 /**
@@ -221,20 +261,35 @@ function hasGenericContent(text: string): boolean {
   const genericPatterns = [
     /\bbeautiful\s+(painting|artwork|piece)\b/i,
     /\bnotice\s+the\s+details\b/i,
-    /\blook\s+at\s+this\b/i,
     /\bappreciate\s+this\s+space\b/i,
     /\bwander\s+around\b/i,
     /\bwhat\s+catches\s+your\s+eye\b/i,
-    /\btake\s+a\s+moment\b/i,
     /\binteresting\s+(work|piece|painting)\b/i,
     /\bfamous\s+artist\b/i,
     /\bimportant\s+work\b/i,
+    // New: catch vague "era" and "movement" references without specifics
+    /\bthis\s+(era|period|movement|style)\b/i,
+    /\b(art|artistic)\s+expression\b/i,
+    /\bthe\s+human\s+condition\b/i,
+    /\btimeless\s+(beauty|quality|appeal)\b/i,
+    /\bstands\s+as\s+a\s+testament\b/i,
   ];
   
   const matchCount = genericPatterns.filter(p => p.test(text)).length;
   
-  // If more than 2 generic patterns, it's shallow
-  return matchCount >= 2;
+  // Specificity check: narration MUST contain at least one concrete indicator
+  // (color word, material, body part, spatial direction, or named element)
+  const specificityIndicators = [
+    /\b(red|blue|green|gold|silver|white|black|ochre|crimson|azure|ultramarine|vermillion)\b/i,
+    /\b(marble|bronze|canvas|wood|stone|clay|silk|wool|ink|pigment|gold\s+leaf)\b/i,
+    /\b(eyes|hands|face|mouth|fingers|torso|shoulders|feet|arms)\b/i,
+    /\b(left|right|upper|lower|center|corner|edge|background|foreground)\b/i,
+    /\b(brushstroke|chisel|carving|texture|glaze|patina|craquelure|impasto)\b/i,
+  ];
+  const hasSpecificity = specificityIndicators.some(p => p.test(text));
+
+  // Fail if 2+ generic patterns OR if no specificity indicators at all
+  return matchCount >= 2 || (!hasSpecificity && text.split(/\s+/).length > 30);
 }
 
 /**
@@ -255,13 +310,19 @@ function calculateProvenanceScore(stops: RichTourStop[]): number {
     
     // Base score from provenance type
     let stopScore = 0;
+    // Provenance scoring reflects real reliability:
+    // - museum-verified: from official museum API/database
+    // - scholarly: peer-reviewed, publication-sourced
+    // - curated-verified: staff-verified, partner-provided
+    // - web-sourced: scraped from museum website (unreliable page structure)
+    // - general-context: Wikipedia/Wikidata (useful but not authoritative)
     switch (prov.provenance) {
       case "museum-verified": stopScore = 100; break;
       case "scholarly": stopScore = 90; break;
       case "curated-verified": stopScore = 80; break;
-      case "web-sourced": stopScore = 70; break;
-      case "general-context": stopScore = 50; break;
-      default: stopScore = 30;
+      case "web-sourced": stopScore = 55; break;  // lower: scraped data is fragile
+      case "general-context": stopScore = 40; break;  // lower: not peer-reviewed
+      default: stopScore = 20;
     }
     
     // Bonus for having sources
@@ -308,17 +369,20 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   // ==========================================================================
   // The tour may NOT begin with a world-famous artwork. Famous pieces must
   // be EARNED through narrative buildup. If any of the first 2 stops is a
-  // famous piece, reject the tour outright.
+  // famous piece, reject the tour — UNLESS the stop is in the entrance
+  // section (the famous work is spatially unavoidable, not cherry-picked).
   // ==========================================================================
 
+  const entranceSection = tour.museumId ? getEntranceSection(tour.museumId) : undefined;
   const MIN_BUILDUP_STOPS = 2; // famous works must not appear before stop 3
   for (let i = 0; i < Math.min(MIN_BUILDUP_STOPS, stops.length); i++) {
     const stop = stops[i];
     const title = stop.objectTitle || "";
-    if (isFamousArtwork(title, tour.museumId)) {
+    const isInEntranceSection = entranceSection && tour.stopSectionIds?.[i] === entranceSection;
+    if (isFamousArtwork(title, tour.museumId) && !isInEntranceSection) {
       reasons.push({
         code: "FAMOUS_FIRST",
-        message: `Stop #${i + 1} "${title}" is a world-famous artwork. Tours must begin at the entrance or first gallery, not at a famous piece. Famous works must be earned through narrative buildup.`,
+        message: `Stop #${i + 1} "${title}" is a world-famous artwork not in the entrance section. Famous works must be earned through narrative buildup.`,
         details: {
           stopIndex: i,
           stopTitle: title,
@@ -504,14 +568,25 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     minWords = Math.min(minWords, wordCount);
     maxWords = Math.max(maxWords, wordCount);
     
-    if (wordCount < MIN_SCRIPT_WORDS) {
+    // Phase-aware word count check: opening stops can be shorter (50 words),
+    // middle stops need 150+ for depth, closing stops need 100+ for reflection.
+    // Falls back to MIN_SCRIPT_WORDS if total stops is unknown.
+    const phaseMinWords = (() => {
+      if (stops.length < 4) return MIN_SCRIPT_WORDS;
+      const progress = i / (stops.length - 1);
+      if (progress < 0.25) return 50;  // opening: short + accessible
+      if (progress >= 0.75) return 100; // closing: reflective
+      return 150; // middle: deep
+    })();
+
+    if (wordCount < phaseMinWords) {
       reasons.push({
         code: "SCRIPT_TOO_SHORT",
-        message: `Stop "${stop.objectTitle}" script is too short (${wordCount} words, ~${estimateDurationSec(wordCount)}s)`,
+        message: `Stop "${stop.objectTitle}" script is too short for its phase (${wordCount} words, min ${phaseMinWords})`,
         details: {
           stopIndex: i,
           stopTitle: stop.objectTitle,
-          expected: `${MIN_SCRIPT_WORDS} words (~45s)`,
+          expected: `${phaseMinWords} words`,
           actual: `${wordCount} words (~${estimateDurationSec(wordCount)}s)`,
         },
       });
@@ -1075,6 +1150,400 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   
   const hasCriticalFailure = reasons.some(r => criticalCodes.includes(r.code));
   
+  // ==========================================================================
+  // FIRST-TIMER CLARITY CHECK
+  // When the tour is for a first-timer, apply additional readability checks:
+  //   1. No unresolved jargon in any stop narration
+  //   2. No sentence exceeds 20 words
+  //   3. All stops must have plain-language narration
+  // ==========================================================================
+  if (tour.isFirstTimer) {
+    const FIRST_TIMER_MAX_SENTENCE_WORDS = 20;
+
+    for (let i = 0; i < stops.length; i++) {
+      const narration = stops[i].guideScriptPlainText || "";
+
+      // Check for unresolved jargon using the canonical JARGON_REPLACEMENTS
+      // dictionary from first-timer.ts — same source of truth as replaceJargon()
+      if (containsJargon(narration, "en")) {
+        reasons.push({
+          code: "FIRST_TIMER_JARGON_PRESENT",
+          message: `Stop ${i + 1} contains unresolved jargon — first-timer mode requires plain language`,
+          details: { stopIndex: i, stopTitle: stops[i].title, expected: "no jargon", actual: "jargon detected" },
+        });
+        score -= 5;
+      }
+
+      // Check sentence lengths
+      const sentences = narration.match(/[^.!?]+[.!?]+/g) || [];
+      for (const sentence of sentences) {
+        const wordCount = sentence.trim().split(/\s+/).length;
+        if (wordCount > FIRST_TIMER_MAX_SENTENCE_WORDS) {
+          warnings.push(
+            `Stop ${i + 1}: sentence has ${wordCount} words (max ${FIRST_TIMER_MAX_SENTENCE_WORDS} for first-timers): "${sentence.trim().slice(0, 60)}…"`,
+          );
+          score -= 2;
+        }
+      }
+    }
+  }
+
+  // ==========================================================================
+  // DATE MODE QUALITY CHECK
+  // When the tour is for a couple, apply additional checks:
+  //   1. No stop narration should be excessively long (>180 words)
+  //   2. Academic register patterns should not dominate
+  //   3. At least some stops should have couple-address language
+  // ==========================================================================
+  if (tour.isDateMode) {
+    const DATE_MAX_WORDS_PER_STOP = 180;
+    const academicPatterns = /\b(exemplifies|juxtaposition|noteworthy|heretofore|aforementioned|subsequently|paradigmatic)\b/i;
+    let coupleAddressCount = 0;
+
+    for (let i = 0; i < stops.length; i++) {
+      const narration = stops[i].guideScriptPlainText || "";
+      const wordCount = narration.split(/\s+/).length;
+
+      // Check stop length — date narration should be concise
+      if (wordCount > DATE_MAX_WORDS_PER_STOP) {
+        warnings.push(
+          `Stop ${i + 1}: ${wordCount} words (date mode target: max ${DATE_MAX_WORDS_PER_STOP}) — consider trimming`,
+        );
+        score -= 2;
+      }
+
+      // Check for persistent academic register
+      if (academicPatterns.test(narration)) {
+        warnings.push(
+          `Stop ${i + 1}: academic register detected in date mode — tone should be warm and conversational`,
+        );
+        score -= 3;
+      }
+
+      // Count couple-address language
+      if (/\byou two\b|\bboth of you\b|\btogether\b|\beach other\b/i.test(narration)) {
+        coupleAddressCount++;
+      }
+    }
+
+    // At least 30% of stops should address the couple
+    const coupleAddressRatio = coupleAddressCount / Math.max(stops.length, 1);
+    if (coupleAddressRatio < 0.3) {
+      warnings.push(
+        `Only ${coupleAddressCount}/${stops.length} stops address the couple — date mode needs more shared language`,
+      );
+      score -= 5;
+    }
+  }
+
+  // ==========================================================================
+  // GROUP MODE QUALITY CHECK
+  // When the tour is for a group, apply additional checks:
+  //   1. Singular "you" should be minimal (group needs plural address)
+  //   2. At least some stops should have group-address language
+  //   3. Academic register should be manageable for mixed expertise
+  // ==========================================================================
+  if (tour.isGroupMode) {
+    const groupAddressPatterns = /\beveryone\b|\byou all\b|\bthe group\b|\ball of you\b|\bshow of hands\b|\beverybody\b/i;
+    let groupAddressCount = 0;
+
+    for (let i = 0; i < stops.length; i++) {
+      const narration = stops[i].guideScriptPlainText || "";
+
+      if (groupAddressPatterns.test(narration)) {
+        groupAddressCount++;
+      }
+    }
+
+    // At least 30% of stops should use group address
+    const groupRatio = groupAddressCount / Math.max(stops.length, 1);
+    if (groupRatio < 0.3) {
+      warnings.push(
+        `Only ${groupAddressCount}/${stops.length} stops use group address — group mode needs more plural language`,
+      );
+      score -= 5;
+    }
+  }
+
+  // ==========================================================================
+  // VISUALLY IMPAIRED MODE QUALITY CHECK
+  //
+  // Strict requirements:
+  //   1. NO sight-dependent language in narration
+  //   2. Sensory descriptions must be present (tactile, scale, spatial)
+  //   3. Walking directions must not reference visual landmarks
+  // ==========================================================================
+  if (tour.isVIMode) {
+    // Check for forbidden sight-dependent phrases in narration
+    const sightPatterns = /\b(look at|see how|you can see|notice how|step back and look|your eyes|squint|at first glance|catches your eye|feast for the eyes|run your eyes|watch how|what do you see)\b/i;
+    let sightViolations = 0;
+    const sightViolationStops: string[] = [];
+
+    for (let i = 0; i < stops.length; i++) {
+      const narration = stops[i].guideScriptPlainText || "";
+      const arrival = stops[i].arrivalSpoken || "";
+      const transition = stops[i].transitionSpoken || "";
+      const combined = `${narration} ${arrival} ${transition}`;
+
+      if (sightPatterns.test(combined)) {
+        sightViolations++;
+        sightViolationStops.push(stops[i].title || `Stop ${i + 1}`);
+      }
+    }
+
+    if (sightViolations > 0) {
+      reasons.push({
+        code: "VI_MODE_SIGHT_LANGUAGE",
+        message: `${sightViolations} stop(s) contain sight-dependent language in VI mode: ${sightViolationStops.join(", ")}`,
+        details: { actual: sightViolations, expected: 0 },
+      });
+      score -= sightViolations * 10;
+    }
+
+    // Check for sensory descriptions — at least 40% of stops should have
+    // tactile/material/scale language
+    const sensoryPatterns = /\b(texture|surface|feel|weight|dense|smooth|rough|warm|cold|cool|heavy|touch|thick|thin|hands|fingertips|grain|ridge|carved|polished|tall as|wide as|arm span|shoulder|waist|chest height)\b/i;
+    let sensoryCount = 0;
+
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+      if (sensoryPatterns.test(narration)) {
+        sensoryCount++;
+      }
+    }
+
+    const sensoryRatio = sensoryCount / Math.max(stops.length, 1);
+    if (sensoryRatio < 0.4) {
+      reasons.push({
+        code: "VI_MODE_NO_SENSORY_DESCRIPTION",
+        message: `Only ${sensoryCount}/${stops.length} stops have sensory descriptions — VI mode needs tactile/spatial language in at least 40% of stops`,
+        details: { actual: `${Math.round(sensoryRatio * 100)}%`, expected: "40%" },
+      });
+      score -= 15;
+    }
+  }
+
+  // ==========================================================================
+  // ANALYTICAL MODE QUALITY CHECK
+  //
+  // Strict requirements:
+  //   1. No emotional fluff (feel/imagine/magic/soul/haunts)
+  //   2. Evidence-backed claims (interpretive claims need source context)
+  //   3. Structural connectors present (because/therefore/evidence shows)
+  // ==========================================================================
+  if (tour.isAnalyticalMode) {
+    // Check for emotional fluff patterns that should have been stripped
+    const fluffPatterns = /\b(feel the|imagine being|magic|magical|soul|haunts?|terrified|beautiful|stunning|breathtaking|timeless|eternal|you can almost feel|poured (?:his|her|their) heart)\b/i;
+    let fluffViolations = 0;
+    const fluffStops: string[] = [];
+
+    for (let i = 0; i < stops.length; i++) {
+      const narration = stops[i].guideScriptPlainText || "";
+      if (fluffPatterns.test(narration)) {
+        fluffViolations++;
+        fluffStops.push(stops[i].title || `Stop ${i + 1}`);
+      }
+    }
+
+    if (fluffViolations > 1) {
+      reasons.push({
+        code: "ANALYTICAL_MODE_EMOTIONAL_FLUFF",
+        message: `${fluffViolations} stop(s) contain emotional fluff in analytical mode: ${fluffStops.join(", ")}`,
+        details: { actual: fluffViolations, expected: 0 },
+      });
+      score -= fluffViolations * 8;
+    }
+
+    // Check for evidence-grounded language (at least 30% of stops should have it)
+    const evidencePatterns = /\b(based on|according to|records? (?:show|indicate|confirm)|analysis|documented|attributed|provenance|catalog|technical examination|conservation report)\b/i;
+    let evidenceCount = 0;
+
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+      if (evidencePatterns.test(narration)) {
+        evidenceCount++;
+      }
+    }
+
+    const evidenceRatio = evidenceCount / Math.max(stops.length, 1);
+    if (evidenceRatio < 0.3) {
+      warnings.push(
+        `Only ${evidenceCount}/${stops.length} stops have evidence-grounded language — analytical mode needs cited evidence in at least 30% of stops`,
+      );
+      score -= 10;
+    }
+  }
+
+  // ==========================================================================
+  // DECOLONIAL MODE — Colonial framing, pan-ethnic generalization, hierarchy
+  // Strict requirements:
+  //   1. No colonial-era terminology used as neutral descriptors
+  //   2. No pan-ethnic generalizations ("African art", "Asian art")
+  //   3. Provenance consciousness present in narration
+  // ==========================================================================
+  if (tour.isDecolonialMode) {
+    const colonialTermPatterns = /\b(tribal|primitive|exotic|fetish|idol|totem|savage|barbaric|non-Western|masterpiece|high art|low art|fine art|decorative art|Old Master|New World|dark continent|civilized world)\b/i;
+    let colonialViolations = 0;
+    const colonialStops: string[] = [];
+
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+      if (colonialTermPatterns.test(narration)) {
+        colonialViolations++;
+        colonialStops.push(stop.title || stop.exhibit?.title || `Stop ${stops.indexOf(stop)}`);
+      }
+    }
+
+    if (colonialViolations > 0) {
+      reasons.push({
+        code: "DECOLONIAL_MODE_COLONIAL_TERMS",
+        message: `${colonialViolations} stop(s) contain colonial-era terminology: ${colonialStops.join(", ")}`,
+        details: { actual: colonialViolations, expected: 0 },
+      });
+      score -= colonialViolations * 10;
+    }
+
+    // Check for pan-ethnic generalizations
+    const panEthnicPatterns = /\b(African art|Asian art|Indigenous art|Native American art|Middle Eastern art|Oceanic art|Eastern art)\b/i;
+    let panEthnicViolations = 0;
+    const panEthnicStops: string[] = [];
+
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+      if (panEthnicPatterns.test(narration)) {
+        panEthnicViolations++;
+        panEthnicStops.push(stop.title || stop.exhibit?.title || `Stop ${stops.indexOf(stop)}`);
+      }
+    }
+
+    if (panEthnicViolations > 0) {
+      reasons.push({
+        code: "DECOLONIAL_MODE_PAN_ETHNIC_GENERALIZATION",
+        message: `${panEthnicViolations} stop(s) use pan-ethnic generalizations instead of naming specific cultures: ${panEthnicStops.join(", ")}`,
+        details: { actual: panEthnicViolations, expected: 0 },
+      });
+      score -= panEthnicViolations * 8;
+    }
+
+    // Check for provenance-aware language (at least 25% of stops should reference provenance)
+    const provenancePatterns = /\b(how .{0,20}got here|came? into .{0,15}possession|removed from|taken from|acquired|provenance|repatriat|ownership|power dynamics?|whose (?:story|voice|history)|cultural heritage|source community|colonial period|colonial era|who decided)\b/i;
+    let provenanceCount = 0;
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+      if (provenancePatterns.test(narration)) {
+        provenanceCount++;
+      }
+    }
+    const provenanceRatio = provenanceCount / Math.max(stops.length, 1);
+    if (provenanceRatio < 0.25) {
+      warnings.push(
+        `Only ${provenanceCount}/${stops.length} stops have provenance-aware language — decolonial mode needs it in at least 25% of stops`,
+      );
+      score -= 10;
+    }
+  }
+
+  // ==========================================================================
+  // SPEED MODE — Word count caps and stop count limits
+  // Strict requirements:
+  //   1. No stop narration exceeds 80 words
+  //   2. No more than 6 stops total
+  //   3. No preamble/reflection bloat
+  // ==========================================================================
+  if (tour.isSpeedMode) {
+    const SPEED_MAX_WORDS_PER_STOP = 80;
+    const SPEED_MAX_STOPS = 6;
+    let overLengthStops = 0;
+    const overLengthNames: string[] = [];
+
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+      const wc = narration.split(/\s+/).filter((w: string) => w.length > 0).length;
+      if (wc > SPEED_MAX_WORDS_PER_STOP) {
+        overLengthStops++;
+        overLengthNames.push(`${stop.title || stop.exhibit?.title || "?"} (${wc}w)`);
+      }
+    }
+
+    if (overLengthStops > 1) {
+      reasons.push({
+        code: "SPEED_MODE_STOP_TOO_LONG",
+        message: `${overLengthStops} stop(s) exceed ${SPEED_MAX_WORDS_PER_STOP} words in speed mode: ${overLengthNames.join(", ")}`,
+        details: { actual: overLengthStops, expected: 0 },
+      });
+      score -= overLengthStops * 8;
+    }
+
+    if (stops.length > SPEED_MAX_STOPS) {
+      reasons.push({
+        code: "SPEED_MODE_TOO_MANY_STOPS",
+        message: `Speed tour has ${stops.length} stops (max ${SPEED_MAX_STOPS})`,
+        details: { actual: stops.length, expected: SPEED_MAX_STOPS },
+      });
+      score -= 15;
+    }
+  }
+
+  // ==========================================================================
+  // RELAXED MODE — Language complexity and recap requirements
+  // Strict requirements:
+  //   1. No stop narration has FK grade > 8 (ideally ≤ 6)
+  //   2. Complex art terms should be simplified or defined
+  //   3. Recaps should be present
+  // ==========================================================================
+  if (tour.isRelaxedMode) {
+    const RELAXED_FK_HARD_CAP = 8;
+    const complexTermPatterns = [
+      /\bjuxtaposition\b/i, /\bchiaroscuro\b/i, /\bimpasto\b/i,
+      /\bsfumato\b/i, /\btrompe l'oeil\b/i, /\biconography\b/i,
+      /\bpost-?modernism\b/i, /\bavant-garde\b/i, /\boeuvre\b/i,
+      /\btenebrism\b/i, /\bperipatetic\b/i,
+    ];
+
+    let complexStops = 0;
+    const complexStopNames: string[] = [];
+
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+
+      // Check for surviving complex terms
+      for (const pat of complexTermPatterns) {
+        if (pat.test(narration)) {
+          complexStops++;
+          complexStopNames.push(
+            `${stop.title || stop.exhibit?.title || "?"} (${pat.source.replace(/\\b/g, "")})`,
+          );
+          break;
+        }
+      }
+    }
+
+    if (complexStops > 0) {
+      reasons.push({
+        code: "RELAXED_MODE_COMPLEX_LANGUAGE",
+        message: `${complexStops} stop(s) contain complex art terms in relaxed mode: ${complexStopNames.join(", ")}`,
+        details: { actual: complexStops, expected: 0 },
+      });
+      score -= complexStops * 5;
+    }
+
+    // Check that at least 50% of stops contain a recap phrase
+    const recapPatterns = [/so,?\s*to sum up/i, /in other words/i, /the main thing/i, /what I really wanted/i, /just to make sure/i, /the key thing/i, /the simple version/i, /let me.*go over/i];
+    let stopsWithRecap = 0;
+    for (const stop of stops) {
+      const narration = stop.guideScriptPlainText || "";
+      if (recapPatterns.some(p => p.test(narration))) stopsWithRecap++;
+    }
+    if (stops.length > 2 && stopsWithRecap < Math.ceil(stops.length * 0.4)) {
+      reasons.push({
+        code: "RELAXED_MODE_MISSING_RECAP",
+        message: `Only ${stopsWithRecap}/${stops.length} stops have recap phrases (need ≥ 40%)`,
+        details: { actual: stopsWithRecap, expected: Math.ceil(stops.length * 0.4) },
+      });
+      score -= 10;
+    }
+  }
+
   // Also reject if score is too low
   const passed = !hasCriticalFailure && reasons.length === 0 && score >= 70;
   

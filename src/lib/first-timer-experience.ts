@@ -106,7 +106,7 @@ function buildWelcomeSectionsEN(museum: string, min: number, stops: number): Wel
       id: "expectations",
       title: "What to expect",
       icon: "clock",
-      text: `Here's what the next ${min} minutes look like: I've picked ${stops} things for us to see together. We'll walk through the galleries at an easy pace — no rushing. I'll tell you a short story about each one. The whole thing should take about ${min} minutes, but there's no timer. Go as slow as you like.`,
+      text: `Here's how this works: I've picked ${stops} stops for us. A "stop" is just a painting, sculpture, or object I want to show you — we'll walk up to it, I'll tell you a short story about it, and then we'll move on to the next one. Between stops, I'll tell you where to walk. The whole thing takes about ${min} minutes, but there's no timer. If you want to skip one or linger somewhere, just do it.`,
     },
     {
       id: "how-museums-work",
@@ -141,7 +141,7 @@ function buildWelcomeSectionsES(museum: string, min: number, stops: number): Wel
       id: "expectations",
       title: "Qué esperar",
       icon: "clock",
-      text: `Esto es lo que nos espera en los próximos ${min} minutos: he elegido ${stops} cosas para ver juntos. Caminaremos por las galerías a un ritmo cómodo — sin prisas. Les contaré una historia corta sobre cada una. Todo debería durar unos ${min} minutos, pero no hay cronómetro. Vayan tan despacio como quieran.`,
+      text: `Así funciona: he elegido ${stops} paradas para nosotros. Una "parada" es simplemente una pintura, escultura u objeto que quiero mostrarles — nos acercaremos, les contaré una historia corta, y luego seguiremos a la siguiente. Entre paradas, les diré por dónde caminar. Todo toma unos ${min} minutos, pero no hay cronómetro. Si quieren saltarse algo o quedarse más tiempo, háganlo.`,
     },
     {
       id: "how-museums-work",
@@ -176,7 +176,7 @@ function buildWelcomeSectionsHE(museum: string, min: number, stops: number): Wel
       id: "expectations",
       title: "מה לצפות",
       icon: "clock",
-      text: `ככה נראות ה-${min} דקות הבאות: בחרתי ${stops} דברים לראות ביחד. נלך דרך הגלריות בקצב נוח — בלי למהר. אספר לכם סיפור קצר על כל אחד. הכל אמור לקחת בערך ${min} דקות, אבל אין טיימר. תתקדמו בקצב שנוח לכם.`,
+      text: `ככה זה עובד: בחרתי ${stops} תחנות בשבילנו. "תחנה" היא פשוט ציור, פסל או חפץ שאני רוצה להראות לכם — ניגש אליו, אספר לכם סיפור קצר, ונמשיך לבא. בין תחנות, אגיד לכם לאן ללכת. הכל לוקח בערך ${min} דקות, אבל אין טיימר. אם רוצים לדלג או להישאר יותר, פשוט תעשו את זה.`,
     },
     {
       id: "how-museums-work",
@@ -619,4 +619,66 @@ export function completeFirstTimerExperience(): void {
 export function getVisitCount(): number {
   if (typeof window === "undefined") return 0;
   return parseInt(localStorage.getItem(VISIT_COUNT_KEY) || "0", 10);
+}
+
+// =============================================================================
+// 6. POST-TOUR GUIDANCE — What to do now
+// =============================================================================
+
+export interface PostTourGuidance {
+  /** Spoken text for the guide */
+  spokenText: string;
+  /** Individual items for UI display */
+  items: { icon: string; text: string }[];
+  language: Language;
+}
+
+/**
+ * Build post-tour logistics for first-timers.
+ *
+ * First-timers have no idea what to do after a tour. This tells them:
+ *   - You can go back to any artwork you liked
+ *   - Where to find the exit / gift shop / restrooms
+ *   - That the museum has more to see beyond the tour
+ *   - They can save the tour and revisit it
+ */
+export function buildPostTourGuidance(
+  museumName: string,
+  language: Language,
+): PostTourGuidance {
+  if (language === "es") {
+    return {
+      spokenText: `Eso es todo para nuestra visita guiada. Pero ${museumName} tiene mucho más — siéntete libre de explorar por tu cuenta. Puedes volver a cualquier cosa que te haya gustado. Los baños suelen estar cerca de la entrada. Y no hay prisa para irte.`,
+      items: [
+        { icon: "🔄", text: "Puedes volver a cualquier obra que te gustó" },
+        { icon: "🚻", text: "Los baños suelen estar cerca de la entrada" },
+        { icon: "🗺️", text: "El museo tiene más para ver — explora libremente" },
+        { icon: "🎁", text: "La tienda del museo suele estar cerca de la salida" },
+      ],
+      language,
+    };
+  }
+  if (language === "he") {
+    return {
+      spokenText: `זה הכל לסיור המודרך שלנו. אבל ל${museumName} יש הרבה יותר — תרגישו חופשיים לחקור בעצמכם. אפשר לחזור לכל דבר שאהבתם. השירותים בדרך כלל ליד הכניסה. ואין לחץ ללכת.`,
+      items: [
+        { icon: "🔄", text: "אפשר לחזור לכל יצירה שאהבתם" },
+        { icon: "🚻", text: "השירותים בדרך כלל ליד הכניסה" },
+        { icon: "🗺️", text: "למוזיאון יש עוד הרבה לראות — חקרו בחופשיות" },
+        { icon: "🎁", text: "חנות המוזיאון בדרך כלל ליד היציאה" },
+      ],
+      language,
+    };
+  }
+  return {
+    spokenText: `That's the end of our guided tour. But ${museumName} has way more to see — feel free to wander on your own. You can go back to anything you liked. Restrooms are usually near the entrance. The gift shop is typically near the exit. And there's no rush to leave — take your time.`,
+    items: [
+      { icon: "🔄", text: "You can go back to any artwork you liked" },
+      { icon: "🚻", text: "Restrooms are usually near the entrance" },
+      { icon: "🗺️", text: "The museum has much more to see — explore freely" },
+      { icon: "🎁", text: "Gift shop is usually near the exit" },
+      { icon: "⏰", text: "No rush to leave — take your time" },
+    ],
+    language,
+  };
 }

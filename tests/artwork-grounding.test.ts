@@ -226,7 +226,7 @@ describe("buildDimensionObservation", () => {
   it("detects enormous artworks (>300cm)", () => {
     const obs = buildDimensionObservation(SEURAT_EXHIBIT); // 207.5 × 308.1 cm
     expect(obs).toBeDefined();
-    expect(obs!.toLowerCase()).toMatch(/enormous|overwhelm|scale|stand back/);
+    expect(obs!.toLowerCase()).toMatch(/ten feet|huge|church|palace|ceilings|step back/);
   });
 
   it("detects tiny artworks (<25cm)", () => {

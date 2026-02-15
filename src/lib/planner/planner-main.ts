@@ -761,7 +761,7 @@ export function buildTeaser(stop: PlannedStop): string {
  *  standard  — 60-90 min, 6-8 stops, surface + human layers, normal pacing
  *  deep      — 90-120 min, 8-12 stops, all layers by default, slow pacing
  */
-export type TourMode = "quick" | "standard" | "deep";
+export type TourMode = "quick" | "standard" | "deep" | "family" | "date" | "group" | "visually_impaired" | "analytical" | "decolonial" | "speed" | "relaxed";
 
 /**
  * Internal config derived from a TourMode.
@@ -791,6 +791,42 @@ export interface TourModeConfig {
 }
 
 export const TOUR_MODE_CONFIGS: Record<TourMode, TourModeConfig> = {
+  group: {
+    label: "Group Tour",
+    targetStops: 6,
+    durationMinutes: 55,
+    maxMinutesPerStop: 7,
+    defaultLayerRecommendation: "surface-human",
+    maxCuratorInsights: 2,
+    curatorInsightChanceDelta: 0,
+    includeReflectionAct: true,
+    autoIncludeDeeperLayers: false,
+    enableClosingLoops: true,
+  },
+  date: {
+    label: "Date Night",
+    targetStops: 5,
+    durationMinutes: 40,
+    maxMinutesPerStop: 6,
+    defaultLayerRecommendation: "surface-human",
+    maxCuratorInsights: 1,
+    curatorInsightChanceDelta: -0.15,
+    includeReflectionAct: true,
+    autoIncludeDeeperLayers: false,
+    enableClosingLoops: false,
+  },
+  family: {
+    label: "Family Adventure",
+    targetStops: 6,
+    durationMinutes: 35,
+    maxMinutesPerStop: 4,
+    defaultLayerRecommendation: "surface-only",
+    maxCuratorInsights: 0,
+    curatorInsightChanceDelta: -1,
+    includeReflectionAct: false,
+    autoIncludeDeeperLayers: false,
+    enableClosingLoops: false,
+  },
   quick: {
     label: "Quick Highlights",
     targetStops: 5,
@@ -826,6 +862,66 @@ export const TOUR_MODE_CONFIGS: Record<TourMode, TourModeConfig> = {
     includeReflectionAct: true,
     autoIncludeDeeperLayers: true,
     enableClosingLoops: true,
+  },
+  visually_impaired: {
+    label: "Sensory Tour",
+    targetStops: 6,               // fewer stops — each takes longer with descriptions
+    durationMinutes: 65,           // longer total — pacing is slower
+    maxMinutesPerStop: 10,         // extra time for tactile/spatial descriptions
+    defaultLayerRecommendation: "surface-human",
+    maxCuratorInsights: 2,
+    curatorInsightChanceDelta: 0,
+    includeReflectionAct: true,    // reflection builds mental models
+    autoIncludeDeeperLayers: false, // deeper layers offered verbally
+    enableClosingLoops: true,
+  },
+  analytical: {
+    label: "Analytical Tour",
+    targetStops: 8,               // more stops — efficient, evidence-dense
+    durationMinutes: 70,           // moderate — no time wasted on filler
+    maxMinutesPerStop: 8,          // enough for evidence, not for speculation
+    defaultLayerRecommendation: "all-layers",
+    maxCuratorInsights: 3,         // curator insights only if evidence-backed
+    curatorInsightChanceDelta: 0.1,
+    includeReflectionAct: true,    // structured review of what was established
+    autoIncludeDeeperLayers: true, // deeper layers included by default
+    enableClosingLoops: true,      // recap with evidence synthesis
+  },
+  decolonial: {
+    label: "Critical Context Tour",
+    targetStops: 7,               // fewer stops — more time for context per stop
+    durationMinutes: 75,           // extra time for provenance + power discussion
+    maxMinutesPerStop: 10,         // room for acquisition history + cultural context
+    defaultLayerRecommendation: "all-layers",
+    maxCuratorInsights: 2,         // only if from source-community perspective
+    curatorInsightChanceDelta: 0,
+    includeReflectionAct: true,    // critical reflection on what we've seen
+    autoIncludeDeeperLayers: true, // provenance layers always included
+    enableClosingLoops: true,      // tie power themes together
+  },
+  speed: {
+    label: "Speed Tour",
+    targetStops: 5,               // maximum 5 — no more
+    durationMinutes: 15,           // 15 minutes TOTAL, not per stop
+    maxMinutesPerStop: 3,          // hard cap: 3 minutes including walking
+    defaultLayerRecommendation: "surface-only",
+    maxCuratorInsights: 0,         // zero — no bonus content
+    curatorInsightChanceDelta: -1, // force zero
+    includeReflectionAct: false,   // no reflections — visitor is already moving
+    autoIncludeDeeperLayers: false, // never auto-include deeper layers
+    enableClosingLoops: false,     // no closing loops — no recaps mid-tour
+  },
+  relaxed: {
+    label: "Relaxed Pace Tour",
+    targetStops: 6,               // fewer stops — more time at each
+    durationMinutes: 90,           // generous — no rush
+    maxMinutesPerStop: 15,         // plenty of time per stop
+    defaultLayerRecommendation: "surface-human",
+    maxCuratorInsights: 1,         // occasional, simple
+    curatorInsightChanceDelta: -0.15,
+    includeReflectionAct: true,    // gentle reflections welcome
+    autoIncludeDeeperLayers: false, // only if visitor asks
+    enableClosingLoops: true,      // recaps after every 1-2 stops
   },
 };
 

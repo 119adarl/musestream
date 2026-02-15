@@ -244,7 +244,7 @@ describe("Generic conflict generation", () => {
   it("should generate a cultural conflict for African masks", () => {
     const conflict = generateGenericConflict(AFRICAN_MASK);
     expect(conflict.type).toBe("cultural");
-    expect(conflict.label).toBe("The Naming Problem");
+    expect(conflict.label).toBe("The Category Problem");
   });
 
   it("should generate a historical conflict for ancient Egyptian objects", () => {
@@ -262,7 +262,7 @@ describe("Generic conflict generation", () => {
     };
     const conflict = generateGenericConflict(bareExhibit);
     expect(conflict.type).toBe("cultural");
-    expect(conflict.label).toBe("Who Gets to Decide What's Great?");
+    expect(conflict.label).toBe("The Canon Question");
   });
 });
 
@@ -310,7 +310,7 @@ describe("Tour-level conflict assignment", () => {
       "The Context Problem",
       "The Naming Problem",
       "Whose History?",
-      "Who Gets to Decide What's Great?",
+      "The Canon Question",
     ];
     for (const conflict of assignments.values()) {
       expect(genericLabels).toContain(conflict.label);

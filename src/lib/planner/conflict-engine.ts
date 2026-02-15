@@ -80,10 +80,10 @@ export const KNOWN_CONFLICTS: ConflictSeed[] = [
   },
   {
     type: "cultural",
-    label: "Looted Antiquities and Colonial Acquisition",
+    label: "Colonial Acquisition and Repatriation",
     summary:
-      "Many objects in Western museums were acquired during colonial periods, sometimes through purchase, sometimes through outright seizure. Today, nations across Africa, Asia, and the Americas are demanding their cultural heritage back. Museums face an uncomfortable question: can you truly appreciate art while ignoring how it got here?",
-    uncertaintyPhrase: "The debate about repatriation continues to reshape how museums think about their collections.",
+      "Some objects in this museum were acquired during colonial periods — sometimes through purchase, sometimes through seizure under unequal power. Today, nations and communities across Africa, Asia, and the Americas are demanding their cultural heritage back. This museum, like many, is part of that conversation. The question isn't abstract: can we truly engage with these objects while ignoring how they got here?",
+    uncertaintyPhrase: "The repatriation movement is reshaping museum practice globally. Some institutions have begun returns; others resist. The outcomes are uneven and ongoing.",
     museums: ["aic", "met", "louvre", "british-museum"],
     matchKeywords: ["antiquity", "ancient", "tomb", "excavat", "dynasty", "colonial", "expedition", "looted", "repatriat"],
     matchTitles: [],
@@ -91,24 +91,28 @@ export const KNOWN_CONFLICTS: ConflictSeed[] = [
   },
   {
     type: "cultural",
-    label: "Orientalism and Western Gaze",
+    label: "Orientalism and the Politics of Representation",
     summary:
-      "Many 19th-century European artists painted scenes of North Africa and the Middle East not from observation but from fantasy — projecting Western ideas of exoticism onto other cultures. Edward Said called this 'Orientalism,' and it raises the question: when we admire these paintings, are we admiring art or admiring a colonial fiction?",
-    uncertaintyPhrase: "Not everyone sees it this way — some argue these paintings document genuine cross-cultural fascination, while others see them as cultural appropriation.",
+      "Many 19th-century European artists painted scenes of North Africa and the Middle East based not on observation but on fantasy — projecting European ideas of exoticism onto cultures they rarely understood. Edward Said's 1978 analysis of 'Orientalism' showed how these images served colonial power by making other cultures seem mysterious, passive, and available for consumption. When we encounter these paintings in a museum, we're looking at a European fantasy about the East, not the East itself.",
+    uncertaintyPhrase: "The scholarly framework for understanding Orientalism is well-established. What remains debated is how museums should contextualize these works today — whether to display them critically, remove them, or let visitors draw their own conclusions.",
     museums: ["met", "louvre", "aic"],
-    matchKeywords: ["orient", "harem", "odalisque", "turkish", "moorish", "casbah", "bazaar", "snake charmer"],
+    matchKeywords: ["harem", "odalisque", "moorish", "casbah", "bazaar", "snake charmer", "orientalist"],
     matchTitles: ["odalisque", "turkish bath", "snake charmer", "algerian women"],
-    matchArtists: ["delacroix", "ingres", "gérôme", "gerome", "orientalist"],
+    matchArtists: ["delacroix", "ingres", "gérôme", "gerome"],
   },
   {
     type: "cultural",
-    label: "African Art in European Museums",
+    label: "African Objects in Museum Collections",
     summary:
-      "Many of these objects were never meant to be displayed behind glass. They were sacred, functional, or ceremonial — ripped from their context and placed in an art museum that strips away their meaning. Is calling them 'art' a compliment or an erasure?",
-    uncertaintyPhrase: "This raises an uncomfortable question about whether Western museum display honors or diminishes these objects.",
+      "Many of these objects were never meant to be displayed behind glass. They were sacred, functional, or ceremonial — removed from their context and placed in a museum that categorizes them on its own terms. The communities who created them may have a very different understanding of what they are and what they mean.",
+    uncertaintyPhrase: "This raises an uncomfortable question that museums are increasingly asking themselves: does display honor these objects or diminish them?",
     museums: ["met", "aic", "louvre", "british-museum"],
-    matchKeywords: ["african", "tribal", "mask", "yoruba", "benin", "congo", "ceremonial", "ancestor", "fetish"],
-    matchTitles: ["benin bronze", "nkisi", "queen mother"],
+    // NOTE: "tribal" and "fetish" are colonial-era terms that should never be
+    // used as neutral descriptors. "Tribal" reduces complex societies to a
+    // European classification; "fetish" (from Portuguese feitiço) was applied
+    // to West African religious objects to delegitimize them.
+    matchKeywords: ["african", "mask", "yoruba", "benin", "igbo", "akan", "kongo", "bamana", "dogon", "ceremonial", "ancestor", "ritual", "nkisi", "power figure"],
+    matchTitles: ["benin bronze", "nkisi", "queen mother", "head of a queen"],
     matchArtists: [],
   },
 
@@ -329,10 +333,10 @@ export const KNOWN_CONFLICTS: ConflictSeed[] = [
   },
   {
     type: "moral",
-    label: "Napoleon's Art Looting",
+    label: "Napoleon's Art Seizures",
     summary:
-      "A significant portion of the Louvre's collection was acquired by Napoleon's armies as war spoils. He systematically looted masterpieces from Italy, Egypt, and across Europe. After his defeat, some were returned — but many stayed. The Louvre you see today is partly a monument to military conquest disguised as cultural appreciation.",
-    uncertaintyPhrase: "The debate about whether wartime acquisition legitimizes museum ownership is far from settled.",
+      "A significant portion of the Louvre's collection was seized by Napoleon's armies as war spoils. He systematically took significant works from Italy, Egypt, and across Europe. After his defeat, some were returned — but many stayed. The Louvre you see today is partly a monument to military conquest framed as cultural stewardship.",
+    uncertaintyPhrase: "The debate about whether wartime acquisition legitimizes museum ownership is far from settled. Italy, Egypt, and other nations continue to press claims.",
     museums: ["louvre"],
     matchKeywords: ["napoleon", "campaign", "war spoil", "conquest", "italian campaign"],
     matchTitles: ["wedding at cana", "coronation of napoleon"],
@@ -416,7 +420,10 @@ export function findConflictForExhibit(
     }
   }
 
-  return bestScore >= 0.2 ? bestConflict : undefined;
+  // Threshold 0.3 requires at least: 2 keyword hits (0.30), OR
+  // 1 keyword + proximity to a matching museum, OR an artist match (0.40).
+  // A single keyword hit (0.15) is too weak to justify a conflict claim.
+  return bestScore >= 0.3 ? bestConflict : undefined;
 }
 
 /**
@@ -457,13 +464,25 @@ export function generateGenericConflict(exhibit: ExhibitData): ConflictSeed {
     };
   }
 
-  if (culture.includes("african") || culture.includes("oceanic") || culture.includes("native") || culture.includes("indigenous")) {
+  // Match objects from cultures whose knowledge systems, categories, and purposes
+  // may not map to the Western "art" framework. We check for specific cultural
+  // identifiers rather than pan-ethnic labels like "native" or "tribal."
+  const nonWesternArtFramework = [
+    "african", "oceanic", "melanesian", "polynesian", "micronesian",
+    "indigenous", "aboriginal", "first nations", "inuit",
+    "yoruba", "igbo", "akan", "benin", "kongo", "bamana", "dogon",
+    "māori", "maori", "hawaiian", "samoan", "tongan",
+    "navajo", "hopi", "lakota", "cherokee", "haida", "kwakwaka'wakw",
+    "maya", "aztec", "inca", "quechua", "mapuche",
+    "ainu", "adivasi",
+  ];
+  if (nonWesternArtFramework.some((c) => culture.includes(c))) {
     return {
       type: "cultural",
-      label: "The Naming Problem",
+      label: "The Category Problem",
       summary:
-        `When Western museums label objects from other cultures as 'art,' they impose a category that the makers never used. This object may have been a tool, a prayer, a political statement, or a living entity. Calling it 'art' might be the most colonial thing a museum can do — even with the best intentions.`,
-      uncertaintyPhrase: "Not everyone sees it this way — some argue that calling these objects 'art' elevates them, while others say it strips them of their original purpose.",
+        `This object exists in a museum labeled as 'art,' but that category may be foreign to the people who made it. Within its own knowledge system, this may have been a container of spiritual power, a social contract, a medical instrument, a historical record, or a being with its own agency. The museum's classification tells us more about European Enlightenment categories than about this object's actual purpose.`,
+      uncertaintyPhrase: "Museums are increasingly working with source communities to develop categories and display methods that respect the object's original meaning — though progress is uneven.",
       museums: [],
       matchKeywords: [],
       matchTitles: [],
@@ -485,13 +504,15 @@ export function generateGenericConflict(exhibit: ExhibitData): ConflictSeed {
     };
   }
 
-  // Universal fallback
+  // Universal fallback — EXPLICITLY framed as a systemic observation,
+  // not a specific conflict about this particular work. The guide
+  // acknowledges the shift from specific to general.
   return {
     type: "cultural",
-    label: "Who Gets to Decide What's Great?",
+    label: "The Canon Question",
     summary:
-      `Every object in this museum was chosen by someone — a curator, a donor, a committee. For every piece that made it onto these walls, thousands were rejected. The question is: whose taste are we celebrating? Museum collections reflect the values and blind spots of the people who built them. What's missing might be just as important as what's here.`,
-    uncertaintyPhrase: "The debate about canon formation — who decides what's 'important' art — is one of the most active in contemporary art history.",
+      `I want to step back from this specific piece for a moment and ask a bigger question: why is this here and not something else? Every object on these walls was chosen by a specific person with specific values. Collections don't just reflect art — they reflect the politics, wealth, and taste of whoever assembled them. This piece exists in this room because of a chain of decisions that had very little to do with art and everything to do with power.`,
+    uncertaintyPhrase: "The debate about who decides what belongs in a museum is far from settled — and it applies to every piece we've walked past today.",
     museums: [],
     matchKeywords: [],
     matchTitles: [],
@@ -596,6 +617,7 @@ export function conflictSeedToTourConflict(
 
 /** Phrases that indicate genuine conflict narration (from AGENTS.md) */
 export const CONFLICT_MARKER_PHRASES = [
+  // Standard scholarly conflict phrases
   "scholars still disagree",
   "scholars disagree",
   "this raises an uncomfortable question",
@@ -640,6 +662,20 @@ export const CONFLICT_MARKER_PHRASES = [
   "continues to divide",
   "continues to reshape",
   "deeply debated",
+  // First-timer-friendly conflict phrases (plain language)
+  "people disagree",
+  "not everyone agrees",
+  "some people think",
+  "others argue",
+  "there's a fight about",
+  "big argument about",
+  "no one knows for sure",
+  "still arguing about",
+  "hard question",
+  "tricky part",
+  "complicated history",
+  "taken without permission",
+  "shouldn't be here",
 ];
 
 /**

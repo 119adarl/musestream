@@ -1854,3 +1854,45 @@ export function generateTransitionTo(
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
+// =============================================================================
+// SPATIAL TRANSITION — grounded "where to walk next" for first-timers
+// =============================================================================
+
+/**
+ * SPATIAL_DIRECTION_TEMPLATES — what a first-timer needs to hear when
+ * transitioning between stops.
+ *
+ * DESIGN: A first-timer standing in front of a painting has NO idea where
+ * to go next. The transition must say: (1) which direction to move,
+ * (2) a landmark to look for, (3) roughly how far.
+ *
+ * These templates are filled with data from the WalkingCommentary.passingBy
+ * field when available. When no spatial data exists, the template
+ * falls back to "Follow me — I'll guide you there."
+ */
+const SPATIAL_TEMPLATES_EN = [
+  "When you're ready, we're heading {direction}. {landmark} {distance}",
+  "Follow me — we're going {direction}. {landmark}",
+  "Let's walk {direction} now. {landmark} {distance}",
+  "We're moving {direction}. {landmark}",
+];
+
+/**
+ * Generate a first-timer-friendly spatial transition using walking commentary
+ * data from the next stop.
+ *
+ * @param passingBy The WalkingCommentary.passingBy text from the next stop.
+ *   This typically says "through the Impressionist gallery" or similar.
+ * @returns A spoken sentence like "We're heading into the next room.
+ *   Look for the large doorway on your left."
+ */
+export function generateSpatialTransition(passingBy?: string): string {
+  if (!passingBy || passingBy.trim().length === 0) {
+    // No spatial data — honest fallback
+    return "Follow me — I'll let you know when we get there.";
+  }
+
+  // Use the passingBy text as the core directional info
+  const clean = passingBy.replace(/\.$/, "").trim();
+  return `Follow me — we're going ${clean}. I'll tell you when we've arrived.`;
+}

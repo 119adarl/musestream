@@ -75,6 +75,15 @@ export interface AudienceShapingConfig {
   register: "everyday" | "accessible-precise" | "precise" | "conversational";
   /** Whether to use "notice..." / "look at..." spatial prompts */
   useSpatialPrompts: boolean;
+  /**
+   * LOOK-FIRST PRINCIPLE: Every interpretive or emotional claim must be
+   * preceded by a concrete visual instruction ("Look at...", "See how...",
+   * "Notice the..."). Without this, first-timers feel confused and insecure.
+   *
+   * When true, adaptComplexity will flag (and attempt to fix) sentences that
+   * make claims without first grounding the visitor in what to look at.
+   */
+  requireVisualGrounding: boolean;
 }
 
 /**
@@ -93,6 +102,7 @@ export function getAudienceShapingConfig(type: AudienceType): AudienceShapingCon
       includeReferences: false,
       register: "everyday",
       useSpatialPrompts: true,
+      requireVisualGrounding: true,
     },
     expert: {
       sentenceLengthTarget: 16,
@@ -105,6 +115,7 @@ export function getAudienceShapingConfig(type: AudienceType): AudienceShapingCon
       includeReferences: true,
       register: "precise",
       useSpatialPrompts: true,
+      requireVisualGrounding: false,
     },
     casual: {
       sentenceLengthTarget: 11,
@@ -117,6 +128,7 @@ export function getAudienceShapingConfig(type: AudienceType): AudienceShapingCon
       includeReferences: false,
       register: "conversational",
       useSpatialPrompts: true,
+      requireVisualGrounding: true,
     },
     group: {
       sentenceLengthTarget: 10,
@@ -129,6 +141,7 @@ export function getAudienceShapingConfig(type: AudienceType): AudienceShapingCon
       includeReferences: false,
       register: "accessible-precise",
       useSpatialPrompts: true,
+      requireVisualGrounding: false,
     },
     student: {
       sentenceLengthTarget: 12,
@@ -141,6 +154,7 @@ export function getAudienceShapingConfig(type: AudienceType): AudienceShapingCon
       includeReferences: true,
       register: "accessible-precise",
       useSpatialPrompts: true,
+      requireVisualGrounding: false,
     },
     accessible: {
       sentenceLengthTarget: 10,
@@ -153,6 +167,11 @@ export function getAudienceShapingConfig(type: AudienceType): AudienceShapingCon
       includeReferences: false,
       register: "everyday",
       useSpatialPrompts: true,
+      // Visual grounding is DISABLED for accessible mode because
+      // visually impaired visitors cannot follow "Look at..." directives.
+      // Spatial prompts remain enabled — they describe WHERE things are,
+      // not requiring vision to follow.
+      requireVisualGrounding: false,
     },
   };
   return configs[type];
@@ -296,23 +315,23 @@ const OPENING_PHRASES: Record<AudienceType, Record<Language, string[]>> = {
     en: [
       "Let me describe what's in front of us.",
       "I'll walk you through this one.",
-      "Here's what we're looking at.",
-      "Take your time — I'll paint a picture.",
-      "Let me share what we're seeing.",
+      "Here's what we have here.",
+      "Take your time — I'll describe everything.",
+      "Let me tell you about this piece.",
     ],
     es: [
       "Déjame describir lo que tenemos delante.",
       "Te voy a guiar por esta pieza.",
-      "Esto es lo que estamos viendo.",
-      "Tómate tu tiempo — te describo lo que hay aquí.",
-      "Déjame compartir lo que estamos viendo.",
+      "Esto es lo que tenemos aquí.",
+      "Tómate tu tiempo — te describo todo.",
+      "Déjame contarte sobre esta pieza.",
     ],
     he: [
       "אני אתאר מה לפנינו.",
       "אני אלווה אתכם דרך היצירה הזו.",
-      "הנה מה שאנחנו רואים.",
-      "קחו את הזמן — אצייר לכם תמונה.",
-      "אני אשתף מה שאנחנו רואים.",
+      "הנה מה שיש כאן.",
+      "קחו את הזמן — אני מתאר הכל.",
+      "תנו לי לספר על היצירה הזו.",
     ],
   },
 };
@@ -687,19 +706,21 @@ const TRANSITIONS: Record<AudienceType, Record<Language, string[]>> = {
   },
   accessible: {
     en: [
-      "Take your time. I'll wait.",
-      "No rush — let me know when you're ready.",
-      "When you're comfortable, we'll continue.",
+      "Take your time. I'll wait, then I'll tell you where we're going next.",
+      "No rush — let me know when you're ready. The next piece is a short walk from here.",
+      "When you're comfortable, we'll continue. I'll guide you step by step.",
+      "Before we move on — any questions? When you're ready, I'll describe the path.",
+      "Whenever you're ready. I'll tell you exactly where to go.",
     ],
     es: [
-      "Tómate tu tiempo. Espero.",
-      "Sin prisa — avísame cuando estés listo.",
-      "Cuando estés cómodo, seguimos.",
+      "Tómate tu tiempo. Espero, y luego te digo a dónde vamos.",
+      "Sin prisa — avísame cuando estés listo. La siguiente pieza está a poca distancia.",
+      "Cuando estés cómodo, seguimos. Te guío paso a paso.",
     ],
     he: [
-      "קחו את הזמן. אני אחכה.",
-      "בלי לחץ — תגידו לי כשאתם מוכנים.",
-      "כשנוח לכם, נמשיך.",
+      "קחו את הזמן. אני אחכה, ואז אגיד לאן הולכים.",
+      "בלי לחץ — תגידו לי כשאתם מוכנים. היצירה הבאה קרובה.",
+      "כשנוח לכם, נמשיך. אנחה אתכם צעד אחרי צעד.",
     ],
   },
 };
@@ -765,6 +786,32 @@ export function adaptComplexity(
       }
     }
     sentences = broken;
+  }
+
+  // ── Visual grounding enforcement ──────────────────────────────────────
+  // When requireVisualGrounding is true, check that interpretive claims
+  // are preceded by visual instructions. If an abstract claim sentence
+  // doesn't follow a "look at" / "notice" / "see how" sentence, prefix it
+  // with a gentle visual anchor.
+  if (shaping.requireVisualGrounding) {
+    const VISUAL_INSTRUCTION_PATTERNS = /\b(look at|notice|see how|see the|look closely|step back|lean in|look up|look down|right in front of|what you're looking at)\b/i;
+    const ABSTRACT_CLAIM_PATTERNS = /\b(tension|power|meaning|symboliz|represent|evok|embod|transcend|express|convey|signif|essence|duality|juxtapos|dichotomy)\b/i;
+
+    const grounded: string[] = [];
+    let lastWasVisual = false;
+
+    for (const sentence of sentences) {
+      const isVisual = VISUAL_INSTRUCTION_PATTERNS.test(sentence);
+      const isAbstract = ABSTRACT_CLAIM_PATTERNS.test(sentence);
+
+      if (isAbstract && !lastWasVisual && !isVisual) {
+        // Abstract claim without visual grounding — add a gentle anchor
+        grounded.push("Look at what's in front of you.");
+      }
+      grounded.push(sentence);
+      lastWasVisual = isVisual;
+    }
+    sentences = grounded;
   }
 
   // Remove empty entries and rejoin

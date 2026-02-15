@@ -2030,29 +2030,177 @@ export function generateThemeReframe(
 }
 
 /**
- * Generate a closing loop for a stop
+ * Generate a closing loop for a stop.
+ *
+ * If `isFirstTimer` is true, uses a concrete recap style that names
+ * specific artworks instead of abstract thematic threads.
  */
 export function generateClosingLoop(
   previousStops: PlannedStop[],
   theme: TourTheme,
-  language: Language
+  language: Language,
+  isFirstTimer = false,
+  isDateMode = false,
+  isGroupMode = false,
+  isVIMode = false,
+  isAnalyticalMode = false,
+  isDecolonialMode = false,
+  isRelaxedMode = false,
 ): ClosingLoop {
   const templates = CLOSING_LOOP_TEMPLATES[language] || CLOSING_LOOP_TEMPLATES.en;
-  
-  // Generate summary
-  const summaryTemplate = templates.summary[Math.floor(Math.random() * templates.summary.length)];
-  const emergingThread = findEmergingThread(previousStops, theme);
-  const emergingSummary = summaryTemplate
-    .replace("{count}", previousStops.length.toString())
-    .replace("{thread}", emergingThread);
-  
-  // Generate reframe
-  const themeReframe = generateThemeReframe(theme, previousStops, language);
-  
-  // Generate look ahead (optional, ~50% chance)
+
+  let emergingSummary: string;
+  let themeReframe: string;
   let lookAhead: string | undefined;
-  if (Math.random() > 0.5) {
-    lookAhead = templates.lookAhead[Math.floor(Math.random() * templates.lookAhead.length)];
+
+  if (isRelaxedMode && language === "en") {
+    // ── RELAXED RECAP ─────────────────────────────────────────────────────
+    // Simple, clear, naming concrete objects by title. No abstract threads.
+    const recentTitles = previousStops
+      .slice(-3)
+      .map(s => s.exhibit?.title || s.title || "that piece")
+      .filter(Boolean);
+
+    if (recentTitles.length >= 2) {
+      emergingSummary = `Let me just remind you what we've seen so far. We looked at ${recentTitles.slice(0, -1).join(", ")} and ${recentTitles[recentTitles.length - 1]}.`;
+    } else {
+      emergingSummary = `Let me remind you of what we've been looking at.`;
+    }
+
+    themeReframe = `The thing that connects them is ${findEmergingThread(previousStops, theme)}. That's the thread. Nice and simple.`;
+
+    if (Math.random() > 0.4) {
+      lookAhead = `The next one is lovely. I think you'll enjoy it. We'll take our time with it.`;
+    }
+  } else if (isDecolonialMode && language === "en") {
+    // ── DECOLONIAL RECAP ──────────────────────────────────────────────────
+    // Frame the recap around whose stories were told and whose were missing
+    const recentTitles = previousStops
+      .slice(-3)
+      .map(s => s.exhibit?.title || s.title || "that one")
+      .filter(Boolean);
+
+    if (recentTitles.length >= 2) {
+      emergingSummary = `Let me pull together what we've been discussing — ${recentTitles.slice(0, -1).join(", ")} and ${recentTitles[recentTitles.length - 1]}. Each of these objects arrived here through a specific history, and we've tried to name those histories honestly.`;
+    } else {
+      emergingSummary = `Let me connect the threads of what we've been discussing — the objects, their origins, and the questions they raise.`;
+    }
+
+    themeReframe = `The pattern we've been tracing is about ${findEmergingThread(previousStops, theme)} — but underneath that is a deeper question: who gets to tell these stories, and what gets left out when institutions do the telling? The remaining pieces should sharpen that question.`;
+
+    if (Math.random() > 0.5) {
+      lookAhead = `The next object has a particularly revealing provenance history. Let's see what it tells us about how museums acquire things.`;
+    }
+  } else if (isAnalyticalMode && language === "en") {
+    // ── ANALYTICAL RECAP ─────────────────────────────────────────────────
+    // Evidence-based summary: what was established, what remains uncertain
+    const recentTitles = previousStops
+      .slice(-3)
+      .map(s => s.exhibit?.title || s.title || "that one")
+      .filter(Boolean);
+
+    if (recentTitles.length >= 2) {
+      emergingSummary = `Quick summary of what we've established so far: ${recentTitles.slice(0, -1).join(", ")} and ${recentTitles[recentTitles.length - 1]}. Each demonstrated a specific relationship between material, technique, and documented intent.`;
+    } else {
+      emergingSummary = `Here's what we've confirmed across the stops so far.`;
+    }
+
+    themeReframe = `The structural pattern across these pieces is ${findEmergingThread(previousStops, theme)}. That's not interpretation — it's traceable in the materials and construction methods. The remaining pieces should either reinforce or complicate that pattern.`;
+
+    if (Math.random() > 0.5) {
+      lookAhead = `The next piece presents a data point that either supports or contradicts the trend we've identified.`;
+    }
+  } else if (isVIMode && language === "en") {
+    // ── VISUALLY IMPAIRED RECAP ────────────────────────────────────────
+    // References what was described, not what was "seen"
+    const recentTitles = previousStops
+      .slice(-3)
+      .map(s => s.exhibit?.title || s.title || "that one")
+      .filter(Boolean);
+
+    if (recentTitles.length >= 2) {
+      emergingSummary = `Let me bring back what we've explored so far — ${recentTitles.slice(0, -1).join(", ")} and ${recentTitles[recentTitles.length - 1]}. Each one told a different kind of story through its material, its scale, and the choices behind it.`;
+    } else {
+      emergingSummary = `We've covered some ground. Let me connect what we've experienced so far.`;
+    }
+
+    themeReframe = `There's a thread running through everything I've described — it's about ${findEmergingThread(previousStops, theme)}. You may have felt it already. The materials, the scale, the emotions behind each piece — they're all part of the same conversation.`;
+
+    if (Math.random() > 0.5) {
+      lookAhead = `The next piece has a very different feeling. I think you'll sense the contrast immediately.`;
+    }
+  } else if (isGroupMode && language === "en") {
+    // ── GROUP-MODE RECAP ───────────────────────────────────────────────
+    // Frames the recap as a group experience, acknowledges different views.
+    const recentTitles = previousStops
+      .slice(-3)
+      .map(s => s.exhibit?.title || s.title || "that one")
+      .filter(Boolean);
+
+    if (recentTitles.length >= 2) {
+      emergingSummary = `Quick recap for everyone — we've been through ${recentTitles.slice(0, -1).join(", ")} and ${recentTitles[recentTitles.length - 1]}. I bet there's already a split in the group about which one was the best.`;
+    } else {
+      emergingSummary = `We've covered some ground. Let's see who in the group remembers what.`;
+    }
+
+    themeReframe = `There's a thread through everything we've seen — it's about ${findEmergingThread(previousStops, theme)}. Some of you probably picked up on that already. For the rest, now you'll see it everywhere.`;
+
+    if (Math.random() > 0.5) {
+      lookAhead = `The next one is going to divide this group. I can already tell.`;
+    }
+  } else if (isDateMode && language === "en") {
+    // ── DATE-MODE SHARED RECAP ─────────────────────────────────────────
+    // Frames the recap as a shared experience, not an academic summary.
+    const recentTitles = previousStops
+      .slice(-3)
+      .map(s => s.exhibit?.title || s.title || "that one")
+      .filter(Boolean);
+
+    if (recentTitles.length >= 2) {
+      emergingSummary = `So — we've been through ${recentTitles.slice(0, -1).join(", ")} and ${recentTitles[recentTitles.length - 1]}. I wonder which one you two will still be thinking about later.`;
+    } else {
+      emergingSummary = `We've covered some ground together. Let's see what stays with you.`;
+    }
+
+    themeReframe = `The thread connecting what we've seen isn't complicated — it's about ${findEmergingThread(previousStops, theme)}. But how each of you reads that is probably different. And that's the interesting part.`;
+
+    if (Math.random() > 0.5) {
+      lookAhead = `The next stop is one of my favorites. I'm curious what you two make of it.`;
+    }
+  } else if (isFirstTimer && language === "en") {
+    // ── FIRST-TIMER CONCRETE RECAP ────────────────────────────────────
+    // Names the last 2-3 pieces and states the connection simply.
+    const recentTitles = previousStops
+      .slice(-3)
+      .map(s => s.exhibit?.title || s.title || "that last piece")
+      .filter(Boolean);
+
+    if (recentTitles.length >= 2) {
+      emergingSummary = `Quick recap — we've looked at ${recentTitles.slice(0, -1).join(", ")} and ${recentTitles[recentTitles.length - 1]}. They're connected — each one is about ${findEmergingThread(previousStops, theme)}.`;
+    } else {
+      emergingSummary = `So far so good. What we've seen has a common thread: ${findEmergingThread(previousStops, theme)}.`;
+    }
+
+    // Plain-language reframe
+    themeReframe = `You might have noticed that already, or maybe not — either way, now you know what to look for.`;
+
+    // Simple look-ahead
+    if (Math.random() > 0.4) {
+      lookAhead = `The next one ties this all together.`;
+    }
+  } else {
+    // ── Standard closing loop ─────────────────────────────────────────
+    const summaryTemplate = templates.summary[Math.floor(Math.random() * templates.summary.length)];
+    const emergingThread = findEmergingThread(previousStops, theme);
+    emergingSummary = summaryTemplate
+      .replace("{count}", previousStops.length.toString())
+      .replace("{thread}", emergingThread);
+
+    themeReframe = generateThemeReframe(theme, previousStops, language);
+
+    if (Math.random() > 0.5) {
+      lookAhead = templates.lookAhead[Math.floor(Math.random() * templates.lookAhead.length)];
+    }
   }
   
   return {
@@ -2103,11 +2251,71 @@ const CHECKIN_QUESTIONS: string[] = [
   "If the artist were standing here, what would you ask them?",
 ];
 
+/**
+ * FIRST-TIMER check-in questions — simpler, less pressure, no assumed
+ * visual literacy. These replace the standard questions when the visitor
+ * is new to museums.
+ */
+const FIRST_TIMER_CHECKIN_QUESTIONS: string[] = [
+  "How are you doing? Need a break, or are you ready for more?",
+  "Which one so far has been your favorite? Just a gut feeling is fine.",
+  "Is there anything you'd like me to explain more slowly?",
+  "Do you have any questions about what we've seen so far?",
+  "Anything surprising you about the museum so far?",
+];
+
+/**
+ * DATE-MODE check-in questions — about the shared experience, not logistics.
+ * Never asks for feedback on the tour. Asks about THEM.
+ */
+const DATE_CHECKIN_QUESTIONS: string[] = [
+  "Quick check — which piece so far would you two disagree on the most?",
+  "Has anything surprised you about what the other person noticed?",
+  "If you had to pick a favorite so far — same one, or different?",
+  "Is there one we saw earlier that's still on your mind?",
+  "Are you two seeing things more similarly or more differently than you expected?",
+];
+
+const DATE_CHECKIN_FOLLOWUPS: string[] = [
+  "No pressure. Just wondering.",
+  "Sometimes the best museum conversations happen after, over coffee.",
+  "Take your time. There's no script for this part.",
+  "That's the kind of thing worth remembering.",
+];
+
+/**
+ * GROUP-MODE check-in questions — manage energy for 4-12 people.
+ * Fast, inclusive, acknowledges different engagement levels.
+ */
+const GROUP_CHECKIN_QUESTIONS: string[] = [
+  "Quick show of hands — who wants to keep going? Who wants a breather? Majority rules.",
+  "Alright, check-in time. What's been the highlight so far? Shout it out. Anyone.",
+  "Is the pace working for everyone? Too fast? Too slow? Be honest — I can adjust.",
+  "Anyone have a burning question they've been holding? Now's the time.",
+  "For those of you who've been quiet — anything you want to go back to?",
+  "Quick pulse check — energy level one to five? I'm seeing a lot of threes. Let's fix that.",
+];
+
+const GROUP_CHECKIN_FOLLOWUPS: string[] = [
+  "Good. Let's keep this rolling.",
+  "Noted. I'll adjust.",
+  "Fair enough. The next one's going to shake things up.",
+  "I hear you. Let me pick up the pace.",
+  "If anyone needs water or a bathroom, say so now. No judgment.",
+];
+
 const CHECKIN_FOLLOWUPS: string[] = [
   "Take your time. There's no wrong answer.",
   "Just curious. We can keep moving whenever you're ready.",
   "It's fine if nothing comes to mind. Sometimes a piece just needs to sit with you.",
   "No pressure — I just like hearing what people notice.",
+];
+
+const FIRST_TIMER_CHECKIN_FOLLOWUPS: string[] = [
+  "Seriously, no wrong answers here.",
+  "You're doing great. Just take it at your own pace.",
+  "If you want to skip ahead, just say so.",
+  "Remember — this is supposed to be fun, not homework.",
 ];
 
 /**
@@ -2150,14 +2358,150 @@ export function buildCheckInAdaptations(): Record<CheckInResponseType, CheckInAd
 
 /**
  * Generate a reflective check-in for a specific stop.
+ *
+ * @param stopIndex — current stop index
+ * @param isFirstTimer — if true, use simpler, lower-pressure questions
+ * @param isDateMode — if true, use couple-focused shared experience questions
+ * @param isGroupMode — if true, use group-management questions
+ * @param isVIMode — if true, use sensory-oriented check-in questions
+ * @param isAnalyticalMode — if true, use evidence-focused check-in questions
+ * @param isDecolonialMode — if true, use power/provenance-focused check-in questions
+ * @param isRelaxedMode — if true, use gentle comfort-oriented check-in questions
  */
 export function generateReflectiveCheckIn(
   stopIndex: number,
+  isFirstTimer = false,
+  isDateMode = false,
+  isGroupMode = false,
+  isVIMode = false,
+  isAnalyticalMode = false,
+  isDecolonialMode = false,
+  isRelaxedMode = false,
 ): ReflectiveCheckIn {
-  const question = CHECKIN_QUESTIONS[stopIndex % CHECKIN_QUESTIONS.length];
-  const followUp = CHECKIN_FOLLOWUPS[stopIndex % CHECKIN_FOLLOWUPS.length];
+  const questions = isRelaxedMode
+    ? RELAXED_CHECKIN_QUESTIONS
+    : isDecolonialMode
+      ? DECOLONIAL_CHECKIN_QUESTIONS
+      : isAnalyticalMode
+        ? ANALYTICAL_CHECKIN_QUESTIONS
+      : isVIMode
+        ? VI_CHECKIN_QUESTIONS
+        : isGroupMode
+          ? GROUP_CHECKIN_QUESTIONS
+          : isDateMode
+            ? DATE_CHECKIN_QUESTIONS
+            : isFirstTimer ? FIRST_TIMER_CHECKIN_QUESTIONS : CHECKIN_QUESTIONS;
+  const followUps = isRelaxedMode
+    ? RELAXED_CHECKIN_FOLLOWUPS
+    : isDecolonialMode
+      ? DECOLONIAL_CHECKIN_FOLLOWUPS
+      : isAnalyticalMode
+        ? ANALYTICAL_CHECKIN_FOLLOWUPS
+        : isVIMode
+          ? VI_CHECKIN_FOLLOWUPS
+          : isGroupMode
+            ? GROUP_CHECKIN_FOLLOWUPS
+            : isDateMode
+              ? DATE_CHECKIN_FOLLOWUPS
+              : isFirstTimer ? FIRST_TIMER_CHECKIN_FOLLOWUPS : CHECKIN_FOLLOWUPS;
+
+  const question = questions[stopIndex % questions.length];
+  const followUp = followUps[stopIndex % followUps.length];
   const responses = buildCheckInAdaptations();
 
   return { question, followUp, responses, atStopIndex: stopIndex };
 }
 
+// =============================================================================
+// VISUALLY IMPAIRED — Check-in questions that don't reference sight
+// =============================================================================
+
+const VI_CHECKIN_QUESTIONS: string[] = [
+  "How are we doing on pace? Do you want me to slow down, or are we good?",
+  "Is there anything I described that you'd like me to go back to? I can repeat or go deeper.",
+  "Are the descriptions working for you? Tell me if you want more detail on textures, or more story.",
+  "Do you want to sit for a moment? There's a bench nearby.",
+  "We're about halfway. Want to keep this pace, or take more time at the remaining stops?",
+  "I'm curious — of everything I've described so far, which piece has stuck with you most?",
+  "How's the sound? If I'm going too fast or too quiet, let me know.",
+];
+
+const VI_CHECKIN_FOLLOWUPS: string[] = [
+  "Got it. I'll adjust. Let me know anytime.",
+  "Take your time. I'm not going anywhere.",
+  "Good to know. I'll make sure the next description gives you what you need.",
+  "No rush at all. Say 'continue' whenever you're ready.",
+  "I'll keep that in mind for the next stops.",
+  "Thanks for telling me. That helps me guide you better.",
+];
+
+// =============================================================================
+// ANALYTICAL — Check-in questions focused on evidence and comprehension
+// =============================================================================
+
+const ANALYTICAL_CHECKIN_QUESTIONS: string[] = [
+  "Quick check — is the level of technical detail working for you, or should I go deeper?",
+  "So far, which piece had the most interesting construction process?",
+  "Any claims you want me to back up with more evidence?",
+  "We're at the midpoint. Want me to continue at this pace, or should I spend more time per piece?",
+  "Of what we've covered, which technique or material was most unexpected?",
+  "Anything I've glossed over that you'd like a more rigorous look at?",
+  "Is there a specific technical question you want answered before we continue?",
+];
+
+const ANALYTICAL_CHECKIN_FOLLOWUPS: string[] = [
+  "Noted. I'll calibrate accordingly.",
+  "Good input. I'll adjust the depth.",
+  "Fair point. Let me address that at the next stop.",
+  "Understood. I'll provide more evidence where I can.",
+  "I'll make the remaining stops more technically detailed.",
+  "Acknowledged. Moving on with that in mind.",
+];
+
+// =============================================================================
+// DECOLONIAL — Check-in questions focused on power, provenance, and perspective
+// =============================================================================
+
+const DECOLONIAL_CHECKIN_QUESTIONS: string[] = [
+  "Quick check — how are you feeling about the provenance questions? Too heavy, or do you want more?",
+  "Of everything we've seen so far, which object's story surprised you most — not the art, but how it got here?",
+  "Are the power-dynamics discussions landing, or would you prefer more focus on the objects themselves?",
+  "We're about halfway. Has anything we've discussed changed how you see what's on the walls?",
+  "Is there a specific question about ownership or cultural context you want me to dig into?",
+  "I'm raising a lot of uncomfortable questions. Is that useful, or should I dial it back?",
+  "Of the objects we've seen, which one do you think has the most complicated relationship with this museum?",
+];
+
+const DECOLONIAL_CHECKIN_FOLLOWUPS: string[] = [
+  "Good to know. I'll adjust the balance.",
+  "That's fair. I'll keep the provenance context but lighten the delivery.",
+  "Noted. I'll make sure the next few stops give you that.",
+  "Got it. I'll go deeper on the histories of how things arrived.",
+  "Understood. Let's keep going with that awareness.",
+  "I appreciate you telling me. This tour works best when it's a conversation.",
+];
+
+// =============================================================================
+// RELAXED — Check-in questions focused on comfort, clarity, and pacing
+// =============================================================================
+
+const RELAXED_CHECKIN_QUESTIONS: string[] = [
+  "How are you doing? Would you like me to go over anything again?",
+  "Is the pace alright? I'm happy to slow down or repeat things.",
+  "Are you comfortable? There's a bench nearby if you'd like to sit.",
+  "Everything making sense so far? Just say the word.",
+  "Would you like to hear that last part again? No trouble at all.",
+  "Doing okay? We can take a break whenever you like.",
+  "Want me to repeat the main point of what we just saw?",
+  "Take a breath. There's no rush. We go at your speed.",
+];
+
+const RELAXED_CHECKIN_FOLLOWUPS: string[] = [
+  "Good to hear. Let's carry on at this pace.",
+  "That's perfectly fine. I'll repeat the key idea one more time.",
+  "Take your time. I'll wait right here.",
+  "No problem. Let me know anytime you want me to slow down.",
+  "Of course. I'll say it again, a bit differently this time.",
+  "I'm glad you told me. I'll keep things simple and clear.",
+  "Wonderful. Let's gently move on when you're ready.",
+];

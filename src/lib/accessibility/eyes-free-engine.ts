@@ -283,6 +283,78 @@ export const FOCUS_DIRECTIVES: Record<string, FocusDirective> = {
   audio_desc_toggle:     { target: "[data-focus='audio-desc-toggle']",   delayMs: 100, scrollIntoView: false },
 };
 
+// =============================================================================
+// TOUR CONTROL ARIA LABELS — Comprehensive labels for every interactive control
+// =============================================================================
+
+/**
+ * Aria labels for tour control buttons, designed for screen reader users.
+ * These describe what each button DOES, not just what it's called.
+ */
+export const TOUR_CONTROL_LABELS: Record<Language, Record<string, string>> = {
+  en: {
+    "play-pause":     "Play or pause narration. Currently the guide is speaking about {stopTitle}.",
+    "next-stop":      "Go to next stop. This will end the current narration and move you to stop {nextN} of {total}.",
+    "previous-stop":  "Go back to previous stop. This will replay the narration for stop {prevN}.",
+    "ask-question":   "Ask a question. This opens voice input so you can ask the guide anything about what we've described.",
+    "deeper-layer":   "Hear more detail. The guide will tell you more about this piece.",
+    "skip-stop":      "Skip this stop. Move to the next one without hearing the rest.",
+    "repeat":         "Repeat. The guide will describe this piece again from the beginning.",
+    "speed-up":       "Increase speaking speed. Currently at {speed}x.",
+    "slow-down":      "Decrease speaking speed. Currently at {speed}x.",
+    "audio-desc":     "Toggle extended audio description. When on, the guide will describe visual elements in detail before the main narration.",
+    "pocket-mode":    "Pocket mode. The screen turns off but audio continues. Double-tap anywhere to exit.",
+    "end-tour":       "End tour. This will stop the narration and show your tour summary.",
+    "scan":           "Scan artwork. Take a photo and the guide will identify and describe what's in front of you.",
+    "volume":         "Adjust volume. Currently at {vol} percent.",
+    "progress":       "Tour progress: stop {current} of {total}. Approximately {minutes} minutes remaining.",
+  },
+  es: {
+    "play-pause":     "Reproducir o pausar narración. El guía está hablando de {stopTitle}.",
+    "next-stop":      "Ir a la siguiente parada. Parada {nextN} de {total}.",
+    "previous-stop":  "Volver a la parada anterior. Repetir parada {prevN}.",
+    "ask-question":   "Hacer una pregunta. Abre entrada de voz.",
+    "deeper-layer":   "Más detalle. El guía contará más sobre esta pieza.",
+    "repeat":         "Repetir. El guía describirá esta pieza de nuevo.",
+    "audio-desc":     "Descripción de audio extendida.",
+    "pocket-mode":    "Modo bolsillo. La pantalla se apaga pero el audio continúa.",
+    "end-tour":       "Terminar tour.",
+    "scan":           "Escanear obra. Toma una foto y el guía identificará qué hay frente a ti.",
+    "progress":       "Progreso: parada {current} de {total}. Aproximadamente {minutes} minutos restantes.",
+  },
+  he: {
+    "play-pause":     "הפעלה או השהיה. המדריך מדבר על {stopTitle}.",
+    "next-stop":      "לתחנה הבאה. תחנה {nextN} מתוך {total}.",
+    "previous-stop":  "חזרה לתחנה הקודמת. תחנה {prevN}.",
+    "ask-question":   "שאל שאלה. פותח קלט קולי.",
+    "deeper-layer":   "עוד פרטים. המדריך יספר עוד.",
+    "repeat":         "חזרה. המדריך יתאר שוב.",
+    "audio-desc":     "תיאור שמע מורחב.",
+    "pocket-mode":    "מצב כיס. המסך נכבה אבל השמע ממשיך.",
+    "end-tour":       "סיום סיור.",
+    "scan":           "סרוק יצירה. צלם תמונה והמדריך יזהה מה מולך.",
+    "progress":       "התקדמות: תחנה {current} מתוך {total}. בערך {minutes} דקות נותרו.",
+  },
+};
+
+/**
+ * Get a formatted aria label for a tour control.
+ */
+export function getTourControlLabel(
+  controlId: string,
+  language: Language,
+  params?: Record<string, string | number>,
+): string {
+  const labels = TOUR_CONTROL_LABELS[language] || TOUR_CONTROL_LABELS.en;
+  let label = labels[controlId] || controlId;
+  if (params) {
+    for (const [key, val] of Object.entries(params)) {
+      label = label.replace(new RegExp(`\\{${key}\\}`, "g"), String(val));
+    }
+  }
+  return label;
+}
+
 /**
  * Execute a focus directive — call this from the visit page after state changes.
  */
@@ -428,6 +500,49 @@ export interface DetailCallout {
  *
  * Then the normal narration plays: meaning, stories, context.
  */
+
+// =============================================================================
+// SCAN GUIDANCE FOR VISUALLY IMPAIRED VISITORS
+// =============================================================================
+
+/**
+ * Step-by-step voice guidance for using the scan/photo feature without vision.
+ * The system provides audio feedback at each stage.
+ */
+export const SCAN_GUIDANCE: Record<Language, {
+  beforeScan: string;
+  aiming: string;
+  captured: string;
+  processing: string;
+  noMatch: string;
+  multipleMatches: string;
+}> = {
+  en: {
+    beforeScan: "Point your phone straight ahead, at about chest height, toward the wall where the artwork is. Hold it steady. I'll tell you when I've captured the image.",
+    aiming: "Hold still... I'm trying to capture the artwork. If I don't get it in a few seconds, try moving the phone slightly left or right.",
+    captured: "Got it. I'm identifying what you're pointing at. One moment.",
+    processing: "Processing the image. I'll describe what I found shortly.",
+    noMatch: "I couldn't identify that one. It might not be in our database, or the photo might be off-angle. Want to try again, or should I just describe what the museum label says?",
+    multipleMatches: "I found a few possible matches. I'll read them to you, and you can tell me which one sounds right.",
+  },
+  es: {
+    beforeScan: "Apunta el teléfono hacia adelante, a la altura del pecho, hacia la pared donde está la obra. Mantén firme. Te aviso cuando capture la imagen.",
+    aiming: "Espera... Estoy tratando de capturar la obra.",
+    captured: "Listo. Estoy identificando lo que apuntas. Un momento.",
+    processing: "Procesando la imagen. Pronto describiré lo que encontré.",
+    noMatch: "No pude identificar esa. ¿Quieres intentar de nuevo?",
+    multipleMatches: "Encontré varias coincidencias posibles. Te las leo y me dices cuál suena bien.",
+  },
+  he: {
+    beforeScan: "כוון את הטלפון ישר קדימה, בגובה החזה, לכיוון הקיר שבו היצירה. החזק יציב. אגיד לך כשתפסתי את התמונה.",
+    aiming: "חכה... אני מנסה לתפוס את היצירה.",
+    captured: "תפסתי. אני מזהה למה כוונת. רגע.",
+    processing: "מעבד את התמונה. בקרוב אתאר מה מצאתי.",
+    noMatch: "לא הצלחתי לזהות את זה. רוצה לנסות שוב?",
+    multipleMatches: "מצאתי כמה התאמות אפשריות. אני קורא לך ותגיד מה נשמע נכון.",
+  },
+};
+
 export function buildArtworkAudioDescription(
   stop: VisitPlanStop,
   stopIndex: number,
