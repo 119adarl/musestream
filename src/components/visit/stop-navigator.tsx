@@ -17,6 +17,7 @@ import {
   Sparkles,
   HelpCircle,
   Map as MapIcon,
+  Smartphone,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QAButton } from "@/components/qa-button";
@@ -53,6 +54,7 @@ export interface StopNavigatorProps {
   onOpenSerendipity: () => void;
   onShowHelp: () => void;
   onOpenMap?: () => void;
+  onTogglePocketMode?: () => void;
   onHaptic: (pattern?: number | number[]) => void;
 
   // ── Audio description ──
@@ -103,6 +105,7 @@ export function StopNavigator({
   onOpenSerendipity,
   onShowHelp,
   onOpenMap,
+  onTogglePocketMode,
   onHaptic,
   audioDescEnabled,
   onToggleAudioDesc,
@@ -284,6 +287,31 @@ export function StopNavigator({
                 : language === "he"
                   ? "מפה"
                   : "Map"}
+            </button>
+          )}
+
+          {/* Pocket mode toggle — phone icon */}
+          {onTogglePocketMode && (
+            <button
+              onClick={() => {
+                onHaptic();
+                onTogglePocketMode();
+              }}
+              className="flex-1 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl"
+              aria-label={
+                language === "es"
+                  ? "Modo bolsillo"
+                  : language === "he"
+                    ? "מצב כיס"
+                    : "Pocket mode"
+              }
+            >
+              <Smartphone className="w-4 h-4" />
+              {language === "es"
+                ? "Bolsillo"
+                : language === "he"
+                  ? "כיס"
+                  : "Pocket"}
             </button>
           )}
 

@@ -25,6 +25,7 @@ import { isStale } from "./types";
 import { aicProvider, getAICSyncedData } from "./aic-provider";
 import { metProvider, getMetSyncedData } from "./met-provider";
 import { rijksProvider, getRijksSyncedData } from "./rijks-provider";
+import { iiifProviders } from "./iiif-provider";
 import { WORLD_MUSEUMS, searchWorldMuseums, getMuseumById } from "./world-museums";
 import { TTLCache } from "./ttl-cache";
 import { prisma } from "@/lib/db";
@@ -37,8 +38,8 @@ export { isStale };
 // CONFIGURATION
 // =============================================================================
 
-/** Registered providers */
-const providers: MuseumProvider[] = [aicProvider, metProvider, rijksProvider];
+/** Registered providers — dedicated API providers + IIIF providers */
+const providers: MuseumProvider[] = [aicProvider, metProvider, rijksProvider, ...iiifProviders];
 
 /**
  * L1 hot cache with 10-minute TTL.

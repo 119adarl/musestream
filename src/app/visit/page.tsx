@@ -101,7 +101,7 @@ import {
 } from "@/components/couple-experience";
 import { SessionExportButton } from "@/components/session-export";
 import { RateLimitBanner, type RateLimitContext } from "@/components/rate-limit-banner";
-import { usePocketMode } from "@/hooks/use-pocket-mode";
+import { usePocketMode, firePocketHaptic, type PocketGestureCallbacks } from "@/hooks/use-pocket-mode";
 import { useTourSharing } from "@/hooks/use-tour-sharing";
 import { useI18n } from "@/lib/i18n/context";
 import type { VisitPlan } from "@/types/tour";
@@ -182,6 +182,7 @@ import {
   ExpressModeManager,
   AudioController,
   StopNavigator,
+  SilenceMomentOverlay,
   useQAPanel,
   type PrimaryAction,
 } from "@/components/visit";
@@ -842,6 +843,7 @@ function VisitContent() {
   const [hasUserStarted, setHasUserStarted] = useState(autoplay);
   const [showHelp, setShowHelp] = useState(false);
   const [showMap, setShowMap] = useState(false);
+  const [silenceMomentActive, setSilenceMomentActive] = useState(false);
   const [walkingTransition, setWalkingTransition] = useState<string | null>(null);
   const [navContext, setNavContext] = useState<NavContextType | null>(null);
   const [showCelebration, setShowCelebration] = useState(false);
@@ -1011,8 +1013,135 @@ function VisitContent() {
     setShowNarrationText(show);
   }, []);
 
-  // Pocket mode — keeps screen awake during audio
-  const { isPocketMode, togglePocketMode } = usePocketMode(isPlaying);
+  // Pocket mode — keeps screen awake during audio + gesture navigation + haptics
+  const [lastPocketGesture, setLastPocketGesture] = useState<string | null>(null);
+  const [isListeningForQuestion, setIsListeningForQuestion] = useState(false);
+  const lastPocketGestureTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Use refs so gesture callbacks always see latest values without
+  // needing to be recreated (handleNextStop is defined further down).
+  const pocketActionsRef = useRef({
+    togglePlayPause,
+    speakCurrentStop,
+    interruptForQuestion,
+    handleNextStop: (() => {}) as () => void,
+    hasNextStop,
+  });
+  // Updated on every render to stay current:
+  pocketActionsRef.current.togglePlayPause = togglePlayPause;
+  pocketActionsRef.current.speakCurrentStop = speakCurrentStop;
+  pocketActionsRef.current.interruptForQuestion = interruptForQuestion;
+  pocketActionsRef.current.hasNextStop = hasNextStop;
+
+  const pocketGestureCallbacks = useMemo<PocketGestureCallbacks>(() => ({
+    onSingleTap: () => {
+      setLastPocketGesture("single_tap");
+      pocketActionsRef.current.togglePlayPause();
+    },
+    onDoubleTap: () => {
+      setLastPocketGesture("double_tap");
+      if (pocketActionsRef.current.hasNextStop) {
+        pocketActionsRef.current.handleNextStop();
+      }
+    },
+    onTripleTap: () => {
+      setLastPocketGesture("triple_tap");
+      pocketActionsRef.current.speakCurrentStop();
+    },
+    onLongPress: () => {
+      setLastPocketGesture("long_press");
+      setIsListeningForQuestion(true);
+      pocketActionsRef.current.interruptForQuestion();
+    },
+  }), []);
+
+  const {
+    isPocketMode,
+    togglePocketMode,
+    setPocketMode,
+    gestureAreaRef: pocketGestureAreaRef,
+  } = usePocketMode(isPlaying, pocketGestureCallbacks);
+
+  // Clear gesture feedback badge after a delay
+  useEffect(() => {
+    if (!lastPocketGesture) return;
+    lastPocketGestureTimer.current = setTimeout(() => {
+      setLastPocketGesture(null);
+    }, 1200);
+    return () => {
+      if (lastPocketGestureTimer.current) clearTimeout(lastPocketGestureTimer.current);
+    };
+  }, [lastPocketGesture]);
+
+  // Clear listening state when question flow resumes
+  useEffect(() => {
+    if (!isInterrupted) {
+      setIsListeningForQuestion(false);
+    }
+  }, [isInterrupted]);
+
+  // ── Pocket mode haptic events ─────────────────────────────────────────
+  // Short buzz when audio starts
+  const prevIsPlayingRef = useRef(isPlaying);
+  useEffect(() => {
+    if (isPlaying && !prevIsPlayingRef.current && isPocketMode) {
+      firePocketHaptic("audio_start");
+    }
+    prevIsPlayingRef.current = isPlaying;
+  }, [isPlaying, isPocketMode]);
+
+  // Double buzz on stop transition
+  const prevStopIndexRef = useRef(currentStopIndex);
+  useEffect(() => {
+    if (currentStopIndex !== prevStopIndexRef.current && isPocketMode) {
+      firePocketHaptic("stop_transition");
+    }
+    prevStopIndexRef.current = currentStopIndex;
+  }, [currentStopIndex, isPocketMode]);
+
+  // Long buzz on tour complete
+  useEffect(() => {
+    if (showCelebration && isPocketMode) {
+      firePocketHaptic("tour_complete");
+    }
+  }, [showCelebration, isPocketMode]);
+
+  // ── Silence moment detection (AGENTS.md rule #9) ──────────────────────
+  // When the current stop has hasFullSilence and is playing, estimate when
+  // the silence portion begins (based on total script duration minus silence
+  // duration) and activate the overlay.
+  useEffect(() => {
+    if (!isPlaying || !currentStop) return;
+    const stopData = currentStop as typeof currentStop & {
+      hasFullSilence?: boolean;
+      fullSilenceDurationSec?: number;
+    };
+    if (!stopData.hasFullSilence) return;
+
+    // Estimate when the silence starts: total duration - silence duration
+    const totalDurationSec = (currentStop as any).guideScriptDurationSec || 60;
+    const silenceSec = stopData.fullSilenceDurationSec || 8;
+    const delayMs = Math.max(0, (totalDurationSec - silenceSec - 2) * 1000);
+
+    const timer = setTimeout(() => {
+      setSilenceMomentActive(true);
+    }, delayMs);
+
+    return () => clearTimeout(timer);
+  }, [isPlaying, currentStop, currentStopIndex]);
+
+  // Auto-dismiss silence when audio finishes or stop changes
+  useEffect(() => {
+    if (!isPlaying && silenceMomentActive) {
+      // Give a small delay for the overlay to feel intentional
+      const t = setTimeout(() => setSilenceMomentActive(false), 500);
+      return () => clearTimeout(t);
+    }
+  }, [isPlaying, silenceMomentActive]);
+
+  const handleSilenceComplete = useCallback(() => {
+    setSilenceMomentActive(false);
+  }, []);
 
   // ── Unified pacing engine (ARCH-02: single source of truth) ──────────
   // Replaces the former useHeartbeat + useFeedback duo.
@@ -1694,6 +1823,9 @@ function VisitContent() {
     }, autoAdvanceMs);
   }, [hasNextStop, nextStopData, currentStop, museumId, visitPlan, language, jumpToStop, currentStopIndex, speakText, isPlaying, isTextOnlyMode, textReadProgress, pacing]);
 
+  // Keep pocket mode ref in sync with handleNextStop
+  pocketActionsRef.current.handleNextStop = handleNextStop;
+
   // Allow user to skip walking transition early ("I'm there")
   const skipWalkingTransition = useCallback(() => {
     if (walkingTimerRef.current) clearTimeout(walkingTimerRef.current);
@@ -2309,6 +2441,7 @@ function VisitContent() {
           onOpenSerendipity={openSerendipity}
           onShowHelp={() => setShowHelp(true)}
           onOpenMap={() => setShowMap(true)}
+          onTogglePocketMode={togglePocketMode}
           onHaptic={haptic}
           audioDescEnabled={audioDescEnabled}
           onToggleAudioDesc={() => {
@@ -2850,14 +2983,6 @@ function VisitContent() {
           )}
         </AnimatePresence>
 
-        {/* Pocket mode toggle — discreet, bottom-most */}
-        <button
-          onClick={togglePocketMode}
-          className="w-full py-1.5 text-[11px] text-muted-foreground/50 hover:text-muted-foreground transition-colors text-center"
-        >
-          {vl.pocketMode}
-        </button>
-
         {/* Data freshness timestamp — subtle, informational */}
         {visitPlan?.dataFreshness?.label && (
           <p className="text-[10px] text-muted-foreground/50 text-center leading-tight mt-1">
@@ -2866,22 +2991,32 @@ function VisitContent() {
         )}
       </div>
 
-      {/* Pocket mode overlay — fullscreen, minimal, huge tap targets */}
+      {/* Silence moment overlay (AGENTS.md rule #9) — dimmed screen, artwork, soft pulse */}
+      <SilenceMomentOverlay
+        isActive={silenceMomentActive && !isPocketMode}
+        durationSec={
+          (currentStop as any)?.fullSilenceDurationSec || 8
+        }
+        promptText={(currentStop as any)?.fullSilencePrompt}
+        artworkImageUrl={(currentStop as any)?.narrative?.imageUrl || (currentStop as any)?.imageUrl}
+        artworkTitle={currentStop?.title}
+        onSilenceComplete={handleSilenceComplete}
+      />
+
+      {/* Pocket mode overlay — fullscreen gesture-driven black screen */}
       <PocketModeOverlay
         active={isPocketMode && hasUserStarted}
         isPlaying={isPlaying}
         currentStopTitle={currentStop?.title || ""}
+        currentStopIndex={currentStopIndex}
+        totalStops={visitPlan?.stops.length ?? 0}
         hasNextStop={hasNextStop}
+        isTourComplete={showCelebration}
+        isListeningForQuestion={isListeningForQuestion}
         language={language}
-        labels={{
-          pause: vl.pause,
-          resume: vl.resume,
-          nextStop: vl.nextStop,
-          exitPocket: vl.exitPocket,
-        }}
-        onTogglePocketMode={togglePocketMode}
-        onTogglePlayPause={togglePlayPause}
-        onNextStop={hasNextStop ? handleNextStop : undefined}
+        gestureAreaRef={pocketGestureAreaRef}
+        lastGesture={lastPocketGesture}
+        onExitPocketMode={() => setPocketMode(false)}
       />
 
       {/* Live Captions — show if explicitly enabled in a11y settings.

@@ -71,6 +71,11 @@ import {
   type EnforcementResult,
   type ConstraintValidation,
 } from "../tour-constraints";
+import {
+  assignConflictsToStops,
+  conflictSeedToTourConflict,
+  type ConflictSeed,
+} from "./conflict-engine";
 import type {
   ExhibitData, PlannedStop, PlannedTour, TourTheme, NarrativePhase,
   MuseumContext, GuideIntuition, GuideThinking, MeaningLayers,
@@ -979,6 +984,48 @@ export function planTour(
 
   // Infer visitor context for identity mirroring
   const visitorContext = inferVisitorContext(durationMinutes);
+
+  // ── Conflict assignment (AGENTS.md rule #8: at least one per tour) ──
+  const conflictAssignments = assignConflictsToStops(selectedExhibits, museum.id);
+  if (conflictAssignments.size > 0) {
+    const entries = Array.from(conflictAssignments.entries());
+    console.log(
+      `[TourPlanner] Conflict assignment: ${entries.map(([i, c]) => `stop ${i + 1} → "${c.label}"`).join(", ")}`,
+    );
+  } else {
+    console.warn("[TourPlanner] No conflicts assigned — quality gate may reject this tour.");
+  }
+
+  // ── Full silence selection (AGENTS.md rule #9: at least one per tour) ──
+  // Pick the most visually stunning or emotionally resonant piece.
+  // Strategy: score by significance length, visual detail richness, and
+  // dramatic weight. Prefer middle-to-late stops (after comfort is built).
+  let bestSilenceIdx = -1;
+  let bestSilenceScore = -1;
+  for (let i = 0; i < selectedExhibits.length; i++) {
+    const ex = selectedExhibits[i];
+    let silScore = 0;
+    // Significance / visual detail richness
+    silScore += Math.min((ex.significance?.length || 0) / 50, 3);
+    silScore += Math.min((ex.visualDetails?.length || 0) / 40, 2);
+    silScore += Math.min((ex.description?.length || 0) / 80, 2);
+    // Prefer mid-to-late stops (after the visitor is settled in)
+    const progress = selectedExhibits.length > 1 ? i / (selectedExhibits.length - 1) : 0.5;
+    if (progress >= 0.3 && progress <= 0.8) silScore += 2;
+    // Image available = better for the "just look" moment
+    if (ex.imageUrl) silScore += 1;
+    if (silScore > bestSilenceScore) {
+      bestSilenceScore = silScore;
+      bestSilenceIdx = i;
+    }
+  }
+  // Fallback: if no exhibit scored well, pick the middle stop
+  if (bestSilenceIdx < 0 && selectedExhibits.length > 0) {
+    bestSilenceIdx = Math.floor(selectedExhibits.length / 2);
+  }
+  console.log(
+    `[TourPlanner] Full silence assigned to stop ${bestSilenceIdx + 1} (${selectedExhibits[bestSilenceIdx]?.title || "?"})`,
+  );
   
   for (let i = 0; i < selectedExhibits.length; i++) {
     const exhibit = selectedExhibits[i];
@@ -1203,6 +1250,15 @@ export function planTour(
     }
     prevTemporalScale = temporalMod.scale;
 
+    // ── Conflict seed (from conflict engine) ──────────────────────────
+    const conflictSeed = conflictAssignments.get(i);
+    const stopConflict: TourConflict | undefined = conflictSeed
+      ? conflictSeedToTourConflict(conflictSeed, `stop-${i + 1}`)
+      : undefined;
+
+    // ── Full silence (AGENTS.md rule #9) ────────────────────────────
+    const isFullSilenceStop = (i === bestSilenceIdx);
+
     const plannedStop: PlannedStop = {
       order: i + 1,
       phase,
@@ -1222,6 +1278,8 @@ export function planTour(
       curatorInsight,
       closingLoop,
       reflectiveCheckIn,
+      conflict: stopConflict,
+      hasFullSilence: isFullSilenceStop || undefined,
       engagementPrompt,
       ambientAudio,
       narrativeBeats,

@@ -10,3 +10,5 @@ export { ExpressModeManager, type ExpressModeManagerProps } from "./express-mode
 export { AudioController, type AudioControllerProps } from "./audio-controller";
 export { StopNavigator, type StopNavigatorProps, type PrimaryAction } from "./stop-navigator";
 export { useQAPanel, type QAPanelConfig } from "./qa-panel";
+export { SilenceMomentOverlay, type SilenceMomentOverlayProps } from "./silence-moment-overlay";
+export { ExhibitionCountdownBadge, type ExhibitionCountdownBadgeProps } from "./exhibition-countdown-badge";

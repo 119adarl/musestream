@@ -26,6 +26,16 @@ export default defineConfig({
       "tests/regressions.test.ts",
       "tests/tts-quality-gate.test.ts",
       "tests/narration-quality.test.ts",
+      "tests/artwork-grounding.test.ts",
+      "tests/conflict-engine.test.ts",
+      "tests/pacing-enforcement.test.ts",
+      "tests/silence-moment.test.ts",
+      "tests/tour-closing-policy.test.ts",
+      "tests/museum-onboarding.test.ts",
+      "tests/iiif-provider.test.ts",
+      "tests/exhibition-scraper.test.ts",
+      "tests/resilient-fetch.test.ts",
+      "tests/data-quality.test.ts",
       // E2E tests require database/API access — run separately:
       //   npm run test:e2e
       // "tests/e2e/tour-quality.test.ts",

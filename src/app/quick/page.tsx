@@ -53,6 +53,7 @@ import { MuseumAvatar } from "@/components/museum-profile-card";
 import { getMuseumProfile } from "@/lib/museum-profiles";
 import { extractPipelineFailure, type PipelineFailure } from "@/lib/tour-pipeline";
 import { safeFetchJSON, type SafeFetchError } from "@/lib/client-fetch";
+import { resilientFetchJSON } from "@/lib/network/resilient-fetch";
 import { RateLimitBanner, type RateLimitContext } from "@/components/rate-limit-banner";
 
 // Types
@@ -182,9 +183,9 @@ export default function QuickStartPage() {
         }).catch(() => null);
 
         if (position) {
-          // Call API to find nearest museum — using safeFetchJSON + timeout
+          // Call API to find nearest museum — resilient fetch with retries
           try {
-            const { data } = await safeFetchJSON<{
+            const { data } = await resilientFetchJSON<{
               success: boolean;
               museum?: Museum;
             }>("/api/museum/nearby", {
@@ -194,7 +195,7 @@ export default function QuickStartPage() {
                 lat: position.coords.latitude,
                 lng: position.coords.longitude,
               }),
-              signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+              circuitKey: "musestream:nearby",
             });
 
             if (data.success && data.museum) {
@@ -209,12 +210,12 @@ export default function QuickStartPage() {
       }
 
       // Fallback: get most popular museum or first available
-      const { data: fallbackData } = await safeFetchJSON<{
+      const { data: fallbackData } = await resilientFetchJSON<{
         success: boolean;
         museums?: Museum[];
       }>("/api/museum/resolve", {
         method: "GET",
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        circuitKey: "musestream:resolve",
       });
 
       if (fallbackData.success && fallbackData.museums?.length) {
@@ -249,7 +250,8 @@ export default function QuickStartPage() {
       // Retry with cache on first failure (matches start page pattern)
       let syncData: { success: boolean; error?: string };
       try {
-        const syncResult = await safeFetchJSON<{ success: boolean; error?: string }>(
+        // resilientFetchJSON handles retries with exponential backoff
+        const syncResult = await resilientFetchJSON<{ success: boolean; error?: string }>(
           "/api/museum/sync",
           {
             method: "POST",
@@ -258,13 +260,13 @@ export default function QuickStartPage() {
               museumId: museum.id,
               forceRefresh: false, // Use cache for speed
             }),
-            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+            circuitKey: "musestream:sync",
           },
         );
         syncData = syncResult.data;
       } catch (syncErr) {
-        // Retry with explicit cache fallback
-        const retryResult = await safeFetchJSON<{ success: boolean; error?: string }>(
+        // Final fallback: try from cache (with fresh resilient fetch)
+        const retryResult = await resilientFetchJSON<{ success: boolean; error?: string }>(
           "/api/museum/sync",
           {
             method: "POST",
@@ -273,7 +275,8 @@ export default function QuickStartPage() {
               museumId: museum.id,
               forceRefresh: false,
             }),
-            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+            circuitKey: "musestream:sync",
+            maxRetries: 2,
           },
         );
         syncData = retryResult.data;
@@ -290,7 +293,7 @@ export default function QuickStartPage() {
 
       // ── Step 2: Generate tour ──
       const visitorId = getVisitorId();
-      const { data: generateData } = await safeFetchJSON<{
+      const { data: generateData } = await resilientFetchJSON<{
         success: boolean;
         visitPlan?: { museumId: string; [key: string]: unknown };
         sessionId?: string;
@@ -310,7 +313,8 @@ export default function QuickStartPage() {
           },
           quickStart: true, // Signal for faster generation
         }),
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        circuitKey: "musestream:generate",
+        maxRetries: 2, // generate is expensive — fewer retries
       });
 
       if (!generateData.success || !generateData.visitPlan) {

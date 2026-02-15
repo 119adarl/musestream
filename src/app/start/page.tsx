@@ -53,6 +53,8 @@ import { ExhibitionBanner } from "@/components/exhibition-banner";
 import type { ExhibitionTourMode } from "@/lib/exhibition-engine";
 import { getClosingTimeInfo, type ClosingTimeInfo } from "@/lib/express-mode-engine";
 import { safeFetchJSON, type SafeFetchError } from "@/lib/client-fetch";
+import { useResilientFetch } from "@/hooks/use-resilient-fetch";
+import { ReconnectingIndicator } from "@/components/reconnecting-indicator";
 import { RateLimitBanner } from "@/components/rate-limit-banner";
 import { useOffline } from "@/hooks/use-offline";
 import { useReturnVisitor } from "@/hooks/use-return-visitor";
@@ -61,6 +63,7 @@ import { LanguagePicker } from "@/components/multilingual-picker";
 import { getContentStrategy, LANGUAGE_READINESS, BASIC_MODE_DISCLAIMERS, type ExpandedLanguage } from "@/lib/multilingual-engine";
 import { AfterDarkBanner, EventCard } from "@/components/after-dark-ui";
 import { createAfterDarkSession, type AfterDarkSession } from "@/lib/after-dark-engine";
+import { MuseumRequestForm } from "@/components/museum-request-form";
 
 // ── Fetch timeout (generous — museum WiFi is slow) ───────────────────────────
 const FETCH_TIMEOUT_MS = 15_000;
@@ -655,6 +658,7 @@ export default function StartPage() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [loadingLocation, setLoadingLocation] = useState(false);
   const [museumListError, setMuseumListError] = useState<string | null>(null);
+  const [showMuseumRequest, setShowMuseumRequest] = useState(false);
 
   // Step 2: Preferences
   const [duration, setDuration] = useState<TourDuration>(60);
@@ -688,6 +692,15 @@ export default function StartPage() {
   const [buildState, setBuildState] = useState<BuildState>({ step: "idle", message: "" });
   const sessionIdRef = useRef<string | null>(null);
   const buildAbortRef = useRef<AbortController | null>(null);
+
+  // Resilient fetch — exponential backoff, circuit breaker, dedup, adaptive timeout
+  const {
+    fetchJSON: resilientFetch,
+    isRetrying,
+    retryAttempt,
+    maxRetries: retryMaxRetries,
+    circuitOpen,
+  } = useResilientFetch(3);
 
   // Banner / dialog
   const [sessionBannerDismissed, setSessionBannerDismissed] = useState(false);
@@ -759,7 +772,7 @@ export default function StartPage() {
     setPreflight({ status: "checking", issues: [] });
     const errCopy = NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang];
     try {
-      const { data } = await safeFetchJSON<{
+      const { data } = await resilientFetch<{
         ready: boolean;
         issues?: PreflightIssue[];
         museumName?: string;
@@ -767,7 +780,7 @@ export default function StartPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ museumId: museum.id, preferences: { duration: dur, vibe: v } }),
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        circuitKey: "musestream:preflight",
       });
       setPreflight({
         status: data.ready ? "ready" : "failed",
@@ -810,13 +823,13 @@ export default function StartPage() {
       if (museumInput.length < 2) { setMuseumSuggestions([]); setShowSuggestions(false); setMuseumSearchError(null); return; }
       const errCopy = NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang];
       try {
-        const { data } = await safeFetchJSON<{ success: boolean; museums?: Museum[] }>(
+        const { data } = await resilientFetch<{ success: boolean; museums?: Museum[] }>(
           "/api/museum/resolve",
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ query: museumInput }),
-            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+            circuitKey: "musestream:resolve",
           },
         );
         if (data.success && data.museums) {
@@ -840,9 +853,9 @@ export default function StartPage() {
   const fetchMuseumList = useCallback(async () => {
     const errCopy = NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang];
     try {
-      const { data } = await safeFetchJSON<{ success: boolean; museums?: Museum[] }>(
+      const { data } = await resilientFetch<{ success: boolean; museums?: Museum[] }>(
         "/api/museum/resolve",
-        { method: "GET", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) },
+        { method: "GET", circuitKey: "musestream:resolve" },
       );
       if (data.success && data.museums) {
         setMuseumSuggestions(data.museums);
@@ -1002,19 +1015,23 @@ export default function StartPage() {
       setBuildState({ step: "syncing", message: "" });
       let syncData: { success: boolean; error?: string };
       try {
-        const syncResult = await safeFetchJSON<{ success: boolean; error?: string }>("/api/museum/sync", {
+        // resilientFetch handles retries with exponential backoff internally
+        const syncResult = await resilientFetch<{ success: boolean; error?: string }>("/api/museum/sync", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: true }),
           signal: ac.signal,
+          circuitKey: "musestream:sync",
         });
         syncData = syncResult.data;
       } catch (syncErr) {
         if (ac.signal.aborted) return;
-        // Retry with cache on failure (also with timeout)
-        const retryResult = await safeFetchJSON<{ success: boolean; error?: string }>("/api/museum/sync", {
+        // Final fallback: try from cache (with fresh resilient fetch)
+        const retryResult = await resilientFetch<{ success: boolean; error?: string }>("/api/museum/sync", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: false }),
           signal: ac.signal,
+          circuitKey: "musestream:sync",
+          maxRetries: 2,
         });
         syncData = retryResult.data;
       }
@@ -1026,7 +1043,7 @@ export default function StartPage() {
 
       setBuildState({ step: "generating", message: "" });
       const visitorId = getVisitorId();
-      const { data: generateData } = await safeFetchJSON<{
+      const { data: generateData } = await resilientFetch<{
         success: boolean;
         visitPlan?: VisitPlan;
         sessionId?: string;
@@ -1035,6 +1052,8 @@ export default function StartPage() {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-visitor-id": visitorId, "x-language": language },
         signal: ac.signal,
+        circuitKey: "musestream:generate",
+        maxRetries: 2, // generate is expensive — fewer retries
         body: JSON.stringify({
           museumId: selectedMuseum.id,
           preferences: {
@@ -1125,6 +1144,18 @@ export default function StartPage() {
           />
         )}
       </AnimatePresence>
+
+      {/* ── Reconnecting indicator — shown during resilient fetch retries ── */}
+      <div className="px-5 pt-1">
+        <ReconnectingIndicator
+          isVisible={isRetrying}
+          attempt={retryAttempt}
+          maxRetries={retryMaxRetries}
+          circuitOpen={circuitOpen}
+          language={language}
+          position="inline"
+        />
+      </div>
 
       {/* Header */}
       <motion.header
@@ -1342,6 +1373,38 @@ export default function StartPage() {
                   {museumSearchError}
                 </motion.p>
               )}
+
+              {/* ── "Request this museum" — shown when search has no results ── */}
+              <AnimatePresence>
+                {museumInput.length >= 2 && museumSuggestions.length === 0 && !selectedMuseum && !showMuseumRequest && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 8 }}
+                    className="text-center space-y-2"
+                  >
+                    <p className="text-sm text-muted-foreground">
+                      {language === "es" ? "¿No encuentras tu museo?" : language === "he" ? "לא מוצא את המוזיאון שלך?" : "Can\u2019t find your museum?"}
+                    </p>
+                    <Button
+                      variant="outline"
+                      onClick={() => setShowMuseumRequest(true)}
+                      className="w-full h-12 rounded-xl text-sm border-dashed border-2 hover:border-primary/50 hover:bg-primary/5"
+                    >
+                      <Plus className="w-4 h-4 mr-2" />
+                      {language === "es" ? "Solicitar este museo" : language === "he" ? "בקש מוזיאון זה" : "Request this museum"}
+                    </Button>
+                  </motion.div>
+                )}
+
+                {showMuseumRequest && (
+                  <MuseumRequestForm
+                    initialMuseumName={museumInput}
+                    onClose={() => setShowMuseumRequest(false)}
+                    language={language}
+                  />
+                )}
+              </AnimatePresence>
 
               <Button variant="outline" onClick={handleUseLocation} disabled={loadingLocation} className="w-full h-14 rounded-xl text-base">
                 {loadingLocation ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <Navigation className="w-5 h-5 mr-2" />}

@@ -94,7 +94,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Washington D.C.",
     country: "USA",
     address: "6th & Constitution Ave NW, Washington, DC 20565",
-    provenance: "museum-verified",
+    provenance: "web-sourced",
     hasLocalData: true,
   },
   {
@@ -204,6 +204,24 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     address: "4525 Oak St, Kansas City, MO 64111",
     provenance: "general-context",
     hasLocalData: false,
+  },
+  {
+    id: "yale-art-gallery",
+    name: "Yale University Art Gallery",
+    city: "New Haven",
+    country: "USA",
+    address: "1111 Chapel Street, New Haven, CT 06510",
+    provenance: "web-sourced",
+    hasLocalData: true,
+  },
+  {
+    id: "harvard-art",
+    name: "Harvard Art Museums",
+    city: "Cambridge",
+    country: "USA",
+    address: "32 Quincy St, Cambridge, MA 02138",
+    provenance: "web-sourced",
+    hasLocalData: true,
   },
 
   // === FRANCE ===

@@ -19,9 +19,10 @@ import type { GuideCharacterType } from "@/lib/tts/types";
 import { cacheVisitPlan } from "@/lib/offline/tour-cache-manager";
 
 // =============================================================================
-// RESILIENT FETCH HELPER — shared module
+// RESILIENT FETCH — production-grade with retry, circuit breaker, dedup
 // =============================================================================
 import { safeFetchJSON, type SafeFetchError } from "@/lib/client-fetch";
+import { resilientFetchJSON } from "@/lib/network/resilient-fetch";
 
 /**
  * =============================================================================
@@ -527,7 +528,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     setState("speaking");
 
     try {
-      const { data } = await safeFetchJSON<ExtendedTTSResponse>("/api/voice/tts", {
+      const { data } = await resilientFetchJSON<ExtendedTTSResponse>("/api/voice/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -540,6 +541,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
           // Include guide character for natural voice selection
           guideCharacter: guideCharacter || undefined,
         }),
+        circuitKey: "musestream:tts",
       });
 
       if (!data.success) {
@@ -638,7 +640,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         || "";
 
       // Get answer from Q&A API
-      const { data } = await safeFetchJSON<{ success: boolean; answer?: string; error?: string }>("/api/qa", {
+      const { data } = await resilientFetchJSON<{ success: boolean; answer?: string; error?: string }>("/api/qa", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -654,6 +656,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
           })),
           language,
         }),
+        circuitKey: "musestream:qa",
       });
 
       if (!data.success || !data.answer) {
@@ -878,7 +881,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         : "reflection";
 
       // Call TTS API — request premium neural audio (ElevenLabs)
-      const { data } = await safeFetchJSON<ExtendedTTSResponse>("/api/voice/tts", {
+      const { data } = await resilientFetchJSON<ExtendedTTSResponse>("/api/voice/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -892,6 +895,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
           guideCharacter: guideCharacter || undefined,
           narrativePhase,
         }),
+        circuitKey: "musestream:tts",
       });
 
       if (!data.success) {
@@ -1035,13 +1039,15 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     try {
       const visitorId = getVisitorId();
       
-      const { data } = await safeFetchJSON<GenerateTourResponse>("/api/tour/generate", {
+      const { data } = await resilientFetchJSON<GenerateTourResponse>("/api/tour/generate", {
         method: "POST",
         headers: { 
           "Content-Type": "application/json",
           "x-visitor-id": visitorId,
         },
         body: JSON.stringify({ museumId, preferences }),
+        circuitKey: "musestream:generate",
+        maxRetries: 2, // generate is expensive — fewer retries
       });
 
       if (!data.success || !data.visitPlan) {

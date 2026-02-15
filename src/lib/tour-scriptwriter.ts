@@ -89,6 +89,264 @@ import {
   getGuideSignatureEnding,
 } from "./tts/guide-characters";
 import { VariationTracker } from "./variation-engine";
+import type { PacingScore, PacingPhase } from "@/types/tour";
+
+// =============================================================================
+// FULL INTENTIONAL SILENCE (AGENTS.md Rule #9)
+// =============================================================================
+//
+// At least one stop must include: "Let's stop talking for a moment and just look."
+// Silence duration: 5-10 seconds (intentional, not accidental)
+//
+// The guide speaks the prompt, then the SSML contains [SILENCE: 8 seconds]
+// which the TTS pipeline converts to actual silent audio. The visit page
+// shows a special dimmed UI during the silence.
+// =============================================================================
+
+/** Approved silence prompts from AGENTS.md rule #9 */
+export const APPROVED_SILENCE_PROMPTS: Record<string, string[]> = {
+  en: [
+    "Let's stop talking for a moment and just look.",
+    "I'm going to be quiet now. Just take it in.",
+    "No words for this one. Just... be here with it.",
+    "Sometimes the best thing a guide can do is shut up. This is one of those times.",
+    "Take a breath. Really see it. I'll wait.",
+  ],
+  es: [
+    "Dejemos de hablar un momento y solo miremos.",
+    "Voy a guardar silencio ahora. Solo absórbelo.",
+    "No hay palabras para esto. Solo... estén aquí con ello.",
+    "A veces lo mejor que un guía puede hacer es callarse. Este es uno de esos momentos.",
+    "Respiren profundo. De verdad mírenlo. Esperaré.",
+  ],
+  he: [
+    "בואו נפסיק לדבר לרגע ופשוט נסתכל.",
+    "אני הולך להיות בשקט עכשיו. פשוט קלטו את זה.",
+    "אין מילים לזה. פשוט... תהיו כאן עם זה.",
+    "לפעמים הדבר הכי טוב שמדריך יכול לעשות הוא לשתוק. זה אחד הרגעים האלה.",
+    "קחו נשימה. באמת תראו את זה. אני אחכה.",
+  ],
+  fr: [
+    "Arrêtons de parler un instant et regardons simplement.",
+    "Je vais me taire maintenant. Laissez-vous imprégner.",
+    "Pas de mots pour celui-ci. Soyez simplement... ici avec.",
+    "Parfois, la meilleure chose qu'un guide puisse faire, c'est se taire. C'est un de ces moments.",
+    "Prenez une respiration. Regardez vraiment. J'attendrai.",
+  ],
+  de: [
+    "Hören wir einen Moment auf zu reden und schauen einfach.",
+    "Ich werde jetzt still sein. Nehmen Sie es einfach auf.",
+    "Keine Worte dafür. Seien Sie einfach... hier damit.",
+    "Manchmal ist das Beste, was ein Führer tun kann, den Mund zu halten. Dies ist einer dieser Momente.",
+    "Atmen Sie tief ein. Schauen Sie wirklich hin. Ich warte.",
+  ],
+};
+
+/** Default silence duration in seconds (within 5-10 range) */
+export const FULL_SILENCE_DURATION_SEC = 8;
+
+/**
+ * Pick an approved silence prompt for a given language and stop index.
+ * Deterministic (based on stop index) for consistency across regenerations.
+ */
+export function pickSilencePrompt(language: string, stopIndex: number): string {
+  const pool = APPROVED_SILENCE_PROMPTS[language] || APPROVED_SILENCE_PROMPTS.en;
+  return pool[Math.abs(stopIndex * 7 + 3) % pool.length];
+}
+
+// =============================================================================
+// PACING ENFORCEMENT (AGENTS.md Rule #8: Tour Pacing Policy)
+// =============================================================================
+//
+// Phase word count ranges:
+//   - opening (first 25%): max 120 words
+//   - middle  (25%-75%):   150-250 words
+//   - closing (final 25%): 100-180 words
+//
+// Depth enforcement:
+//   - opening: Flesch-Kincaid grade ≤ 8 (simple vocabulary)
+//   - middle:  domain terms allowed (no grade cap)
+//   - closing: must reference at least one earlier stop by name
+// =============================================================================
+
+/** Word count limits per pacing phase */
+export const PACING_WORD_LIMITS: Record<PacingPhase, { min: number; max: number }> = {
+  opening: { min: 50, max: 120 },
+  middle:  { min: 150, max: 250 },
+  closing: { min: 100, max: 180 },
+};
+
+/** Target Flesch-Kincaid grade for opening stops */
+export const OPENING_MAX_FK_GRADE = 8;
+
+/**
+ * Determine the pacing phase of a stop based on its index and total count.
+ * Uses the same 25%-50%-25% split as AGENTS.md rule #8.
+ */
+export function determinePacingPhase(stopIndex: number, totalStops: number): PacingPhase {
+  if (totalStops <= 2) {
+    return stopIndex === 0 ? "opening" : "closing";
+  }
+  if (totalStops <= 4) {
+    if (stopIndex === 0) return "opening";
+    if (stopIndex >= totalStops - 1) return "closing";
+    return "middle";
+  }
+  const progress = stopIndex / (totalStops - 1);
+  if (progress < 0.25) return "opening";
+  if (progress >= 0.75) return "closing";
+  return "middle";
+}
+
+/**
+ * Estimate Flesch-Kincaid grade level for a text.
+ *
+ * FK Grade = 0.39 × (words/sentences) + 11.8 × (syllables/words) − 15.59
+ *
+ * Uses a simple heuristic syllable counter (vowel groups).
+ */
+export function estimateFleschKincaidGrade(text: string): number {
+  if (!text || text.trim().length === 0) return 0;
+
+  const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0);
+  const words = text.split(/\s+/).filter(w => w.length > 0);
+
+  if (sentences.length === 0 || words.length === 0) return 0;
+
+  let totalSyllables = 0;
+  for (const word of words) {
+    totalSyllables += countSyllables(word);
+  }
+
+  const wordsPerSentence = words.length / sentences.length;
+  const syllablesPerWord = totalSyllables / words.length;
+
+  const grade = 0.39 * wordsPerSentence + 11.8 * syllablesPerWord - 15.59;
+  return Math.max(0, Math.round(grade * 10) / 10);
+}
+
+/**
+ * Count syllables in a word using a vowel-group heuristic.
+ * Not perfect, but sufficient for readability scoring.
+ */
+function countSyllables(word: string): number {
+  const clean = word.toLowerCase().replace(/[^a-z]/g, "");
+  if (clean.length <= 2) return 1;
+
+  // Count vowel groups
+  const vowelGroups = clean.match(/[aeiouy]+/g);
+  let count = vowelGroups ? vowelGroups.length : 1;
+
+  // Subtract silent -e at end (unless the word is very short)
+  if (clean.endsWith("e") && clean.length > 3) count--;
+
+  // Common suffixes that add syllables
+  if (clean.endsWith("le") && clean.length > 3 && !/[aeiouy]/.test(clean[clean.length - 3])) count++;
+
+  return Math.max(count, 1);
+}
+
+/**
+ * Find references to earlier stop titles within a script.
+ * Returns an array of matched stop titles.
+ */
+export function findBackReferences(
+  script: string,
+  earlierStopTitles: string[],
+): string[] {
+  if (!script || earlierStopTitles.length === 0) return [];
+  const lower = script.toLowerCase();
+  const found: string[] = [];
+
+  for (const title of earlierStopTitles) {
+    if (!title || title.length < 3) continue;
+    // Check for the full title or a significant portion (first 3+ words)
+    const titleLower = title.toLowerCase();
+    const titleWords = titleLower.split(/\s+/);
+    // Match full title or first 3 words (for long titles)
+    const shortTitle = titleWords.slice(0, Math.min(3, titleWords.length)).join(" ");
+    if (lower.includes(titleLower) || (shortTitle.length >= 5 && lower.includes(shortTitle))) {
+      found.push(title);
+    }
+    // Also match artist name if it's in the title
+    // E.g., "Monet" in "Water Lilies by Monet"
+  }
+
+  return found;
+}
+
+/**
+ * Compute the full PacingScore for a stop.
+ */
+export function computePacingScore(
+  plainText: string,
+  stopIndex: number,
+  totalStops: number,
+  earlierStopTitles: string[],
+): PacingScore {
+  const phase = determinePacingPhase(stopIndex, totalStops);
+  const wordCount = plainText.split(/\s+/).filter(w => w.length > 0).length;
+  const limits = PACING_WORD_LIMITS[phase];
+  const readingGradeLevel = estimateFleschKincaidGrade(plainText);
+  const backReferences = phase === "closing"
+    ? findBackReferences(plainText, earlierStopTitles)
+    : [];
+
+  // shortEnough: within the max word count for this phase
+  const shortEnough = wordCount <= limits.max;
+
+  // deepEnough: for opening, FK grade ≤ 8; for middle, word count ≥ min;
+  // for closing, word count ≥ min
+  let deepEnough: boolean;
+  switch (phase) {
+    case "opening":
+      deepEnough = readingGradeLevel <= OPENING_MAX_FK_GRADE;
+      break;
+    case "middle":
+      deepEnough = wordCount >= limits.min;
+      break;
+    case "closing":
+      deepEnough = wordCount >= limits.min;
+      break;
+  }
+
+  // reflectiveEnough: closing stops must reference at least one earlier stop
+  const reflectiveEnough = phase === "closing"
+    ? backReferences.length > 0
+    : true; // non-closing stops automatically pass
+
+  return {
+    phase,
+    wordCount,
+    shortEnough,
+    deepEnough,
+    reflectiveEnough,
+    readingGradeLevel,
+    backReferences,
+  };
+}
+
+/**
+ * Trim a plain text to fit within a word limit.
+ * Removes acts from the end (preserving the hook and first content acts).
+ * Returns trimmed text with preserved sentence boundaries.
+ */
+export function trimToWordLimit(text: string, maxWords: number): string {
+  const words = text.split(/\s+/).filter(w => w.length > 0);
+  if (words.length <= maxWords) return text;
+
+  // Take only maxWords words, then backtrack to a sentence boundary
+  const truncated = words.slice(0, maxWords).join(" ");
+  const lastSentenceEnd = Math.max(
+    truncated.lastIndexOf("."),
+    truncated.lastIndexOf("!"),
+    truncated.lastIndexOf("?"),
+  );
+  if (lastSentenceEnd > truncated.length * 0.5) {
+    return truncated.substring(0, lastSentenceEnd + 1);
+  }
+  return truncated + "...";
+}
 
 // =============================================================================
 // TYPES
@@ -151,6 +409,26 @@ export interface ScriptedStop extends PlannedStop {
    */
   imaginationPromptSSML?: string;
   imaginationPromptPlainText?: string;
+
+  /**
+   * Pacing compliance score (AGENTS.md rule #8).
+   * Measures whether the stop's content matches its position in the
+   * narrative arc.
+   */
+  pacingScore?: PacingScore;
+
+  /**
+   * AGENTS.md rule #9: Full intentional silence (5-10 seconds).
+   * When true, this stop includes a spoken silence prompt followed by
+   * actual silence in the audio. The visit page shows a special dimmed UI.
+   */
+  hasFullSilence?: boolean;
+
+  /** Duration of the full silence in seconds (5-10) */
+  fullSilenceDurationSec?: number;
+
+  /** The spoken prompt text before the silence */
+  fullSilencePrompt?: string;
 }
 
 /**
@@ -2029,6 +2307,331 @@ function generateThinkingSection(stop: PlannedStop, language: Language): string 
 }
 
 // =============================================================================
+// ARTWORK DETAIL EXTRACTION — Grounding narration in REAL visual details
+// =============================================================================
+//
+// The exhibit data (ExhibitData) carries rich fields: description,
+// visualDetails, medium, dimensions, culture, period. These must be
+// mined for concrete, specific observations that make the narration
+// feel grounded in THIS artwork, not interchangeable filler.
+//
+// Two outputs:
+//   1) visualDetailPhrases — 2-3 specific observations from the description
+//   2) mediumStoryPhrase  — the medium woven into a human narrative
+//
+// Both are injected into the narration acts by generateStopScript.
+// =============================================================================
+
+/** Patterns that indicate a visual detail in a description */
+const VISUAL_DETAIL_PATTERNS = [
+  // Color references
+  /\b(vibrant|vivid|bold|muted|subtle|rich|deep|warm|cool|luminous|iridescent)\s+(color|hue|tone|palette|shade|blue|red|green|gold|yellow|orange|purple|crimson|azure|scarlet|emerald|sapphire|ochre|ivory|amber|turquoise|indigo|burgundy|teal|magenta|violet|coral|sienna|umber|cerulean|vermilion)\b/i,
+  /\b(blue|red|green|gold|yellow|orange|purple|white|black|silver|bronze|copper|crimson|azure|scarlet|emerald|sapphire|ochre|ivory|amber|turquoise|indigo|violet|coral|sienna|umber|cerulean|vermilion)\s+(background|foreground|sky|water|robe|dress|drapery|cloth|fabric|surface|field|ground)\b/i,
+  // Technique references
+  /\b(brushwork|brushstrokes?|impasto|glazing|sfumato|chiaroscuro|pointill\w+|cross-hatch\w+|stippl\w+|hatching|wash|fresco|encaustic|gouache|tempera|patina)\b/i,
+  // Composition references
+  /\b(composition|foreground|background|middle ground|diagonal|horizon|vanishing point|perspective|symmetry|asymmetry|balance|focal point|gaze|gesture|posture|silhouette)\b/i,
+  // Texture and material
+  /\b(texture|smooth|rough|polished|matte|glossy|translucent|opaque|grainy|porous|veined|carved|etched|engraved|embossed|inlaid|gilded|lacquered|hammered|forged|woven|stitched)\b/i,
+  // Figurative details
+  /\b(expression|gaze|gesture|posture|hands|fingers|eyes|face|lips|brow|wrinkles|muscles|drapery|folds|flowing|cascading|billowing)\b/i,
+  // Spatial details
+  /\b(tiny|enormous|miniature|monumental|intricate|delicate|massive|towering|intimate|vast)\b/i,
+];
+
+/**
+ * Extract 2-3 specific visual detail sentences from the artwork's
+ * description and visualDetails fields.
+ *
+ * Returns phrases that can be directly spoken by the guide, e.g.:
+ *   "Notice how Seurat uses thousands of tiny dots of pure color —
+ *    if you lean in close, you can see individual blue and orange
+ *    points that your eye blends at a distance."
+ */
+export function extractVisualDetails(exhibit: ExhibitData): string[] {
+  const candidates: string[] = [];
+  const texts = [exhibit.visualDetails, exhibit.description, exhibit.shortDescription]
+    .filter(Boolean) as string[];
+
+  for (const text of texts) {
+    // Split into sentences
+    const sentences = text.split(/(?<=[.!?])\s+/).filter((s) => s.length > 15);
+    for (const sentence of sentences) {
+      // Score: how many visual detail patterns match?
+      let score = 0;
+      for (const pattern of VISUAL_DETAIL_PATTERNS) {
+        if (pattern.test(sentence)) score++;
+      }
+      if (score >= 1) {
+        candidates.push(sentence.trim().replace(/\.$/, ""));
+      }
+    }
+  }
+
+  // Deduplicate by checking substring overlap
+  const unique: string[] = [];
+  for (const c of candidates) {
+    const isDuplicate = unique.some(
+      (u) => u.toLowerCase().includes(c.toLowerCase().slice(0, 30)) ||
+             c.toLowerCase().includes(u.toLowerCase().slice(0, 30))
+    );
+    if (!isDuplicate) unique.push(c);
+  }
+
+  // Return up to 3 best candidates
+  return unique.slice(0, 3);
+}
+
+/**
+ * Medium-to-human-story mapping.
+ *
+ * Each medium has a human narrative angle that makes the material
+ * feel alive. These are NOT encyclopedia facts — they're stories
+ * about the EXPERIENCE of creating with this material.
+ */
+const MEDIUM_STORIES: Record<string, string[]> = {
+  // Painting mediums
+  "oil on canvas": [
+    "This was painted in oils — layer after careful layer, each one drying for days before the next could be applied. The artist lived with this painting for weeks, constantly revising.",
+    "Oil paint lets you rework endlessly — smear, scrape, rebuild. You can almost feel the artist wrestling with the surface, never quite satisfied.",
+  ],
+  "oil on panel": [
+    "Painted on wood, not canvas — the surface is harder, smoother, almost unforgiving. Every brushstroke had to land right the first time.",
+  ],
+  "watercolor": [
+    "Watercolor doesn't forgive mistakes. Once the pigment hits wet paper, it goes where it wants. The artist had to embrace accidents as part of the process.",
+  ],
+  "tempera": [
+    "Tempera is made with egg yolk — imagine mixing your paint with breakfast ingredients. It dries in seconds, so every stroke had to be deliberate.",
+  ],
+  "fresco": [
+    "This was painted into wet plaster — the artist had only hours before it dried forever. Work too slowly and the plaster sets. Work too fast and the colors blur.",
+  ],
+  "acrylic": [
+    "Acrylic dries fast — almost aggressively fast. The artist had to make decisions in minutes that would be permanent.",
+  ],
+  // Sculpture mediums
+  "marble": [
+    "This was carved from a single block of marble — imagine the sculptor's nerve at every chisel strike, knowing one wrong move would ruin months of work.",
+    "Marble has a memory of the sea. Millions of years of compressed seashells, and someone decided to turn it into this.",
+  ],
+  "bronze": [
+    "Bronze casting is a gamble — you sculpt in wax, encase it in a mold, melt the wax out, pour in molten metal, then break open the mold hoping it worked. You only get one shot.",
+    "Feel the weight of this in your mind. Bronze is dense, permanent. This was made to last centuries.",
+  ],
+  "limestone": [
+    "Limestone is soft enough to carve with hand tools. You can almost imagine the sculptor's fingers guiding the chisel, feeling the stone give way.",
+  ],
+  "wood": [
+    "Wood grain has a will of its own. The carver had to follow the natural curves of the material, working WITH the tree rather than against it.",
+  ],
+  "terracotta": [
+    "Terracotta — literally 'baked earth.' Someone shaped this from wet clay, let it dry, then fired it in a kiln hoping it wouldn't crack. It survived.",
+  ],
+  // Print mediums
+  "woodblock": [
+    "Every line you see was carved in reverse into a wooden block. The artist had to think backwards — what they cut away became the white space.",
+  ],
+  "etching": [
+    "This was scratched into a metal plate with a needle, then bathed in acid. The deeper the scratch, the darker the printed line. It's chemistry as art.",
+  ],
+  "lithograph": [
+    "Lithography works because oil and water don't mix. The artist drew with a greasy crayon on stone, then wet it — ink sticks only where the drawing is.",
+  ],
+  // Photography
+  "photograph": [
+    "A photograph freezes one fraction of a second. Everything you see — the light, the shadow, the expression — existed for just that instant.",
+  ],
+  "gelatin silver print": [
+    "This print was made in a darkroom, in complete darkness except for a dim red safelight. The photographer watched the image slowly appear in chemical baths.",
+  ],
+  // Textiles
+  "silk": [
+    "This was woven from silk threads — each one pulled from a single cocoon. The patience required is almost unimaginable.",
+  ],
+  "tapestry": [
+    "A tapestry this size could take years to weave. Every thread was placed by hand, one at a time, from the back — the weavers couldn't even see their work from the front.",
+  ],
+  // Ceramics
+  "porcelain": [
+    "Porcelain is fired at temperatures hot enough to melt metal. Getting it this thin without cracking was a closely guarded secret for centuries.",
+  ],
+  "stoneware": [
+    "Stoneware is tough — fired at extreme heat until it's nearly waterproof. There's an honesty to it. This was made to be used, not just admired.",
+  ],
+};
+
+/**
+ * Generate a medium-based human story phrase for a stop.
+ *
+ * Uses the exhibit's medium field (e.g. "Oil on canvas, 73.7 × 92.1 cm")
+ * to find a matching human-interest story about the material/technique.
+ * Returns undefined if the medium isn't recognized.
+ */
+export function generateMediumStory(exhibit: ExhibitData): string | undefined {
+  if (!exhibit.medium) return undefined;
+
+  const mediumLower = exhibit.medium.toLowerCase();
+
+  // Try exact match first, then fuzzy
+  for (const [key, stories] of Object.entries(MEDIUM_STORIES)) {
+    if (mediumLower.includes(key)) {
+      return stories[Math.floor(Math.random() * stories.length)];
+    }
+  }
+
+  // Broader fallback patterns
+  if (/\b(oil)\b/i.test(mediumLower)) {
+    return MEDIUM_STORIES["oil on canvas"]![0];
+  }
+  if (/\b(stone|granite|basalt|jade|obsidian)\b/i.test(mediumLower)) {
+    return "This was carved from stone — each strike irreversible. The sculptor had to see the finished form inside the raw block before making a single cut.";
+  }
+  if (/\b(gold|silver|precious metal)\b/i.test(mediumLower)) {
+    return "Precious metal, shaped by hand. Someone melted, hammered, and polished this until it shone. The material itself was worth a fortune — which made every mistake terrifying.";
+  }
+  if (/\b(paper|ink)\b/i.test(mediumLower)) {
+    return "Ink on paper — so simple, so permanent. Each line was a commitment. There's no undo button with a brush.";
+  }
+  if (/\b(glass)\b/i.test(mediumLower)) {
+    return "Glass is liquid patience. At 2000 degrees it flows like honey. The artist had seconds to shape it before it hardened forever.";
+  }
+
+  return undefined;
+}
+
+/**
+ * Build a dimension-based observation.
+ * Makes the visitor aware of the artwork's physical scale.
+ */
+export function buildDimensionObservation(exhibit: ExhibitData): string | undefined {
+  if (!exhibit.dimensions) return undefined;
+
+  // Parse dimensions like "73.7 × 92.1 cm" or "48 x 36 in"
+  const dimMatch = exhibit.dimensions.match(
+    /(\d+(?:\.\d+)?)\s*[×x]\s*(\d+(?:\.\d+)?)\s*(cm|in|mm|m|ft)/i
+  );
+  if (!dimMatch) return undefined;
+
+  const w = parseFloat(dimMatch[1]);
+  const h = parseFloat(dimMatch[2]);
+  const unit = dimMatch[3].toLowerCase();
+
+  // Convert to cm for comparison
+  const toCm = (val: number, u: string) => {
+    if (u === "in") return val * 2.54;
+    if (u === "mm") return val / 10;
+    if (u === "m") return val * 100;
+    if (u === "ft") return val * 30.48;
+    return val;
+  };
+  const widthCm = toCm(w, unit);
+  const heightCm = toCm(h, unit);
+  const maxDim = Math.max(widthCm, heightCm);
+
+  if (maxDim > 300) {
+    return "It's enormous — stand back and let the scale hit you. This was made to overwhelm.";
+  }
+  if (maxDim > 150) {
+    return "It's bigger than you might expect from reproductions. Stand at arm's length and take in the full composition.";
+  }
+  if (maxDim < 25) {
+    return "It's surprisingly small — lean in close. All that detail packed into something you could hold in your hands.";
+  }
+  if (maxDim < 50) {
+    return "It's intimate in scale. Step closer — this was meant to be seen up close, like a private conversation.";
+  }
+
+  return undefined;
+}
+
+/**
+ * Check whether a narration script references specific artwork metadata.
+ *
+ * Used by the quality gate to reject stops with generic narration
+ * that doesn't mention any detail from the actual artwork data.
+ *
+ * Returns true if the script references at least one of:
+ *   - A word from the description/visualDetails (excluding common stopwords)
+ *   - The medium or material
+ *   - A specific color, technique, or compositional element
+ *   - The artist's name
+ *   - A date or period reference
+ */
+export function scriptReferencesArtworkMetadata(
+  script: string,
+  exhibit: ExhibitData,
+): boolean {
+  if (!script) return false;
+  const scriptLower = script.toLowerCase();
+
+  // 1) Check artist name
+  if (exhibit.artist) {
+    const artistWords = exhibit.artist.toLowerCase().split(/\s+/).filter((w) => w.length > 3);
+    if (artistWords.some((w) => scriptLower.includes(w))) return true;
+  }
+
+  // 2) Check medium keywords
+  if (exhibit.medium) {
+    const mediumWords = exhibit.medium.toLowerCase()
+      .replace(/[,;()]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length > 3 && !STOPWORDS.has(w));
+    if (mediumWords.some((w) => scriptLower.includes(w))) return true;
+  }
+
+  // 3) Check for specific visual/descriptive terms from the exhibit data
+  const descriptionTexts = [exhibit.description, exhibit.visualDetails, exhibit.shortDescription]
+    .filter(Boolean) as string[];
+
+  for (const text of descriptionTexts) {
+    // Extract "meaningful" words (not stopwords, not short)
+    const meaningful = text.toLowerCase()
+      .replace(/[.,;:!?()"']/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length > 4 && !STOPWORDS.has(w));
+
+    // If at least 2 meaningful words from the description appear in the script
+    let matchCount = 0;
+    for (const word of meaningful) {
+      if (scriptLower.includes(word)) matchCount++;
+      if (matchCount >= 2) return true;
+    }
+  }
+
+  // 4) Check date/period references
+  if (exhibit.date) {
+    // Extract year numbers like "1889" or century references like "15th"
+    const yearMatch = exhibit.date.match(/\d{4}/);
+    if (yearMatch && scriptLower.includes(yearMatch[0])) return true;
+
+    const centuryMatch = exhibit.date.match(/(\d+)(st|nd|rd|th)\s*century/i);
+    if (centuryMatch && scriptLower.includes(centuryMatch[0].toLowerCase())) return true;
+  }
+
+  // 5) Check culture/period
+  if (exhibit.culture) {
+    const cultureWords = exhibit.culture.toLowerCase().split(/\s+/).filter((w) => w.length > 3);
+    if (cultureWords.some((w) => scriptLower.includes(w))) return true;
+  }
+
+  return false;
+}
+
+/** Common English stopwords that don't count as artwork-specific references */
+const STOPWORDS = new Set([
+  "the", "this", "that", "with", "from", "have", "been", "were", "they",
+  "their", "which", "about", "would", "could", "should", "these", "those",
+  "other", "some", "many", "very", "more", "most", "also", "just", "than",
+  "then", "when", "what", "where", "here", "there", "each", "every", "both",
+  "such", "into", "over", "after", "before", "between", "under", "through",
+  "being", "made", "work", "works", "painting", "sculpture", "piece", "object",
+  "museum", "gallery", "artist", "century", "period", "style", "collection",
+  "known", "often", "used", "using", "like", "including", "includes",
+  "depicted", "shows", "showing", "features", "featuring", "located",
+]);
+
+// =============================================================================
 // LAYERED CONTENT GENERATION
 // =============================================================================
 
@@ -2206,6 +2809,8 @@ function generateStopScript(
   modeConfig: TourModeConfig,
   variationTracker?: VariationTracker,
   stopIndex?: number,
+  totalStops?: number,
+  earlierStopTitles?: string[],
 ): {
   ssml: string;
   plainText: string;
@@ -2213,6 +2818,7 @@ function generateStopScript(
   spokenLayers: SpokenLayers;
   deeperLayerSSML?: string;
   deeperLayerPlainText?: string;
+  pacingScore?: PacingScore;
 } {
   const _stopIdx = stopIndex ?? 0;
   const exhibit = stop.exhibit;
@@ -2393,6 +2999,50 @@ function generateStopScript(
   ));
 
   // ══════════════════════════════════════════════════════════════════════════
+  // ACT 3a+ — ARTWORK-GROUNDED DETAILS: Real metadata from the exhibit
+  // Extracts specific visual observations from the artwork's description
+  // and weaves the medium into a human story. This is what separates
+  // a generic narration from one that feels like it's ABOUT THIS artwork.
+  // Only included for non-light-treatment stops.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (!isLightTreatment) {
+    // 1) Visual details from description — pick the best one
+    const visualDetails = extractVisualDetails(exhibit);
+    if (visualDetails.length > 0) {
+      // Pick one visual detail (rotate by stop index for variety)
+      const selectedDetail = visualDetails[_stopIdx % visualDetails.length];
+      const visualPhrase = variationTracker
+        ? getSpatialPhraseWithTracker("noticeThis", language, variationTracker, _stopIdx)
+        : getSpatialPhrase("noticeThis", language);
+      const visualDetailText = `${visualPhrase} ${selectedDetail}.`;
+      acts.push(buildAct(
+        visualDetailText,
+        breathPause() + enrichSSML(visualDetailText) + pause(400),
+      ));
+    }
+
+    // 2) Medium story — weave the material into a human narrative
+    const mediumStory = generateMediumStory(exhibit);
+    if (mediumStory) {
+      acts.push(buildAct(
+        mediumStory,
+        breathPause() + soft(enrichSSML(mediumStory)) + pause(500),
+      ));
+    }
+
+    // 3) Dimension observation — scale awareness
+    const dimObs = buildDimensionObservation(exhibit);
+    if (dimObs && !mediumStory) {
+      // Only add dimension observation if we didn't already add a medium story
+      // (to avoid over-stuffing the narration)
+      acts.push(buildAct(
+        dimObs,
+        enrichSSML(dimObs) + pause(400),
+      ));
+    }
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
   // ACT 3b — NARRATIVE CONNECTION: Tie this stop to the central question
   // Explicitly weaves the central narrative thread so the tour feels
   // like one story, not a list of unrelated stops.
@@ -2416,6 +3066,31 @@ function generateStopScript(
         breathPause() + lively(enrichSSML(beats.connection.text)) + pause(400),
       ));
     }
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // ACT 3c — GENUINE CONFLICT: Art-historical debate or ethical tension
+  // Per AGENTS.md rule #8, tours MUST include genuine conflict. When the
+  // planner has assigned a conflict (from the conflict engine), the guide
+  // presents the tension using the required AGENTS.md phrases:
+  //   - "Scholars still disagree about..."
+  //   - "This raises an uncomfortable question..."
+  //   - "Not everyone sees it this way..."
+  //   - "The debate continues to this day..."
+  // The guide NEVER takes sides — presents multiple perspectives.
+  // Only included on non-light-treatment stops with a conflict assignment.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (stop.conflict && !isLightTreatment) {
+    const conflictNarration = stop.conflict.narration;
+    const uncertainty = stop.conflict.uncertaintyAcknowledgment;
+
+    // Build the conflict section: narration + uncertainty acknowledgment
+    const conflictText = `${conflictNarration} ${uncertainty}`;
+    acts.push(buildAct(
+      conflictText,
+      breathPause() + measured(emphasis(enrichSSML(conflictNarration), "moderate")) +
+      dramaticBeat() + soft(enrichSSML(uncertainty)) + pause(800),
+    ));
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -2456,6 +3131,27 @@ function generateStopScript(
     acts.push(buildAct(
       imgPrompt,
       breathPause() + soft(enrichSSML(imgPrompt)) + pause(1200),
+    ));
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // FULL INTENTIONAL SILENCE (AGENTS.md Rule #9)
+  // When the planner marks this stop for full silence, the guide speaks
+  // an approved silence prompt and then goes completely quiet for 5-10
+  // seconds. The [SILENCE: X seconds] marker in the SSML will be converted
+  // to actual silent audio by the TTS pipeline.
+  // ══════════════════════════════════════════════════════════════════════════
+  if (stop.hasFullSilence) {
+    const silencePromptText = pickSilencePrompt(language, _stopIdx);
+    const silenceDuration = FULL_SILENCE_DURATION_SEC;
+
+    // The prompt is spoken softly, then total silence follows
+    acts.push(buildAct(
+      `${silencePromptText} [SILENCE: ${silenceDuration} seconds]`,
+      breathPause() +
+      `<prosody rate="slow" volume="soft">${enrichSSML(silencePromptText)}</prosody>` +
+      pause(800) +
+      `[SILENCE: ${silenceDuration} seconds]`,
     ));
   }
 
@@ -2562,8 +3258,42 @@ function generateStopScript(
   }
 
   // Re-compose after potential deep-mode insertion
-  const finalPlainText = acts.map(a => a.plainText).join(" ");
-  const finalSSML = wrapSSML(acts.map(a => a.ssml).join(" "));
+  let finalPlainText = acts.map(a => a.plainText).join(" ");
+  let finalSSML = wrapSSML(acts.map(a => a.ssml).join(" "));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // PACING ENFORCEMENT (AGENTS.md Rule #8)
+  // Trim scripts that exceed the phase word-count limit.
+  // Opening stops must be short; middle stops can be rich; closing stays focused.
+  // ══════════════════════════════════════════════════════════════════════════
+  let pacingScoreResult: PacingScore | undefined;
+  const _totalStops = totalStops ?? 8; // reasonable default if not provided
+  const _earlierTitles = earlierStopTitles ?? [];
+
+  if (totalStops !== undefined) {
+    const phase = determinePacingPhase(_stopIdx, _totalStops);
+    const limits = PACING_WORD_LIMITS[phase];
+    const currentWordCount = finalPlainText.split(/\s+/).filter((w: string) => w.length > 0).length;
+
+    if (currentWordCount > limits.max) {
+      // Trim the plain text to fit the word limit
+      finalPlainText = trimToWordLimit(finalPlainText, limits.max);
+      // Regenerate SSML from trimmed plain text (strip old SSML, re-enrich)
+      finalSSML = wrapSSML(enrichSSML(finalPlainText));
+      console.log(
+        `[TourScriptwriter] Pacing trim: stop ${_stopIdx + 1} (${phase}) ${currentWordCount} → ${finalPlainText.split(/\s+/).length} words (max ${limits.max})`,
+      );
+    }
+
+    // Compute pacing score
+    pacingScoreResult = computePacingScore(
+      finalPlainText,
+      _stopIdx,
+      _totalStops,
+      _earlierTitles,
+    );
+  }
+
   const finalWordCount = finalPlainText.split(/\s+/).length;
   const finalDurationSec = Math.round((finalWordCount / 150) * 60);
 
@@ -2579,6 +3309,7 @@ function generateStopScript(
     spokenLayers: layeredContent.spokenLayers,
     deeperLayerSSML,
     deeperLayerPlainText,
+    pacingScore: pacingScoreResult,
   };
 }
 
@@ -3279,8 +4010,17 @@ export function writeScripts(
   );
 
   // Generate stop scripts
+  const totalStops = plannedTour.stops.length;
   const scriptedStops: ScriptedStop[] = plannedTour.stops.map((stop, index) => {
-    const script = generateStopScript(stop, language, modeConfig, variationTracker, index);
+    // Collect earlier stop titles for closing-stop back-reference detection
+    const earlierTitles = plannedTour.stops
+      .slice(0, index)
+      .map(s => s.exhibit?.title || s.title || "")
+      .filter(t => t.length > 0);
+
+    const script = generateStopScript(
+      stop, language, modeConfig, variationTracker, index, totalStops, earlierTitles,
+    );
     
     const layerInfo = script.spokenLayers.deeper 
       ? "all-layers" 
@@ -3356,6 +4096,20 @@ export function writeScripts(
       console.log(`[TourScriptwriter] Imagination prompt at stop ${index + 1}: "${ip.kind}" — "${ip.spokenPrompt.slice(0, 50)}…"`);
     }
 
+    // Log pacing score if computed
+    if (script.pacingScore) {
+      const ps = script.pacingScore;
+      const flags = [
+        ps.shortEnough ? "✓short" : "✗short",
+        ps.deepEnough ? "✓deep" : "✗deep",
+        ps.reflectiveEnough ? "✓refl" : "✗refl",
+      ].join(" ");
+      console.log(
+        `[TourScriptwriter] Pacing stop ${index + 1} (${ps.phase}): ${ps.wordCount}w, FK${ps.readingGradeLevel}, ${flags}` +
+        (ps.backReferences.length > 0 ? `, refs: [${ps.backReferences.join(", ")}]` : ""),
+      );
+    }
+
     return {
       ...stop,
       guideScriptSSML: script.ssml,
@@ -3374,6 +4128,13 @@ export function writeScripts(
       checkInPlainText,
       imaginationPromptSSML,
       imaginationPromptPlainText,
+      pacingScore: script.pacingScore,
+      // Full silence metadata for the visit page UI
+      hasFullSilence: stop.hasFullSilence || undefined,
+      fullSilenceDurationSec: stop.hasFullSilence ? FULL_SILENCE_DURATION_SEC : undefined,
+      fullSilencePrompt: stop.hasFullSilence
+        ? pickSilencePrompt(language, index)
+        : undefined,
     };
   });
 

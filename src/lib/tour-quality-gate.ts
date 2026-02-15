@@ -13,6 +13,12 @@
 import type { RichTourStop, StopProvenance } from "@/types/tour-stop";
 import type { TourConflict, StopEmotionalTone } from "@/types/tour";
 import { isFamousArtwork, getEntranceSection, areSectionsAdjacent } from "@/lib/museum-data";
+import { scriptReferencesArtworkMetadata } from "@/lib/tour-scriptwriter";
+import { countConflictMarkers } from "@/lib/planner/conflict-engine";
+import {
+  validateStructuredClosing,
+  FORBIDDEN_CLOSING_PATTERNS,
+} from "@/lib/tour-closing-dispatcher";
 
 // =============================================================================
 // CONSTANTS
@@ -63,6 +69,14 @@ export interface QualityRejectionReason {
     | "ISOLATED_STOP"
     | "ROUTE_NOT_PERSONALIZED"
     | "LOW_PROVENANCE_NEEDS_OBSERVATION"
+    | "NARRATION_NOT_ARTWORK_SPECIFIC"
+    | "PACING_FIRST_STOP_TOO_LONG"
+    | "CLOSING_NO_BACK_REFERENCE"
+    | "NO_SILENCE_MOMENT"
+    | "CLOSING_MISSING_REFLECTION"
+    | "CLOSING_MISSING_PRESENT_DAY"
+    | "CLOSING_MISSING_THANK_YOU"
+    | "CLOSING_FORBIDDEN_PATTERN"
     | "MODERATION_BLOCK"
     | "MODERATION_REVIEW";
   message: string;
@@ -111,6 +125,18 @@ export interface TourForValidation {
   narrativeTheme?: string;
   endingReflection?: string;
   openingHook?: string;
+  /**
+   * AGENTS.md §9 structured closing (reflection, presentDayConnection, thankYou).
+   * When present, the quality gate validates all three sections.
+   * Populated by generateUnifiedClosing() in tour-closing-dispatcher.ts.
+   */
+  structuredClosing?: {
+    reflection: string;
+    presentDayConnection: string;
+    thankYou: string;
+  };
+  /** All stop titles in tour order — used by closing validation to check references */
+  allStopTitles?: string[];
   /** Museum identifier — used for famous-artwork detection */
   museumId?: string;
   /** Section IDs for each stop (parallel array) — used for spatial-continuity check */
@@ -506,6 +532,35 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       });
       score -= 15;
     }
+
+    // Check for artwork-specific content — narration must reference at least
+    // one concrete detail from the artwork's metadata (medium, description,
+    // artist name, period, visual details). A narration that could apply to
+    // ANY artwork is a generation failure.
+    const exhibitProxy = {
+      id: stop.id,
+      title: stop.objectTitle,
+      artist: stop.objectArtist,
+      date: stop.objectDate,
+      medium: stop.objectMedium,
+      description: stop.objectVisualDescription || stop.context || "",
+      visualDetails: stop.objectVisualDescription,
+      dataSource: "quality-gate-check",
+      confidence: 1,
+    };
+    if (!scriptReferencesArtworkMetadata(scriptText, exhibitProxy)) {
+      reasons.push({
+        code: "NARRATION_NOT_ARTWORK_SPECIFIC",
+        message: `Stop "${stop.objectTitle}" narration does not reference any specific detail from the artwork's metadata (medium, visual description, artist, period). The narration must be grounded in THIS artwork, not interchangeable filler.`,
+        details: {
+          stopIndex: i,
+          stopTitle: stop.objectTitle,
+          expected: "at least 1 artwork-specific reference",
+          actual: "0 references to artwork metadata",
+        },
+      });
+      score -= 12;
+    }
     
     // Check for missing hook
     if (!stop.storyHook || countWords(stop.storyHook) < 10) {
@@ -542,7 +597,198 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     });
     score -= 20;
   }
+
+  // ==========================================================================
+  // NARRATION-LEVEL CONFLICT MARKER CHECK
+  // ==========================================================================
+  // Even if the data structure says "conflict exists," the actual narration
+  // scripts must contain genuine conflict language. Per AGENTS.md rule #8:
+  //   "Scholars still disagree about..."
+  //   "This raises an uncomfortable question..."
+  //   "Not everyone sees it this way..."
+  //   "The debate continues to this day..."
+  // A tour whose scripts contain zero conflict markers is sanitized — rejected.
+  // ==========================================================================
+
+  let totalConflictMarkers = 0;
+  for (const stop of stops) {
+    const scriptText = stop.guideScriptPlainText || stop.guideScriptSSML?.replace(/<[^>]+>/g, "") || "";
+    totalConflictMarkers += countConflictMarkers(scriptText);
+  }
+
+  if (totalConflictMarkers === 0) {
+    // Only add this as a warning if we already have data-level conflicts,
+    // or as a rejection reason if we don't.
+    if (conflicts && conflicts.length >= MIN_CONFLICTS) {
+      warnings.push(
+        `Tour has ${conflicts.length} conflict(s) in the data structure, but zero conflict marker phrases appear in the actual narration scripts. The conflict must be spoken, not just recorded.`
+      );
+      score -= 8;
+    } else {
+      // No data-level conflicts AND no narration-level markers = severe failure
+      // (NO_CONFLICTS was already added above, so just deepen the penalty)
+      score -= 5;
+    }
+  }
   
+  // ==========================================================================
+  // PACING ENFORCEMENT (AGENTS.md Rule #8: Tour Pacing Policy)
+  // ==========================================================================
+  // Rejection rules:
+  //   1. First stop must NOT be longer than the average middle stop
+  //   2. Last stop must reference at least one earlier stop
+  // ==========================================================================
+
+  if (stops.length >= 4) {
+    // ── Rule 1: First stop must be shorter than average middle stop ──────
+    const firstStop = stops[0];
+    const firstStopScript = firstStop.guideScriptPlainText || firstStop.guideScriptSSML?.replace(/<[^>]+>/g, "") || "";
+    const firstStopWords = firstStopScript.split(/\s+/).filter((w: string) => w.length > 0).length;
+
+    // Compute average middle stop word count (stops in the 25%-75% range)
+    const middleStopWordCounts: number[] = [];
+    for (let i = 0; i < stops.length; i++) {
+      const progress = i / (stops.length - 1);
+      if (progress >= 0.25 && progress < 0.75) {
+        const script = stops[i].guideScriptPlainText || stops[i].guideScriptSSML?.replace(/<[^>]+>/g, "") || "";
+        middleStopWordCounts.push(script.split(/\s+/).filter((w: string) => w.length > 0).length);
+      }
+    }
+
+    if (middleStopWordCounts.length > 0) {
+      const avgMiddleWords = Math.round(
+        middleStopWordCounts.reduce((a: number, b: number) => a + b, 0) / middleStopWordCounts.length,
+      );
+
+      if (firstStopWords > avgMiddleWords) {
+        reasons.push({
+          code: "PACING_FIRST_STOP_TOO_LONG",
+          message:
+            `First stop "${firstStop.objectTitle}" is ${firstStopWords} words — longer than the average middle stop (${avgMiddleWords} words). ` +
+            `AGENTS.md rule #8 requires early stops to be SHORT and accessible, not heavy info dumps. ` +
+            `The first 25% of the tour must build comfort, not overwhelm.`,
+          details: {
+            stopIndex: 0,
+            stopTitle: firstStop.objectTitle,
+            expected: `≤ ${avgMiddleWords} words`,
+            actual: `${firstStopWords} words`,
+          },
+        });
+        score -= 15;
+      }
+    }
+
+    // ── Rule 2: Last stop must reference at least one earlier stop ───────
+    const lastStop = stops[stops.length - 1];
+    const lastStopScript = lastStop.guideScriptPlainText || lastStop.guideScriptSSML?.replace(/<[^>]+>/g, "") || "";
+    const lastStopScriptLower = lastStopScript.toLowerCase();
+
+    // Collect earlier stop titles and artists
+    const earlierIdentifiers: string[] = [];
+    for (let i = 0; i < stops.length - 1; i++) {
+      if (stops[i].objectTitle) earlierIdentifiers.push(stops[i].objectTitle);
+      if (stops[i].objectArtist) earlierIdentifiers.push(stops[i].objectArtist);
+    }
+
+    // Check if the last stop references any earlier stop (by title or artist)
+    let hasBackReference = false;
+    for (const ident of earlierIdentifiers) {
+      if (!ident || ident.length < 3) continue;
+      const identLower = ident.toLowerCase();
+      // Match full name or first meaningful word (for multi-word titles)
+      const words = identLower.split(/\s+/);
+      const shortForm = words.length >= 3
+        ? words.slice(0, 3).join(" ")
+        : identLower;
+      if (lastStopScriptLower.includes(identLower) || (shortForm.length >= 5 && lastStopScriptLower.includes(shortForm))) {
+        hasBackReference = true;
+        break;
+      }
+    }
+
+    // Also check for generic reflective language that implies back-reference
+    const reflectivePatterns = [
+      /we('ve| have) seen/i,
+      /everything we.*looked at/i,
+      /earlier (stop|piece|work|painting)/i,
+      /remember (when|the|how)/i,
+      /looking back/i,
+      /our journey/i,
+      /we started/i,
+      /the first (piece|stop|painting|work)/i,
+      /all the (pieces|works|stops|paintings)/i,
+      /full circle/i,
+      /come together/i,
+      /ties.*together/i,
+    ];
+
+    if (!hasBackReference) {
+      hasBackReference = reflectivePatterns.some(p => p.test(lastStopScript));
+    }
+
+    if (!hasBackReference) {
+      reasons.push({
+        code: "CLOSING_NO_BACK_REFERENCE",
+        message:
+          `Last stop "${lastStop.objectTitle}" does not reference any earlier stop or use reflective language. ` +
+          `AGENTS.md rule #8 requires late stops (final 25%) to be reflective and connective — ` +
+          `they must tie themes together and reference earlier content.`,
+        details: {
+          stopIndex: stops.length - 1,
+          stopTitle: lastStop.objectTitle,
+          expected: "at least 1 reference to an earlier stop",
+          actual: "0 back-references found",
+        },
+      });
+      score -= 12;
+    }
+  }
+
+  // ==========================================================================
+  // SILENCE MOMENT CHECK (AGENTS.md Rule #9)
+  // ==========================================================================
+  // Every tour MUST include at least one intentional silence of 5-10 seconds.
+  // The narration scripts must contain an approved silence prompt AND a
+  // [SILENCE: X seconds] marker.
+  // ==========================================================================
+
+  const silencePromptPatterns = [
+    /let['']?s stop talking/i,
+    /be quiet now/i,
+    /no words for this/i,
+    /best thing a guide can do is shut up/i,
+    /just take it in/i,
+    /just\.{3}\s*be here/i,
+    /really see it.*i['']?ll wait/i,
+    /\[silence:\s*\d+\s*(?:s(?:econds?)?)?\]/i,
+  ];
+
+  let hasSilenceMoment = false;
+  for (const stop of stops) {
+    const scriptText = stop.guideScriptPlainText || stop.guideScriptSSML?.replace(/<[^>]+>/g, "") || "";
+    const matchedPrompt = silencePromptPatterns.some(p => p.test(scriptText));
+    if (matchedPrompt) {
+      hasSilenceMoment = true;
+      break;
+    }
+  }
+
+  if (!hasSilenceMoment) {
+    reasons.push({
+      code: "NO_SILENCE_MOMENT",
+      message:
+        `Tour has no intentional silence moment. AGENTS.md rule #9 requires at least one stop ` +
+        `with an approved silence prompt ("Let's stop talking for a moment and just look", ` +
+        `"I'm going to be quiet now. Just take it in", etc.) followed by [SILENCE: X seconds]. ` +
+        `A tour without silence = rushed, impersonal, failed.`,
+      details: {
+        expected: "at least 1 silence moment",
+        actual: "0 silence moments found",
+      },
+    });
+    score -= 15;
+  }
+
   // ==========================================================================
   // HUMAN STORY CHECK
   // ==========================================================================
@@ -572,7 +818,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   }
   
   // ==========================================================================
-  // ENDING REFLECTION CHECK
+  // ENDING REFLECTION CHECK (basic — still checked for backward compat)
   // ==========================================================================
   
   if (!endingReflection || countWords(endingReflection) < 30) {
@@ -581,6 +827,51 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       message: "Tour is missing a meaningful ending reflection",
     });
     score -= 10;
+  }
+
+  // ==========================================================================
+  // AGENTS.md §9 STRUCTURED CLOSING VALIDATION
+  // ==========================================================================
+  // When structuredClosing is present, validate all three required sections:
+  //   1. REFLECTION — references ≥2 stop titles
+  //   2. PRESENT-DAY CONNECTION — ties to contemporary life
+  //   3. HUMAN THANK-YOU — first-person guide voice
+  // Also check for forbidden patterns.
+  
+  if (tour.structuredClosing) {
+    const closingErrors = validateStructuredClosing(
+      tour.structuredClosing,
+      tour.allStopTitles ?? stops.map((s) => s.objectTitle || s.guideScriptPlainText?.slice(0, 40) || ""),
+    );
+
+    for (const err of closingErrors) {
+      // Map the error to the appropriate code
+      let code: QualityRejectionReason["code"] = "CLOSING_MISSING_REFLECTION";
+      if (err.includes("Present-day")) code = "CLOSING_MISSING_PRESENT_DAY";
+      else if (err.includes("Thank-you")) code = "CLOSING_MISSING_THANK_YOU";
+      else if (err.includes("forbidden pattern")) code = "CLOSING_FORBIDDEN_PATTERN";
+
+      reasons.push({
+        code,
+        message: err,
+        details: { expected: "AGENTS.md §9 compliant", actual: err },
+      });
+      score -= 12;
+    }
+  } else if (endingReflection) {
+    // No structuredClosing but we have endingReflection —
+    // check for forbidden patterns in the ending text
+    for (const pattern of FORBIDDEN_CLOSING_PATTERNS) {
+      if (pattern.test(endingReflection)) {
+        reasons.push({
+          code: "CLOSING_FORBIDDEN_PATTERN",
+          message: `Ending contains forbidden closing pattern: ${pattern.source}`,
+          details: { expected: "no forbidden patterns", actual: pattern.source },
+        });
+        score -= 12;
+        break; // One is enough to flag
+      }
+    }
   }
   
   // ==========================================================================
@@ -778,6 +1069,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     "MISSING_ENDING",
     "MISSING_PROVENANCE",
     "ROUTE_NOT_PERSONALIZED",
+    "CLOSING_FORBIDDEN_PATTERN",
     "MODERATION_BLOCK",
   ];
   

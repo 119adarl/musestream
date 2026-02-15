@@ -1,41 +1,261 @@
 "use client";
 
 /**
- * Pocket Mode Overlay
- * Fullscreen minimal UI with huge tap targets for phone-in-pocket use.
+ * Pocket Mode Overlay — Enhanced
+ *
+ * Fullscreen black screen optimized for phone-in-pocket or phone-at-side use.
+ *
+ * Visual states:
+ *   - SLEEP: black screen with subtle "Tap anywhere to wake" hint
+ *   - AWAKE: shows current stop info + gesture hint legend
+ *
+ * Gesture navigation is handled by the parent hook (use-pocket-mode.ts)
+ * which attaches listeners to the gestureAreaRef. This component just
+ * renders the visual layer and provides the ref target.
+ *
+ * Gesture legend (shown on wake):
+ *   - 1 tap  = pause / resume
+ *   - 2 taps = next stop
+ *   - 3 taps = repeat
+ *   - long press = ask question
  */
 
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Pause, Play, ChevronRight } from "lucide-react";
+import {
+  Pause,
+  Play,
+  SkipForward,
+  RotateCcw,
+  Mic,
+  Smartphone,
+  Volume2,
+} from "lucide-react";
+
+/* ── i18n labels ────────────────────────────────────────────────────────── */
+
+interface PocketLabels {
+  tapToWake: string;
+  pocketMode: string;
+  nowPlaying: string;
+  paused: string;
+  singleTap: string;
+  doubleTap: string;
+  tripleTap: string;
+  longPress: string;
+  exitPocket: string;
+  gestureHint: string;
+  stopOf: string; // "of" between stop numbers
+  tourComplete: string;
+  listeningForQuestion: string;
+}
+
+const LABELS: Record<string, PocketLabels> = {
+  en: {
+    tapToWake: "Tap anywhere to wake",
+    pocketMode: "Pocket Mode",
+    nowPlaying: "Now Playing",
+    paused: "Paused",
+    singleTap: "Pause / Resume",
+    doubleTap: "Next Stop",
+    tripleTap: "Repeat Stop",
+    longPress: "Ask a Question",
+    exitPocket: "Swipe up to exit",
+    gestureHint: "Gesture Controls",
+    stopOf: "of",
+    tourComplete: "Tour Complete",
+    listeningForQuestion: "Listening...",
+  },
+  es: {
+    tapToWake: "Toca para despertar",
+    pocketMode: "Modo Bolsillo",
+    nowPlaying: "Reproduciendo",
+    paused: "Pausado",
+    singleTap: "Pausa / Reanudar",
+    doubleTap: "Siguiente parada",
+    tripleTap: "Repetir parada",
+    longPress: "Hacer pregunta",
+    exitPocket: "Desliza arriba para salir",
+    gestureHint: "Controles gestuales",
+    stopOf: "de",
+    tourComplete: "Tour Completo",
+    listeningForQuestion: "Escuchando...",
+  },
+  he: {
+    tapToWake: "הקש בכל מקום להתעוררות",
+    pocketMode: "מצב כיס",
+    nowPlaying: "מנגן כעת",
+    paused: "מושהה",
+    singleTap: "השהה / המשך",
+    doubleTap: "תחנה הבאה",
+    tripleTap: "חזור על התחנה",
+    longPress: "שאל שאלה",
+    exitPocket: "החלק למעלה ליציאה",
+    gestureHint: "שליטה במחוות",
+    stopOf: "מתוך",
+    tourComplete: "הסיור הסתיים",
+    listeningForQuestion: "...מאזין",
+  },
+  fr: {
+    tapToWake: "Touchez pour réveiller",
+    pocketMode: "Mode Poche",
+    nowPlaying: "En cours",
+    paused: "En pause",
+    singleTap: "Pause / Reprendre",
+    doubleTap: "Arrêt suivant",
+    tripleTap: "Répéter l'arrêt",
+    longPress: "Poser une question",
+    exitPocket: "Glissez vers le haut pour quitter",
+    gestureHint: "Contrôles gestuels",
+    stopOf: "sur",
+    tourComplete: "Visite terminée",
+    listeningForQuestion: "Écoute...",
+  },
+  de: {
+    tapToWake: "Tippen zum Aufwecken",
+    pocketMode: "Taschenmodus",
+    nowPlaying: "Wird abgespielt",
+    paused: "Pausiert",
+    singleTap: "Pause / Fortsetzen",
+    doubleTap: "Nächster Stopp",
+    tripleTap: "Stopp wiederholen",
+    longPress: "Frage stellen",
+    exitPocket: "Nach oben wischen zum Beenden",
+    gestureHint: "Gestensteuerung",
+    stopOf: "von",
+    tourComplete: "Tour abgeschlossen",
+    listeningForQuestion: "Zuhören...",
+  },
+};
+
+/* ── Props ──────────────────────────────────────────────────────────────── */
 
 export interface PocketModeProps {
   active: boolean;
   isPlaying: boolean;
   currentStopTitle: string;
+  currentStopIndex: number;
+  totalStops: number;
   hasNextStop: boolean;
+  isTourComplete: boolean;
+  isListeningForQuestion: boolean;
   language: string;
-  labels: {
-    pause: string;
-    resume: string;
-    nextStop: string;
-    exitPocket: string;
-  };
-  onTogglePocketMode: () => void;
-  onTogglePlayPause: () => void;
-  onNextStop?: () => void;
+  /** The gesture area ref from usePocketMode — gesture listeners attach here */
+  gestureAreaRef: React.RefObject<HTMLDivElement | null>;
+  /** Last detected gesture for visual feedback */
+  lastGesture: string | null;
+  onExitPocketMode: () => void;
 }
+
+/* ── Gesture feedback badge ─────────────────────────────────────────────── */
+
+function GestureFeedback({ gesture, language }: { gesture: string | null; language: string }) {
+  const l = LABELS[language] || LABELS.en;
+
+  const gestureLabel = (() => {
+    switch (gesture) {
+      case "single_tap": return l.singleTap;
+      case "double_tap": return l.doubleTap;
+      case "triple_tap": return l.tripleTap;
+      case "long_press": return l.longPress;
+      default: return null;
+    }
+  })();
+
+  const gestureIcon = (() => {
+    switch (gesture) {
+      case "single_tap": return <Pause className="w-5 h-5" />;
+      case "double_tap": return <SkipForward className="w-5 h-5" />;
+      case "triple_tap": return <RotateCcw className="w-5 h-5" />;
+      case "long_press": return <Mic className="w-5 h-5" />;
+      default: return null;
+    }
+  })();
+
+  return (
+    <AnimatePresence>
+      {gestureLabel && (
+        <motion.div
+          key={gesture}
+          initial={{ opacity: 0, scale: 0.8 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.8 }}
+          transition={{ duration: 0.2 }}
+          className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-3 bg-white/10 backdrop-blur-sm rounded-2xl px-6 py-3 z-10"
+        >
+          <span className="text-white/80">{gestureIcon}</span>
+          <span className="text-white text-lg font-medium">{gestureLabel}</span>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/* ── Main component ─────────────────────────────────────────────────────── */
 
 export function PocketModeOverlay({
   active,
   isPlaying,
   currentStopTitle,
+  currentStopIndex,
+  totalStops,
   hasNextStop,
+  isTourComplete,
+  isListeningForQuestion,
   language,
-  labels,
-  onTogglePocketMode,
-  onTogglePlayPause,
-  onNextStop,
+  gestureAreaRef,
+  lastGesture,
+  onExitPocketMode,
 }: PocketModeProps) {
+  const l = LABELS[language] || LABELS.en;
+  const [isAwake, setIsAwake] = useState(false);
+  const awakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const swipeStartRef = useRef<number | null>(null);
+
+  // Auto-sleep after 5 seconds of inactivity in awake state
+  useEffect(() => {
+    if (!active || !isAwake) return;
+
+    awakeTimerRef.current = setTimeout(() => {
+      setIsAwake(false);
+    }, 5000);
+
+    return () => {
+      if (awakeTimerRef.current) clearTimeout(awakeTimerRef.current);
+    };
+  }, [active, isAwake, lastGesture]);
+
+  // Reset awake state when entering pocket mode
+  useEffect(() => {
+    if (active) {
+      setIsAwake(true); // Show gesture legend briefly on entry
+    } else {
+      setIsAwake(false);
+    }
+  }, [active]);
+
+  // Wake on gesture
+  useEffect(() => {
+    if (lastGesture && active) {
+      setIsAwake(true);
+    }
+  }, [lastGesture, active]);
+
+  // Swipe-up to exit detection
+  const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    swipeStartRef.current = e.touches[0].clientY;
+  }, []);
+
+  const handleTouchEnd = useCallback((e: React.TouchEvent) => {
+    if (swipeStartRef.current === null) return;
+    const delta = swipeStartRef.current - e.changedTouches[0].clientY;
+    swipeStartRef.current = null;
+    // Swipe up > 100px = exit pocket mode
+    if (delta > 100) {
+      onExitPocketMode();
+    }
+  }, [onExitPocketMode]);
+
   return (
     <AnimatePresence>
       {active && (
@@ -44,55 +264,211 @@ export function PocketModeOverlay({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[70] bg-black flex flex-col items-center justify-center"
-          onClick={onTogglePocketMode}
+          transition={{ duration: 0.3 }}
+          className="fixed inset-0 z-[70] bg-black select-none"
           role="dialog"
           aria-modal="true"
-          aria-label={
-            language === "es"
-              ? "Modo bolsillo"
-              : language === "he"
-                ? "מצב כיס"
-                : "Pocket mode — simplified controls"
-          }
+          aria-label={l.pocketMode}
         >
+          {/* Gesture capture area — covers entire screen */}
           <div
-            className="text-center space-y-8"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Giant play/pause */}
-            <button
-              onClick={onTogglePlayPause}
-              className="w-32 h-32 rounded-full bg-white/10 flex items-center justify-center active:bg-white/20 transition-colors"
-              aria-label={isPlaying ? labels.pause : labels.resume}
-            >
-              {isPlaying ? (
-                <Pause className="w-16 h-16 text-white" />
+            ref={gestureAreaRef}
+            className="absolute inset-0 z-[71]"
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+          />
+
+          {/* Gesture feedback badge */}
+          <GestureFeedback gesture={lastGesture} language={language} />
+
+          {/* Listening indicator */}
+          <AnimatePresence>
+            {isListeningForQuestion && (
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 20 }}
+                className="absolute top-16 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 bg-red-500/20 border border-red-500/30 rounded-full px-5 py-2"
+              >
+                <motion.div
+                  animate={{ scale: [1, 1.3, 1] }}
+                  transition={{ repeat: Infinity, duration: 1.5 }}
+                >
+                  <Mic className="w-5 h-5 text-red-400" />
+                </motion.div>
+                <span className="text-red-300 text-sm font-medium">
+                  {l.listeningForQuestion}
+                </span>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Content — Sleep or Awake state */}
+          <div className="absolute inset-0 flex flex-col items-center justify-center z-[1] pointer-events-none">
+            <AnimatePresence mode="wait">
+              {!isAwake ? (
+                /* ── SLEEP STATE: minimal black screen ── */
+                <motion.div
+                  key="sleep"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="text-center"
+                >
+                  {/* Pulsing audio indicator when playing */}
+                  {isPlaying && (
+                    <motion.div
+                      animate={{ opacity: [0.15, 0.4, 0.15] }}
+                      transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
+                      className="mb-8"
+                    >
+                      <Volume2 className="w-8 h-8 text-white/30 mx-auto" />
+                    </motion.div>
+                  )}
+
+                  {/* Stop progress dots */}
+                  <div className="flex items-center gap-1.5 justify-center mb-6">
+                    {Array.from({ length: Math.min(totalStops, 12) }).map((_, i) => (
+                      <div
+                        key={i}
+                        className={`w-2 h-2 rounded-full transition-colors ${
+                          i < currentStopIndex
+                            ? "bg-white/40"
+                            : i === currentStopIndex
+                              ? "bg-white"
+                              : "bg-white/10"
+                        }`}
+                      />
+                    ))}
+                  </div>
+
+                  {/* Subtle hint */}
+                  <motion.p
+                    animate={{ opacity: [0.2, 0.4, 0.2] }}
+                    transition={{ repeat: Infinity, duration: 3, ease: "easeInOut" }}
+                    className="text-white/30 text-sm"
+                  >
+                    {l.tapToWake}
+                  </motion.p>
+                </motion.div>
               ) : (
-                <Play className="w-16 h-16 text-white ml-2" />
+                /* ── AWAKE STATE: stop info + gesture legend ── */
+                <motion.div
+                  key="awake"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.25 }}
+                  className="text-center space-y-8 max-w-[320px] mx-auto px-6"
+                >
+                  {/* Status badge */}
+                  <div className="flex items-center justify-center gap-2">
+                    <div
+                      className={`w-2.5 h-2.5 rounded-full ${
+                        isTourComplete
+                          ? "bg-amber-400"
+                          : isPlaying
+                            ? "bg-emerald-400 animate-pulse"
+                            : "bg-white/40"
+                      }`}
+                    />
+                    <span className="text-white/60 text-sm font-medium uppercase tracking-wider">
+                      {isTourComplete
+                        ? l.tourComplete
+                        : isPlaying
+                          ? l.nowPlaying
+                          : l.paused}
+                    </span>
+                  </div>
+
+                  {/* Current stop */}
+                  <div>
+                    <p className="text-white/40 text-xs mb-1">
+                      {currentStopIndex + 1} {l.stopOf} {totalStops}
+                    </p>
+                    <h2 className="text-white text-xl font-semibold line-clamp-2 leading-tight">
+                      {currentStopTitle}
+                    </h2>
+                  </div>
+
+                  {/* Gesture legend */}
+                  <div className="space-y-3 pt-4 border-t border-white/10">
+                    <p className="text-white/30 text-[11px] uppercase tracking-widest mb-3">
+                      {l.gestureHint}
+                    </p>
+                    <GestureLegendRow
+                      icon={<Play className="w-4 h-4" />}
+                      taps="1×"
+                      label={l.singleTap}
+                    />
+                    <GestureLegendRow
+                      icon={<SkipForward className="w-4 h-4" />}
+                      taps="2×"
+                      label={l.doubleTap}
+                      dimmed={!hasNextStop}
+                    />
+                    <GestureLegendRow
+                      icon={<RotateCcw className="w-4 h-4" />}
+                      taps="3×"
+                      label={l.tripleTap}
+                    />
+                    <GestureLegendRow
+                      icon={<Mic className="w-4 h-4" />}
+                      taps="⟴"
+                      label={l.longPress}
+                    />
+                  </div>
+
+                  {/* Exit hint */}
+                  <motion.p
+                    animate={{ opacity: [0.3, 0.6, 0.3] }}
+                    transition={{ repeat: Infinity, duration: 2.5 }}
+                    className="text-white/25 text-xs pt-4"
+                  >
+                    {l.exitPocket}
+                  </motion.p>
+                </motion.div>
               )}
-            </button>
+            </AnimatePresence>
+          </div>
 
-            {/* Stop title */}
-            <p className="text-white/60 text-lg max-w-[280px] line-clamp-2">
-              {currentStopTitle}
-            </p>
-
-            {/* Giant next */}
-            <button
-              onClick={hasNextStop ? onNextStop : undefined}
-              disabled={!hasNextStop}
-              className="w-full max-w-[280px] h-16 rounded-2xl bg-white/10 text-white text-lg font-medium flex items-center justify-center gap-2 active:bg-white/20 transition-colors disabled:opacity-30"
-            >
-              <ChevronRight className="w-6 h-6" />
-              {labels.nextStop}
-            </button>
-
-            {/* Exit hint */}
-            <p className="text-white/30 text-sm mt-8">{labels.exitPocket}</p>
+          {/* Bottom: pocket mode indicator */}
+          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2 z-[1]">
+            <Smartphone className="w-3.5 h-3.5 text-white/20" />
+            <span className="text-white/20 text-[10px] uppercase tracking-widest">
+              {l.pocketMode}
+            </span>
           </div>
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+/* ── Gesture legend row ─────────────────────────────────────────────────── */
+
+function GestureLegendRow({
+  icon,
+  taps,
+  label,
+  dimmed,
+}: {
+  icon: React.ReactNode;
+  taps: string;
+  label: string;
+  dimmed?: boolean;
+}) {
+  return (
+    <div
+      className={`flex items-center gap-3 ${
+        dimmed ? "opacity-20" : "opacity-60"
+      }`}
+    >
+      <span className="text-white/70">{icon}</span>
+      <span className="text-white/50 text-sm font-mono w-6 text-center">
+        {taps}
+      </span>
+      <span className="text-white/70 text-sm">{label}</span>
+    </div>
   );
 }

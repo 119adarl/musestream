@@ -8,6 +8,38 @@ export * from "./tour-stop";
  */
 export type DataProvenance = "museum-verified" | "curated-verified" | "web-sourced" | "general-context";
 
+// ========== PACING SCORE ==========
+// Every stop gets a pacing compliance assessment per AGENTS.md rule #8.
+
+/**
+ * Pacing phase derived from stop position in the tour.
+ * - "opening" (first 25%): short, accessible, inviting
+ * - "middle" (25%-75%): deeper, richer, domain terms allowed
+ * - "closing" (final 25%): reflective, connective, references earlier stops
+ */
+export type PacingPhase = "opening" | "middle" | "closing";
+
+/**
+ * Pacing compliance score for a single stop.
+ * The scriptwriter computes this after generating the script.
+ */
+export interface PacingScore {
+  /** Which pacing phase this stop falls into */
+  phase: PacingPhase;
+  /** Word count of the guide script plain text */
+  wordCount: number;
+  /** Whether the word count is within the expected range for this phase */
+  shortEnough: boolean;
+  /** Whether the content depth is appropriate for this phase */
+  deepEnough: boolean;
+  /** Whether closing stops reference earlier stops (only relevant for closing phase) */
+  reflectiveEnough: boolean;
+  /** Estimated Flesch-Kincaid grade level */
+  readingGradeLevel: number;
+  /** Names of earlier stops referenced in this script (for closing stops) */
+  backReferences: string[];
+}
+
 // ========== CONFLICT SYSTEM ==========
 // Every tour MUST include at least one conflict to create engagement
 // A tour without conflict is not acceptable
@@ -4084,6 +4116,31 @@ export interface VisitPlanStop {
   silenceMoment?: SilenceMoment;
 
   /**
+   * AGENTS.md rule #9: Full intentional silence (5-10 seconds).
+   * When true, this stop includes an approved silence prompt
+   * ("Let's stop talking for a moment and just look.") followed by
+   * [SILENCE: 8 seconds]. The visit page shows a special dimmed UI.
+   */
+  hasFullSilence?: boolean;
+
+  /** Duration of the full silence in seconds (5-10). Only set when hasFullSilence is true. */
+  fullSilenceDurationSec?: number;
+
+  /** The spoken prompt text before the silence (e.g., "Let's stop talking...") */
+  fullSilencePrompt?: string;
+
+  // ========== TEMPORARY EXHIBITION METADATA ==========
+
+  /** Whether this stop is part of a temporary exhibition (not permanent collection) */
+  isTemporaryExhibition?: boolean;
+
+  /** The exhibition title (if isTemporaryExhibition) */
+  exhibitionTitle?: string;
+
+  /** ISO date when the exhibition ends (for "Ends in X days" badge) */
+  exhibitionEndDate?: string;
+
+  /**
    * REQUIRED: Existential framing — at least one of why-made, why-here,
    * why-then, why-still-matters must be answered.  All four must appear
    * across the tour.  Prevents pure description without purpose.
@@ -4209,6 +4266,15 @@ export interface VisitPlanStop {
   /** Full provenance metadata with sources and confidence */
   provenanceInfo: ProvenanceInfo;
   
+  // ── Pacing compliance (AGENTS.md rule #8: narrative arc pacing) ─────────
+  /**
+   * Pacing compliance score for this stop, computed by the scriptwriter.
+   * Measures whether the stop's content matches its position in the
+   * narrative arc: early stops = short/accessible, middle = deeper,
+   * late = reflective and connective.
+   */
+  pacingScore?: PacingScore;
+
   // ── Map pin location (for floorplan overlay) ───────────────────────────
   /** Floor identifier matching FloorplanImage.floor (e.g. "1", "2", "B1") */
   pinFloor?: string;

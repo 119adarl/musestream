@@ -253,9 +253,9 @@ function addBreathingRoomMarkers(text: string): string {
 function processSilenceMarkers(text: string): string {
   let processed = text;
 
-  // [silence] or [silence: 5s]
+  // [silence] or [silence: 5s] or [SILENCE: 8 seconds]
   processed = processed.replace(
-    /\[silence(?:\s*:\s*(\d+)s?)?\]/gi,
+    /\[silence(?:\s*:\s*(\d+)\s*(?:s(?:econds?)?)?)?\]/gi,
     (_, seconds) => {
       const duration = seconds ? `${parseInt(seconds) * 1000}ms` : PAUSE.SILENCE;
       return `<break time="${duration}"/>`;

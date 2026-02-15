@@ -551,6 +551,15 @@ export interface PlannedStop {
   silenceMoment?: SilenceMoment;
 
   /**
+   * AGENTS.md rule #9: Full intentional silence (5-10 seconds).
+   * When true, the scriptwriter inserts an approved silence prompt
+   * ("Let's stop talking for a moment and just look.") followed by
+   * [SILENCE: 8 seconds] in the SSML. At most 1-2 per tour.
+   * Different from silenceMoment which is a 1-2 second dramatic pause.
+   */
+  hasFullSilence?: boolean;
+
+  /**
    * REQUIRED: Existential framing — at least one of why-made, why-here,
    * why-then, why-still-matters.  Prevents description without purpose.
    */
