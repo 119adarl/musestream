@@ -196,6 +196,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   // the neural TTS pipeline and plays via the audioPlayerRef <audio> element.
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const autoStartTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  /** Tracks pending navigation timeouts so they can be cancelled on rapid taps */
+  const navigationTimeoutsRef = useRef<NodeJS.Timeout[]>([]);
   const chunkQueueRef = useRef<TTSChunk[]>([]);
   const isPlayingRef = useRef(false);
   const shouldContinueRef = useRef(true);
@@ -203,6 +205,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   // Store interrupted state for resuming
   const interruptedChunkIndexRef = useRef(0);
   const interruptedQueueRef = useRef<TTSChunk[]>([]);
+  /** The stop index at the time of interruption — used to detect stale resume */
+  const interruptedStopIndexRef = useRef(0);
   const lastEmotionalPromptTimeRef = useRef(0);
   // Premium TTS audio cache
   const premiumAudioRef = useRef<string | null>(null);
@@ -216,6 +220,11 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       if (autoStartTimeoutRef.current) {
         clearTimeout(autoStartTimeoutRef.current);
       }
+      // Cancel any pending navigation timeouts
+      for (const t of navigationTimeoutsRef.current) {
+        clearTimeout(t);
+      }
+      navigationTimeoutsRef.current = [];
       shouldContinueRef.current = false;
       // Stop neural audio on unmount (e.g. visitor navigates away mid-narration)
       if (audioPlayerRef.current) {
@@ -237,6 +246,33 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       hasAutoStartedRef.current = false;
     }
   }, [initialPlan, initialStopIndex, visitPlan]);
+
+  // ── PHONE LOCK / TAB SWITCH RECOVERY ───────────────────────────────────
+  // When the phone locks or the browser tab becomes hidden, iOS and some
+  // Android browsers pause the <audio> element. When the user returns,
+  // the audio stays paused but the UI still shows "speaking." This effect
+  // detects the mismatch and either resumes playback or updates the state.
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        const audio = audioPlayerRef.current;
+        if (audio && state === "speaking" && audio.paused && audio.src) {
+          // Audio was paused by the OS — resume playback
+          console.log("[Tour] Visibility restored — resuming paused audio");
+          audio.play().catch((err) => {
+            console.warn("[Tour] Failed to resume audio after visibility change:", err);
+            // If resume fails (e.g. autoplay policy), update state to paused
+            setState("paused");
+          });
+        }
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, [state]);
 
   // Load guide character from session storage
   useEffect(() => {
@@ -614,9 +650,10 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     // Stop neural audio (browser TTS is forbidden and never started)
     stopAudioPlayback();
 
-    // Save current state for resuming
+    // Save current state for resuming — including stop index to detect stale resume
     interruptedChunkIndexRef.current = currentChunkIndex;
     interruptedQueueRef.current = [...chunkQueueRef.current];
+    interruptedStopIndexRef.current = currentStopIndex;
 
     setIsInterrupted(true);
     setState("paused");
@@ -691,16 +728,56 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   }, [visitPlan, currentStop, conversationHistory, language, currentChunkIndex, speakText]);
 
   /**
-   * Resume tour after Q&A with smooth transition
+   * Resume tour after Q&A with smooth transition.
+   *
+   * SAFETY: If the visitor navigated to a different stop during the Q&A
+   * (via nextStop, previousStop, or jumpToStop), the interrupted chunk
+   * queue is STALE and must be discarded. In that case we restart the
+   * current stop from the beginning instead of playing the wrong audio.
    */
   const resumeAfterQuestion = useCallback(async () => {
     setIsInterrupted(false);
 
-    // Local return phrases that reference the CURRENT STOP — a human guide
-    // would say "So, back to those hands..." not just "Where were we?"
-    // This is a competitive advantage over both audio guides (no Q&A at all)
-    // and generic Q&A systems (which lose context after the answer).
     const stopTitle = currentStop?.title || "";
+    const stopChanged = interruptedStopIndexRef.current !== currentStopIndex;
+
+    if (stopChanged) {
+      // The visitor moved to a different stop during Q&A.
+      // Discard stale queue and restart the CURRENT stop.
+      console.log(`[Tour] Resume: stop changed (was ${interruptedStopIndexRef.current}, now ${currentStopIndex}) — restarting current stop`);
+      interruptedQueueRef.current = [];
+      interruptedChunkIndexRef.current = 0;
+
+      const MOVED_PHRASES: Record<string, string[]> = {
+        en: [
+          `Good question. We've moved on — let me catch you up on ${stopTitle}.`,
+          `Right. We're at ${stopTitle} now. Let me start here.`,
+        ],
+        es: [
+          `Buena pregunta. Hemos avanzado — déjame ponerte al día con ${stopTitle}.`,
+          `Bien. Estamos en ${stopTitle} ahora. Empecemos aquí.`,
+        ],
+        he: [
+          `שאלה טובה. התקדמנו — בוא אעדכן אותך על ${stopTitle}.`,
+          `בסדר. אנחנו ב${stopTitle} עכשיו. נתחיל מכאן.`,
+        ],
+      };
+      const phrases = MOVED_PHRASES[language as string] || MOVED_PHRASES.en;
+      const movedPhrase = phrases[Math.floor(Math.random() * phrases.length)];
+
+      try {
+        await speakText(movedPhrase);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      } catch (err) {
+        console.warn("Moved phrase TTS failed:", err);
+      }
+
+      // Restart the current stop from scratch
+      speakCurrentStop();
+      return;
+    }
+
+    // Same stop — resume from where we left off
     const RETURN_PHRASES: Record<string, string[]> = {
       en: [
         `Good question. Now, back to ${stopTitle}…`,
@@ -741,7 +818,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       // If we can't resume, just set state to ready (user can manually restart)
       setState("ready");
     }
-  }, [language, speakText, processChunkQueue]);
+  }, [language, speakText, processChunkQueue, currentStop, currentStopIndex, speakCurrentStop]);
 
   /**
    * Speak the current stop's text with chunking (embodied, spatial guide)
@@ -784,13 +861,17 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         || currentStop.shortSpokenText
         || "";
 
-      // ── Orientation text (first stop only) ──
+      // ── Orientation text (first stop, first visit only) ──
       // The scriptwriter's full narration for stop 1 already includes
       // the orientation/opening content. Only prepend the separate
       // orientationText when there is NO full narration (individual
       // fields fallback), to avoid saying the introduction twice.
+      //
+      // CRITICAL: If this is a REPLAY (visitor navigated back to stop 1),
+      // skip the orientation/welcome entirely. A human guide wouldn't
+      // re-welcome someone who's been touring for 20 minutes.
       const hasFullNarration = fullNarration.trim().length > 0;
-      if (currentStopIndex === 0 && visitPlan?.orientationText && !hasFullNarration) {
+      if (currentStopIndex === 0 && visitPlan?.orientationText && !hasFullNarration && !isReplay) {
         segments.push(visitPlan.orientationText);
         segments.push("...");
       }
@@ -1139,73 +1220,225 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     if (index < 0 || index >= visitPlan.stops.length) return;
     if (index === currentStopIndex) return;
 
-    console.log(`[Tour] Location-aware jump → stop ${index + 1}`);
+    const stopsSkipped = Math.abs(index - currentStopIndex);
+    const isBackward = index < currentStopIndex;
+    const targetTitle = visitPlan.stops[index]?.title || "";
+    const targetSection = visitPlan.stops[index]?.sectionHint || "";
+    const currentSection = visitPlan.stops[currentStopIndex]?.sectionHint || "";
 
+    console.log(`[Tour] Location-aware jump → stop ${index + 1} (skipped ${stopsSkipped}, ${isBackward ? "backward" : "forward"})`);
+
+    cancelPendingNavigation();
     stopSpeaking();
-    setCurrentStopIndex(index);
-    onStopIndexChange?.(index);
 
-    // Auto-speak after a brief settle pause
-    setTimeout(() => {
-      speakCurrentStop();
-    }, 600);
-  }, [visitPlan, currentStopIndex, stopSpeaking, onStopIndexChange, speakCurrentStop]);
+    // Build a spatial reorientation phrase that acknowledges the jump
+    let jumpPhrase = "";
+    if (stopsSkipped > 1) {
+      // Significant jump — acknowledge it
+      const JUMP_PHRASES: Record<string, { back: string[]; forward: string[] }> = {
+        en: {
+          back: [
+            `We're heading back to ${targetTitle}. A few stops back.`,
+            `Let's jump back to ${targetTitle}. I'll catch you up.`,
+          ],
+          forward: [
+            `We're skipping ahead to ${targetTitle}. Walk with me.`,
+            `Let's jump forward to ${targetTitle}. I'll fill you in.`,
+          ],
+        },
+        es: {
+          back: [
+            `Volvemos a ${targetTitle}. Unas paradas atrás.`,
+            `Saltemos de vuelta a ${targetTitle}. Te pongo al día.`,
+          ],
+          forward: [
+            `Avanzamos a ${targetTitle}. Camina conmigo.`,
+            `Saltemos adelante a ${targetTitle}. Te cuento por el camino.`,
+          ],
+        },
+        he: {
+          back: [
+            `אנחנו חוזרים ל${targetTitle}. כמה תחנות אחורה.`,
+            `בואו נקפוץ חזרה ל${targetTitle}. אני אעדכן אותך.`,
+          ],
+          forward: [
+            `אנחנו מדלגים קדימה ל${targetTitle}. לך איתי.`,
+            `בואו נקפוץ קדימה ל${targetTitle}. אני אספר לך בדרך.`,
+          ],
+        },
+      };
+      const pool = JUMP_PHRASES[language as string] || JUMP_PHRASES.en;
+      const phrases = isBackward ? pool.back : pool.forward;
+      jumpPhrase = phrases[Math.floor(Math.random() * phrases.length)];
+
+      // Detect floor change from section hints (e.g. "Egyptian Art • 1st Floor" → "Modern • 2nd Floor")
+      const floorPattern = /(\d+)(?:st|nd|rd|th)?\s*(?:floor|level|piso|קומה)/i;
+      const fromFloorMatch = currentSection.match(floorPattern);
+      const toFloorMatch = targetSection.match(floorPattern);
+      if (fromFloorMatch && toFloorMatch && fromFloorMatch[1] !== toFloorMatch[1]) {
+        const floorDir = parseInt(toFloorMatch[1]) > parseInt(fromFloorMatch[1]) ? "up" : "down";
+        const FLOOR_PHRASES: Record<string, Record<string, string>> = {
+          en: { up: "We're heading upstairs.", down: "We're going down a level." },
+          es: { up: "Subimos de piso.", down: "Bajamos un piso." },
+          he: { up: "אנחנו עולים קומה.", down: "אנחנו יורדים קומה." },
+        };
+        const fp = FLOOR_PHRASES[language as string] || FLOOR_PHRASES.en;
+        jumpPhrase += ` ${fp[floorDir]}`;
+      }
+    }
+
+    if (jumpPhrase) {
+      speakText(jumpPhrase).then(() => {
+        setTimeout(() => {
+          setCurrentStopIndex(index);
+          onStopIndexChange?.(index);
+          setTimeout(() => {
+            speakCurrentStop();
+          }, 500);
+        }, 600);
+      }).catch(() => {
+        // TTS failed — still navigate in text-only mode
+        setCurrentStopIndex(index);
+        onStopIndexChange?.(index);
+        setTimeout(() => {
+          speakCurrentStop();
+        }, 500);
+      });
+    } else {
+      // Adjacent jump (1 stop) — just navigate
+      setCurrentStopIndex(index);
+      onStopIndexChange?.(index);
+      setTimeout(() => {
+        speakCurrentStop();
+      }, 600);
+    }
+  }, [visitPlan, currentStopIndex, cancelPendingNavigation, stopSpeaking, speakText, speakCurrentStop, onStopIndexChange, language]);
 
   /**
-   * Go to next stop (with embodied transition)
+   * Cancel all pending navigation timeouts. Must be called before starting
+   * any new navigation to prevent orphaned callbacks from rapid taps.
+   */
+  const cancelPendingNavigation = useCallback(() => {
+    for (const t of navigationTimeoutsRef.current) {
+      clearTimeout(t);
+    }
+    navigationTimeoutsRef.current = [];
+  }, []);
+
+  /**
+   * Track a navigation timeout so it can be cancelled.
+   */
+  const trackTimeout = useCallback((cb: () => void, ms: number): NodeJS.Timeout => {
+    const t = setTimeout(() => {
+      // Remove from tracking after it fires
+      navigationTimeoutsRef.current = navigationTimeoutsRef.current.filter(x => x !== t);
+      cb();
+    }, ms);
+    navigationTimeoutsRef.current.push(t);
+    return t;
+  }, []);
+
+  /**
+   * Go to next stop (with embodied transition).
+   *
+   * RACE-SAFE: Cancels any pending navigation timeouts from previous calls
+   * before starting the transition. This prevents rapid next/next/next taps
+   * from stacking orphaned setTimeout callbacks.
    */
   const nextStop = useCallback(() => {
     if (!visitPlan) return;
 
+    cancelPendingNavigation();
     stopSpeaking();
 
     const nextIndex = currentStopIndex + 1;
     if (nextIndex < visitPlan.stops.length) {
       const currentStop = visitPlan.stops[currentStopIndex];
-      const nextStop = visitPlan.stops[nextIndex];
       
       // Play transition from current stop if available
       if (currentStop?.transitionSpoken) {
         speakText(currentStop.transitionSpoken).then(() => {
           // Brief pause before arrival at next stop
-          setTimeout(() => {
+          trackTimeout(() => {
             setCurrentStopIndex(nextIndex);
             onStopIndexChange?.(nextIndex);
             // Auto-speak the next stop
-            setTimeout(() => {
+            trackTimeout(() => {
               speakCurrentStop();
             }, 500);
           }, 800);
+        }).catch(() => {
+          // Transition TTS failed — still navigate
+          setCurrentStopIndex(nextIndex);
+          onStopIndexChange?.(nextIndex);
+          trackTimeout(() => {
+            speakCurrentStop();
+          }, 500);
         });
       } else {
         setCurrentStopIndex(nextIndex);
         onStopIndexChange?.(nextIndex);
         // Auto-speak the next stop after a brief delay
-        setTimeout(() => {
+        trackTimeout(() => {
           speakCurrentStop();
         }, 500);
       }
     }
-  }, [visitPlan, currentStopIndex, stopSpeaking, speakText, speakCurrentStop, onStopIndexChange]);
+  }, [visitPlan, currentStopIndex, cancelPendingNavigation, stopSpeaking, speakText, speakCurrentStop, onStopIndexChange, trackTimeout]);
 
   /**
-   * Go to previous stop (auto-speaks, consistent with nextStop behavior)
+   * Go to previous stop — with backward transition so the guide acknowledges
+   * the direction change. A human guide would say "Let's go back" before
+   * retracing steps; the audio guide must do the same.
    */
   const previousStop = useCallback(() => {
     if (!visitPlan) return;
 
+    cancelPendingNavigation();
     stopSpeaking();
 
     const prevIndex = currentStopIndex - 1;
     if (prevIndex >= 0) {
-      setCurrentStopIndex(prevIndex);
-      onStopIndexChange?.(prevIndex);
-      // Auto-speak the previous stop after a brief settle pause
-      setTimeout(() => {
-        speakCurrentStop();
-      }, 500);
+      const prevStopTitle = visitPlan.stops[prevIndex]?.title || "";
+      // Speak a backward transition phrase before playing the previous stop
+      const BACKTRACK_PHRASES: Record<string, string[]> = {
+        en: [
+          `Let's go back to ${prevStopTitle}. I want you to see it again.`,
+          `Actually, let's retrace our steps to ${prevStopTitle}.`,
+          `Back this way — ${prevStopTitle} deserves another look.`,
+        ],
+        es: [
+          `Volvamos a ${prevStopTitle}. Quiero que lo veas de nuevo.`,
+          `En realidad, volvamos sobre nuestros pasos a ${prevStopTitle}.`,
+          `Por aquí — ${prevStopTitle} merece otra mirada.`,
+        ],
+        he: [
+          `בואו נחזור ל${prevStopTitle}. אני רוצה שתראה את זה שוב.`,
+          `בעצם, בואו נחזור על העקבות שלנו ל${prevStopTitle}.`,
+          `חזרה לכאן — ${prevStopTitle} שווה מבט נוסף.`,
+        ],
+      };
+      const phrases = BACKTRACK_PHRASES[language as string] || BACKTRACK_PHRASES.en;
+      const backtrackPhrase = phrases[Math.floor(Math.random() * phrases.length)];
+
+      speakText(backtrackPhrase).then(() => {
+        setTimeout(() => {
+          setCurrentStopIndex(prevIndex);
+          onStopIndexChange?.(prevIndex);
+          setTimeout(() => {
+            speakCurrentStop();
+          }, 500);
+        }, 600);
+      }).catch(() => {
+        // If transition TTS fails, still navigate — text-only mode
+        setCurrentStopIndex(prevIndex);
+        onStopIndexChange?.(prevIndex);
+        setTimeout(() => {
+          speakCurrentStop();
+        }, 500);
+      });
     }
-  }, [visitPlan, currentStopIndex, stopSpeaking, onStopIndexChange, speakCurrentStop]);
+  }, [visitPlan, currentStopIndex, cancelPendingNavigation, stopSpeaking, speakText, speakCurrentStop, onStopIndexChange, language]);
 
   /**
    * Toggle play/pause — neural audio only (browser TTS forbidden)

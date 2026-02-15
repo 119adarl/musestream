@@ -323,36 +323,46 @@ export function generateClimaxContext(
   }
 
   // Tension build — reference earlier stops
+  // NOTE (EMOTIONAL CALIBRATION): Avoid announcing the climax. A real guide
+  // doesn't say "this is the big one." They slow down and let the work speak.
+  // Reference earlier stops for continuity but resist the urge to telegraph
+  // that this is the peak — the prosody shift already signals it.
   let tensionBuild: string;
   if (refStops.length >= 2) {
     tensionBuild =
-      `Everything we've explored — from "${refStops[1].exhibit.title}" ` +
-      `to "${refStops[0].exhibit.title}" — has been building to this moment.`;
+      `We've come from "${refStops[1].exhibit.title}" ` +
+      `through "${refStops[0].exhibit.title}." Keep those in mind here.`;
   } else if (refStops.length === 1) {
     tensionBuild =
-      `Remember "${refStops[0].exhibit.title}"? That was the question. This is the answer.`;
+      `Remember "${refStops[0].exhibit.title}"? Hold that thought.`;
   } else {
-    tensionBuild = "Everything we've seen so far has been leading here.";
+    tensionBuild = "Hold on to what we've seen so far. It's relevant here.";
   }
 
   // Why this is the peak — derive from exhibit significance
+  // NOTE (EMOTIONAL CALIBRATION): Don't announce importance — demonstrate it.
+  // Provide the grounding detail from the exhibit's significance and let
+  // the visitor draw the conclusion. "Heart of everything" is the guide
+  // congratulating its own curation.
   const sig = exhibit.significance || exhibit.description || "";
   let whyThisIsThePeak: string;
   if (sig.length > 30) {
     whyThisIsThePeak =
-      `This isn't just another piece on the tour. ${sig.split(".")[0]}. ` +
-      `That's what makes it the heart of everything we've been exploring.`;
+      `Here's the thing. ${sig.split(".")[0]}. ` +
+      `That connects to everything we've been looking at.`;
   } else {
     whyThisIsThePeak =
-      `Of everything in this museum, this is where the theme hits hardest. ` +
-      `This is the piece that makes the whole story click.`;
+      `This one pulls together several threads from earlier. ` +
+      `See if you can feel them.`;
   }
 
   // Question payoff — tie to narrative question
+  // NOTE (EMOTIONAL CALIBRATION): Don't declare which answer is "most
+  // powerful." Let the visitor decide. The guide poses the connection;
+  // the visitor feels the weight.
   const questionPayoff =
-    `Our question — "${narrativeQuestion.shortForm}" — finds its most ` +
-    `powerful answer here. Not a final answer. But the one that changes how you ` +
-    `see everything that came before.`;
+    `That question we've been circling — "${narrativeQuestion.shortForm}" — ` +
+    `this is where it gets complicated. Not resolved. Complicated.`;
 
   return { tensionBuild, whyThisIsThePeak, questionPayoff, buildsOnStops };
 }

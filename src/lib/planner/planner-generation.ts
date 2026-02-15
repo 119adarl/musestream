@@ -1607,7 +1607,7 @@ const CLOSING_LOOP_TEMPLATES: Record<Language, {
 const CURIOSITY_STYLE_PHRASES: Record<Language, Record<EngagementSignals["curiosityStyle"], string[]>> = {
   en: {
     explorer: [
-      "You wanted to see everything. I love that.",
+      "You wanted to see everything — and you really did.",
       "Your curiosity took you everywhere today.",
       "You covered more ground than most — and noticed more too.",
     ],
@@ -2111,7 +2111,7 @@ export function generateClosingLoop(
       .filter(Boolean);
 
     if (recentTitles.length >= 2) {
-      emergingSummary = `Let me pull together what we've been discussing — ${recentTitles.slice(0, -1).join(", ")} and ${recentTitles[recentTitles.length - 1]}. Each of these objects arrived here through a specific history, and we've tried to name those histories honestly.`;
+      emergingSummary = `Let me pull together what we've been discussing — ${recentTitles.slice(0, -1).join(", ")} and ${recentTitles[recentTitles.length - 1]}. Each of these objects arrived here through a specific history, and we've tried to name those histories plainly.`;
     } else {
       emergingSummary = `Let me connect the threads of what we've been discussing — the objects, their origins, and the questions they raise.`;
     }

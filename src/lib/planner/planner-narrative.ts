@@ -1593,7 +1593,7 @@ const VULNERABILITY_TEMPLATES: {
       {
         kind: "scholarly-debate",
         subject: "what the symbolism actually means",
-        spokenText: "Historians still argue about what this means — and honestly, I'm not sure either. Maybe the artist wanted it that way.",
+        spokenText: "Historians still argue about what this means — and the debate is far from settled. Maybe the artist wanted it that way.",
       },
       {
         kind: "open-question",
@@ -1608,7 +1608,7 @@ const VULNERABILITY_TEMPLATES: {
       {
         kind: "open-question",
         subject: "the original purpose of the object",
-        spokenText: "We think we know what this was for — but honestly, we're projecting our logic onto people who thought very differently. The real answer might surprise us.",
+        spokenText: "We think we know what this was for — but we may be projecting our logic onto people who thought very differently. The real answer might surprise us.",
       },
     ],
   },
@@ -1641,12 +1641,12 @@ const VULNERABILITY_FALLBACK: VulnerabilityTemplate[] = [
   {
     kind: "personal-uncertainty",
     subject: "the artist's true intention",
-    spokenText: "I've looked at this many times, and I still change my mind about what it means. I think that's the point — it's meant to stay open.",
+    spokenText: "This is one of those pieces where the interpretation keeps shifting. That instability is probably the point — it's meant to stay open.",
   },
   {
     kind: "scholarly-debate",
     subject: "an ongoing academic disagreement",
-    spokenText: "Experts have argued about this for decades and still haven't agreed. I find that reassuring — it means the question is worth asking.",
+    spokenText: "Experts have argued about this for decades and still haven't agreed. That's a sign the question is worth asking.",
   },
   {
     kind: "open-question",

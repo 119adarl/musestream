@@ -189,37 +189,37 @@ export interface UnifiedClosing {
 
 const LINGERED_PHRASES: Record<Language, string[]> = {
   en: [
-    "I noticed you paused at {stop}. That moment of stillness? That's what museums are for.",
-    "Something about {stop} held you. Trust that instinct — it's telling you something.",
+    "You spent extra time at {stop}. That moment of stillness? That's what museums are for.",
+    "You spent more time at {stop} than at most stops. Whatever caught your attention there — that's worth remembering.",
     "You gave {stop} real time today. That piece earned it.",
   ],
   es: [
     "Noté que te detuviste en {stop}. Ese momento de quietud es lo que hacen los museos.",
-    "Algo de {stop} te retuvo. Confía en ese instinto.",
+    "Pasaste más tiempo en {stop} que en la mayoría. Lo que te haya llamado la atención ahí — vale la pena recordarlo.",
     "Le diste tiempo real a {stop} hoy. Esa pieza se lo ganó.",
   ],
   he: [
     "שמתי לב שעצרת ב{stop}. הרגע הזה של שקט? לזה מיועדים מוזיאונים.",
-    "משהו ב{stop} החזיק אותך. סמוך על האינסטינקט הזה.",
+    "בילית יותר זמן ב{stop} מאשר ברוב התחנות. מה שתפס אותך שם — שווה לזכור.",
     "נתת ל{stop} זמן אמיתי היום. היצירה הזו הרוויחה את זה.",
   ],
 };
 
 const LOVED_PHRASES: Record<Language, string[]> = {
   en: [
-    "You loved {stop}. I could tell. Good taste.",
-    "{stop} clearly resonated with you. That connection isn't accidental.",
-    "The way you responded to {stop} — that's the kind of moment that stays with you.",
+    "You rated {stop} highly. That's a piece worth spending time with.",
+    "{stop} stood out for you. There's a reason it lands the way it does.",
+    "Your feedback on {stop} was strong — that one tends to reward the attention people give it.",
   ],
   es: [
-    "Te encantó {stop}. Lo noté. Buen gusto.",
-    "{stop} claramente resonó contigo. Esa conexión no es accidental.",
-    "La forma en que respondiste a {stop} — ese es el tipo de momento que se queda contigo.",
+    "Calificaste {stop} muy alto. Es una pieza que recompensa la atención.",
+    "{stop} te llamó la atención. Hay una razón por la que esa pieza conecta así.",
+    "Tu reacción a {stop} fue fuerte — esa pieza tiende a recompensar la atención que se le da.",
   ],
   he: [
-    "אהבת את {stop}. ראיתי. טעם טוב.",
-    "{stop} בבירור הדהד אצלך. החיבור הזה הוא לא מקרי.",
-    "האופן שבו הגבת ל{stop} — זה סוג הרגע שנשאר איתך.",
+    "דירגת את {stop} גבוה. זו יצירה ששווה לתת לה זמן.",
+    "{stop} בלט אצלך. יש סיבה שהיצירה הזו מחברת ככה.",
+    "המשוב שלך על {stop} היה חזק — היצירה הזו נוטה לגמול את תשומת הלב שנותנים לה.",
   ],
 };
 
@@ -244,7 +244,7 @@ const CURIOUS_PHRASES: Record<Language, string[]> = {
 const CONTEMPLATIVE_PHRASES: Record<Language, string[]> = {
   en: [
     "You took your time today. In a world that rushes through everything, you actually stopped and looked. That matters.",
-    "I noticed you weren't in a hurry. Good. The best way to see art is slowly — and you did exactly that.",
+    "You weren't in a hurry today. Good. The best way to see art is slowly — and that's exactly what happened.",
   ],
   es: [
     "Te tomaste tu tiempo hoy. En un mundo que corre por todo, realmente te detuviste y miraste. Eso importa.",
@@ -341,8 +341,8 @@ const FAREWELL: Record<Language, string[]> = {
 const REFLECTION_TEMPLATES: Record<Language, string[]> = {
   en: [
     "What we've really seen today is a single thread running through all of it. It started at {stop1}, where something small caught your eye. By the time we reached {stop2}, that thread became a rope — pulling you toward a bigger question. This wasn't just a tour through {museum}. It was a conversation with {totalStops} different minds across centuries.",
-    "Let me pull this together. We started with {stop1} — remember that moment? Then {stop2} shifted everything. Between those two, something happened to the way you see. That's the real tour. Not the route on the map, but the shift inside you.",
-    "Here's what we really saw today. At {stop1}, we opened a door. At {stop2}, we walked through it. And every stop in between was part of the same story — a story about {theme} that these artists have been telling for centuries, and that we're still living today.",
+    "Let me pull this together. We started with {stop1} — remember that moment? Then {stop2} shifted the direction. Between those two, the questions changed. That's the real tour — not the route on the map, but the questions that kept getting harder.",
+    "Here's what we covered. At {stop1}, a question emerged. At {stop2}, it got harder to answer. Every stop in between was another angle on {theme} — a subject these artists kept returning to, and that hasn't gone away.",
     "If I had to sum up what we just experienced: it started quietly, at {stop1}. It deepened at {stop2}. And the through-line — the thing that connects all {totalStops} stops — is that these works are still asking the same questions we ask ourselves every day.",
   ],
   es: [
@@ -364,7 +364,7 @@ const REFLECTION_TEMPLATES: Record<Language, string[]> = {
 
 const PRESENT_DAY_TEMPLATES: Record<Language, string[]> = {
   en: [
-    "This matters today because the questions these artists wrestled with — who am I, where do I belong, what do I owe to others — haven't been answered yet. Every generation thinks they're new questions. They're not.",
+    "These artists wrestled with questions that are still open — who am I, where do I belong, what do I owe to others. The medium changes. The questions don't seem to.",
     "This matters today because the attention required to make these works — years of looking, failing, starting over — is exactly the kind of attention our world is designed to prevent. These objects are evidence that slow, sustained focus produces things that last.",
     "This matters today because the tension between tradition and rebellion, between power and resistance — that's not something that ended when these works were finished. It's still playing out in your city, your institutions, your own decisions.",
     "This matters today because the conflicts we saw — who owns culture, who gets to tell the story, what counts as truth — those are the arguments shaping policy, education, and public life right now. These aren't historical questions. They're live ones.",
@@ -389,7 +389,7 @@ const PRESENT_DAY_TEMPLATES: Record<Language, string[]> = {
 const THANK_YOU_TEMPLATES: Record<Language, string[]> = {
   en: [
     "Thank you for walking with me through these halls today. I hope I added something to what you would have found on your own — a detail, a question, a connection you might not have made. That's all a guide can really do.",
-    "Thank you for walking with me today. For your patience with the stops that didn't land, and your attention at the ones that did. Every tour teaches me something new — this one included.",
+    "Thank you for walking with me today. Some stops probably connected more than others — that's how it works. The ones that stuck are the ones that matter.",
     "Thank you for walking with me through {museum} today. There's always more here than one tour can cover, and what we saw was one story out of hundreds these walls could tell. I hope it was a good one.",
     "Thank you for walking with me. If even one piece we saw today changes how you look at something tomorrow — a building, a face, a color — then this was worth both our time.",
   ],

@@ -428,7 +428,7 @@ const ACKNOWLEDGMENTS: Record<QuestionCategory, string[]> = {
     "Honestly?",
     "Between you and me —",
     "I'll be real with you.",
-    "Here's what I personally feel.",
+    "Here's what stands out to me.",
   ],
   practical: [
     "Of course.",
@@ -444,7 +444,7 @@ const ACKNOWLEDGMENTS: Record<QuestionCategory, string[]> = {
   ],
   off_topic: [
     "Ha, that's a bit outside my area of expertise.",
-    "I'm better with art than with that, honestly.",
+    "I'm better with art than with that, to be frank.",
   ],
   meta_tour: [
     "Good to know you're thinking about pacing.",
@@ -467,7 +467,7 @@ const RESUME_BRIDGES: string[] = [
   "Wonderful question. Now, look at this...",
   "Okay, let's come back to the tour. So...",
   "That's a perfect segue back to what we're seeing here...",
-  "Good, I love that curiosity. Now — back to this...",
+  "Good, that kind of curiosity is what this is about. Now — back to this...",
   "With that in mind, look at this again...",
   "Let's carry that thought as we continue...",
 ];
@@ -975,7 +975,7 @@ export function suggestAlternative(
       "Check the museum's website for extended commentary on this piece.",
     ],
     off_topic: [
-      "I'm really just good at art, honestly. Google might be more helpful there.",
+      "That's a bit outside my area — art is where I'm most helpful.",
     ],
     meta_tour: [
       "The museum's app or front desk can help with logistics.",

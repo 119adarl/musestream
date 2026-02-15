@@ -165,7 +165,7 @@ export const CITATION_LIBRARY: readonly SpokenCitation[] = Object.freeze([
     work: "Art and Illusion",
     year: 1960,
     claim: "artists do not paint what they see but see what they paint — perception is shaped by schema",
-    spokenForm: "Gombrich made a powerful case in Art and Illusion that artists don't simply copy reality — they work within inherited visual schemas. This piece is a perfect example.",
+    spokenForm: "Gombrich made a powerful case in Art and Illusion that artists don't simply copy reality — they work within inherited visual schemas, seeing through the lens of what they've already learned to paint. Look at this piece and ask: what schema is at work here?",
     grounding: "canonical",
     domain: "art-theory",
   },
@@ -203,7 +203,7 @@ export const CITATION_LIBRARY: readonly SpokenCitation[] = Object.freeze([
     work: "The Work of Art in the Age of Mechanical Reproduction",
     year: 1935,
     claim: "the aura of an artwork — its unique presence in time and space — is diminished by reproduction",
-    spokenForm: "Walter Benjamin wrote about the 'aura' of an original artwork — that irreplaceable feeling of standing before the one and only. You're experiencing that aura right now.",
+    spokenForm: "Walter Benjamin wrote about the 'aura' of an original artwork — its unique presence in time and space, something no reproduction can carry. Standing in front of the original is the test of whether that idea holds up for you.",
     grounding: "canonical",
     domain: "philosophy",
   },
@@ -221,7 +221,7 @@ export const CITATION_LIBRARY: readonly SpokenCitation[] = Object.freeze([
     work: "Eye and Mind",
     year: 1961,
     claim: "the painter gives visible existence to what profane vision believes to be invisible",
-    spokenForm: "The philosopher Merleau-Ponty believed that painting makes visible what ordinary seeing misses. This piece does exactly that.",
+    spokenForm: "The philosopher Merleau-Ponty believed that painting makes visible what ordinary seeing misses — not by copying the world, but by showing how we actually experience it. Ask yourself: does this piece show you something your eyes normally skip?",
     grounding: "specialist",
     domain: "philosophy",
   },
@@ -312,10 +312,10 @@ export const CITATION_LIBRARY: readonly SpokenCitation[] = Object.freeze([
   },
   {
     author: "Fred Wilson",
-    work: "Mining the Museum",
+    work: "Mining the Museum (Maryland Historical Society, Baltimore)",
     year: 1992,
     claim: "by rearranging museum objects, you can make visible the stories that institutions suppress",
-    spokenForm: "The artist Fred Wilson once rearranged a museum's own collection to expose the stories it was hiding — slave shackles in a silver display case. He proved that curation is never neutral. Keep that in mind as you walk through here.",
+    spokenForm: "In 1992 the artist Fred Wilson rearranged the Maryland Historical Society's own collection — placing slave shackles alongside ornate silver — to surface histories the display had left out. It's a powerful reminder that how objects are arranged shapes what stories get told.",
     grounding: "specialist",
     domain: "museum-studies",
   },
@@ -324,7 +324,7 @@ export const CITATION_LIBRARY: readonly SpokenCitation[] = Object.freeze([
     work: "The Originality of the Avant-Garde",
     year: 1985,
     claim: "the myth of originality in art conceals the reality that all art is built on repetition and convention",
-    spokenForm: "Rosalind Krauss dismantled the myth that avant-garde art is purely original. Every 'new' gesture, she showed, relies on conventions it claims to reject. This piece is a perfect case study.",
+    spokenForm: "Rosalind Krauss dismantled the myth that avant-garde art is purely original. Every 'new' gesture, she showed, relies on conventions it claims to reject. Look at this piece with that lens — what conventions is it borrowing even as it breaks rules?",
     grounding: "specialist",
     domain: "art-theory",
   },
@@ -379,10 +379,10 @@ export const CITATION_LIBRARY: readonly SpokenCitation[] = Object.freeze([
   },
   {
     author: "Aby Warburg",
-    work: "Mnemosyne Atlas",
+    work: "Mnemosyne Atlas (unfinished, 1924–1929)",
     year: 1929,
     claim: "images carry emotional formulas across centuries — pathos survives in visual form",
-    spokenForm: "Aby Warburg spent his life showing that certain visual formulas — gestures of grief, ecstasy, triumph — travel across centuries. You're seeing one of those ancient gestures right now.",
+    spokenForm: "Aby Warburg spent his life tracing what he called 'pathos formulas' — recurring gestures of grief, ecstasy, triumph that appear across centuries of art. His Mnemosyne Atlas, unfinished at his death in 1929, mapped those recurrences. Look for one here.",
     grounding: "specialist",
     domain: "iconography",
   },
@@ -834,13 +834,13 @@ export const SPOKEN_CROSS_REFS: readonly SpokenCrossRef[] = Object.freeze([
   },
   {
     matchContext: ["renaissance", "florence", "leonardo", "michelangelo", "raphael"],
-    spokenForm: "What you're seeing here connects to a specific moment in Florence — the Uffizi holds the other half of this story, where these same ideas were first tested.",
+    spokenForm: "The visual ideas at work here trace back to Florence, where the Uffizi holds major works from the period that shaped this tradition. The connection is stylistic and historical, not just geographical.",
     grounding: "art-history-textbook",
     confidence: 0.90,
   },
   {
     matchContext: ["vermeer", "dutch", "interior", "light", "domestic"],
-    spokenForm: "Vermeer's Girl with a Pearl Earring in The Hague's Mauritshuis uses this exact quality of light. He had fewer than 36 paintings — every one of them is a meditation on the same problem.",
+    spokenForm: "Vermeer's Girl with a Pearl Earring in The Hague's Mauritshuis uses this exact quality of light. Scholars attribute roughly 34 to 37 paintings to him — every one a meditation on the same problem of light and stillness.",
     grounding: "universally-known",
     confidence: 0.97,
   },
@@ -888,7 +888,7 @@ export const SPOKEN_CROSS_REFS: readonly SpokenCrossRef[] = Object.freeze([
   },
   {
     matchContext: ["african", "mask", "sculpture", "ritual", "yoruba", "igbo", "akan"],
-    spokenForm: "When Picasso saw African sculptures in the Trocadéro in 1907, he called them 'magical.' But he never asked what they meant in their original context. The debate between aesthetic admiration and cultural understanding is still playing out in museums today.",
+    spokenForm: "When Picasso visited the Trocadéro ethnographic museum in 1907, the African masks and figures made a powerful impression on him — he later described them as 'intercessors' against threatening forces. But his interest was visual, not contextual. He never asked what they meant to the people who made them. That gap between aesthetic admiration and cultural understanding is still being debated in museums today.",
     grounding: "art-history-textbook",
     confidence: 0.93,
   },
@@ -900,7 +900,7 @@ export const SPOKEN_CROSS_REFS: readonly SpokenCrossRef[] = Object.freeze([
   },
   {
     matchContext: ["byzantine", "icon", "orthodox", "mosaic", "gold"],
-    spokenForm: "The Hagia Sophia in Istanbul was built as a church, became a mosque, then a museum, now a mosque again. That history of transformation is exactly the kind of contextual layer we're talking about.",
+    spokenForm: "The Hagia Sophia in Istanbul was built as a church in 537, converted to a mosque in 1453, designated a museum in 1934, and reconverted to a mosque in 2020. That layered history — nearly 1,500 years of changing use — is exactly the kind of context that shapes how we read objects from these traditions.",
     grounding: "universally-known",
     confidence: 0.96,
   },
@@ -912,7 +912,7 @@ export const SPOKEN_CROSS_REFS: readonly SpokenCrossRef[] = Object.freeze([
   },
   {
     matchContext: ["indian", "mughal", "miniature", "rajput", "hindu"],
-    spokenForm: "The Victoria and Albert Museum in London holds Mughal miniatures that were taken from Indian royal collections during the colonial period. The beauty of the art and the violence of its acquisition exist simultaneously.",
+    spokenForm: "The Victoria and Albert Museum in London holds Mughal miniatures whose provenance traces back to Indian royal collections and the colonial period. The beauty of the art and the contested history of how it traveled here are part of the same conversation.",
     grounding: "encyclopedia",
     confidence: 0.92,
   },
@@ -1081,11 +1081,11 @@ export const HISTORIOGRAPHIC_SHIFTS: readonly HistoriographicShift[] = Object.fr
   },
   {
     matchKeywords: ["abstract", "abstract expressionism", "pollock", "rothko", "de kooning"],
-    spokenForm: "Abstract Expressionism was championed during the Cold War as proof of American freedom — the CIA literally funded exhibitions. The art hasn't changed, but knowing that history changes how you read it.",
+    spokenForm: "Abstract Expressionism was championed during the Cold War as proof of American freedom — and there's well-documented evidence the CIA covertly funded some exhibitions abroad. The art hasn't changed, but knowing that history changes how you read it.",
   },
   {
     matchKeywords: ["medieval", "gothic", "romanesque", "icon"],
-    spokenForm: "For centuries, medieval art was dismissed as primitive — a dark age between Rome and the Renaissance. That narrative was invented by Renaissance artists to make themselves look better. Modern scholars have dismantled it completely.",
+    spokenForm: "For centuries, medieval art was dismissed as primitive — a narrative that traces back to Giorgio Vasari in the 1550s, who framed the Renaissance as a rebirth after a 'dark age.' That framing was always self-serving, and modern scholars have largely dismantled it.",
   },
   {
     matchKeywords: ["african", "oceanic", "pre-columbian", "indigenous"],
@@ -1093,11 +1093,11 @@ export const HISTORIOGRAPHIC_SHIFTS: readonly HistoriographicShift[] = Object.fr
   },
   {
     matchKeywords: ["baroque", "caravaggio", "bernini", "rubens"],
-    spokenForm: "The Baroque was long treated as excessive, overblown — the word itself was originally an insult. It took twentieth-century scholars like Wölfflin to rehabilitate it as a coherent visual system.",
+    spokenForm: "The Baroque was long treated as excessive — the word itself was originally a term of criticism, likely derived from the Portuguese for an irregularly shaped pearl. It was Wölfflin, beginning in the 1880s, who reframed it as a coherent visual system with its own logic, distinct from the Renaissance rather than inferior to it.",
   },
   {
     matchKeywords: ["photograph", "photography", "daguerreotype", "camera"],
-    spokenForm: "When photography was invented, painters feared it would destroy art. Instead, it freed painters to stop copying reality — which led directly to Impressionism and then abstraction. Technology doesn't kill art; it redirects it.",
+    spokenForm: "When photography arrived, some painters feared obsolescence. What actually happened was more complicated: photography was one of several forces — alongside new pigments, Japanese prints, and changing urban life — that pushed painting away from strict representation. The relationship between the camera and the canvas has been productive and tense ever since.",
   },
   {
     matchKeywords: ["women artist", "female artist", "self-portrait", "artemisia", "mary cassatt", "frida kahlo"],
@@ -1105,7 +1105,7 @@ export const HISTORIOGRAPHIC_SHIFTS: readonly HistoriographicShift[] = Object.fr
   },
   {
     matchKeywords: ["craft", "textile", "ceramic", "pottery", "weaving", "quilt"],
-    spokenForm: "The hierarchy that separates 'fine art' from 'craft' was invented in the eighteenth century to elevate painting and sculpture above textiles, ceramics, and metalwork. That hierarchy maps neatly onto gender and class lines — which is exactly why scholars have been dismantling it.",
+    spokenForm: "The hierarchy separating 'fine art' from 'craft' has roots in the Renaissance and was formalized by European academies in the seventeenth and eighteenth centuries. Painting and sculpture were elevated; textiles, ceramics, and metalwork were demoted. That hierarchy tracks closely with gender and class lines — which is one reason scholars have been questioning it.",
   },
 ]);
 
@@ -1205,7 +1205,7 @@ export function buildIntellectualWelcome(
   stopCount: number,
   _language: Language,
 ): string {
-  return `Welcome to ${museumName}. Over the next ${stopCount} stops, we're going to build something together — not just a tour, but a connected argument. Each stop introduces a concept, and those concepts will stack. By the end, you'll see connections between these works that the standard labels don't mention. I'll cite my sources as we go, and I'll be honest when the scholarship disagrees. Let's begin.`;
+  return `Welcome to ${museumName}. Over the next ${stopCount} stops, we'll look at these works through a conceptual lens — each stop introduces an idea, and those ideas will build on each other. I'll cite sources as we go and flag where scholars disagree. Ready? Let's begin.`;
 }
 
 /**

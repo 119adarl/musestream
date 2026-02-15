@@ -58,6 +58,17 @@ export interface LiveGuideQAInput {
   previousQuestions?: string[];
   /** Social mode — affects Q&A acknowledgment style */
   socialMode?: string;
+  /**
+   * TRUST FIX (F7): Data provenance for the current stop.
+   * When set, the Q&A system hedges answers for low-trust stops.
+   * Values: "museum-verified" | "curated-verified" | "web-sourced" | "general-context"
+   */
+  provenanceType?: string;
+  /**
+   * TRUST FIX (F7): Confidence level for the current stop.
+   * 0-1 numeric. Below 0.6 triggers hedging language.
+   */
+  confidenceLevel?: number;
 }
 
 export interface LiveGuideQAResponse {
@@ -93,7 +104,7 @@ const ACKNOWLEDGMENTS: Record<Language, {
     general: [
       "Oh, good question.",
       "I'm glad you asked that.",
-      "Actually, that's something I love talking about.",
+      "Actually, that's really worth talking about.",
       "Ah, you noticed that too?",
       "That's exactly what I hoped someone would ask.",
       "You know, a lot of people wonder about that.",
@@ -113,7 +124,7 @@ const ACKNOWLEDGMENTS: Record<Language, {
       "Let me back up and give you more context.",
     ],
     deepDive: [
-      "Oh, you want to go deeper? I love it.",
+      "Oh, you want to go deeper? Let's do it.",
       "Now we're getting into the good stuff.",
       "That's the kind of question that deserves a real answer.",
       "You're asking a question scholars still debate.",
@@ -509,7 +520,7 @@ export function generateLiveGuideResponse(input: LiveGuideQAInput): LiveGuideQAR
     const decolonialAcks: Record<string, string[]> = {
       en: [
         "That's exactly the kind of question this tour is built around.",
-        "Good. Let me answer that honestly, not defensively.",
+        "Good question. Let me answer that directly, not defensively.",
         "That's a fair question. Let me give you what I know and be clear about what I don't.",
         "I'm glad you asked that. It's uncomfortable, and it should be.",
         "That question gets at something most museum tours skip over entirely.",
@@ -600,6 +611,51 @@ export function generateLiveGuideResponse(input: LiveGuideQAInput): LiveGuideQAR
     };
     const pool = relaxedAcks[language] || relaxedAcks.en;
     acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "field_trip") {
+    // FIX B6/B12: Field-trip-specific Q&A — quick, warm, classroom-appropriate.
+    // Practical questions (lunch, bathroom) get deflected to the teacher.
+    const isPracticalQuestion = /\b(lunch|bathroom|restroom|bus|leave|snack|water|gift shop|when.*go)\b/i.test(question);
+    if (isPracticalQuestion) {
+      const deflectors: Record<string, string[]> = {
+        en: [
+          "Good question — but ask your teacher about that one. I'm here for the art.",
+          "That's a logistics question. Your teacher's got you. Back to the good stuff —",
+          "Fair question. Teacher's department. Now, look at this —",
+        ],
+        es: [
+          "Buena pregunta — pero pregúntale a tu profesor. Yo estoy para el arte.",
+          "Eso es logística. Tu profesor te ayuda. Volvamos a lo bueno —",
+        ],
+        he: [
+          "שאלה טובה — אבל תשאלו את המורה. אני כאן בשביל האמנות.",
+          "זו שאלה לוגיסטית. המורה יעזור. חזרה לדברים הטובים —",
+        ],
+      };
+      const pool = deflectors[language] || deflectors.en;
+      acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+    } else {
+      const ftAcks: Record<string, string[]> = {
+        en: [
+          "Good question. Quick answer for everyone:",
+          "Someone's paying attention. Here's the deal:",
+          "Love that question. Here's what I know:",
+          "Great question — everyone listen up for this one.",
+          "I was hoping someone would ask that. Here's the answer:",
+        ],
+        es: [
+          "Buena pregunta. Respuesta rápida para todos:",
+          "Alguien está prestando atención. Aquí va:",
+          "Me encanta esa pregunta. Esto es lo que sé:",
+        ],
+        he: [
+          "שאלה טובה. תשובה מהירה לכולם:",
+          "מישהו שם לב. הנה העניין:",
+          "אוהב את השאלה. הנה מה שאני יודע:",
+        ],
+      };
+      const pool = ftAcks[language] || ftAcks.en;
+      acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+    }
   } else {
     acknowledgment = selectAcknowledgment(analysis, language);
   }
@@ -760,6 +816,29 @@ export function generateLiveGuideResponse(input: LiveGuideQAInput): LiveGuideQAR
     };
     const pool = relaxedReturns[language] || relaxedReturns.en;
     narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "field_trip") {
+    // FIX B6: Classroom-appropriate narrative return — re-gather attention
+    const ftReturns: Record<string, string[]> = {
+      en: [
+        "Good question. Now — everyone back with me. Where were we?",
+        "Alright, question answered. Eyes up. Let's keep going.",
+        "Cool. Now, back to the main event. Everyone paying attention?",
+        "Thanks for asking. Now — the rest of you need to hear this next part.",
+        "Good. Back to the tour. This next bit is the important part.",
+      ],
+      es: [
+        "Buena pregunta. Ahora — todos conmigo. ¿Dónde estábamos?",
+        "Bien, pregunta respondida. Ojos arriba. Sigamos.",
+        "Genial. Ahora, de vuelta a lo principal. ¿Todos prestando atención?",
+      ],
+      he: [
+        "שאלה טובה. עכשיו — כולם איתי. איפה היינו?",
+        "אוקיי, שאלה ענויה. עיניים למעלה. ממשיכים.",
+        "מגניב. עכשיו, חזרה לעניין. כולם שמים לב?",
+      ],
+    };
+    const pool = ftReturns[language] || ftReturns.en;
+    narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
   } else {
     narrativeReconnection = selectNarrativeReconnection(analysis, language, narrativeContext);
   }
@@ -827,9 +906,32 @@ function generateStopReferencedAnswer(
   const templates = STOP_REFERENCE_TEMPLATES[language] || STOP_REFERENCE_TEMPLATES.en;
   const template = templates[Math.floor(Math.random() * templates.length)];
   
-  return template
+  let answer = template
     .replace("{stopTitle}", stopTitle)
     .replace("{answer}", baseAnswer);
+
+  // TRUST FIX (F7): Prepend uncertainty disclaimer for low-trust stops
+  const isLowTrust = input.provenanceType === "general-context"
+    || (input.confidenceLevel !== undefined && input.confidenceLevel < 0.6);
+  if (isLowTrust) {
+    const hedges: Record<string, string[]> = {
+      en: [
+        "I should be honest — I'm working from general knowledge here, not the museum's own records. ",
+        "I want to be upfront — I'm less certain about the specifics of this piece. ",
+        "A note of transparency — my answer is based on general art historical sources. ",
+      ],
+      es: [
+        "Debo ser honesto — estoy trabajando con conocimiento general aquí. ",
+      ],
+      he: [
+        "אני צריך להיות כנה — אני עובד מידע כללי כאן. ",
+      ],
+    };
+    const pool = hedges[language] || hedges.en;
+    answer = pool[Math.floor(Math.random() * pool.length)] + answer;
+  }
+
+  return answer;
 }
 
 /**

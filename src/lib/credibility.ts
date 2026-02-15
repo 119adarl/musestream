@@ -275,6 +275,9 @@ export const FORBIDDEN_AUTHORITY_PATTERNS: Array<{ pattern: RegExp; reason: stri
   { pattern: /\bmy favou?rite\b/gi, reason: "Personal preference reads as institutional ranking", suggestion: "a particularly notable piece" },
   { pattern: /\bI love this\b/gi, reason: "Personal opinion may imply institutional endorsement", suggestion: "This is worth noting" },
   { pattern: /\bI love showing\b/gi, reason: "Personal preference reads as institutional curation", suggestion: "This is often a highlight for visitors" },
+  { pattern: /\bI love talking about\b/gi, reason: "AI fabricating enthusiasm reads as personal bias", suggestion: "This is really worth talking about" },
+  { pattern: /\bI love it\b/gi, reason: "AI expressing personal enjoyment is misleading", suggestion: "Let's do it" },
+  { pattern: /\bme encanta\b/gi, reason: "Spanish 'I love' — AI expressing personal opinion", suggestion: "vale la pena notar" },
   { pattern: /\bI personally\b/gi, reason: "AI expressing personal opinion is misleading", suggestion: "Many visitors find" },
 
   // ── DEFAMATORY / LEGAL RISK ──
@@ -323,15 +326,18 @@ export function stripImpliedAuthority(text: string): string {
 export function shouldAddAuthoritativePhrase(
   provenance: "museum-verified" | "curated-verified" | "web-sourced" | "general-context"
 ): boolean {
-  // Higher probability for museum-verified (more authoritative)
+  // TRUST FIX (F16): Increased probabilities so source attribution phrases
+  // appear more consistently. A skeptical visitor shouldn't have to guess
+  // where information comes from — more claims should carry visible sourcing.
+  // Old values: 40/35/25/15. New: 60/50/45/40.
   const probabilities: Record<
     "museum-verified" | "curated-verified" | "web-sourced" | "general-context",
     number
   > = {
-    "museum-verified": 0.4, // 40% chance
-    "curated-verified": 0.35, // 35% chance — hand-curated data, high trust
-    "web-sourced": 0.25, // 25% chance
-    "general-context": 0.15, // 15% chance
+    "museum-verified": 0.6, // 60% chance — most claims should be attributed
+    "curated-verified": 0.5, // 50% chance
+    "web-sourced": 0.45, // 45% chance — less authoritative, needs more attribution
+    "general-context": 0.4, // 40% chance — weakest source, must attribute more
   };
 
   return Math.random() < probabilities[provenance];

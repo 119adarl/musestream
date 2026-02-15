@@ -25,6 +25,7 @@ import type { VisitPlan, VisitPlanStop, DataProvenance } from "@/types/tour";
 import { getMuseum, findSectionForHighlight, type MuseumSection } from "./museum-data";
 import { getSyncedMuseum } from "./providers";
 import type { MuseumArtwork } from "./providers/types";
+import { stripImpliedAuthority } from "./credibility";
 
 // =============================================================================
 // TYPES
@@ -210,7 +211,10 @@ export function generateSerendipityNarration(
   artwork: RecognizedArtwork,
   language: "en" | "es" | "he" = "en",
 ): SerendipityNarration {
-  const narration = buildNarration(artwork, language);
+  const rawNarration = buildNarration(artwork, language);
+  // Apply credibility guardrails — serendipity narrations are auto-generated
+  // and MUST pass the same authority-pattern checks as planned tour stops.
+  const narration = stripImpliedAuthority(rawNarration);
   const citation = buildCitation(artwork);
 
   return {
@@ -545,8 +549,8 @@ function humanizeDescription(desc: string): string {
   if (!text.match(/^(What|Look|Notice|Here|You|I |Take|Come|Stand|Now|Oh|This)/i)) {
     text = pickRandom([
       "Here's what makes this special — ",
-      "What I love about this is — ",
-      "Let me tell you what catches my eye — ",
+      "What's worth noticing here is — ",
+      "Let me tell you what stands out — ",
     ]) + text.charAt(0).toLowerCase() + text.slice(1);
   }
 

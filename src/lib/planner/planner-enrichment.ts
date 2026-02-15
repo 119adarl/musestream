@@ -79,7 +79,7 @@ const AMBIGUITY_ACK_TEMPLATES: { pattern: RegExp; lines: string[] }[] = [
   {
     pattern: /power|authority/i,
     lines: [
-      "We've been following this thread about power. The truth is, the question of who deserves it is still open — and honestly, I'm not sure anyone has a better answer than what these walls show.",
+      "We've been following this thread about power. The question of who deserves it is still open — and it's hard to find a better exploration of that than what these walls show.",
       "I said this wouldn't tie up neatly. The question of power remains unanswered — not because we failed, but because the question is bigger than any tour.",
     ],
   },
@@ -109,7 +109,7 @@ const AMBIGUITY_ACK_TEMPLATES: { pattern: RegExp; lines: string[] }[] = [
 const AMBIGUITY_ACK_FALLBACK: string[] = [
   "The thread we raised early on remains open. It may not have a final answer — and that openness is what makes it worth thinking about after you leave.",
   "We followed this question all tour. It can't be resolved in a single visit. No one can resolve it definitively. But now you know why it matters — and that's more valuable than a neat answer.",
-  "Here's what we can say honestly: this question is still open. It's bigger than this museum, bigger than any single visit. But now it's yours to carry.",
+  "Here's what we can say: this question is still open. It's bigger than this museum, bigger than any single visit. But now it's yours to carry.",
 ];
 
 /**

@@ -713,9 +713,9 @@ const OPENERS: Record<Language, {
       "Take a breath here. This one deserves it.",
     ],
     chill: [
-      "Oh, I love this one.",
+      "Oh, this one's a gem.",
       "This one's nice.",
-      "This is a favorite of mine.",
+      "This is a standout.",
       "There's something lovely about this one.",
     ],
     transition: [
@@ -826,33 +826,41 @@ const ARRIVAL_PHRASES: Record<Language, string[]> = {
 /**
  * FIRST-PERSON GUIDE VOICE: Directing attention together
  */
+/**
+ * LOOK_AT_PHRASES — Non-directional attention cues.
+ *
+ * CRITICAL: These must NOT include left/right directions because the
+ * system has no spatial data about where an exhibit hangs. Random
+ * left/right would contradict itself on replay or backward navigation.
+ * Only use phrases that work regardless of the visitor's orientation.
+ */
 const LOOK_AT_PHRASES: Record<Language, string[]> = {
   en: [
-    "On your left —",
+    "Right here —",
     "Straight ahead of you —",
-    "On the wall to your right —",
     "Up above you —",
     "Right in front of you —",
-    "On the wall ahead —",
-    "Just to your left —",
+    "Here on the wall —",
+    "Take a look —",
+    "See this —",
   ],
   es: [
-    "A tu izquierda —",
+    "Justo aquí —",
     "Justo frente a ti —",
-    "En la pared a tu derecha —",
     "Arriba, sobre ti —",
     "Justo delante de ti —",
-    "En la pared de enfrente —",
-    "A tu izquierda —",
+    "Aquí en la pared —",
+    "Mira esto —",
+    "Observa —",
   ],
   he: [
-    "משמאלכם —",
+    "ממש כאן —",
     "ישר מולכם —",
-    "על הקיר מימין —",
     "למעלה מעליכם —",
     "ממש מולכם —",
-    "על הקיר לפניכם —",
-    "משמאלכם —",
+    "כאן על הקיר —",
+    "תסתכלו —",
+    "ראו את זה —",
   ],
 };
 
@@ -895,7 +903,10 @@ const WALKING_TEMPLATES: Record<Language, {
   left: string[];
   right: string[];
   stairs: string[];
+  stairsDown: string[];
   nearby: string[];
+  backtrack: string[];
+  skipAhead: string[];
 }> = {
   en: {
     straight: [
@@ -918,10 +929,25 @@ const WALKING_TEMPLATES: Record<Language, {
       "Come with me up these stairs.",
       "Let's go up one level, I'm with you.",
     ],
+    stairsDown: [
+      "Let's head down the stairs together.",
+      "Come with me, we're going down a level.",
+      "Let's go down one floor, I'm with you.",
+    ],
     nearby: [
       "A few steps forward, same wall.",
       "Stay in this room. It's close — just ahead of you.",
       "Don't go far. Turn slightly and you'll see the next one.",
+    ],
+    backtrack: [
+      "Let's go back the way we came.",
+      "We're retracing our steps here — follow me back.",
+      "Let's head back. I want you to see this again.",
+    ],
+    skipAhead: [
+      "We're jumping ahead a bit. Walk with me.",
+      "Let's skip ahead — there's something I want you to see.",
+      "We're going to move forward a few stops. Stay with me.",
     ],
   },
   es: {
@@ -945,10 +971,25 @@ const WALKING_TEMPLATES: Record<Language, {
       "Ven conmigo por estas escaleras.",
       "Subamos un nivel, estoy contigo.",
     ],
+    stairsDown: [
+      "Bajemos las escaleras juntos.",
+      "Ven conmigo, bajamos un nivel.",
+      "Bajemos un piso, estoy contigo.",
+    ],
     nearby: [
       "Unos pasos hacia adelante, misma pared.",
       "Quédate en esta sala. Está cerca — justo delante de ti.",
       "No vayas lejos. Gira un poco y verás la siguiente.",
+    ],
+    backtrack: [
+      "Volvamos por donde vinimos.",
+      "Estamos deshaciendo el camino — sígueme.",
+      "Regresemos. Quiero que veas esto de nuevo.",
+    ],
+    skipAhead: [
+      "Vamos a adelantarnos un poco. Camina conmigo.",
+      "Saltemos adelante — hay algo que quiero mostrarte.",
+      "Vamos a avanzar unas paradas. Quédate conmigo.",
     ],
   },
   he: {
@@ -972,10 +1013,25 @@ const WALKING_TEMPLATES: Record<Language, {
       "בוא איתי במדרגות האלה.",
       "נעלה קומה אחת, אני איתך.",
     ],
+    stairsDown: [
+      "בואו נרד במדרגות יחד.",
+      "בוא איתי, אנחנו יורדים קומה.",
+      "נרד קומה אחת, אני איתך.",
+    ],
     nearby: [
       "כמה צעדים קדימה, אותו קיר.",
       "תישאר באולם הזה. זה קרוב — ממש לפניך.",
       "אל תלך רחוק. סובב קצת ותראה את הבאה.",
+    ],
+    backtrack: [
+      "בואו נחזור בדרך שבאנו.",
+      "אנחנו חוזרים על העקבות שלנו — לך אחרי.",
+      "בואו נחזור. אני רוצה שתראה את זה שוב.",
+    ],
+    skipAhead: [
+      "אנחנו מדלגים קצת קדימה. לך איתי.",
+      "בואו נדלג קדימה — יש משהו שאני רוצה שתראה.",
+      "אנחנו ממשיכים קדימה כמה תחנות. תישאר איתי.",
     ],
   },
 };
@@ -1648,7 +1704,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
         `Now, before we get to the big names, let me show you something most people walk right past.`,
         `Okay, come this way. I want to show you something small but fascinating.`,
         `Here's where it gets interesting. Most tours skip this, but that's their loss.`,
-        `Hold on — before we go further, there's something here. This is the kind of thing I love showing people.`,
+        `Hold on — before we go further, there's something here. This is the kind of detail people are glad they didn't miss.`,
         `Let me share a secret with you. This little piece tells you more about this museum than any masterpiece could.`,
       ],
       es: [
@@ -2627,7 +2683,7 @@ function extractTransitionHint(transition: string, language: Language): string {
  * 
  * @param verifiedDirection - Pre-fetched walking direction from museum data (if available)
  */
-function generateWalkingDirection(sectionName: string, floor?: string, language: Language = "en", verifiedDirection?: string): string {
+function generateWalkingDirection(sectionName: string, floor?: string, language: Language = "en", verifiedDirection?: string, sourceFloor?: string): string {
   // If we have a verified walking direction from museum data, use it
   if (verifiedDirection) {
     return verifiedDirection;
@@ -2635,14 +2691,41 @@ function generateWalkingDirection(sectionName: string, floor?: string, language:
 
   const templates = WALKING_TEMPLATES[language];
   
-  // Floor changes are safe to infer — they require stairs/elevator regardless of layout
-  if (floor && (floor.includes("2") || floor.includes("upper") || floor.includes("second"))) {
+  // Floor changes are safe to infer — they require stairs/elevator regardless of layout.
+  // Compare source and destination floors to determine direction.
+  if (floor && sourceFloor && floor !== sourceFloor) {
+    const destNum = extractFloorNum(floor);
+    const srcNum = extractFloorNum(sourceFloor);
+    if (destNum !== null && srcNum !== null) {
+      return destNum > srcNum
+        ? randomFrom(templates.stairs)
+        : randomFrom(templates.stairsDown);
+    }
+    // Can't determine direction — use generic stairs-up as safer default
+    return randomFrom(templates.stairs);
+  }
+  
+  // Single-floor heuristic for when sourceFloor is unknown (legacy callers)
+  if (floor && !sourceFloor && (floor.includes("2") || floor.includes("upper") || floor.includes("second"))) {
     return randomFrom(templates.stairs);
   }
   
   // Without verified spatial data, use non-directional nearby templates.
   // Do NOT infer left/right/straight from section names — that's fabrication.
   return randomFrom(templates.nearby);
+}
+
+/**
+ * Extract numeric floor from a floor label string.
+ * "2nd Floor" → 2, "Ground Floor" → 0, "Basement" → -1.
+ */
+function extractFloorNum(floor: string): number | null {
+  const match = floor.match(/(\d+)/);
+  if (match) return parseInt(match[1], 10);
+  if (/ground|lobby|entrada|כניסה|rez/i.test(floor)) return 0;
+  if (/basement|sótano|מרתף|sous-sol|lower/i.test(floor)) return -1;
+  if (/upper/i.test(floor)) return 2;
+  return null;
 }
 
 /**

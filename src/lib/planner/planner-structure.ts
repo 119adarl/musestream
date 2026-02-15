@@ -1209,7 +1209,7 @@ const IMMEDIACY_SPOKEN_TEMPLATES: { pattern: RegExp; anchor: ImmediacyAnchor; li
     anchor: "personal-now",
     lines: [
       "You're seeing this face at a moment when the question of identity has never been more complicated — or more personal.",
-      "Standing here today, your own sense of self meets theirs. That collision is the whole point.",
+      "Standing here today, there's an odd overlap between your sense of self and theirs. Notice what that feels like.",
       "Right now, in this room, you and this portrait are having a conversation about what it means to be seen.",
     ],
   },
@@ -1231,7 +1231,7 @@ const IMMEDIACY_SPOKEN_TEMPLATES: { pattern: RegExp; anchor: ImmediacyAnchor; li
     lines: [
       "You're seeing this at a moment when the same argument is still being fought — just on different ground.",
       "Today this isn't history. As you stand here, the echoes of this conflict are alive in the morning news.",
-      "Right now, this image of struggle is not a relic. It's a mirror. And you're standing close enough to see your own reflection.",
+      "Right now, this image of struggle is not a relic. The arguments it depicts are still active. You're standing in front of evidence.",
     ],
   },
   {

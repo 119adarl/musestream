@@ -146,13 +146,13 @@ export const WHISPERED_ASIDES: Record<Language, string[]> = {
 export const CONNECTION_MOMENTS: Record<Language, string[]> = {
   en: [
     "Here's a thought experiment. If you could own one piece from this room — not for money, just to live with — which one? Don't say it yet. Both think first.",
-    "This artist made this in complete solitude. Something about making things alone and then sharing them with someone you trust. Think about that for a second.",
+    "Many of these works were made in solitude. There's something about encountering them with someone else that shifts the experience. Think about that for a second.",
     "There's something in this piece about holding on and letting go. You don't have to say anything. Just notice what it stirs.",
-    "Some art says something you haven't found words for yet. If this is doing that for either of you... just sit with it.",
+    "Sometimes a piece catches you and you're not sure why. If that's happening, there's no need to explain it. Just notice.",
     "People used to come to museums alone. Walking through one with someone changes what you see. What's different because you're here together?",
-    "The person who made this wanted someone to feel something. Not everyone — just one person. I wonder what they'd think if they saw you two standing here.",
+    "Every artwork was made to be encountered by someone. Not everyone — just one person at a time. You two are that person right now.",
     "Art doesn't care who's looking at it. But who you're with changes what you see. What are you seeing that you wouldn't see alone?",
-    "There's a version of you that exists only in museums — quieter, slower, more open. Is that version here right now?",
+    "Museums tend to slow people down. Are you noticing things differently here than you would outside?",
   ],
   es: [
     "Un experimento mental. Si pudieran tener una pieza de esta sala — no por dinero, solo para vivir con ella — ¿cuál sería? No lo digan aún. Los dos piensen primero.",
@@ -160,9 +160,9 @@ export const CONNECTION_MOMENTS: Record<Language, string[]> = {
     "Hay algo en esta pieza sobre aferrarse y soltar. No tienen que decir nada. Solo noten lo que les despierta.",
     "A veces el arte dice algo para lo que aún no tienes palabras. Si esto les está haciendo eso... quédense con la sensación.",
     "La gente solía venir a museos sola. Caminar por uno con alguien cambia lo que ves. ¿Qué es diferente porque están aquí juntos?",
-    "Quien hizo esto quería que alguien sintiera algo. No cualquiera — solo una persona. Me pregunto qué pensaría si los viera a los dos aquí.",
+    "Toda obra fue hecha para ser encontrada por alguien. No por todos — por una persona a la vez. Ustedes dos son esa persona ahora.",
     "El arte no le importa quién lo mira. Pero con quién estás cambia lo que ves. ¿Qué están viendo que no verían solos?",
-    "Hay una versión de ustedes que solo existe en museos — más lenta, más abierta. ¿Está esa versión aquí ahora?",
+    "Los museos tienden a desacelerar a la gente. ¿Están notando cosas de manera diferente aquí que afuera?",
   ],
   he: [
     "ניסוי מחשבתי. אם יכולתם להחזיק יצירה אחת מהחדר הזה — לא בשביל הכסף, רק לחיות איתה — איזו? אל תגידו עוד. שניכם תחשבו קודם.",
@@ -170,9 +170,9 @@ export const CONNECTION_MOMENTS: Record<Language, string[]> = {
     "יש משהו ביצירה הזו על להחזיק ולשחרר. לא חייבים להגיד כלום. פשוט שימו לב מה זה מעורר.",
     "לפעמים אמנות אומרת משהו שעדיין לא מצאת לו מילים. אם זה קורה לאחד מכם... פשוט תישארו עם זה.",
     "אנשים נהגו לבוא למוזיאונים לבד. ללכת באחד עם מישהו משנה את מה שרואים. מה שונה כי אתם פה ביחד?",
-    "מי שעשה את זה רצה שמישהו ירגיש משהו. לא כולם — רק אדם אחד. מעניין מה הם היו חושבים אם היו רואים אתכם שניכם עומדים כאן.",
+    "כל יצירה נוצרה כדי שמישהו יפגוש אותה. לא כולם — אדם אחד בכל פעם. שניכם האדם הזה עכשיו.",
     "לאמנות לא אכפת מי מסתכל עליה. אבל עם מי אתה משנה את מה שרואים. מה אתם רואים שלא הייתם רואים לבד?",
-    "יש גרסה שלכם שקיימת רק במוזיאונים — שקטה יותר, איטית יותר, פתוחה יותר. היא כאן עכשיו?",
+    "מוזיאונים נוטים להאט אנשים. האם אתם שמים לב לדברים אחרת כאן מאשר בחוץ?",
   ],
 };
 
@@ -290,9 +290,9 @@ export function buildDateClosing(
   const mentioned = stopTitles.slice(0, mentionCount);
 
   const templates: Record<Language, string> = {
-    en: `That's the last stop. We went from ${mentioned[0] || "our first piece"}${mentioned[1] ? ` through ${mentioned[1]}` : ""}${mentioned[2] ? ` to ${mentioned[2]}` : ""}. Here's what I've noticed about couples in museums — you walk in as two people with the same plan, and you walk out seeing things a little differently. Not from each other. From who you were an hour ago. I wonder which piece you two will still be talking about at dinner. Not which one was "best" — which one you felt. That's the real souvenir. ${museumName} has plenty more to see if you want to wander. But honestly? Sometimes the best thing is to leave while you're still feeling something. Thank you for walking with me. Enjoy the rest of your evening together.`,
-    es: `Esa fue la última parada. Fuimos desde ${mentioned[0] || "nuestra primera pieza"}${mentioned[1] ? ` pasando por ${mentioned[1]}` : ""}${mentioned[2] ? ` hasta ${mentioned[2]}` : ""}. Algo que noto en las parejas en los museos — entran como dos personas con el mismo plan y salen viendo las cosas un poco diferente. No diferente entre ustedes, sino de quienes eran hace una hora. Me pregunto cuál seguirán comentando en la cena. No cuál fue "la mejor" — cuál sintieron. Ese es el verdadero recuerdo. ${museumName} tiene mucho más si quieren explorar. Pero honestamente, a veces lo mejor es irse cuando aún sienten algo. Gracias por caminar conmigo. Disfruten el resto de su noche juntos.`,
-    he: `זו הייתה התחנה האחרונה. עברנו מ${mentioned[0] || "היצירה הראשונה"}${mentioned[1] ? ` דרך ${mentioned[1]}` : ""}${mentioned[2] ? ` אל ${mentioned[2]}` : ""}. הנה מה ששמתי לב לגבי זוגות במוזיאונים — נכנסים כשני אנשים עם אותה תוכנית, ויוצאים רואים דברים קצת אחרת. לא אחד מהשני, אלא ממי שהיו לפני שעה. מעניין על איזו יצירה אתם עוד תדברו בארוחת הערב. לא איזו הייתה "הכי טובה" — איזו הרגשתם. זה המזכרת האמיתית. ל${museumName} יש הרבה יותר לראות אם רוצים לשוטט. אבל בכנות? לפעמים הדבר הכי טוב הוא לצאת כשעוד מרגישים משהו. תודה שהלכתם איתי. תהנו משאר הערב ביחד.`,
+    en: `That's the last stop. We went from ${mentioned[0] || "our first piece"}${mentioned[1] ? ` through ${mentioned[1]}` : ""}${mentioned[2] ? ` to ${mentioned[2]}` : ""}. ${museumName} has plenty more to see if you want to wander — or you can head out. Either way, if one piece sticks with you tonight, pay attention to which one it is. That's usually the one worth coming back to. Thank you for walking with me. Enjoy the rest of your evening together.`,
+    es: `Esa fue la última parada. Fuimos desde ${mentioned[0] || "nuestra primera pieza"}${mentioned[1] ? ` pasando por ${mentioned[1]}` : ""}${mentioned[2] ? ` hasta ${mentioned[2]}` : ""}. ${museumName} tiene mucho más si quieren explorar — o pueden salir. Si una pieza les queda dando vueltas esta noche, presten atención a cuál es. Suele ser la que vale la pena volver a ver. Gracias por caminar conmigo. Disfruten el resto de su noche juntos.`,
+    he: `זו הייתה התחנה האחרונה. עברנו מ${mentioned[0] || "היצירה הראשונה"}${mentioned[1] ? ` דרך ${mentioned[1]}` : ""}${mentioned[2] ? ` אל ${mentioned[2]}` : ""}. ל${museumName} יש הרבה יותר לראות אם רוצים לשוטט — או שאפשר לצאת. אם יצירה אחת נשארת איתכם הערב, שימו לב לאיזו. בדרך כלל זו זו ששווה לחזור אליה. תודה שהלכתם איתי. תהנו משאר הערב ביחד.`,
   };
 
   return {

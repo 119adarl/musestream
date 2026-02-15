@@ -342,8 +342,8 @@ const ACKNOWLEDGMENTS: Record<Language, Record<QuestionCategory, string[]>> = {
     ],
     personal: [
       "I appreciate you asking.",
-      "If I may share my perspective…",
-      "That's a fun one.",
+      "Here's what stands out to me about that…",
+      "That's a fun one to think about.",
     ],
     deeper: [
       "I was hoping you'd say that.",
@@ -371,11 +371,11 @@ const ACKNOWLEDGMENTS: Record<Language, Record<QuestionCategory, string[]>> = {
     technique: ["Esa es una pregunta de conocedor.", "La técnica aquí es fascinante."],
     historical: ["Buena pregunta — el contexto lo es todo.", "Déjame ponerlo en perspectiva."],
     artist: ["La historia del artista vale la pena.", "Hay mucho que decir."],
-    comparison: ["Me encanta que notaras esa conexi\u00f3n.", "Buen ojo."],
+    comparison: ["Buen ojo — notaste esa conexi\u00f3n.", "Buen ojo."],
     provenance: ["La historia de c\u00f3mo lleg\u00f3 aqu\u00ed importa.", "Buena pregunta \u2014 la procedencia es parte de la pieza."],
     controversial: ["Es una pregunta justa.", "Aprecio que lo plantees."],
     navigation: ["Claro, d\u00e9jame ayudarte.", "Sin problema."],
-    personal: ["Aprecio que preguntes.", "Si me permites compartir mi perspectiva\u2026"],
+    personal: ["Aprecio que preguntes.", "Esto es lo que destaca aqu\u00ed\u2026"],
     deeper: ["Esperaba que dijeras eso.", "Hay más sobre esto."],
     simpler: ["Claro — déjame simplificar.", "Sin jerga, lo prometo."],
     general: ["Buena pregunta.", "Déjame pensar en eso."],
@@ -641,13 +641,41 @@ export class VoiceQAEngine {
     // 10. Max answer length depends on category
     const maxAnswerWords = this.getMaxAnswerWords(category, followUpDepth);
 
+    // 11. TRUST FIX (F7): Add epistemic framing to answer prompt context
+    //     so the API generating the answer knows the data quality level.
+    //     Also inject a trust signal into the context bridge for low-trust stops.
+    const stopProvenance = (context as { provenance?: string }).provenance
+      || (context as { provenanceType?: string }).provenanceType;
+    const stopConfidence = (context as { confidence?: number }).confidence;
+    let trustAwareContext = answerPromptContext;
+    let trustAwareBridge = contextBridge;
+
+    if (stopProvenance === "general-context" || (stopConfidence !== undefined && stopConfidence < 0.6)) {
+      trustAwareContext = `[NOTE: Low-confidence data for this exhibit. Hedge claims and acknowledge uncertainty.] ${answerPromptContext}`;
+      const trustHedges: Record<string, string[]> = {
+        en: [
+          "I should mention — my knowledge here is based on general sources, not the museum's own records.",
+          "I want to be upfront — I'm less certain about the specifics here.",
+          "Fair warning — I'm working from general knowledge on this one.",
+        ],
+        es: [
+          "Debo mencionar — mi conocimiento aquí se basa en fuentes generales.",
+        ],
+        he: [
+          "אני צריך לציין — הידע שלי כאן מבוסס על מקורות כלליים.",
+        ],
+      };
+      const hedgePool = trustHedges[lang] || trustHedges.en;
+      trustAwareBridge = `${hedgePool[Math.floor(Math.random() * hedgePool.length)]} ${contextBridge}`;
+    }
+
     return {
       category,
       isFollowUp,
       followUpDepth,
       acknowledgment,
-      contextBridge,
-      answerPromptContext,
+      contextBridge: trustAwareBridge,
+      answerPromptContext: trustAwareContext,
       narrativeReconnection,
       offerDeeper: shouldOfferDeeper,
       deeperOffer,

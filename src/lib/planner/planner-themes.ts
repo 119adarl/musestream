@@ -9,6 +9,13 @@ import type { EmotionalTone, NarrativeRole } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS } from "@/types/tour";
 import type { TourTheme, ExhibitData, NarrativePhase } from "./planner-types";
 
+/**
+ * Module-level generation counter for phase jitter (R1 fix).
+ * Incremented on every call to determinePhase() so successive tours
+ * get different arc shapes even with the same stop count.
+ */
+let _phaseGenCounter = 0;
+
 // =============================================================================
 // THEME LIBRARY
 // =============================================================================
@@ -306,9 +313,28 @@ export function determinePhase(stopIndex: number, totalStops: number): Narrative
   if (totalStops <= 1) return "climax";
   const position = stopIndex / (totalStops - 1);
 
+  // ── STRUCTURAL ENTROPY FIX (R1) ────────────────────────────────────────
+  // The old formula produced IDENTICAL phase sequences for every tour of
+  // the same length: O R R R R C C R (for 8 stops). A repeat visitor
+  // recognises this shape within 2-3 tours.
+  //
+  // New approach: keep the same *zones* but jitter the boundaries ±10%
+  // using a seed derived from totalStops + a module-level generation
+  // counter so each tour gets a slightly different arc shape.
+  //
+  // The orientation ALWAYS stays at stop 0. The reflection ALWAYS stays
+  // at the last stop. What shifts is the rising→climax boundary, which
+  // creates variety in where the peak lands (stop 4 vs 5 vs 6 in an
+  // 8-stop tour).
+  // ────────────────────────────────────────────────────────────────────────
+  _phaseGenCounter++;
+  const jitter = (Math.sin(_phaseGenCounter * 2654435761) + 1) / 2; // 0-1 pseudo-random
+  const risingEnd = 0.50 + jitter * 0.20;   // 0.50–0.70 (was fixed 0.60)
+  const climaxEnd = risingEnd + 0.15 + jitter * 0.10; // +0.15–0.25 above risingEnd
+
   if (position <= 0.15) return "orientation";
-  if (position <= 0.60) return "rising";
-  if (position <= 0.85) return "climax";
+  if (position <= risingEnd) return "rising";
+  if (position <= Math.min(climaxEnd, 0.92)) return "climax";
   return "reflection";
 }
 
@@ -316,21 +342,29 @@ export function determinePhase(stopIndex: number, totalStops: number): Narrative
  * Get emotional tone for a phase
  * Maps narrative phases to appropriate EmotionalTone values
  */
+/**
+ * STRUCTURAL ENTROPY FIX (R2): The old mapping was 1:1 — each phase
+ * always returned the same tone, making emotional arcs identical across
+ * tours. Now each phase has a PRIMARY tone (most frequent) and 1-2
+ * ALTERNATES that are randomly selected ~30% of the time.
+ *
+ * This means a repeat visitor hears different emotional coloring even
+ * when the phase structure happens to be similar.
+ */
+const PHASE_TONE_POOL: Record<NarrativePhase, { primary: EmotionalTone; alternates: EmotionalTone[] }> = {
+  orientation: { primary: "curiosity",  alternates: ["playfulness", "wonder"] },
+  rising:      { primary: "wonder",     alternates: ["curiosity", "admiration"] },
+  climax:      { primary: "reverence",  alternates: ["melancholy", "discomfort"] },
+  reflection:  { primary: "admiration", alternates: ["melancholy", "critique"] },
+};
+
 export function getPhaseEmotionalTone(phase: NarrativePhase): EmotionalTone {
-  switch (phase) {
-    case "orientation":
-      // Welcoming, accessible start - curiosity
-      return "curiosity";
-    case "rising":
-      // Building interest and engagement - wonder
-      return "wonder";
-    case "climax":
-      // Peak emotional moment - reverence/admiration
-      return "reverence";
-    case "reflection":
-      // Contemplative close - melancholy or admiration
-      return "admiration";
+  const { primary, alternates } = PHASE_TONE_POOL[phase];
+  // ~30% chance of alternate tone
+  if (alternates.length > 0 && Math.random() < 0.30) {
+    return alternates[Math.floor(Math.random() * alternates.length)];
   }
+  return primary;
 }
 
 /**

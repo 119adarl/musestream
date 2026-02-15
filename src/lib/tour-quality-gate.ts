@@ -191,6 +191,8 @@ export interface TourForValidation {
   isRelaxedMode?: boolean;
   /** Whether the tour is in intellectual mode (enables depth, citation, and concept checks) */
   isIntellectualMode?: boolean;
+  /** Whether the tour is in field trip mode (enables learning-objective + recap checks) */
+  isFieldTripMode?: boolean;
   /** Tour language — used for bilingual parity checks */
   language?: string;
 }
@@ -1268,6 +1270,84 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     if (groupRatio < 0.3) {
       warnings.push(
         `Only ${groupAddressCount}/${stops.length} stops use group address — group mode needs more plural language`,
+      );
+      score -= 5;
+    }
+  }
+
+  // ==========================================================================
+  // FIELD TRIP MODE QUALITY CHECK
+  // School groups need:
+  //   1. Attention signals present (≥50% of stops)
+  //   2. Learning recaps present (≥70% of stops)
+  //   3. Running learning summaries present (at least 1 for 6+ stop tours)
+  //   4. Group/plural address language
+  //   5. Student engagement hooks (at least 2)
+  //   6. No overly academic language
+  // ==========================================================================
+  if (tour.isFieldTripMode) {
+    const attentionPatterns = /\b(eyes up|phones down|ears open|gather in|everyone here|give me your|listen up|three seconds|attention)\b/i;
+    const recapPatterns = /\b(key thing|quick summary|one thing to remember|teacher asks|bottom line|what you just learned|to sum that up|so far.*covered|scoreboard of ideas|been paying attention)\b/i;
+    const engagementPatterns = /\b(raise your hand|quick game|first person|challenge|pop quiz|bet.*no one|shout it out|bragging rights)\b/i;
+
+    let attentionCount = 0;
+    let recapCount = 0;
+    let engagementCount = 0;
+    let summaryCount = 0;
+
+    for (let i = 0; i < stops.length; i++) {
+      const narration = stops[i].guideScriptPlainText || "";
+      if (attentionPatterns.test(narration)) attentionCount++;
+      if (recapPatterns.test(narration)) recapCount++;
+      if (engagementPatterns.test(narration)) engagementCount++;
+      if (/\b(so far.*covered|what we've covered|scoreboard|been paying attention|here's what we've)\b/i.test(narration)) summaryCount++;
+    }
+
+    // At least 50% of stops need attention signals
+    const attentionRatio = attentionCount / Math.max(stops.length, 1);
+    if (attentionRatio < 0.5) {
+      warnings.push(
+        `Only ${attentionCount}/${stops.length} stops have attention signals — field trips need classroom-management cues`,
+      );
+      score -= 5;
+    }
+
+    // At least 70% of stops need learning recaps
+    const recapRatio = recapCount / Math.max(stops.length, 1);
+    if (stops.length > 2 && recapRatio < 0.7) {
+      reasons.push({
+        code: "FIELD_TRIP_MISSING_RECAP",
+        message: `Only ${recapCount}/${stops.length} stops have learning recaps (need ≥ 70%)`,
+        details: { actual: recapCount, expected: Math.ceil(stops.length * 0.7) },
+      });
+      score -= 10;
+    }
+
+    // At least 2 engagement hooks
+    if (engagementCount < 2) {
+      warnings.push(
+        `Only ${engagementCount} engagement hooks — field trips need at least 2 interactive prompts for students`,
+      );
+      score -= 5;
+    }
+
+    // Group address check (same as group mode)
+    const groupAddressPatterns = /\beveryone\b|\byou all\b|\ball of you\b|\bgather\b|\beverybody\b|\bthe group\b/i;
+    let ftGroupAddressCount = 0;
+    for (const stop of stops) {
+      if (groupAddressPatterns.test(stop.guideScriptPlainText || "")) ftGroupAddressCount++;
+    }
+    if (ftGroupAddressCount / Math.max(stops.length, 1) < 0.3) {
+      warnings.push(
+        `Field trip mode needs more plural address — only ${ftGroupAddressCount}/${stops.length} stops use group language`,
+      );
+      score -= 5;
+    }
+
+    // Running summary check for longer tours
+    if (stops.length >= 6 && summaryCount < 1) {
+      warnings.push(
+        `No running learning summary found — field trips with ${stops.length} stops need periodic cumulative recaps`,
       );
       score -= 5;
     }

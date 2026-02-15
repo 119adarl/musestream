@@ -47,6 +47,13 @@ export interface MuseumHours {
 /**
  * Known museum operating hours.
  * In production these would come from the museum data provider / API.
+ *
+ * ⚠️  APPROXIMATE DEFAULTS — NOT VERIFIED FOR ACCURACY
+ * These hours are development placeholders. Museums change hours for
+ * holidays, special events, and seasonal schedules. Displaying incorrect
+ * closing times is a trust-eroding error. Production MUST fetch hours
+ * from museum partner APIs or verified sources, with a "hours may vary"
+ * disclaimer shown to users.
  */
 export const MUSEUM_HOURS: Record<string, MuseumHours> = {
   aic: {
@@ -55,7 +62,7 @@ export const MUSEUM_HOURS: Record<string, MuseumHours> = {
     schedule: {
       0: { open: "11:00", close: "17:00" },  // Sun
       1: { open: "11:00", close: "17:00" },  // Mon
-      2: { open: "11:00", close: "17:00", closed: true },  // Tue — closed
+      2: { closed: true },  // Tue — closed
       3: { open: "11:00", close: "17:00" },  // Wed
       4: { open: "11:00", close: "20:00" },  // Thu — extended
       5: { open: "11:00", close: "17:00" },  // Fri
@@ -69,7 +76,7 @@ export const MUSEUM_HOURS: Record<string, MuseumHours> = {
     schedule: {
       0: { open: "10:00", close: "17:00" },
       1: { open: "10:00", close: "17:00" },
-      2: { open: "10:00", close: "17:00", closed: true },
+      2: { closed: true },  // Tue — closed
       3: { open: "10:00", close: "17:00" },
       4: { open: "10:00", close: "17:00" },
       5: { open: "10:00", close: "21:00" },  // Fri extended

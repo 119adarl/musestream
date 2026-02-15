@@ -103,6 +103,16 @@ export interface MuseumEvent {
 /**
  * Known museum events calendar.
  * In production, this syncs with museum partner APIs and website scrapes.
+ *
+ * ⚠️  PLACEHOLDER DATA — NOT VERIFIED
+ * The events below are ILLUSTRATIVE EXAMPLES for development and testing.
+ * They do NOT represent real, confirmed museum events. Before any public
+ * deployment, this data MUST be replaced with verified event data from
+ * official museum partner APIs or confirmed website sources.
+ *
+ * Presenting fabricated events under real museum names is a LEGAL AND
+ * REPUTATIONAL RISK (misleading visitors, trademark misuse, false advertising).
+ * Production code MUST gate event display behind `source !== "manual"`.
  */
 export const MUSEUM_EVENTS: Record<string, MuseumEvent[]> = {
   met: [
@@ -138,7 +148,7 @@ export const MUSEUM_EVENTS: Record<string, MuseumEvent[]> = {
       schedule: { doorsOpen: "19:00", eventStart: "19:30", eventEnd: "23:00", lastEntry: "21:30" },
       theme: {
         title: "Love & Loss",
-        description: "The Met has selected 12 works spanning 3,000 years that explore love in its most tender — and devastating — forms.",
+        description: "This themed tour features 12 works spanning 3,000 years that explore love in its most tender — and devastating — forms.",
         keywords: ["love", "loss", "longing", "devotion", "grief", "passion", "tenderness"],
         curatedArtworkIds: [
           "met-434004", "met-436535", "met-437329", "met-459027",
@@ -283,6 +293,8 @@ export function detectActiveEvent(
 export function getEventsForDate(
   museumId: string,
   date: Date,
+  /** In production, only verified events should be shown to users. */
+  includeUnverified = false,
 ): MuseumEvent[] {
   const events = MUSEUM_EVENTS[museumId];
   if (!events) return [];
@@ -290,6 +302,10 @@ export function getEventsForDate(
   const isoDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
   return events.filter(e => {
+    // ⚠️  TRUST GATE: manual/placeholder events are excluded by default.
+    // Only pass includeUnverified=true in dev/testing.
+    if (!includeUnverified && e.source === "manual") return false;
+
     if (e.date === isoDate) return true;
     if (e.recurring && e.recurrencePattern) {
       return matchesRecurrencePattern(date, e.recurrencePattern);
