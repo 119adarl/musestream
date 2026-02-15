@@ -19,18 +19,25 @@
 export const PROTECTED_ROUTES = [
   "/settings",
   "/profile",
+  "/api/billing",
+  "/history",
 ];
 
 /** Routes that require curator role or above */
 export const CURATOR_ROUTES = [
   "/api/admin/jobs",
   "/api/admin/onboarding",
+  "/api/creator",
+  "/api/moderation/review",
+  "/api/moderation/version",
 ];
 
 /** Routes that require museum_admin role or above */
 export const ADMIN_ROUTES = [
   "/admin",
   "/api/admin",
+  "/api/observability",
+  "/api/partner",
 ];
 
 /** Routes that require super_admin role or CRON_SECRET */
@@ -47,9 +54,10 @@ export const PUBLIC_PREFIX_ROUTES = [
   "/auth",
   "/api/auth",
   "/quick",
-  "/visit",         // Tour pages are public (anonymous visitors can use them)
+  "/visit",           // Tour pages are public (anonymous visitors can use them)
   "/api/session",
   "/api/tour",
+  "/api/tour-engine",
   "/api/voice",
   "/api/behavior",
   "/api/preferences",
@@ -58,10 +66,21 @@ export const PUBLIC_PREFIX_ROUTES = [
   "/api/webhooks",    // Stripe webhooks (verified by signature, not session)
   "/api/metrics",     // Prometheus metrics (verified by METRICS_SECRET)
   "/api/moderation/report",  // Visitor content reports (rate-limited, no auth required)
-  "/museums",       // Museum profile pages (SEO landing pages)
-  "/blog",          // Blog pages (content marketing)
-  "/sitemap.xml",   // Dynamic sitemap
-  "/robots.txt",    // Robots file
+  "/api/scan",        // Label OCR / QR anchor scanning (visitor feature)
+  "/api/after-dark",  // After-dark / special event detection (visitor feature)
+  "/api/fieldtrip",   // Field trip student interactions (visitor feature)
+  "/api/multilingual", // Translation & language detection (visitor feature)
+  "/api/scholarly",   // Scholarly mode tools (visitor feature)
+  "/api/express",     // Express mode session (visitor feature)
+  "/api/audio-description", // Audio descriptions for a11y (visitor feature)
+  "/api/exhibitions", // Exhibition data (visitor feature)
+  "/api/gallery",     // Gallery status / reroute (visitor feature)
+  "/api/group",       // Group tour sync (visitor feature)
+  "/api/ping",        // Health check endpoint
+  "/museums",         // Museum profile pages (SEO landing pages)
+  "/blog",            // Blog pages (content marketing)
+  "/sitemap.xml",     // Dynamic sitemap
+  "/robots.txt",      // Robots file
   "/_next",
   "/manifest.json",
   "/sw.js",

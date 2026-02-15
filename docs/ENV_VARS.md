@@ -38,6 +38,12 @@ Everything else is optional. The app gracefully falls back to in-memory stores, 
 | `AUTH_JWT_MAX_AGE` | No | `3600` | JWT max age in seconds (1 hour default) |
 | `TOTP_ENCRYPTION_KEY` | No | — | AES key for encrypting TOTP secrets at rest. Required if 2FA is enabled in production. Generate: `openssl rand -hex 32` |
 
+### Middleware
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `MIDDLEWARE_MODE` | No | `enforced` | Auth enforcement mode. `enforced` = full route-level RBAC enforcement (production default). `passthrough` = skip all auth checks, allow all requests (for local dev without a database). **Never set to `passthrough` in production.** |
+
 ### Redis
 
 | Variable | Required | Default | Description |
@@ -158,6 +164,7 @@ Everything else is optional. The app gracefully falls back to in-memory stores, 
 DATABASE_URL="postgresql://postgres:postgres@localhost:5432/musestream_dev"
 AUTH_SECRET="dev-secret-not-for-production"
 NEXTAUTH_URL="http://localhost:3000"
+MIDDLEWARE_MODE="passthrough"  # Skip auth checks for local dev without DB
 # Everything else uses defaults / fallbacks
 ```
 
@@ -175,6 +182,7 @@ SENTRY_DSN="https://...@sentry.io/..."
 SENTRY_ENVIRONMENT="staging"
 CRON_SECRET="<generated>"
 METRICS_SECRET="<generated>"
+# MIDDLEWARE_MODE omitted → defaults to "enforced"
 ```
 
 ### Production
