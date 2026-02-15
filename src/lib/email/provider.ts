@@ -33,6 +33,8 @@
  * =============================================================================
  */
 
+import { env } from "@/lib/env";
+
 // =============================================================================
 // TYPES
 // =============================================================================
@@ -153,7 +155,7 @@ function createResendProvider(apiKey: string): EmailProvider {
     name: "resend",
 
     async send(payload: EmailPayload): Promise<{ messageId?: string }> {
-      const fromAddress = process.env.EMAIL_FROM || "MuseStream <noreply@musestream.app>";
+      const fromAddress = env.EMAIL_FROM;
 
       const body: Record<string, unknown> = {
         from: fromAddress,
@@ -163,8 +165,8 @@ function createResendProvider(apiKey: string): EmailProvider {
         text: payload.text,
       };
 
-      if (payload.replyTo || process.env.EMAIL_REPLY_TO) {
-        body.reply_to = payload.replyTo || process.env.EMAIL_REPLY_TO;
+      if (payload.replyTo || env.EMAIL_REPLY_TO) {
+        body.reply_to = payload.replyTo || env.EMAIL_REPLY_TO;
       }
 
       if (payload.headers) {
@@ -219,12 +221,12 @@ function createSmtpProvider(): EmailProvider {
       const nodemailer = await import("nodemailer");
 
       const transport = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
-        port: parseInt(process.env.SMTP_PORT || "587", 10),
-        secure: process.env.SMTP_SECURE === "true",
+        host: env.SMTP_HOST,
+        port: env.SMTP_PORT,
+        secure: env.SMTP_SECURE,
         auth: {
-          user: process.env.SMTP_USER,
-          pass: process.env.SMTP_PASS,
+          user: env.SMTP_USER,
+          pass: env.SMTP_PASS,
         },
         // Connection timeout
         connectionTimeout: 10_000,
@@ -234,12 +236,12 @@ function createSmtpProvider(): EmailProvider {
 
       try {
         const info = await transport.sendMail({
-          from: process.env.EMAIL_FROM || "MuseStream <noreply@musestream.app>",
+          from: env.EMAIL_FROM,
           to: payload.to,
           subject: payload.subject,
           html: payload.html,
           text: payload.text,
-          replyTo: payload.replyTo || process.env.EMAIL_REPLY_TO,
+          replyTo: payload.replyTo || env.EMAIL_REPLY_TO,
           headers: payload.headers,
         });
 
@@ -308,13 +310,13 @@ let _cachedProvider: EmailProvider | null = null;
 export function getEmailProvider(): EmailProvider {
   if (_cachedProvider) return _cachedProvider;
 
-  if (process.env.RESEND_API_KEY) {
-    _cachedProvider = createResendProvider(process.env.RESEND_API_KEY);
+  if (env.RESEND_API_KEY) {
+    _cachedProvider = createResendProvider(env.RESEND_API_KEY);
     console.log("[Email] Using Resend provider");
     return _cachedProvider;
   }
 
-  if (process.env.SMTP_HOST) {
+  if (env.SMTP_HOST) {
     _cachedProvider = createSmtpProvider();
     console.log("[Email] Using SMTP provider");
     return _cachedProvider;

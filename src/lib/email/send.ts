@@ -27,6 +27,7 @@ import { verificationEmail, passwordResetEmail } from "./templates";
 import { sendEmailWithRetry } from "./provider";
 import type { SendResult } from "./provider";
 import { isEmailSuppressed } from "./bounce-handler";
+import { env } from "@/lib/env";
 
 // =============================================================================
 // CONSTANTS
@@ -36,7 +37,7 @@ const EMAIL_VERIFY_HOURS = 24;
 const PASSWORD_RESET_MINUTES = 60;
 
 function getBaseUrl(): string {
-  return process.env.NEXTAUTH_URL || "http://localhost:3000";
+  return env.NEXTAUTH_URL;
 }
 
 // =============================================================================

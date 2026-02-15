@@ -46,8 +46,10 @@ export interface AlertParams {
 // =============================================================================
 
 const PAGERDUTY_EVENTS_URL = "https://events.pagerduty.com/v2/enqueue";
-const ROUTING_KEY = process.env.PAGERDUTY_ROUTING_KEY || "";
-const IS_ENABLED = process.env.PAGERDUTY_ENABLED === "true";
+import { env } from "@/lib/env";
+
+const ROUTING_KEY = env.PAGERDUTY_ROUTING_KEY || "";
+const IS_ENABLED = env.PAGERDUTY_ENABLED;
 
 /**
  * Send a PagerDuty alert (trigger event).
@@ -74,7 +76,7 @@ export async function triggerAlert(params: AlertParams): Promise<{ success: bool
           group: params.source,
           class: params.severity,
           custom_details: {
-            environment: process.env.NODE_ENV || "unknown",
+            environment: env.NODE_ENV,
             ...params.customDetails,
             details: params.details,
           },

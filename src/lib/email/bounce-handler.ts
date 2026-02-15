@@ -21,6 +21,8 @@
  * =============================================================================
  */
 
+import { env } from "@/lib/env";
+
 // =============================================================================
 // TYPES
 // =============================================================================
@@ -81,7 +83,7 @@ function createRedisStore(): SuppressionStore {
   async function getRedis() {
     // Dynamic import to avoid circular dependency
     const { default: Redis } = await import("ioredis");
-    const url = process.env.REDIS_URL || "redis://localhost:6379";
+    const url = env.REDIS_URL || "redis://localhost:6379";
     return new Redis(url, { maxRetriesPerRequest: 2, lazyConnect: true });
   }
 
@@ -209,7 +211,7 @@ let _store: SuppressionStore | null = null;
 function getStore(): SuppressionStore {
   if (_store) return _store;
 
-  if (process.env.REDIS_URL && process.env.NODE_ENV === "production") {
+  if (env.REDIS_URL && process.env.NODE_ENV === "production") {
     _store = createRedisStore();
   } else {
     _store = createMemoryStore();
@@ -309,7 +311,7 @@ export async function verifyResendWebhook(
     "svix-signature"?: string | null;
   },
 ): Promise<boolean> {
-  const secret = process.env.RESEND_WEBHOOK_SECRET;
+  const secret = env.RESEND_WEBHOOK_SECRET;
 
   // No secret configured — accept in development, reject in production
   if (!secret) {

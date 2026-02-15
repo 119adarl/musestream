@@ -87,10 +87,12 @@ export interface RedisCacheStats {
 // CONFIGURATION
 // =============================================================================
 
-const REDIS_URL = process.env.REDIS_URL || "";
-const KEY_PREFIX = process.env.REDIS_TTS_PREFIX || "tts:";
+import { env } from "@/lib/env";
+
+const REDIS_URL = env.REDIS_URL || "";
+const KEY_PREFIX = env.REDIS_TTS_PREFIX;
 const STATS_KEY = `${KEY_PREFIX}stats`;
-const TTL_DAYS = parseInt(process.env.TTS_CACHE_TTL_DAYS || "30", 10);
+const TTL_DAYS = env.TTS_CACHE_TTL_DAYS;
 const TTL_SECONDS = TTL_DAYS * 24 * 60 * 60;
 
 /** Max audio size to store inline in Redis (512KB). Larger files go to CDN. */

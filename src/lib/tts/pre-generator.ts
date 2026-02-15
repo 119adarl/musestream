@@ -111,9 +111,11 @@ export interface PreGenResult {
 // CONFIGURATION
 // =============================================================================
 
-const MAX_BUDGET_USD = parseFloat(process.env.TTS_PREGEN_BUDGET_USD || "50");
-const MAX_TOURS = parseInt(process.env.TTS_PREGEN_MAX_TOURS || "100", 10);
-const CONCURRENCY = parseInt(process.env.TTS_PREGEN_CONCURRENCY || "3", 10);
+import { env } from "@/lib/env";
+
+const MAX_BUDGET_USD = env.TTS_PREGEN_BUDGET_USD;
+const MAX_TOURS = env.TTS_PREGEN_MAX_TOURS;
+const CONCURRENCY = env.TTS_PREGEN_CONCURRENCY;
 
 /** ElevenLabs cost per character */
 const COST_PER_CHAR = 0.00030;

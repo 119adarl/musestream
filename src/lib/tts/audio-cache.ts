@@ -69,7 +69,9 @@ const MAX_MEMORY_CACHE_SIZE = 100;
 const MAX_FILE_CACHE_SIZE_BYTES = 500 * 1024 * 1024;
 
 /** Cache directory (relative to project root) */
-const CACHE_DIR = process.env.TTS_CACHE_DIR || ".cache/tts";
+import { env } from "@/lib/env";
+
+const CACHE_DIR = env.TTS_CACHE_DIR;
 
 // =============================================================================
 // CACHE KEY GENERATION

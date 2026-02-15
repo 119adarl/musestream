@@ -248,7 +248,8 @@ function checkVoiceUniqueness(): QualityCheck {
  * Check 4: ElevenLabs API key must be configured for production
  */
 function checkProviderConfigured(): QualityCheck {
-  const elevenlabsKey = process.env.ELEVENLABS_API_KEY;
+  const { env } = await import("@/lib/env");
+  const elevenlabsKey = env.ELEVENLABS_API_KEY;
   const isProduction = process.env.NODE_ENV === "production";
   
   if (isProduction && !elevenlabsKey) {
@@ -488,7 +489,8 @@ export function runTTSQualityGate(options: {
     throwOnFailure = false,
   } = options;
   
-  const environment = (process.env.NODE_ENV || "development") as QualityGateResult["environment"];
+  const envMod = await import("@/lib/env");
+  const environment = envMod.env.NODE_ENV as QualityGateResult["environment"];
   const checks: QualityCheck[] = [];
   
   // Run all checks

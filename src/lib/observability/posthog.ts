@@ -38,8 +38,10 @@ interface PostHogEvent {
   timestamp?: string;
 }
 
-const POSTHOG_API_KEY = process.env.POSTHOG_API_KEY || "";
-const POSTHOG_HOST = process.env.POSTHOG_HOST || "https://us.i.posthog.com";
+import { env } from "@/lib/env";
+
+const POSTHOG_API_KEY = env.POSTHOG_API_KEY || "";
+const POSTHOG_HOST = env.POSTHOG_HOST;
 
 /**
  * Capture a product analytics event server-side.
