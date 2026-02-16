@@ -330,13 +330,40 @@ See `prisma/schema.prisma` for the full schema with indexes and relations.
 
 ## Documentation
 
+### Architecture Decisions (ADRs)
+
+Key design decisions are documented as [Architecture Decision Records](docs/adr/README.md):
+
+| ADR | Decision |
+|-----|----------|
+| [001](docs/adr/001-no-llm-at-runtime.md) | No LLM API calls at runtime — deterministic templates only |
+| [002](docs/adr/002-neural-tts-only.md) | Neural TTS only — browser/OS voices forbidden |
+| [003](docs/adr/003-tiered-data-provenance.md) | 5-tier data provenance with strict refusal gates |
+| [004](docs/adr/004-refusal-first-philosophy.md) | Refusal-first design — "I don't know" over fabrication |
+| [005](docs/adr/005-closed-data-model.md) | Closed data model — no general web retrieval |
+| [006](docs/adr/006-ocr-only-scanning.md) | OCR-only scanning — no computer vision |
+| [007](docs/adr/007-narrative-arc-tour-structure.md) | Narrative arc tour structure |
+| [008](docs/adr/008-cultural-sensitivity-framework.md) | Cultural sensitivity framework |
+| [009](docs/adr/009-invariant-enforced-build-gates.md) | Invariant-enforced build gates |
+| [010](docs/adr/010-audio-first-narration-design.md) | Audio-first narration design |
+| [011](docs/adr/011-content-review-portal.md) | Museum staff content review portal |
+| [012](docs/adr/012-sqlite-to-postgresql.md) | SQLite to PostgreSQL migration |
+| [013](docs/adr/013-localization-strategy.md) | Localization strategy — phrase layers vs. content |
+| [014](docs/adr/014-cold-start-pipeline.md) | 7-stage cold-start pipeline |
+
+### Guides
+
 - [Architecture](docs/ARCHITECTURE.md) — System design, module map, data flows
 - [Environment Variables](docs/ENV_VARS.md) — Complete env var matrix with defaults
 - [Production Runbook](docs/PRODUCTION_RUNBOOK.md) — Deploy, monitor, troubleshoot
-- [PostgreSQL Migration](docs/MIGRATION_POSTGRESQL.md) — SQLite to PostgreSQL migration
+- [PostgreSQL Setup](docs/MIGRATION_POSTGRESQL.md) — Database setup, seeding, health checks
 - [Group Tours PRD](docs/02-group-tours-prd.md) — Product requirements
 - [Offline Strategy](docs/03-offline-first-strategy.md) — Service worker architecture
 - [Scan Experience](docs/04-scan-experience-design.md) — OCR scanning UX design
+
+### Historical Reports
+
+Analysis reports from the development process are archived in [docs/archive/reports/](docs/archive/reports/). These are planning artifacts, not living documentation — see the ADRs above for the decisions that emerged from them.
 
 ## Non-Negotiables
 
