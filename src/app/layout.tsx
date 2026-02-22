@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, DM_Serif_Display } from "next/font/google";
 import "./globals.css";
+import { env } from "@/lib/env";
 import { I18nProvider } from "@/lib/i18n/context";
 import { MobileProvider } from "@/components/mobile-provider";
 import { ErrorBoundary } from "@/components/error-boundary";
@@ -72,15 +73,15 @@ export const metadata: Metadata = {
     "max-video-preview": -1,
   },
   verification: {
-    google: process.env.GOOGLE_SITE_VERIFICATION || undefined,
+    google: env.GOOGLE_SITE_VERIFICATION || undefined,
   },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
+  maximumScale: 5,
+  userScalable: true,
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f7f5f2" },
     { media: "(prefers-color-scheme: dark)", color: "#2d2a27" },
