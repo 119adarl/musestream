@@ -7,64 +7,110 @@
  * Allows submitting a new museum for ingestion and tracking its progress.
  *
  * POST /api/museum/onboard   — Submit a new museum for onboarding
- * GET  /api/museum/onboard   — Check onboarding status by ID or list recent
+ * GET  /api/museum/onboard   — List recent onboarding requests
  *
  * Flow:
  * 1. User submits museum info (name, website, data source hints)
  * 2. System creates OnboardingRequest in "pending" state
  * 3. System auto-detects data sources (API, IIIF, scraper)
- * 4. Kicks off an IngestionJob if a source is found
- * 5. Quality scoring determines if admin review is needed
- * 6. Admin approves or requests changes
- * 7. Published to production
+ * 4. Kicks off a lightweight probe job
+ * 5. Admin approves → full ingestion orchestrator runs
+ * 6. Published to production
+ *
+ * Validation: Zod schema (AGENTS.md cybersecurity requirement)
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { handleDbError } from "@/lib/db-errors";
 import { scoreContentQuality, type QualityReport } from "@/lib/content-ingestion/quality-scoring";
 import { deduplicateObjects } from "@/lib/content-ingestion/deduplication";
 import { parseIIIFCollection } from "@/lib/content-ingestion/providers/iiif-parser";
-import type { ObjectIngestionData, GalleryIngestionData, IngestionResult } from "@/lib/content-ingestion/types";
+import type { ObjectIngestionData, GalleryIngestionData } from "@/lib/content-ingestion/types";
+
+// =============================================================================
+// ZOD SCHEMA — input validation (OWASP: input validation everywhere)
+// =============================================================================
+
+const OnboardRequestSchema = z.object({
+  museumName: z
+    .string()
+    .min(2, "Museum name must be at least 2 characters")
+    .max(200, "Museum name must be at most 200 characters")
+    .trim(),
+  city: z
+    .string()
+    .min(1, "City is required")
+    .max(100, "City must be at most 100 characters")
+    .trim(),
+  country: z
+    .string()
+    .max(100, "Country must be at most 100 characters")
+    .trim()
+    .optional(),
+  officialWebsite: z
+    .string()
+    .url("officialWebsite must be a valid URL")
+    .max(500, "URL too long")
+    .refine(
+      (url) => {
+        try {
+          const u = new URL(url);
+          return u.protocol === "https:" || u.protocol === "http:";
+        } catch {
+          return false;
+        }
+      },
+      { message: "officialWebsite must use http or https protocol" },
+    ),
+  apiEndpoint: z
+    .string()
+    .url("apiEndpoint must be a valid URL")
+    .max(500)
+    .optional(),
+  iiifManifest: z
+    .string()
+    .url("iiifManifest must be a valid URL")
+    .max(500)
+    .optional(),
+  submittedBy: z
+    .string()
+    .email("submittedBy must be a valid email")
+    .max(200)
+    .optional(),
+  notes: z
+    .string()
+    .max(2000, "Notes must be at most 2000 characters")
+    .optional(),
+});
+
+export type OnboardRequest = z.infer<typeof OnboardRequestSchema>;
 
 // =============================================================================
 // POST — Submit a new museum for onboarding
 // =============================================================================
 
-interface OnboardRequest {
-  museumName: string;
-  city: string;
-  country?: string;
-  officialWebsite: string;
-  apiEndpoint?: string;
-  iiifManifest?: string;
-  submittedBy?: string;
-  notes?: string;
-}
-
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    const body: OnboardRequest = await request.json();
+    const rawBody = await request.json();
 
-    // Validate required fields
-    if (!body.museumName || !body.city || !body.officialWebsite) {
+    // ── Validate with Zod ──
+    const parseResult = OnboardRequestSchema.safeParse(rawBody);
+    if (!parseResult.success) {
+      const errors = parseResult.error.issues.map((issue) => ({
+        field: issue.path.join("."),
+        message: issue.message,
+      }));
       return NextResponse.json(
-        { success: false, error: "museumName, city, and officialWebsite are required" },
-        { status: 400 }
+        { success: false, error: "Validation failed", details: errors },
+        { status: 400 },
       );
     }
 
-    // Validate URL format
-    try {
-      new URL(body.officialWebsite);
-    } catch {
-      return NextResponse.json(
-        { success: false, error: "officialWebsite must be a valid URL" },
-        { status: 400 }
-      );
-    }
+    const body = parseResult.data;
 
-    // Check for duplicate submissions
+    // ── Check for duplicate submissions ──
     const existing = await prisma.onboardingRequest.findFirst({
       where: {
         officialWebsite: body.officialWebsite,
@@ -82,7 +128,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       });
     }
 
-    // Create onboarding request
+    // ── Create onboarding request ──
     const onboardingRequest = await prisma.onboardingRequest.create({
       data: {
         museumName: body.museumName,
@@ -98,7 +144,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       },
     });
 
-    // Auto-detect data sources and kick off probe job
+    // ── Auto-detect data sources and kick off probe job ──
     const probeResult = await probeDataSources(onboardingRequest.id, body);
 
     return NextResponse.json({
@@ -115,38 +161,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 }
 
 // =============================================================================
-// GET — Check onboarding status
+// GET — List recent onboarding requests
 // =============================================================================
 
-export async function GET(request: NextRequest): Promise<NextResponse> {
+export async function GET(): Promise<NextResponse> {
   try {
-    const { searchParams } = new URL(request.url);
-    const requestId = searchParams.get("requestId");
-
-    if (requestId) {
-      const onboardingRequest = await prisma.onboardingRequest.findUnique({
-        where: { id: requestId },
-        include: {
-          ingestionJobs: {
-            orderBy: { createdAt: "desc" },
-          },
-        },
-      });
-
-      if (!onboardingRequest) {
-        return NextResponse.json(
-          { success: false, error: "Onboarding request not found" },
-          { status: 404 }
-        );
-      }
-
-      return NextResponse.json({
-        success: true,
-        request: onboardingRequest,
-      });
-    }
-
-    // List recent requests
     const recentRequests = await prisma.onboardingRequest.findMany({
       orderBy: { createdAt: "desc" },
       take: 20,
@@ -167,12 +186,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     });
   } catch (error) {
     console.error("[Onboard] GET error:", error);
-    return handleDbError(error, "check onboarding status");
+    return handleDbError(error, "list onboarding requests");
   }
 }
 
 // =============================================================================
-// DATA SOURCE PROBING
+// DATA SOURCE PROBING (lightweight — runs on initial submission)
 // =============================================================================
 
 interface ProbeResult {
@@ -186,11 +205,11 @@ interface ProbeResult {
 
 /**
  * Probe available data sources for a museum submission.
- * Creates an IngestionJob and attempts a lightweight ingestion.
+ * Creates an IngestionJob (source="probe") for tracking.
  */
 async function probeDataSources(
   requestId: string,
-  body: OnboardRequest
+  body: OnboardRequest,
 ): Promise<ProbeResult> {
   const sourcesDetected: string[] = [];
   let iiifAvailable = false;
@@ -210,7 +229,7 @@ async function probeDataSources(
 
   try {
     let objects: ObjectIngestionData[] = [];
-    let galleries: GalleryIngestionData[] = [];
+    const galleries: GalleryIngestionData[] = [];
 
     // Probe 1: Check IIIF manifest
     if (body.iiifManifest) {
@@ -227,7 +246,10 @@ async function probeDataSources(
           galleries.push(...iiifResult.galleries);
         }
       } catch (err) {
-        console.warn(`[Probe] IIIF probe failed:`, err instanceof Error ? err.message : String(err));
+        console.warn(
+          `[Probe] IIIF probe failed:`,
+          err instanceof Error ? err.message : String(err),
+        );
       }
     }
 
@@ -267,7 +289,10 @@ async function probeDataSources(
 
           if (res.ok) {
             const data = await res.json();
-            if (data.type === "Collection" || data["@type"] === "sc:Collection") {
+            if (
+              data.type === "Collection" ||
+              data["@type"] === "sc:Collection"
+            ) {
               iiifAvailable = true;
               sourcesDetected.push("iiif-discovered");
 
@@ -275,6 +300,46 @@ async function probeDataSources(
               await prisma.onboardingRequest.update({
                 where: { id: requestId },
                 data: { iiifManifest: iiifUrl },
+              });
+              break;
+            }
+          }
+        } catch {
+          // Path doesn't exist, try next
+        }
+      }
+    }
+
+    // Probe 4: Check for common REST API patterns
+    if (!apiAvailable && body.officialWebsite) {
+      const commonAPIPaths = [
+        "/api/v1/artworks",
+        "/api/v1/objects",
+        "/api/collection/v1",
+        "/api/objects",
+        "/api/v2/objects",
+      ];
+
+      for (const path of commonAPIPaths) {
+        try {
+          const apiUrl = new URL(path, body.officialWebsite).toString();
+          const res = await fetch(apiUrl, {
+            headers: {
+              Accept: "application/json",
+              "User-Agent": "MuseStream/1.0 (Probe)",
+            },
+            signal: AbortSignal.timeout(3000),
+          });
+
+          if (res.ok) {
+            const data = await res.json();
+            if (data && typeof data === "object") {
+              apiAvailable = true;
+              sourcesDetected.push("api-discovered");
+
+              await prisma.onboardingRequest.update({
+                where: { id: requestId },
+                data: { apiEndpoint: apiUrl, hasPublicApi: true },
               });
               break;
             }
@@ -312,7 +377,12 @@ async function probeDataSources(
         galleriesFound: galleries.length,
         qualityScore: qualityReport?.overallScore,
         qualityBreakdown: qualityReport?.dimensions
-          ? Object.fromEntries(qualityReport.dimensions.map((d) => [d.name.toLowerCase(), d.score]))
+          ? Object.fromEntries(
+              qualityReport.dimensions.map((d) => [
+                d.name.toLowerCase(),
+                d.score,
+              ]),
+            )
           : undefined,
         progressMessage: `Probe complete: ${sourcesDetected.join(", ")}`,
         durationMs: Date.now() - (job.startedAt?.getTime() || Date.now()),

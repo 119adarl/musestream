@@ -79,7 +79,7 @@ export async function POST(req: NextRequest) {
     
     // ── Museum coverage check (BEFORE any data fetching) ──
     const { assessMuseumCoverage } = await import("@/lib/live-museum-data");
-    const coverage = assessMuseumCoverage(tourRequest.museumId);
+    const coverage = await assessMuseumCoverage(tourRequest.museumId);
     if (!coverage.canGenerateTour) {
       return NextResponse.json({
         success: false,

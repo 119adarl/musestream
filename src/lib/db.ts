@@ -17,14 +17,15 @@
  */
 
 import { PrismaClient, Prisma } from "@prisma/client";
+import { env } from "@/lib/env";
 
 // =============================================================================
 // CONFIGURATION
 // =============================================================================
 
-const POOL_SIZE = parseInt(process.env.DATABASE_POOL_SIZE || "10", 10);
-const CONNECT_TIMEOUT_MS = parseInt(process.env.DATABASE_TIMEOUT_MS || "5000", 10);
-const QUERY_TIMEOUT_MS = parseInt(process.env.DATABASE_QUERY_TIMEOUT_MS || "10000", 10);
+const POOL_SIZE = env.DATABASE_POOL_SIZE;
+const CONNECT_TIMEOUT_MS = env.DATABASE_TIMEOUT_MS;
+const QUERY_TIMEOUT_MS = env.DATABASE_QUERY_TIMEOUT_MS;
 
 /** Log levels by environment */
 const LOG_LEVELS: Prisma.LogLevel[] =
@@ -39,7 +40,7 @@ const LOG_LEVELS: Prisma.LogLevel[] =
 function createPrismaClient(): PrismaClient {
   return new PrismaClient({
     log: LOG_LEVELS,
-    datasourceUrl: process.env.DATABASE_URL,
+    datasourceUrl: env.DATABASE_URL,
   });
 }
 
@@ -61,7 +62,7 @@ if (process.env.NODE_ENV !== "production") {
 // =============================================================================
 
 function createReadReplicaClient(): PrismaClient {
-  const readUrl = process.env.READ_DATABASE_URL;
+  const readUrl = env.READ_DATABASE_URL;
   if (!readUrl) {
     // Fall back to primary if no read replica configured
     return prisma;

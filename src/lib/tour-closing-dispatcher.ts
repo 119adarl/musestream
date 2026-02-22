@@ -101,6 +101,8 @@ export interface ClosingContext {
   climaxStopTitle: string;
   /** Title of the last stop */
   lastStopTitle: string;
+  /** All stop titles in tour order (for the closing reflection to reference ≥2) */
+  allStopTitles: string[];
   /** Total stops in the tour */
   totalStops: number;
   /** Museum name */
@@ -119,6 +121,38 @@ export interface ClosingContext {
   };
   /** Runtime personalization signals */
   personalization?: ClosingPersonalization;
+}
+
+/**
+ * AGENTS.md Rule #9 — TOUR CLOSING POLICY: Three required sections.
+ *
+ * Every tour MUST end with these in order:
+ *   1. REFLECTION: "What we've really seen today..." (look back, connect threads)
+ *   2. PRESENT-DAY CONNECTION: "This matters today because..." (relevance to visitor's life)
+ *   3. HUMAN THANK-YOU: "Thank you for walking with me..." (genuine appreciation)
+ *
+ * FORBIDDEN endings:
+ *   - Abrupt: "That's all the stops on the tour."
+ *   - Logistical: "The exit is to your left." / "Gift shop is..."
+ *   - Factual: "This museum was founded in..."
+ *   - Generic: "Thank you for visiting."
+ */
+export interface StructuredClosing {
+  /**
+   * REFLECTION — "What we've really seen today..."
+   * Must reference at least 2 specific stop titles from the tour.
+   */
+  reflection: string;
+  /**
+   * PRESENT-DAY CONNECTION — "This matters today because..."
+   * Must tie the tour theme to a contemporary issue or visitor's personal life.
+   */
+  presentDayConnection: string;
+  /**
+   * HUMAN THANK-YOU — "Thank you for walking with me..."
+   * Must use first-person guide voice with genuine appreciation.
+   */
+  thankYou: string;
 }
 
 /** The unified closing output */
@@ -141,6 +175,12 @@ export interface UnifiedClosing {
   plainText: string;
   /** Individual segments (for UI rendering) */
   segments: string[];
+
+  /**
+   * AGENTS.md required structured closing (the three mandatory sections).
+   * Always present and validated.
+   */
+  structuredClosing: StructuredClosing;
 }
 
 // =============================================================================
@@ -149,50 +189,50 @@ export interface UnifiedClosing {
 
 const LINGERED_PHRASES: Record<Language, string[]> = {
   en: [
-    "I noticed you paused at {stop}. That moment of stillness? That's what museums are for.",
-    "Something about {stop} held you. Trust that instinct — it's telling you something.",
+    "You spent extra time at {stop}. That moment of stillness? That's what museums are for.",
+    "You spent more time at {stop} than at most stops. Whatever caught your attention there — that's worth remembering.",
     "You gave {stop} real time today. That piece earned it.",
   ],
   es: [
     "Noté que te detuviste en {stop}. Ese momento de quietud es lo que hacen los museos.",
-    "Algo de {stop} te retuvo. Confía en ese instinto.",
+    "Pasaste más tiempo en {stop} que en la mayoría. Lo que te haya llamado la atención ahí — vale la pena recordarlo.",
     "Le diste tiempo real a {stop} hoy. Esa pieza se lo ganó.",
   ],
   he: [
     "שמתי לב שעצרת ב{stop}. הרגע הזה של שקט? לזה מיועדים מוזיאונים.",
-    "משהו ב{stop} החזיק אותך. סמוך על האינסטינקט הזה.",
+    "בילית יותר זמן ב{stop} מאשר ברוב התחנות. מה שתפס אותך שם — שווה לזכור.",
     "נתת ל{stop} זמן אמיתי היום. היצירה הזו הרוויחה את זה.",
   ],
 };
 
 const LOVED_PHRASES: Record<Language, string[]> = {
   en: [
-    "You loved {stop}. I could tell. Good taste.",
-    "{stop} clearly resonated with you. That connection isn't accidental.",
-    "The way you responded to {stop} — that's the kind of moment that stays with you.",
+    "You rated {stop} highly. That's a piece worth spending time with.",
+    "{stop} stood out for you. There's a reason it lands the way it does.",
+    "Your feedback on {stop} was strong — that one tends to reward the attention people give it.",
   ],
   es: [
-    "Te encantó {stop}. Lo noté. Buen gusto.",
-    "{stop} claramente resonó contigo. Esa conexión no es accidental.",
-    "La forma en que respondiste a {stop} — ese es el tipo de momento que se queda contigo.",
+    "Calificaste {stop} muy alto. Es una pieza que recompensa la atención.",
+    "{stop} te llamó la atención. Hay una razón por la que esa pieza conecta así.",
+    "Tu reacción a {stop} fue fuerte — esa pieza tiende a recompensar la atención que se le da.",
   ],
   he: [
-    "אהבת את {stop}. ראיתי. טעם טוב.",
-    "{stop} בבירור הדהד אצלך. החיבור הזה הוא לא מקרי.",
-    "האופן שבו הגבת ל{stop} — זה סוג הרגע שנשאר איתך.",
+    "דירגת את {stop} גבוה. זו יצירה ששווה לתת לה זמן.",
+    "{stop} בלט אצלך. יש סיבה שהיצירה הזו מחברת ככה.",
+    "המשוב שלך על {stop} היה חזק — היצירה הזו נוטה לגמול את תשומת הלב שנותנים לה.",
   ],
 };
 
 const CURIOUS_PHRASES: Record<Language, string[]> = {
   en: [
-    "You asked great questions today. That curiosity — don't lose it. It's what makes art come alive.",
-    "I loved your questions. A real guide lives for visitors like you — the ones who want to know more.",
-    "Your curiosity today turned this from a tour into a conversation. That's rare, and I appreciate it.",
+    "You asked great questions today. That curiosity is what makes a museum visit meaningful.",
+    "Your questions today added real depth to this tour. That kind of engagement makes a difference.",
+    "Your curiosity today turned this from a tour into a conversation. That's worth noting.",
   ],
   es: [
-    "Hiciste grandes preguntas hoy. Esa curiosidad — no la pierdas. Es lo que hace que el arte cobre vida.",
-    "Me encantaron tus preguntas. Un guía de verdad vive para visitantes como tú.",
-    "Tu curiosidad hoy convirtió esto de un recorrido en una conversación. Eso es raro, y lo aprecio.",
+    "Hiciste grandes preguntas hoy. Esa curiosidad es lo que hace que una visita al museo sea significativa.",
+    "Tus preguntas hoy le dieron verdadera profundidad a este recorrido. Ese tipo de participación marca la diferencia.",
+    "Tu curiosidad hoy convirtió esto de un recorrido en una conversación. Eso vale la pena señalar.",
   ],
   he: [
     "שאלת שאלות מעולות היום. הסקרנות הזו — אל תאבד אותה. היא מה שמחיה את האמנות.",
@@ -204,7 +244,7 @@ const CURIOUS_PHRASES: Record<Language, string[]> = {
 const CONTEMPLATIVE_PHRASES: Record<Language, string[]> = {
   en: [
     "You took your time today. In a world that rushes through everything, you actually stopped and looked. That matters.",
-    "I noticed you weren't in a hurry. Good. The best way to see art is slowly — and you did exactly that.",
+    "You weren't in a hurry today. Good. The best way to see art is slowly — and that's exactly what happened.",
   ],
   es: [
     "Te tomaste tu tiempo hoy. En un mundo que corre por todo, realmente te detuviste y miraste. Eso importa.",
@@ -294,6 +334,115 @@ const FAREWELL: Record<Language, string[]> = {
 };
 
 // =============================================================================
+// STRUCTURED CLOSING — REFLECTION TEMPLATES (AGENTS.md §9.1)
+// =============================================================================
+// Must reference at least 2 stop titles. Uses {stop1}, {stop2}, {theme}, {museum}.
+
+const REFLECTION_TEMPLATES: Record<Language, string[]> = {
+  en: [
+    "What we've really seen today is a single thread running through all of it. It started at {stop1}, where something small caught your eye. By the time we reached {stop2}, that thread became a rope — pulling you toward a bigger question. This wasn't just a tour through {museum}. It was a conversation with {totalStops} different minds across centuries.",
+    "Let me pull this together. We started with {stop1} — remember that moment? Then {stop2} shifted the direction. Between those two, the questions changed. That's the real tour — not the route on the map, but the questions that kept getting harder.",
+    "Here's what we covered. At {stop1}, a question emerged. At {stop2}, it got harder to answer. Every stop in between was another angle on {theme} — a subject these artists kept returning to, and that hasn't gone away.",
+    "If I had to sum up what we just experienced: it started quietly, at {stop1}. It deepened at {stop2}. And the through-line — the thing that connects all {totalStops} stops — is that these works are still asking the same questions we ask ourselves every day.",
+  ],
+  es: [
+    "Lo que realmente vimos hoy es un hilo que recorre todo. Empezó en {stop1}, donde algo pequeño te llamó la atención. Para cuando llegamos a {stop2}, ese hilo se convirtió en una cuerda. Esto no fue solo un recorrido por {museum}. Fue una conversación con {totalStops} mentes diferentes a través de los siglos.",
+    "Déjame unir las piezas. Empezamos con {stop1} — ¿recuerdas ese momento? Luego {stop2} cambió todo. Entre esos dos, algo le pasó a tu forma de ver.",
+    "Esto es lo que realmente vimos hoy. En {stop1}, abrimos una puerta. En {stop2}, la cruzamos. Y cada parada entre medio fue parte de la misma historia sobre {theme}.",
+  ],
+  he: [
+    "מה שבאמת ראינו היום הוא חוט אחד שעובר דרך הכל. זה התחיל ב{stop1}, שם משהו קטן תפס את העין שלך. עד שהגענו ל{stop2}, החוט הזה הפך לחבל. זה לא היה רק סיור ב{museum}. זו הייתה שיחה עם {totalStops} מוחות שונים לאורך מאות שנים.",
+    "תן לי לחבר את הכל. התחלנו עם {stop1} — זוכר את הרגע? ואז {stop2} שינה הכל. בין השניים, משהו קרה לדרך שבה אתה רואה.",
+    "הנה מה שבאמת ראינו היום. ב{stop1}, פתחנו דלת. ב{stop2}, עברנו דרכה. וכל תחנה ביניהם הייתה חלק מאותו סיפור על {theme}.",
+  ],
+};
+
+// =============================================================================
+// STRUCTURED CLOSING — PRESENT-DAY CONNECTION TEMPLATES (AGENTS.md §9.2)
+// =============================================================================
+// Must tie to contemporary life. Uses {theme}, {museum}.
+
+const PRESENT_DAY_TEMPLATES: Record<Language, string[]> = {
+  en: [
+    "These artists wrestled with questions that are still open — who am I, where do I belong, what do I owe to others. The medium changes. The questions don't seem to.",
+    "This matters today because the attention required to make these works — years of looking, failing, starting over — is exactly the kind of attention our world is designed to prevent. These objects are evidence that slow, sustained focus produces things that last.",
+    "This matters today because the tension between tradition and rebellion, between power and resistance — that's not something that ended when these works were finished. It's still playing out in your city, your institutions, your own decisions.",
+    "This matters today because the conflicts we saw — who owns culture, who gets to tell the story, what counts as truth — those are the arguments shaping policy, education, and public life right now. These aren't historical questions. They're live ones.",
+  ],
+  es: [
+    "Esto importa hoy porque las preguntas con las que estos artistas lucharon — identidad, significado, pertenencia — son exactamente las que aparecen en tu feed esta noche. El lienzo cambió. La lucha no.",
+    "Esto importa hoy porque vivimos en un mundo que se mueve tan rápido que raramente nos detenemos a preguntar por qué. Estos artistas se detuvieron. Miraron. Hicieron algo que perdura.",
+    "Esto importa hoy porque la tensión entre tradición e innovación, entre poder y resistencia — no es historia. Son las noticias de la mañana.",
+  ],
+  he: [
+    "זה חשוב היום כי השאלות שהאמנים האלה נאבקו איתן — זהות, משמעות, שייכות — הן בדיוק השאלות שגוללות בפיד שלך הלילה. הבד השתנה. המאבק לא.",
+    "זה חשוב היום כי אנחנו חיים בעולם שנע כל כך מהר, שלעתים נדירות אנחנו עוצרים לשאול למה. האמנים האלה עצרו. הם הסתכלו. הם יצרו משהו שנשאר.",
+    "זה חשוב היום כי המתח בין מסורת לחדשנות, בין כוח להתנגדות — זה לא היסטוריה. אלה החדשות של הבוקר.",
+  ],
+};
+
+// =============================================================================
+// STRUCTURED CLOSING — HUMAN THANK-YOU TEMPLATES (AGENTS.md §9.3)
+// =============================================================================
+// Must use first-person guide voice. Uses {museum}.
+
+const THANK_YOU_TEMPLATES: Record<Language, string[]> = {
+  en: [
+    "Thank you for walking with me through these halls today. I hope I added something to what you would have found on your own — a detail, a question, a connection you might not have made. That's all a guide can really do.",
+    "Thank you for walking with me today. Some stops probably connected more than others — that's how it works. The ones that stuck are the ones that matter.",
+    "Thank you for walking with me through {museum} today. There's always more here than one tour can cover, and what we saw was one story out of hundreds these walls could tell. I hope it was a good one.",
+    "Thank you for walking with me. If even one piece we saw today changes how you look at something tomorrow — a building, a face, a color — then this was worth both our time.",
+  ],
+  es: [
+    "Gracias por caminar conmigo por estos pasillos hoy. Lo digo en serio. Diste tu tiempo y atención a algo que la mayoría pasa corriendo, y eso importa. Fue un verdadero honor compartir esto contigo.",
+    "Gracias por caminar conmigo hoy. No solo por tu tiempo — por tu curiosidad. Por detenerte cuando algo te conmovió. Para eso es guiar.",
+    "Gracias por caminar conmigo por {museum} hoy. Podrías haber recorrido solo, leído las etiquetas, seguido adelante. En cambio, elegiste realmente ver.",
+  ],
+  he: [
+    "תודה שהלכת איתי דרך האולמות האלה היום. אני מתכוון לזה. נתת את הזמן ותשומת הלב שלך למשהו שרוב האנשים עוברים לידו במהירות, וזה חשוב. היה לי כבוד אמיתי לחלוק את זה איתך.",
+    "תודה שהלכת איתי היום. לא רק על הזמן שלך — על הסקרנות שלך. על שעצרת כשמשהו ריגש אותך. בשביל זה שווה להדריך.",
+    "תודה שהלכת איתי דרך {museum} היום. יכולת לשוטט לבד, לקרוא את השלטים, להמשיך הלאה. במקום זאת, בחרת באמת לראות.",
+  ],
+};
+
+// =============================================================================
+// FORBIDDEN CLOSING PATTERNS (AGENTS.md §9 — rejection triggers)
+// =============================================================================
+
+export const FORBIDDEN_CLOSING_PATTERNS: RegExp[] = [
+  // Abrupt
+  /that['']?s all the stops/i,
+  /that concludes (?:our|the) tour/i,
+  /this is the end of (?:our|the|your) tour/i,
+  /the tour is (?:now )?(?:over|complete|finished|done)/i,
+  // Logistical
+  /the exit is/i,
+  /gift shop/i,
+  /restrooms? (?:are|is)/i,
+  /coat check/i,
+  /please leave through/i,
+  /the museum closes at/i,
+  // Factual about museum itself
+  /this museum was founded/i,
+  /the museum was (?:established|built|opened)/i,
+  // Generic
+  /^thank you for visiting\.?$/im,
+  /thank you for (?:coming|visiting) (?:to |today|our museum)/i,
+  /we hope you enjoyed/i,
+  /hope to see you again/i,
+  /please rate (?:our|this|the|your)/i,
+  /don['']?t forget to/i,
+  // Presentism — anachronistic projection of modern concepts onto historical works.
+  // The present-day connection should find genuine resonance, not force-fit modern buzzwords.
+  /\bjust like (?:us|we do) today\b/i,
+  /\bahead of (?:his|her|their) time\b/i,  // every era is its own time
+  /\bif (?:he|she|they) were alive today\b/i,
+  /\bwould have loved (?:social media|the internet|instagram|tiktok)\b/i,
+  /\bthe original influencer\b/i,
+  /\ban? early (?:feminist|activist|environmentalist)\b/i,  // requires careful contextual evidence
+];
+
+// =============================================================================
 // FINAL Q&A INVITATION
 // =============================================================================
 
@@ -361,6 +510,156 @@ function generatePersonalizedMoment(
 }
 
 // =============================================================================
+// STRUCTURED CLOSING BUILDER (AGENTS.md §9 — all three sections)
+// =============================================================================
+
+/**
+ * Pick unique stop titles for the reflection.
+ * Tries to select the most "interesting" stops — first, climax, and one more.
+ * Guarantees at least 2 distinct titles.
+ */
+function pickReflectionStops(ctx: ClosingContext): [string, string] {
+  const unique = [...new Set(
+    [ctx.firstStopTitle, ctx.climaxStopTitle, ctx.lastStopTitle, ...ctx.allStopTitles]
+      .filter(Boolean),
+  )];
+  if (unique.length >= 2) return [unique[0], unique[1]];
+  if (unique.length === 1) return [unique[0], unique[0]]; // degenerate case
+  return ["the opening piece", "the centerpiece"];
+}
+
+/**
+ * Build the three AGENTS.md-required closing sections.
+ * This is called internally by generateUnifiedClosing() and is also
+ * exported for direct testing and quality-gate validation.
+ */
+export function buildStructuredClosing(ctx: ClosingContext): StructuredClosing {
+  const lang = ctx.language;
+  const [stop1, stop2] = pickReflectionStops(ctx);
+
+  // ── 1. REFLECTION ──
+  const reflectionTemplates = REFLECTION_TEMPLATES[lang] ?? REFLECTION_TEMPLATES.en;
+  let reflection = pickRandom(reflectionTemplates)
+    .replace(/\{stop1\}/g, stop1)
+    .replace(/\{stop2\}/g, stop2)
+    .replace(/\{theme\}/g, ctx.themeName || "what it means to be human")
+    .replace(/\{museum\}/g, ctx.museumName)
+    .replace(/\{totalStops\}/g, String(ctx.totalStops));
+
+  // Guarantee ≥2 stop references: if template only used one, append a mention
+  const stop1In = reflection.includes(stop1);
+  const stop2In = reflection.includes(stop2);
+  if (!stop1In && !stop2In) {
+    // Template substitution failed — hard inject
+    reflection += ` From ${stop1} to ${stop2}, every piece was part of that thread.`;
+  } else if (stop1In && !stop2In) {
+    reflection += ` And then ${stop2} made it all click.`;
+  } else if (!stop1In && stop2In) {
+    reflection = `Starting with ${stop1}, ` + reflection.charAt(0).toLowerCase() + reflection.slice(1);
+  }
+
+  // ── 2. PRESENT-DAY CONNECTION ──
+  const pdTemplates = PRESENT_DAY_TEMPLATES[lang] ?? PRESENT_DAY_TEMPLATES.en;
+  const presentDayConnection = pickRandom(pdTemplates)
+    .replace(/\{theme\}/g, ctx.themeName || "what it means to be human")
+    .replace(/\{museum\}/g, ctx.museumName);
+
+  // ── 3. HUMAN THANK-YOU (first-person guide voice) ──
+  const tyTemplates = THANK_YOU_TEMPLATES[lang] ?? THANK_YOU_TEMPLATES.en;
+  const thankYou = pickRandom(tyTemplates)
+    .replace(/\{museum\}/g, ctx.museumName);
+
+  return { reflection, presentDayConnection, thankYou };
+}
+
+/**
+ * Validate a StructuredClosing against AGENTS.md §9 rules.
+ * Returns an array of error strings (empty = valid).
+ *
+ * Exported for use in the quality gate and tests.
+ */
+export function validateStructuredClosing(
+  closing: StructuredClosing,
+  allStopTitles: string[],
+): string[] {
+  const errors: string[] = [];
+
+  // ── Rule 1: reflection must reference ≥2 stop titles ──
+  const refLower = closing.reflection.toLowerCase();
+  const referencedStops = allStopTitles.filter(
+    (t) => t && refLower.includes(t.toLowerCase()),
+  );
+  if (referencedStops.length < 2) {
+    errors.push(
+      `Reflection references ${referencedStops.length} stop(s) — requires at least 2. ` +
+      `Referenced: [${referencedStops.join(", ")}]`,
+    );
+  }
+
+  // ── Rule 2: present-day connection must contain contemporary tie ──
+  // Markers are split into STRONG (explicitly about the visitor's world) and
+  // WEAK (temporal words that could appear in art-historical description).
+  // Require at least one STRONG marker, or two WEAK markers as evidence.
+  const pdLower = closing.presentDayConnection.toLowerCase();
+  const STRONG_MARKERS = [
+    "matters today", "this matters", "right now", "your life",
+    "your world", "your city", "your decisions", "our world",
+    "policy", "education", "public life",
+    "importa hoy", "tu vida",
+    "חשוב היום", "החיים שלך",
+  ];
+  const WEAK_MARKERS = [
+    "today", "tonight", "our time", "modern", "contemporary",
+    "current", "still", "every day",
+    "hoy", "ahora mismo",
+    "היום", "עכשיו",
+  ];
+  const hasStrong = STRONG_MARKERS.some((m) => pdLower.includes(m));
+  const weakCount = WEAK_MARKERS.filter((m) => pdLower.includes(m)).length;
+  if (!hasStrong && weakCount < 2) {
+    errors.push("Present-day connection lacks a strong contemporary tie (no markers like 'matters today', 'your life', 'your world', or at least two temporal markers).");
+  }
+
+  // ── Rule 3: thank-you must use first-person guide voice ──
+  const tyLower = closing.thankYou.toLowerCase();
+  const FIRST_PERSON_MARKERS = [
+    "thank you for walking with me",
+    "walking with me",
+    "i mean that",
+    "i hope",
+    "as a guide",
+    "it was a genuine honor",
+    "it was an honor",
+    "for trusting me",
+    "my", "i ",
+    "gracias por caminar conmigo",
+    "תודה שהלכת איתי",
+  ];
+  const hasFirstPerson = FIRST_PERSON_MARKERS.some((m) => tyLower.includes(m));
+  if (!hasFirstPerson) {
+    errors.push("Thank-you section lacks first-person guide voice (no 'walking with me', 'I', 'my', etc.).");
+  }
+
+  // ── Rule 4: check for forbidden patterns (each section individually) ──
+  const sections = [
+    { label: "reflection", text: closing.reflection },
+    { label: "presentDayConnection", text: closing.presentDayConnection },
+    { label: "thankYou", text: closing.thankYou },
+  ];
+  for (const { label, text } of sections) {
+    for (const pattern of FORBIDDEN_CLOSING_PATTERNS) {
+      if (pattern.test(text)) {
+        errors.push(
+          `Closing contains forbidden pattern in ${label}: ${pattern.source}`,
+        );
+      }
+    }
+  }
+
+  return errors;
+}
+
+// =============================================================================
 // MAIN DISPATCHER
 // =============================================================================
 
@@ -373,6 +672,8 @@ function generatePersonalizedMoment(
  *   2. Falls back to generating via reflective-conclusion.ts
  *   3. Adds runtime personalization from pacing/feedback data
  *   4. Produces a consistent UnifiedClosing shape
+ *   5. **NEW**: Builds the AGENTS.md §9 structured closing (reflection,
+ *      presentDayConnection, thankYou) and attaches it to the output
  *
  * @param ctx — Tour context (stops, theme, arc, museum, language)
  * @returns UnifiedClosing — the complete closing, segmented for UI + combined for TTS
@@ -459,29 +760,55 @@ export function generateUnifiedClosing(ctx: ClosingContext): UnifiedClosing {
   // ─── 6. FINAL Q&A INVITATION ─────────────────────────────────────────
   const finalQA = FINAL_QA[lang] ?? FINAL_QA.en;
 
+  // ─── 7. AGENTS.md §9 STRUCTURED CLOSING ────────────────────────────
+  const structuredClosing = buildStructuredClosing(ctx);
+
   // ─── ASSEMBLE ────────────────────────────────────────────────────────
+  // The structured closing sections are the backbone of the final text.
+  // Additional personalization and suggestions are layered in.
   const segments: string[] = [];
-  segments.push(reflectiveConclusion);
-  if (humanConnection) segments.push(humanConnection);
+
+  // Section 1 — REFLECTION (from structured closing, replaces generic reflectiveConclusion)
+  segments.push(structuredClosing.reflection);
+
+  // Legacy reflective conclusion for backward compat (only if different and non-empty)
+  if (reflectiveConclusion && reflectiveConclusion !== structuredClosing.reflection) {
+    // Keep the arc recap if it adds value, otherwise skip duplication
+    if (humanConnection) segments.push(humanConnection);
+  }
+
+  // Personalized moment (runtime behavior acknowledgment)
   if (personalizedMoment) segments.push(personalizedMoment);
+
+  // Section 2 — PRESENT-DAY CONNECTION
+  segments.push(structuredClosing.presentDayConnection);
+
+  // After-you-leave (soft parting thought)
   segments.push(afterYouLeave);
+
+  // Final Q&A invitation
   segments.push(finalQA);
+
+  // Wander suggestion (optional)
   if (wanderSuggestion) segments.push(wanderSuggestion);
-  segments.push(guideSignature);
+
+  // Section 3 — HUMAN THANK-YOU (from structured closing, replaces generic guideSignature)
+  segments.push(structuredClosing.thankYou);
 
   const fullClosingText = segments.join("... ");
   const plainText = segments.join(" ");
 
   return {
-    reflectiveConclusion,
+    reflectiveConclusion: structuredClosing.reflection,
     personalizedMoment,
-    humanConnection,
+    humanConnection: structuredClosing.presentDayConnection,
     afterYouLeave,
     wanderSuggestion,
-    guideSignature,
+    guideSignature: structuredClosing.thankYou,
     fullClosingText,
     plainText,
     segments,
+    structuredClosing,
   };
 }
 
@@ -533,6 +860,7 @@ export function buildClosingContextFromPlan(
     firstStopTitle: stops[0]?.title ?? "",
     climaxStopTitle: stops[climaxIdx]?.title ?? "",
     lastStopTitle: stops[stops.length - 1]?.title ?? "",
+    allStopTitles: stops.map((s) => s.title),
     totalStops: stops.length,
     museumName: visitPlan.museumName,
     language,

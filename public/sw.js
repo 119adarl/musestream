@@ -100,7 +100,9 @@ registerRoute(
 // API ROUTES — NetworkFirst (fresh when online, cached when offline)
 // =============================================================================
 
-// Tour data endpoints — cache aggressively
+// Tour data endpoints — StaleWhileRevalidate for instant cache hits in museums
+// with unreliable WiFi. Serves cached response immediately while updating in
+// the background. This means the visitor never waits on the network.
 registerRoute(
   ({ url }) =>
     url.origin === self.location.origin &&
@@ -108,9 +110,8 @@ registerRoute(
       url.pathname.startsWith("/api/museum/") ||
       url.pathname.startsWith("/api/session") ||
       url.pathname.startsWith("/api/preferences")),
-  new NetworkFirst({
+  new StaleWhileRevalidate({
     cacheName: API_CACHE,
-    networkTimeoutSeconds: 5,
     plugins: [
       new CacheableResponsePlugin({ statuses: [0, 200] }),
       new ExpirationPlugin({ maxEntries: 100, maxAgeSeconds: 24 * 60 * 60 }),
@@ -276,6 +277,23 @@ self.addEventListener("message", (event) => {
         },
       });
       cache.put(url, response);
+    });
+  }
+
+  // Cache a full VisitPlan response under a predictable URL so future
+  // fetches to /api/tour/{id} resolve from the SW cache when offline.
+  if (event.data?.type === "CACHE_VISIT_PLAN") {
+    const { tourId, visitPlanJson } = event.data;
+    const syntheticUrl = new URL(`/api/tour/${tourId}`, self.location.origin).href;
+    caches.open(API_CACHE).then((cache) => {
+      const response = new Response(visitPlanJson, {
+        headers: {
+          "Content-Type": "application/json",
+          "X-Cached-By": "musestream-sw",
+          "X-Cache-Source": "offline-prefetch",
+        },
+      });
+      cache.put(syntheticUrl, response);
     });
   }
 

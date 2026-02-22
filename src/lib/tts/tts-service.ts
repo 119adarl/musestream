@@ -51,8 +51,10 @@ import {
  * MUST be false in production.
  * Only set to true for local development without API keys.
  */
+import { env } from "@/lib/env";
+
 const ALLOW_BROWSER_TTS_FALLBACK = process.env.NODE_ENV === "development" && 
-  process.env.ALLOW_BROWSER_TTS_DEV === "true";
+  env.ALLOW_BROWSER_TTS_DEV;
 
 /**
  * Log level for browser TTS warnings.

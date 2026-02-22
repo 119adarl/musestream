@@ -2,18 +2,26 @@
 
 /**
  * =============================================================================
- * AUDIO-FIRST TOUR SCREEN
+ * GUIDED TOUR SCREEN — Audio-first OR Rich Reading Mode
  * =============================================================================
  *
- * Designed for phone-in-pocket use. When you pull the phone out:
+ * TWO FIRST-CLASS MODES:
+ *
+ * AUDIO MODE (phone-in-pocket):
  *   1. Giant guide avatar — tells you state at a glance
  *   2. One word: "Speaking" or "Paused"
  *   3. One action: Pause / Resume / Next Stop
+ *   Text is secondary. Audio is primary.
  *
- * Text is secondary. Audio is primary. No clutter.
+ * READING GUIDE MODE (deaf/HoH visitors):
+ *   1. Rich narration card — structured sections, not a wall of text
+ *   2. Detail pointers — "Look at the brushwork in the upper-left corner"
+ *   3. Visual rhythm — breathing markers replace audio pacing
+ *   4. ASL video integration — sign language for partner museums
+ *   Text IS the product. Not a degraded fallback.
  */
 
-import React, { Suspense, useEffect, useState, useCallback, useRef } from "react";
+import React, { Suspense, useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -47,6 +55,9 @@ import {
   MessageCircleQuestion,
   Hand,
   Scan,
+  Megaphone,
+  Award,
+  Eye,
 } from "lucide-react";
 import { useTour } from "@/hooks/use-tour";
 import { useSession } from "@/hooks/use-session";
@@ -59,18 +70,73 @@ import {
 } from "@/lib/tour-closing-dispatcher";
 import { QAButton } from "@/components/qa-button";
 import { ScanSheet } from "@/components/scan-sheet";
+import { SerendipitySheet } from "@/components/serendipity-sheet";
+import { applyTourInsertion } from "@/lib/serendipity-engine";
+import type { SerendipityNarration } from "@/lib/serendipity-engine";
+import { ContextualTipBanner } from "@/components/contextual-tip-banner";
+import { VocabularyTooltipText } from "@/components/vocabulary-tooltip";
+import {
+  isFirstTimeVisitor,
+  buildContextualTips,
+  selectContextualTip,
+  type ContextualTip,
+} from "@/lib/first-timer-experience";
+import { FirstTimerWelcome } from "@/components/first-timer-welcome";
 import { StopSourcesView } from "@/components/stop-sources-view";
 import { StopIssueReport } from "@/components/stop-issue-report";
+import { RichNarrationCard } from "@/components/rich-narration-card";
+import {
+  generateConversationStarters,
+  buildSharedWall,
+  createSharedFavorite,
+  buildOurEveningSouvenir,
+  type ConversationStarter,
+  type SharedFavorite,
+  type OurEveningSouvenir,
+} from "@/lib/couple-experience";
+import {
+  ConversationStarterCard,
+  SharedFavoritesPanel,
+  OurEveningCard,
+} from "@/components/couple-experience";
 import { SessionExportButton } from "@/components/session-export";
 import { RateLimitBanner, type RateLimitContext } from "@/components/rate-limit-banner";
-import { usePocketMode } from "@/hooks/use-pocket-mode";
+import { usePocketMode, firePocketHaptic, type PocketGestureCallbacks } from "@/hooks/use-pocket-mode";
 import { useTourSharing } from "@/hooks/use-tour-sharing";
 import { useI18n } from "@/lib/i18n/context";
 import type { VisitPlan } from "@/types/tour";
+import { useGalleryStatus } from "@/hooks/use-gallery-status";
+import { AlertTriangle, RefreshCw, Zap, Clock } from "lucide-react";
+import { ScholarlyToolbar, BibliographyExport } from "@/components/scholarly-tools";
+import {
+  ClosingBanner,
+  ExpressOffer,
+  ExpressModeOverlay,
+  ExpressShortlist,
+  ExpressRouteCard,
+} from "@/components/express-mode";
+import {
+  getClosingTimeInfo,
+  createExpressModeSession,
+  convertToExpressStops,
+  type ClosingTimeInfo,
+  type ExpressModeSession,
+} from "@/lib/express-mode-engine";
 import { useKeyboardNavigation } from "@/hooks/use-keyboard-navigation";
 import { LiveCaptions } from "@/components/live-captions";
 import { useAccessibility } from "@/lib/accessibility/context";
 import { generateAudioDescription, type DescriptionLevel } from "@/lib/accessibility/audio-descriptions";
+import {
+  executeFocusDirective,
+  fireHaptic,
+  inferDirectionalHaptic,
+  buildArtworkAudioDescription,
+  createAnnouncement,
+  deduplicateQueue,
+  A11Y_DATA_ATTRS,
+  type QueuedAnnouncement,
+  type ArtworkAudioDescription,
+} from "@/lib/accessibility/eyes-free-engine";
 import { toContentLanguage } from "@/lib/i18n/languages";
 import { MidTourSettingsPanel } from "@/components/mid-tour-settings";
 import { NavigationCard } from "@/components/navigation-card";
@@ -88,6 +154,8 @@ import { recordTourSuccess } from "@/lib/first-tour-success";
 // useFeedback is now part of the unified usePacing hook (ARCH-02)
 import { StopFeedback } from "@/components/stop-feedback";
 import { OfflineBanner } from "@/components/offline-banner";
+import { useOfflineTour } from "@/hooks/use-offline-tour";
+import { TourMapSheet } from "@/components/tour-map-sheet";
 import { VisitSummaryCard } from "@/components/visit-summary-card";
 import { generateVisitSummary, saveVisitToHistory, type VisitSummaryData } from "@/lib/visit-summary";
 import { ShareableCard } from "@/components/shareable-card";
@@ -96,6 +164,32 @@ import { PostTourRecommendations } from "@/components/post-tour-recommendations"
 import { useRecommendations } from "@/hooks/use-recommendations";
 import { getExportPrivacyNotice } from "@/lib/institutional-config";
 import type { Language } from "@/lib/i18n/languages";
+import { LanguagePicker, QualityBadge, BasicModeBanner } from "@/components/multilingual-picker";
+import { getContentStrategy, BASIC_MODE_DISCLAIMERS, LANGUAGE_READINESS, type ExpandedLanguage } from "@/lib/multilingual-engine";
+import { AfterDarkBanner, AtmosphereIndicator, SocialPulsePanel, ThemedTourOverlay } from "@/components/after-dark-ui";
+import {
+  createAfterDarkSession,
+  getSocialPulse,
+  recordReaction,
+  submitAttendeeQuote,
+  joinEvent,
+  type AfterDarkSession,
+  type SocialPulseEntry,
+} from "@/lib/after-dark-engine";
+import { CreatorToolbar } from "@/components/creator-tools";
+import {
+  PocketModeOverlay,
+  ExpressModeManager,
+  AudioController,
+  StopNavigator,
+  SilenceMomentOverlay,
+  useQAPanel,
+  FamilyKidsControls,
+  FieldTripControls,
+  CoupleControls,
+  PostTourSummaryOverlay,
+  type PrimaryAction,
+} from "@/components/visit";
 
 // ── Error state (delegates to FriendlyError) ────────────────────────────────
 
@@ -515,7 +609,7 @@ function VisitContent() {
   const museumId = searchParams.get("museum") || "";
   const autoplay = searchParams.get("autoplay") === "true";
 
-  // ── Social mode (couple / solo / friends / kids) ─────────────────────────
+  // ── Social mode (couple / solo / friends / kids / field_trip) ─────────────
   const [socialMode, setSocialMode] = useState<string>("solo");
   useEffect(() => {
     const stored = typeof window !== "undefined" ? sessionStorage.getItem("socialMode") : null;
@@ -524,6 +618,22 @@ function VisitContent() {
   const isCoupleMode = socialMode === "date";
   const isKidsMode = socialMode === "kids";
   const isScholarlyMode = socialMode === "scholarly";
+  const isFieldTripMode = socialMode === "field_trip";
+  const isCreatorMode = socialMode === "creator";
+
+  // ── Field trip session (student view: announcements, quiz, pause) ────────
+  const [fieldTripSessionId, setFieldTripSessionId] = useState<string | null>(null);
+  const [fieldTripPaused, setFieldTripPaused] = useState(false);
+  const [fieldTripAnnouncement, setFieldTripAnnouncement] = useState<string | null>(null);
+  const [activeQuiz, setActiveQuiz] = useState<{
+    id: string; question: string; type: string;
+    options?: string[]; stopTitle: string; curriculumConnection?: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!isFieldTripMode) return;
+    const storedSession = typeof window !== "undefined" ? sessionStorage.getItem("fieldTripSessionId") : null;
+    if (storedSession) setFieldTripSessionId(storedSession);
+  }, [isFieldTripMode]);
 
   // ── Family options (age range, routing) ──────────────────────────────────
   const [kidsAgeRange, setKidsAgeRange] = useState<string>("7-10");
@@ -552,7 +662,7 @@ function VisitContent() {
   const parentLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Solo minimal controls — hide secondary buttons behind disclosure ────
-  const isSoloMode = !isCoupleMode && !isKidsMode && socialMode !== "friends" && !isScholarlyMode;
+  const isSoloMode = !isCoupleMode && !isKidsMode && socialMode !== "friends" && !isScholarlyMode && !isFieldTripMode;
   const [showSecondaryControls, setShowSecondaryControls] = useState(!isSoloMode);
 
   // ── Audio mode (speaker vs headphones) ───────────────────────────────────
@@ -565,6 +675,18 @@ function VisitContent() {
   // ── Saved moments (couple "save this moment") ────────────────────────────
   const [savedMoments, setSavedMoments] = useState<Array<{ stopId: string; stopTitle: string; savedAt: Date }>>([]);
   const [justSaved, setJustSaved] = useState(false);
+
+  // ── Couple experience (elevated date mode) ────────────────────────────────
+  const [sharedFavorites, setSharedFavorites] = useState<SharedFavorite[]>([]);
+  const [activeConvStarter, setActiveConvStarter] = useState<ConversationStarter | null>(null);
+  const [engagedConversations, setEngagedConversations] = useState<ConversationStarter[]>([]);
+  const [showSharedWall, setShowSharedWall] = useState(false);
+  const [showOurEvening, setShowOurEvening] = useState(false);
+  const [couplePartnerName, setCouplePartnerName] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return sessionStorage.getItem("couplePartnerName") || "";
+  });
+  const sharedWall = React.useMemo(() => buildSharedWall(sharedFavorites), [sharedFavorites]);
 
   // ── Session + plan loading ────────────────────────────────────────────────
   const { session, loading: sessionLoading, updateStopIndex } = useSession();
@@ -650,6 +772,32 @@ function VisitContent() {
     getDepthHint,
   } as Parameters<typeof useTour>[0]);
 
+  // ── Offline tour support (Dexie cache + question queue) ──────────────────
+  const {
+    effectivePlan: offlineEffectivePlan,
+    isUsingCache: isUsingOfflineCache,
+    isOffline: isDeviceOffline,
+    offlineBannerMode,
+    cachedAudioAhead,
+    getCachedAudio,
+    cacheCurrentTour,
+    queueQuestion: queueOfflineQ,
+    pendingQuestionCount,
+  } = useOfflineTour({
+    tourId: visitPlan?.id,
+    livePlan: visitPlan,
+    currentStopIndex,
+    language,
+  });
+
+  // Cache the plan as soon as it's available (background, idempotent)
+  useEffect(() => {
+    if (visitPlan && !isDeviceOffline) {
+      cacheCurrentTour(visitPlan);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visitPlan?.id]);
+
   // ── Recommendations engine (runs during tour, surfaced post-tour) ───────
   const {
     recommendations,
@@ -662,6 +810,31 @@ function VisitContent() {
     generatePersonalMiniTour,
   } = useRecommendations(visitPlan, currentStopIndex, language as Language);
 
+  // ── Gallery status + mid-tour reroute engine ───────────────────────────
+  // Polls /api/gallery/status every 2 min. When a gallery becomes
+  // inaccessible or crowded, generates a reroute plan and voice notification.
+  const {
+    hasReroute,
+    reroutePlan: galleryReroutePlan,
+    applyReroute: applyGalleryReroute,
+    dismissReroute: dismissGalleryReroute,
+    voiceNotification: rerouteVoiceNotification,
+    isPolling: isGalleryPolling,
+  } = useGalleryStatus(visitPlan, currentStopIndex, language as "en" | "es" | "he");
+
+  // ── Reroute handler: accept reroute, update plan, speak notification ──
+  const [rerouteApplied, setRerouteApplied] = useState(false);
+  const handleAcceptReroute = useCallback(() => {
+    const updatedPlan = applyGalleryReroute();
+    if (updatedPlan && rerouteVoiceNotification) {
+      // Speak the reroute notification in the guide's voice
+      speakText(rerouteVoiceNotification);
+      setRerouteApplied(true);
+      // Clear the flash after 5 seconds
+      setTimeout(() => setRerouteApplied(false), 5000);
+    }
+  }, [applyGalleryReroute, rerouteVoiceNotification, speakText]);
+
   // ── Computed values (derived from tour state) ─────────────────────────────
   const isPlaying = state === "speaking";
   const isLoading = state === "generating" || (state === "idle" && !planLoaded);
@@ -673,6 +846,8 @@ function VisitContent() {
   // ── UI state ──────────────────────────────────────────────────────────────
   const [hasUserStarted, setHasUserStarted] = useState(autoplay);
   const [showHelp, setShowHelp] = useState(false);
+  const [showMap, setShowMap] = useState(false);
+  const [silenceMomentActive, setSilenceMomentActive] = useState(false);
   const [walkingTransition, setWalkingTransition] = useState<string | null>(null);
   const [navContext, setNavContext] = useState<NavContextType | null>(null);
   const [showCelebration, setShowCelebration] = useState(false);
@@ -681,6 +856,45 @@ function VisitContent() {
   const [showShareCard, setShowShareCard] = useState(false);
   const [shareVisitSummary, setShareVisitSummary] = useState<VisitSummary | null>(null);
   const [isFirstEverTour, setIsFirstEverTour] = useState(false);
+
+  // ── First-timer contextual tips ──────────────────────────────────────────
+  const [isFirstTimerMode, setIsFirstTimerMode] = useState(false);
+  const [contextualTips] = useState<ContextualTip[]>(() => buildContextualTips((language as "en" | "es" | "he") || "en"));
+  const [shownTipIds, setShownTipIds] = useState<Set<string>>(new Set());
+  const [activeTip, setActiveTip] = useState<ContextualTip | null>(null);
+
+  const [showFirstTimerWelcome, setShowFirstTimerWelcome] = useState(false);
+
+  // Detect first-timer on mount
+  useEffect(() => {
+    const isFirst = isFirstTimeVisitor();
+    setIsFirstTimerMode(isFirst);
+    if (isFirst) setShowFirstTimerWelcome(true);
+  }, []);
+
+  // Select contextual tip when stop changes
+  useEffect(() => {
+    if (!isFirstTimerMode || !currentStop || !visitPlan) return;
+    const tip = selectContextualTip(
+      contextualTips,
+      currentStop,
+      currentStopIndex,
+      visitPlan.stops.length,
+      shownTipIds,
+    );
+    if (tip) {
+      // Small delay so it doesn't compete with narration start
+      const timer = setTimeout(() => setActiveTip(tip), 3000);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [isFirstTimerMode, currentStop?.id, currentStopIndex]);
+
+  const handleDismissTip = useCallback((tipId: string) => {
+    setShownTipIds(prev => new Set(prev).add(tipId));
+    setActiveTip(null);
+  }, []);
+
   const hasAutoStarted = useRef(false);
   const walkingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [walkingProgress, setWalkingProgress] = useState(0);
@@ -688,28 +902,91 @@ function VisitContent() {
   const tourStartedAtRef = useRef<number>(Date.now());
   const [scanOpen, setScanOpen] = useState(false);
 
-  // ── Text-only mode detection ─────────────────────────────────────────────
-  // When no premium TTS is available, narration text becomes the primary
-  // content — not an optional accessibility feature.
-  const isTextOnlyMode = ttsProviderInfo?.provider === "browser" || 
+  // ── Reading Guide mode detection ────────────────────────────────────────
+  // Activates when:
+  //   1. No premium TTS available (auto-detect), OR
+  //   2. User explicitly enables "Reading Guide" in accessibility settings
+  // This is NOT a fallback — for deaf/HoH visitors, this IS the product.
+  // Rich structured narration with sections, detail pointers, rhythm markers,
+  // ASL video integration, and visual rhythm indicators.
+  const isTextOnlyMode = a11ySettings.readingGuide ||
+    ttsProviderInfo?.provider === "browser" || 
     (ttsProviderInfo !== null && !ttsProviderInfo.isPremium);
 
   // ── Last QA answer (for text-only display) ──────────────────────────────
   const lastQAAnswer = conversationHistory
     ?.filter(m => m.role === "assistant")
     .at(-1)?.content;
+
+  // ── Q&A panel hook (composes pacing + interrupt callbacks) ─────────────
+  const qa = useQAPanel({
+    onPacingQuestion: pacing.onQuestion,
+    interruptForQuestion,
+    trackRecommendationQuestion: recTrackQuestion,
+    isTextOnlyMode,
+    lastQAAnswer,
+  });
+
+  // ── Offline-aware Q&A: queue questions when offline ───────────────────
+  const [offlineQueuedMsg, setOfflineQueuedMsg] = useState<string | null>(null);
+  const offlineAwareQuestion = useCallback(async (question: string) => {
+    if (isDeviceOffline) {
+      const stopId = currentStop?.id ?? "";
+      const stopTitle = currentStop?.title ?? "";
+      const msg = await queueOfflineQ(stopId, stopTitle, question);
+      setOfflineQueuedMsg(msg);
+      // Auto-clear after 5 seconds
+      setTimeout(() => setOfflineQueuedMsg(null), 5000);
+      return;
+    }
+    // Online: normal flow
+    return qa.handleQuestion(question);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDeviceOffline, currentStop?.id, currentStop?.title, queueOfflineQ, qa.handleQuestion]);
+
   // ── Save this moment (couple + solo) ─────────────────────────────────────
-  const saveMoment = useCallback(() => {
+  const saveMoment = useCallback((reaction?: SharedFavorite["reaction"]) => {
     if (!currentStop) return;
     const m = { stopId: currentStop.id, stopTitle: currentStop.title, savedAt: new Date() };
     setSavedMoments((prev) => {
       if (prev.some((p) => p.stopId === m.stopId)) return prev;
       return [...prev, m];
     });
+
+    // In couple mode, also add to shared favorites wall
+    if (isCoupleMode) {
+      const myName = typeof window !== "undefined" ? sessionStorage.getItem("visitorName") || "You" : "You";
+      const fav = createSharedFavorite("partner1", myName, currentStop, currentStopIndex, undefined, reaction);
+      setSharedFavorites(prev => {
+        if (prev.some(f => f.savedBy === "partner1" && f.stopIndex === currentStopIndex)) return prev;
+        return [...prev, fav];
+      });
+    }
+
     setJustSaved(true);
     haptic([15, 50, 15]);
     setTimeout(() => setJustSaved(false), 1500);
-  }, [currentStop]);
+  }, [currentStop, currentStopIndex, isCoupleMode]);
+
+  // ── Couple: generate conversation starters between stops ────────────────
+  useEffect(() => {
+    if (!isCoupleMode || !visitPlan || !currentStop) return;
+    // Only show when a stop has just finished playing (transition moment)
+    if (state !== "ready" || isPlaying) return;
+    // Don't re-show if already dismissed for this stop
+    if (activeConvStarter?.afterStopIndex === currentStopIndex) return;
+
+    const starters = generateConversationStarters(
+      currentStop,
+      currentStopIndex,
+      visitPlan.stops.length,
+      (language as "en" | "es" | "he") || "en",
+    );
+    if (starters.length > 0) {
+      setActiveConvStarter(starters[0]);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStopIndex, isCoupleMode, state]);
 
   // Transcript is always visible — the guide speaks AND shows the text.
   // Smart transcript visibility:
@@ -740,8 +1017,135 @@ function VisitContent() {
     setShowNarrationText(show);
   }, []);
 
-  // Pocket mode — keeps screen awake during audio
-  const { isPocketMode, togglePocketMode } = usePocketMode(isPlaying);
+  // Pocket mode — keeps screen awake during audio + gesture navigation + haptics
+  const [lastPocketGesture, setLastPocketGesture] = useState<string | null>(null);
+  const [isListeningForQuestion, setIsListeningForQuestion] = useState(false);
+  const lastPocketGestureTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Use refs so gesture callbacks always see latest values without
+  // needing to be recreated (handleNextStop is defined further down).
+  const pocketActionsRef = useRef({
+    togglePlayPause,
+    speakCurrentStop,
+    interruptForQuestion,
+    handleNextStop: (() => {}) as () => void,
+    hasNextStop,
+  });
+  // Updated on every render to stay current:
+  pocketActionsRef.current.togglePlayPause = togglePlayPause;
+  pocketActionsRef.current.speakCurrentStop = speakCurrentStop;
+  pocketActionsRef.current.interruptForQuestion = interruptForQuestion;
+  pocketActionsRef.current.hasNextStop = hasNextStop;
+
+  const pocketGestureCallbacks = useMemo<PocketGestureCallbacks>(() => ({
+    onSingleTap: () => {
+      setLastPocketGesture("single_tap");
+      pocketActionsRef.current.togglePlayPause();
+    },
+    onDoubleTap: () => {
+      setLastPocketGesture("double_tap");
+      if (pocketActionsRef.current.hasNextStop) {
+        pocketActionsRef.current.handleNextStop();
+      }
+    },
+    onTripleTap: () => {
+      setLastPocketGesture("triple_tap");
+      pocketActionsRef.current.speakCurrentStop();
+    },
+    onLongPress: () => {
+      setLastPocketGesture("long_press");
+      setIsListeningForQuestion(true);
+      pocketActionsRef.current.interruptForQuestion();
+    },
+  }), []);
+
+  const {
+    isPocketMode,
+    togglePocketMode,
+    setPocketMode,
+    gestureAreaRef: pocketGestureAreaRef,
+  } = usePocketMode(isPlaying, pocketGestureCallbacks);
+
+  // Clear gesture feedback badge after a delay
+  useEffect(() => {
+    if (!lastPocketGesture) return;
+    lastPocketGestureTimer.current = setTimeout(() => {
+      setLastPocketGesture(null);
+    }, 1200);
+    return () => {
+      if (lastPocketGestureTimer.current) clearTimeout(lastPocketGestureTimer.current);
+    };
+  }, [lastPocketGesture]);
+
+  // Clear listening state when question flow resumes
+  useEffect(() => {
+    if (!isInterrupted) {
+      setIsListeningForQuestion(false);
+    }
+  }, [isInterrupted]);
+
+  // ── Pocket mode haptic events ─────────────────────────────────────────
+  // Short buzz when audio starts
+  const prevIsPlayingRef = useRef(isPlaying);
+  useEffect(() => {
+    if (isPlaying && !prevIsPlayingRef.current && isPocketMode) {
+      firePocketHaptic("audio_start");
+    }
+    prevIsPlayingRef.current = isPlaying;
+  }, [isPlaying, isPocketMode]);
+
+  // Double buzz on stop transition
+  const prevStopIndexRef = useRef(currentStopIndex);
+  useEffect(() => {
+    if (currentStopIndex !== prevStopIndexRef.current && isPocketMode) {
+      firePocketHaptic("stop_transition");
+    }
+    prevStopIndexRef.current = currentStopIndex;
+  }, [currentStopIndex, isPocketMode]);
+
+  // Long buzz on tour complete
+  useEffect(() => {
+    if (showCelebration && isPocketMode) {
+      firePocketHaptic("tour_complete");
+    }
+  }, [showCelebration, isPocketMode]);
+
+  // ── Silence moment detection (AGENTS.md rule #9) ──────────────────────
+  // When the current stop has hasFullSilence and is playing, estimate when
+  // the silence portion begins (based on total script duration minus silence
+  // duration) and activate the overlay.
+  useEffect(() => {
+    if (!isPlaying || !currentStop) return;
+    const stopData = currentStop as typeof currentStop & {
+      hasFullSilence?: boolean;
+      fullSilenceDurationSec?: number;
+    };
+    if (!stopData.hasFullSilence) return;
+
+    // Estimate when the silence starts: total duration - silence duration
+    const totalDurationSec = (currentStop as any).guideScriptDurationSec || 60;
+    const silenceSec = stopData.fullSilenceDurationSec || 8;
+    const delayMs = Math.max(0, (totalDurationSec - silenceSec - 2) * 1000);
+
+    const timer = setTimeout(() => {
+      setSilenceMomentActive(true);
+    }, delayMs);
+
+    return () => clearTimeout(timer);
+  }, [isPlaying, currentStop, currentStopIndex]);
+
+  // Auto-dismiss silence when audio finishes or stop changes
+  useEffect(() => {
+    if (!isPlaying && silenceMomentActive) {
+      // Give a small delay for the overlay to feel intentional
+      const t = setTimeout(() => setSilenceMomentActive(false), 500);
+      return () => clearTimeout(t);
+    }
+  }, [isPlaying, silenceMomentActive]);
+
+  const handleSilenceComplete = useCallback(() => {
+    setSilenceMomentActive(false);
+  }, []);
 
   // ── Unified pacing engine (ARCH-02: single source of truth) ──────────
   // Replaces the former useHeartbeat + useFeedback duo.
@@ -777,6 +1181,137 @@ function VisitContent() {
 
   // Accessibility
   const { settings: a11ySettings, announce } = useAccessibility();
+
+  // ── Eyes-free mode state (VoiceOver/TalkBack) ──────────────────────────
+  const isEyesFreeMode = a11ySettings.screenReaderOptimized;
+  const [audioDescEnabled, setAudioDescEnabled] = useState(a11ySettings.audioDescriptions);
+  const [currentAudioDesc, setCurrentAudioDesc] = useState<ArtworkAudioDescription | null>(null);
+  const [eyesFreeAnnouncementQueue, setEyesFreeAnnouncementQueue] = useState<QueuedAnnouncement[]>([]);
+
+  // Queue an announcement with deduplication
+  const queueAnnouncement = useCallback((message: string, priority: "polite" | "assertive", category: QueuedAnnouncement["category"]) => {
+    const ann = createAnnouncement(message, priority, category);
+    setEyesFreeAnnouncementQueue(prev => deduplicateQueue([...prev, ann]));
+    announce(message, priority);
+  }, [announce]);
+
+  // ── Express mode state (time-limited tours) ──────────────────────────────
+  const [expressSession, setExpressSession] = useState<ExpressModeSession | null>(null);
+  const [closingInfo, setClosingInfo] = useState<ClosingTimeInfo | null>(null);
+  const [showExpressOffer, setShowExpressOffer] = useState(false);
+  const [showExpressOverlay, setShowExpressOverlay] = useState(false);
+  const [expressStopIndex, setExpressStopIndex] = useState(0);
+  const [isExpressMode, setIsExpressMode] = useState(false);
+
+  // ── Multilingual state ─────────────────────────────────────────────────────
+  const [tourLanguage, setTourLanguage] = useState<ExpandedLanguage>(() => {
+    if (typeof window !== "undefined") {
+      return (sessionStorage.getItem("tour_language") as ExpandedLanguage) || (language as ExpandedLanguage) || "en";
+    }
+    return (language as ExpandedLanguage) || "en";
+  });
+  const [showBasicBanner, setShowBasicBanner] = useState(true);
+  const contentStrategy = useMemo(
+    () => getContentStrategy(tourLanguage, museumId),
+    [tourLanguage, museumId],
+  );
+
+  // ── After-dark / special event state ────────────────────────────────────────
+  const [afterDarkSession, setAfterDarkSession] = useState<AfterDarkSession | null>(null);
+  const [showAfterDarkBanner, setShowAfterDarkBanner] = useState(true);
+  const [showThemedOverlay, setShowThemedOverlay] = useState(false);
+  const [themedStopIndex, setThemedStopIndex] = useState(0);
+
+  useEffect(() => {
+    if (!museumId) return;
+    const session = createAfterDarkSession(museumId);
+    setAfterDarkSession(session);
+    // Join event's social pulse if active
+    if (session.socialPulseEventId) {
+      joinEvent(session.socialPulseEventId);
+    }
+    return () => {
+      // Leave event on cleanup
+      if (session.socialPulseEventId) {
+        // leaveEvent handled on unmount
+      }
+    };
+  }, [museumId]);
+
+  // Check closing time periodically
+  useEffect(() => {
+    if (!museumId || !hasUserStarted) return;
+    const check = () => {
+      const info = getClosingTimeInfo(museumId);
+      setClosingInfo(info);
+      // Auto-suggest express mode when time is limited
+      if (info.suggestExpressMode && !isExpressMode && !showExpressOffer && !expressSession) {
+        setShowExpressOffer(true);
+      }
+    };
+    check();
+    const interval = setInterval(check, 60_000); // re-check every minute
+    return () => clearInterval(interval);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [museumId, hasUserStarted, isExpressMode]);
+
+  const activateExpressMode = useCallback(() => {
+    setShowExpressOffer(false);
+    const staticMuseum = MUSEUMS[museumId];
+    if (!staticMuseum) return;
+
+    // Find current section from current stop
+    const currentSectionId = currentStop?.sectionHint
+      ? (staticMuseum.sections.find(s =>
+          s.name === currentStop.sectionHint || s.highlights.some(h => h.title === currentStop.title)
+        )?.id || staticMuseum.sections[0]?.id || "entrance")
+      : (staticMuseum.sections[0]?.id || "entrance");
+
+    const visitedIds = visitPlan?.stops
+      .slice(0, currentStopIndex + 1)
+      .map(s => {
+        const sec = staticMuseum.sections.find(sec =>
+          sec.name === s.sectionHint || sec.highlights.some(h => h.title === s.title)
+        );
+        return sec?.id;
+      })
+      .filter(Boolean) as string[] || [];
+
+    const session = createExpressModeSession({
+      museum: staticMuseum,
+      museumId,
+      currentSectionId,
+      visitedSectionIds: visitedIds,
+      timeAvailableMin: closingInfo?.minutesUntilClose ?? 20,
+      maxStops: 3,
+      language: (language as "en" | "es" | "he") || "en",
+    });
+
+    setExpressSession(session);
+    setShowExpressOverlay(true);
+  }, [museumId, currentStop, currentStopIndex, visitPlan, closingInfo, language]);
+
+  const startExpressTour = useCallback(() => {
+    setShowExpressOverlay(false);
+    setIsExpressMode(true);
+    setExpressStopIndex(0);
+  }, []);
+
+  // Process eyes-free focus after stop changes
+  useEffect(() => {
+    if (!currentStop) return;
+    // Focus management: move focus to the stop title
+    executeFocusDirective("stop_changed");
+    // Haptic: arrived at stop
+    fireHaptic("stop_arrived");
+    // Queue stop announcement
+    queueAnnouncement(
+      `${language === "es" ? "Parada" : language === "he" ? "תחנה" : "Stop"} ${currentStopIndex + 1}${visitPlan ? ` ${language === "es" ? "de" : language === "he" ? "מתוך" : "of"} ${visitPlan.stops.length}` : ""}: ${currentStop.title}`,
+      "assertive",
+      "stop",
+    );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStop?.id]);
 
   // ── Track current spoken text for captions + transcript ─────────────
   // Derives the current spoken text from the stop's content segments.
@@ -834,32 +1369,34 @@ function VisitContent() {
     }
 
     // Audio description for visually impaired users
-    if (a11ySettings.audioDescriptions) {
-      const audioDesc = generateAudioDescription(
+    // Uses the rich eyes-free engine when audioDescEnabled, else falls back to basic
+    if (audioDescEnabled || a11ySettings.audioDescriptions) {
+      const richAD = buildArtworkAudioDescription(
         currentStop,
-        "standard" as DescriptionLevel,
+        currentStopIndex,
         toContentLanguage(language),
       );
-      if (audioDesc) {
-        // Add audio description to transcript
-        setTranscriptEntries(prev => [...prev, {
-          id: `desc-${currentStop.id}-${Date.now()}`,
-          text: audioDesc,
-          timestamp: Date.now(),
-          isCurrent: false,
-          type: "description" as const,
-        }]);
-        // Speak the audio description after a brief delay via neural TTS
-        setTimeout(() => {
-          speakText(audioDesc);
-        }, 500);
-      }
+      setCurrentAudioDesc(richAD);
+      // Add to transcript
+      setTranscriptEntries(prev => [...prev, {
+        id: `desc-${currentStop.id}-${Date.now()}`,
+        text: richAD.fullSpokenText,
+        timestamp: Date.now(),
+        isCurrent: false,
+        type: "description" as const,
+      }]);
+      // Speak the audio description BEFORE narration via neural TTS
+      setTimeout(() => {
+        speakText(richAD.fullSpokenText);
+      }, 500);
+    } else {
+      setCurrentAudioDesc(null);
     }
 
-    // Announce stop change to screen readers
+    // Announce stop change to screen readers (via accessibility context)
     announce(`${t.visit.stop} ${currentStop.order}: ${currentStop.title}`, "assertive");
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentStop?.id, a11ySettings.audioDescriptions]);
+  }, [currentStop?.id, audioDescEnabled, a11ySettings.audioDescriptions]);
 
   // ── Text-only reading progress ──────────────────────────────────────────
   // In text-only mode, track how long the narration text has been visible
@@ -898,13 +1435,15 @@ function VisitContent() {
   }, [currentStop?.id, isTextOnlyMode]);
 
   // Auto-start when autoplay=true (ref prevents re-firing)
+  // If first-timer welcome is showing, wait until it's dismissed.
   useEffect(() => {
     if (
       autoplay &&
       !hasAutoStarted.current &&
       visitPlan &&
       state === "ready" &&
-      !isLoading
+      !isLoading &&
+      !showFirstTimerWelcome
     ) {
       hasAutoStarted.current = true;
       setHasUserStarted(true);
@@ -913,7 +1452,7 @@ function VisitContent() {
       // before the guide begins. Mirrors a real guide making eye contact.
       setTimeout(() => speakCurrentStop(), 1200);
     }
-  }, [autoplay, visitPlan, state, isLoading, speakCurrentStop]);
+  }, [autoplay, visitPlan, state, isLoading, speakCurrentStop, showFirstTimerWelcome]);
 
   // Track stop views + dismiss feedback on stop change
   // NOTE: We destructure the stable callbacks to avoid depending on the
@@ -1026,7 +1565,16 @@ function VisitContent() {
 
     setIsFirstEverTour(wasFirst);
     setShowCelebration(true);
-  }, [visitPlan, currentStopIndex, handleBack, speakText, language, pacing]);
+
+    // Eyes-free: tour complete haptic + announcement
+    fireHaptic("tour_complete");
+    queueAnnouncement(
+      language === "es" ? "¡Tour completo! Gracias por tu visita." : language === "he" ? "הסיור הסתיים! תודה שביקרת." : "Tour complete! Thank you for visiting with MuseStream.",
+      "assertive",
+      "stop",
+    );
+    executeFocusDirective("tour_complete");
+  }, [visitPlan, currentStopIndex, handleBack, speakText, language, pacing, queueAnnouncement]);
 
   // ── Post-tour summary — activated when user taps "Done" on celebration ──
   const handleCelebrationDone = useCallback(() => {
@@ -1135,6 +1683,32 @@ function VisitContent() {
     // Don't auto-resume — user taps Play when ready
   }, []);
 
+  // ── Serendipity "Scan Anything" sheet ──────────────────────────────────
+  const [serendipityOpen, setSerendipityOpen] = useState(false);
+  const [wasSpeakingOnSerendipity, setWasSpeakingOnSerendipity] = useState(false);
+
+  const openSerendipity = useCallback(() => {
+    setWasSpeakingOnSerendipity(isPlaying);
+    if (isPlaying) stopSpeaking();
+    setSerendipityOpen(true);
+  }, [isPlaying, stopSpeaking]);
+
+  const closeSerendipity = useCallback(() => {
+    setSerendipityOpen(false);
+    setWasSpeakingOnSerendipity(false);
+  }, []);
+
+  const handleSerendipityInsert = useCallback((insertAfterIndex: number, narration: SerendipityNarration) => {
+    if (!visitPlan) return;
+    const updated = applyTourInsertion(visitPlan, insertAfterIndex, narration.artwork as any);
+    // The tour hook manages visitPlan internally — we need to update it.
+    // For now, speak the narration immediately as confirmation.
+    speakText(narration.spokenText);
+    if (process.env.NODE_ENV === "development") {
+      console.log("[Serendipity] Inserted stop after index", insertAfterIndex, "→", narration.title);
+    }
+  }, [visitPlan, speakText]);
+
   const handleNextStop = useCallback(() => {
     if (!hasNextStop || !nextStopData || !currentStop) return;
 
@@ -1192,6 +1766,18 @@ function VisitContent() {
     setNavContext(nav);
     setWalkingTransition(spokenDirection);
 
+    // Eyes-free: haptic direction hint + screen reader announcement
+    if (spokenDirection) {
+      const dirHaptic = inferDirectionalHaptic(spokenDirection);
+      fireHaptic(dirHaptic);
+      queueAnnouncement(
+        `${language === "es" ? "Dirección" : language === "he" ? "כיוון" : "Walking direction"}: ${spokenDirection}`,
+        "assertive",
+        "navigation",
+      );
+      executeFocusDirective("walking_started");
+    }
+
     // Speak: navigation → transition tease → walking commentary.
     // Human guides fill walks with anticipation ("You're going to love
     // what's next"). Audio guides: silence. We do both.
@@ -1241,6 +1827,9 @@ function VisitContent() {
     }, autoAdvanceMs);
   }, [hasNextStop, nextStopData, currentStop, museumId, visitPlan, language, jumpToStop, currentStopIndex, speakText, isPlaying, isTextOnlyMode, textReadProgress, pacing]);
 
+  // Keep pocket mode ref in sync with handleNextStop
+  pocketActionsRef.current.handleNextStop = handleNextStop;
+
   // Allow user to skip walking transition early ("I'm there")
   const skipWalkingTransition = useCallback(() => {
     if (walkingTimerRef.current) clearTimeout(walkingTimerRef.current);
@@ -1266,7 +1855,7 @@ function VisitContent() {
   });
 
   // ── Primary action (context-sensitive) ────────────────────────────────────
-  const primaryAction = (() => {
+  const primaryAction: PrimaryAction = (() => {
     if (isLoading || !visitPlan)
       return {
         label: vl.loading,
@@ -1355,7 +1944,11 @@ function VisitContent() {
   // RENDER
   // ═══════════════════════════════════════════════════════════════════════════
   return (
-    <main className="min-h-dvh bg-background flex flex-col">
+    <main
+      className="min-h-dvh bg-background flex flex-col"
+      id="main-content"
+      aria-label={language === "es" ? "Pantalla de tour guiado" : language === "he" ? "מסך סיור מודרך" : "Guided tour screen"}
+    >
       {/* ── Overlays ── */}
 
       {/* Tour Preview (non-autoplay only) */}
@@ -1366,6 +1959,9 @@ function VisitContent() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 bg-background z-50"
+            role="dialog"
+            aria-modal="true"
+            aria-label={language === "es" ? "Vista previa del tour" : language === "he" ? "תצוגה מקדימה של הסיור" : "Tour preview — review your stops before starting"}
           >
             <TourPreview
               visitPlan={visitPlan}
@@ -1415,6 +2011,20 @@ function VisitContent() {
         )}
       </AnimatePresence>
 
+      {/* First-Timer Welcome — gates tour auto-start for museum newcomers */}
+      <AnimatePresence>
+        {showFirstTimerWelcome && visitPlan && !isLoading && (
+          <FirstTimerWelcome
+            museumName={visitPlan.museumName}
+            estimatedMinutes={visitPlan.estimatedDurationMin || 45}
+            stopCount={visitPlan.stops.length}
+            onSpeak={(text) => speakText(text)}
+            onComplete={() => setShowFirstTimerWelcome(false)}
+            language={language}
+          />
+        )}
+      </AnimatePresence>
+
       {/* Tour Success Celebration */}
       <AnimatePresence>
         {showCelebration && visitPlan && (
@@ -1437,154 +2047,32 @@ function VisitContent() {
 
       {/* Post-Tour Summary — shown after celebration */}
       <AnimatePresence>
-        {showPostTourSummary && postTourSummary && (
-          <motion.div
-            key="post-tour-summary"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-background overflow-y-auto"
-          >
-            <div className="min-h-dvh flex flex-col items-center px-4 py-8 safe-area-top safe-area-bottom">
-              <VisitSummaryCard
-                summary={postTourSummary}
-                language={language as Language}
-                onClose={handleBack}
-                onViewFavorites={() => {
-                  // Scroll to highlights section (already part of summary card)
-                  announce(language === "es" ? "Mostrando favoritos" : language === "he" ? "\u05de\u05e6\u05d9\u05d2 \u05de\u05d5\u05e2\u05d3\u05e4\u05d9\u05dd" : "Showing favorites");
-                }}
-              />
-
-              {/* ── Post-tour feedback (quick, optional) ──────────── */}
-              <PostTourFeedback language={language} />
-
-              {/* ── Personalized recommendations (what to explore next) ── */}
-              {(recommendations.length > 0 || recommendedMiniTour) && visitPlan && (
-                <div className="w-full max-w-md mt-6">
-                  <PostTourRecommendations
-                    recommendations={recommendations}
-                    miniTour={recommendedMiniTour}
-                    profile={interestProfile}
-                    topInterests={recTopInterests}
-                    museumName={visitPlan.museumName}
-                    onExploreMore={() => router.push("/")}
-                  />
-                </div>
-              )}
-
-              {/* ── Session export (scholarly mode) ────────────────── */}
-              {isScholarlyMode && visitPlan && (
-                <div className="w-full max-w-md mt-4 flex justify-center">
-                  <SessionExportButton
-                    sessionData={{
-                      version: "1.0",
-                      exportedAt: new Date(),
-                      museum: { id: visitPlan.museumId, name: visitPlan.museumName }, 
-                      tour: {
-                        language: language as Language,
-                        duration: postTourSummary.totalDurationMin,
-                        vibe: postTourSummary.tourVibe || "highlights",
-                        socialMode: socialMode,
-                        generatedAt: new Date(tourStartedAtRef.current),
-                      },
-                      stops: (postTourSummary.allStops || []).map((s) => ({
-                        title: s.title,
-                        section: s.section,
-                        confidenceScore: s.interestScore,
-                        sourceTier: "general" as const,
-                        culturalContextShown: false,
-                        timeSpent: s.timeSpent,
-                        questions: [],
-                        rating: s.isFavorite ? "loved" as const : undefined,
-                      })),
-                      privacyNotice: getExportPrivacyNotice(language as Language),
-                    }}
-                  />
-                </div>
-              )}
-
-              {/* Bottom actions */}
-              <div className="w-full max-w-md mt-6 space-y-3">
-                {shareVisitSummary && (
-                  <div className="flex gap-2">
-                    {/* Copy a short recap to clipboard */}
-                    <button
-                      onClick={async () => {
-                        const text = generateShareTextFromSummary(shareVisitSummary);
-                        try {
-                          await navigator.clipboard.writeText(text);
-                          announce(language === "es" ? "Copiado" : language === "he" ? "\u05d4\u05d5\u05e2\u05ea\u05e7" : "Copied!");
-                        } catch { /* clipboard not available */ }
-                      }}
-                      className="flex-1 py-4 rounded-2xl bg-muted text-foreground font-medium hover:bg-muted/80 transition-colors flex items-center justify-center gap-2 min-h-[44px]"
-                    >
-                      {language === "es" ? "Copiar resumen" : language === "he" ? "\u05d4\u05e2\u05ea\u05e7 \u05e1\u05d9\u05db\u05d5\u05dd" : "Copy recap"}
-                    </button>
-                    {/* Full shareable card */}
-                    <button
-                      onClick={() => setShowShareCard(true)}
-                      className="flex-1 py-4 rounded-2xl bg-[var(--sage)] text-white font-medium hover:bg-[var(--sage)]/90 transition-colors flex items-center justify-center gap-2 min-h-[44px]"
-                    >
-                      <Share2 className="w-5 h-5" />
-                      {language === "es" ? "Crear tarjeta" : language === "he" ? "\u05e6\u05d5\u05e8 \u05db\u05e8\u05d8\u05d9\u05e1" : "Share card"}
-                    </button>
-                  </div>
-                )}
-                <button
-                  onClick={() => router.push("/")}
-                  className="w-full py-4 rounded-2xl bg-[var(--terracotta)] text-white font-medium hover:bg-[var(--terracotta)]/90 transition-colors flex items-center justify-center gap-2 min-h-[44px]"
-                >
-                  {language === "es"
-                    ? "Iniciar otro recorrido"
-                    : language === "he"
-                      ? "\u05d4\u05ea\u05d7\u05dc \u05e1\u05d9\u05d5\u05e8 \u05e0\u05d5\u05e1\u05e3"
-                      : "Start another tour"}
-                </button>
-                {/* View tour history */}
-                <button
-                  onClick={() => router.push("/history")}
-                  className="w-full py-3.5 rounded-xl bg-muted/50 text-muted-foreground hover:bg-muted transition-colors flex items-center justify-center gap-2 min-h-[44px]"
-                >
-                  {language === "es"
-                    ? "Ver mis recorridos"
-                    : language === "he"
-                      ? "\u05d4\u05e1\u05d9\u05d5\u05e8\u05d9\u05dd \u05e9\u05dc\u05d9"
-                      : "My tour history"}
-                </button>
-                <button
-                  onClick={handleBack}
-                  className="w-full py-3 rounded-xl text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-2 min-h-[44px] text-sm"
-                >
-                  {language === "es"
-                    ? "Volver al inicio"
-                    : language === "he"
-                      ? "\u05d7\u05d6\u05e8\u05d4 \u05dc\u05d3\u05e3 \u05d4\u05d1\u05d9\u05ea"
-                      : "Back to start"}
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ShareableCard overlay */}
-      <AnimatePresence>
-        {showShareCard && shareVisitSummary && (
-          <motion.div
-            key="share-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] bg-background overflow-y-auto"
-          >
-            <div className="min-h-dvh flex flex-col items-center px-4 py-8 safe-area-top safe-area-bottom">
-              <ShareableCard
-                summary={shareVisitSummary}
-                onClose={() => setShowShareCard(false)}
-              />
-            </div>
-          </motion.div>
+        {showPostTourSummary && postTourSummary && visitPlan && (
+          <PostTourSummaryOverlay
+            postTourSummary={postTourSummary}
+            language={language}
+            isScholarlyMode={isScholarlyMode}
+            socialMode={socialMode}
+            visitPlan={visitPlan}
+            tourStartedAt={tourStartedAtRef.current}
+            recommendations={recommendations}
+            recommendedMiniTour={recommendedMiniTour}
+            interestProfile={interestProfile}
+            recTopInterests={recTopInterests}
+            shareVisitSummary={shareVisitSummary}
+            showShareCard={showShareCard}
+            setShowShareCard={setShowShareCard}
+            generateShareTextFromSummary={generateShareTextFromSummary}
+            announce={announce}
+            onBack={handleBack}
+            onStartNewTour={() => router.push("/")}
+            onViewHistory={() => router.push("/history")}
+            onViewFavorites={() => {
+              announce(language === "es" ? "Mostrando favoritos" : language === "he" ? "\u05de\u05e6\u05d9\u05d2 \u05de\u05d5\u05e2\u05d3\u05e4\u05d9\u05dd" : "Showing favorites");
+            }}
+            onExploreMore={() => router.push("/")}
+            feedbackElement={<PostTourFeedback language={language} />}
+          />
         )}
       </AnimatePresence>
 
@@ -1604,26 +2092,34 @@ function VisitContent() {
         )}
       </AnimatePresence>
 
-      {/* ── Text-only mode banner ── */}
+      {/* ── Reading Guide mode banner ── */}
+      {/* NOT a degraded fallback — this is the full experience for text readers. */}
       {isTextOnlyMode && hasUserStarted && (
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="px-4 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200/50 dark:border-amber-800/30"
+          className="px-4 py-2 bg-[var(--sage)]/8 dark:bg-[var(--sage)]/10 border-b border-[var(--sage)]/15 dark:border-[var(--sage)]/20"
         >
-          <p className="text-xs text-amber-700 dark:text-amber-400 text-center">
-            Text-only mode — narration text shown below each stop
-          </p>
+          <div className="flex items-center justify-center gap-2">
+            <BookOpen className="w-3.5 h-3.5 text-[var(--sage)]" />
+            <p className="text-xs text-[var(--sage)] dark:text-[var(--sage)] font-medium">
+              {language === "es" ? "Guía de lectura activa" : language === "he" ? "מדריך קריאה פעיל" : "Reading guide active"}
+            </p>
+          </div>
         </motion.div>
       )}
 
-      {/* ── Offline / degraded connectivity banner (tour-specific pill) ── */}
+      {/* ── Offline / degraded connectivity banner (tour-specific) ── */}
+      {/* When offline with cached data: subtle "Offline — using cached data" */}
+      {/* When offline with no cache: full warning banner */}
       {hasUserStarted && (
         <OfflineBanner
           language={language as "en" | "es" | "he"}
           tourId={visitPlan?.id}
           currentStopIndex={currentStopIndex}
-          minimal
+          minimal={offlineBannerMode !== "cached"}
+          mode={offlineBannerMode === "cached" ? "cached" : offlineBannerMode === "no-cache" ? "no-cache" : "auto"}
+          pendingQuestions={pendingQuestionCount}
         />
       )}
 
@@ -1635,6 +2131,57 @@ function VisitContent() {
         serverMessage={rateLimitInfo.message}
       />
 
+      {/* ── Express mode (closing banner + offer + overlay + shortlist) ── */}
+      <ExpressModeManager
+        hasUserStarted={hasUserStarted}
+        language={(language as "en" | "es" | "he") || "en"}
+        closingInfo={closingInfo}
+        isExpressMode={isExpressMode}
+        expressSession={expressSession}
+        showExpressOffer={showExpressOffer}
+        showExpressOverlay={showExpressOverlay}
+        expressStopIndex={expressStopIndex}
+        onActivateExpress={activateExpressMode}
+        onDismissOffer={() => setShowExpressOffer(false)}
+        onStartExpressTour={startExpressTour}
+        onDismissOverlay={() => {
+          setShowExpressOverlay(false);
+          setExpressSession(null);
+        }}
+        onSelectExpressStop={(idx) => setExpressStopIndex(idx)}
+      />
+
+      {/* ── Basic mode translation disclaimer banner ── */}
+      {hasUserStarted && showBasicBanner && contentStrategy.showDisclaimer && (
+        <BasicModeBanner
+          language={tourLanguage}
+          disclaimer={BASIC_MODE_DISCLAIMERS[tourLanguage]}
+          onSwitchToEnglish={() => { setTourLanguage("en"); setShowBasicBanner(false); }}
+          onDismiss={() => setShowBasicBanner(false)}
+        />
+      )}
+
+      {/* ── After-dark banner (event detection) ── */}
+      {afterDarkSession && afterDarkSession.active && showAfterDarkBanner && hasUserStarted && (
+        <AfterDarkBanner
+          session={afterDarkSession}
+          onExploreTour={() => { setShowThemedOverlay(true); setShowAfterDarkBanner(false); }}
+          onDismiss={() => setShowAfterDarkBanner(false)}
+        />
+      )}
+
+      {/* ── After-dark themed tour overlay ── */}
+      <AnimatePresence>
+        {showThemedOverlay && afterDarkSession?.themedOverlay && (
+          <ThemedTourOverlay
+            overlay={afterDarkSession.themedOverlay}
+            currentStopIndex={themedStopIndex}
+            onSelectStop={(idx) => setThemedStopIndex(idx)}
+            onClose={() => setShowThemedOverlay(false)}
+          />
+        )}
+      </AnimatePresence>
+
       {/* ── Minimal header with accessibility controls ── */}
       <header className="px-6 pt-10 safe-area-top flex items-center justify-between">
         <button
@@ -1644,11 +2191,50 @@ function VisitContent() {
         >
           <X className="w-6 h-6" />
         </button>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2" role="navigation" aria-label={language === "es" ? "Progreso del tour" : language === "he" ? "התקדמות הסיור" : "Tour progress"}>
           {visitPlan && (
-            <span className="text-base text-muted-foreground tabular-nums">
+            <span
+              className="text-base text-muted-foreground tabular-nums"
+              role="progressbar"
+              aria-valuenow={currentStopIndex + 1}
+              aria-valuemin={1}
+              aria-valuemax={visitPlan.stops.length}
+              aria-label={`Stop ${currentStopIndex + 1} of ${visitPlan.stops.length}`}
+            >
               {currentStop?.order ?? 1} {t.visit.of} {visitPlan.stops.length}
             </span>
+          )}
+          {/* After-dark atmosphere indicator */}
+          {afterDarkSession && afterDarkSession.active && (
+            <AtmosphereIndicator
+              level={afterDarkSession.atmosphere.level}
+              timeOfDay={afterDarkSession.atmosphere.timeOfDay}
+              eventTitle={afterDarkSession.event?.theme?.title}
+            />
+          )}
+          {/* Compact language picker for mid-tour switching */}
+          <LanguagePicker
+            museumId={museumId}
+            currentLanguage={tourLanguage}
+            onSelectLanguage={(lang: ExpandedLanguage) => {
+              setTourLanguage(lang);
+              if (typeof window !== "undefined") {
+                sessionStorage.setItem("tour_language", lang);
+                sessionStorage.setItem("tour_language_mode", LANGUAGE_READINESS[lang]?.level || "basic");
+              }
+              if (lang === "en" || lang === "es" || lang === "he" || lang === "fr") {
+                // These languages have UI translations
+              }
+            }}
+            compact
+          />
+          {/* Quality badge for non-certified languages */}
+          {contentStrategy.showQualityBadge && (
+            <QualityBadge
+              tier="good"
+              mode={contentStrategy.mode}
+              showDetails
+            />
           )}
           {/* Mid-tour settings (language + accessibility) */}
           <MidTourSettingsPanel
@@ -1663,577 +2249,199 @@ function VisitContent() {
       </header>
 
       {/* ══════════════════════════════════════════════════════════════════════
-           AUDIO-FIRST CENTER — the only thing that matters at a glance
+           GUIDE CENTER — audio mode: avatar + state; reading mode: rich text
          ══════════════════════════════════════════════════════════════════════ */}
-      <div className={`flex-1 flex flex-col items-center px-6 overflow-y-auto ${
-        isTextOnlyMode ? "justify-start pt-6" : "justify-center -mt-8"
-      }`}>
-        {/* Giant guide avatar */}
-        <SpeakingAvatar
-          isSpeaking={isPlaying}
-          isListening={isInterrupted}
-          size="xl"
-          progress={currentChunkIndex / Math.max(totalChunks, 1)}
-          tourProgress={
-            visitPlan ? currentStopIndex / visitPlan.stops.length : 0
-          }
-        />
-
-        {/* State label — one word */}
-        <AnimatePresence mode="wait">
-          <motion.p
-            key={guideStateLabel}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            aria-live="polite"
-            aria-atomic="true"
-            role="status"
-            className="mt-6 text-sm font-medium uppercase tracking-widest text-muted-foreground"
-          >
-            {guideStateLabel}
-          </motion.p>
-
-          {/* Screen reader tour progress announcement */}
-          <span className="sr-only" aria-live="polite" aria-atomic="true">
-            {currentStop ? `Stop ${currentStopIndex + 1} of ${visitPlan?.stops.length ?? 0}: ${currentStop.title}` : ""}
-          </span>
-        </AnimatePresence>
-
-        {/* ── Walking direction card (shown between stops) ── */}
-        <AnimatePresence mode="wait">
-          {walkingTransition && navContext ? (
-            <NavigationCard
-              key="walking-nav"
-              nav={navContext}
-              passBy={nextStopData?.transitionSpoken ? undefined : undefined}
-              onArrive={skipWalkingTransition}
-              isSpeaking={isPlaying}
-              compact={false}
-              walkingProgress={walkingProgress}
-              className="mt-5"
-            />
-          ) : walkingTransition ? (
-            /* Fallback: simple text card when navContext isn't built */
-            <motion.div
-              key="walking-simple"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              className="mt-5 w-full max-w-xs"
-            >
-              <div className="bg-[var(--sage)]/10 border border-[var(--sage)]/20 rounded-2xl p-5">
-                <div className="flex items-start gap-3">
-                  <Footprints className="w-6 h-6 text-[var(--sage)] shrink-0 mt-0.5" />
-                  <p className="text-base text-foreground leading-relaxed">
-                    {walkingTransition}
-                  </p>
-                </div>
-                {/* Walking progress bar */}
-                <div className="mt-3 h-1 rounded-full bg-[var(--sage)]/10 overflow-hidden">
-                  <div
-                    className="h-full bg-[var(--sage)]/60 rounded-full transition-all duration-200"
-                    style={{ width: `${walkingProgress * 100}%` }}
-                  />
-                </div>
-              </div>
-            </motion.div>
-          ) : (
-            <motion.div
-              key="current"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              className="mt-5 text-center"
-            >
-              {/* Stop counter — subtle progress hint */}
-              {visitPlan && (
-                <p className="text-[11px] uppercase tracking-widest text-muted-foreground/60 mb-2">
-                  {currentStopIndex + 1} / {visitPlan.stops.length}
-                </p>
-              )}
-
-              {/* Stop title — secondary, calm */}
-              <h1 className="font-serif text-2xl text-foreground leading-tight max-w-xs">
-                {currentStop?.title ?? "Loading\u2026"}
-              </h1>
-              {currentStop?.sectionHint && (
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {currentStop.sectionHint}
-                </p>
-              )}
-
-              {/* ── Narration text panel ─────────────────────────── */}
-              {/* Always visible in text-only mode, toggleable otherwise */}
-              {currentSpokenText && (showNarrationText || isTextOnlyMode) && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="mt-4 w-full max-w-sm mx-auto text-left"
-                >
-                  {isTextOnlyMode && (
-                    <div className="flex items-center gap-1.5 mb-2 justify-center">
-                      <BookOpen className="w-3.5 h-3.5 text-[var(--terracotta)]" />
-                      <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">
-                        {vl.guideNarration}
-                      </span>
-                    </div>
-                  )}
-                  <div className={`bg-muted/30 rounded-xl p-4 overflow-y-auto scroll-smooth ${
-                    isTextOnlyMode ? "max-h-[55vh]" : "max-h-[35vh]"
-                  }`}>
-                    <p className={`leading-relaxed ${
-                      isTextOnlyMode 
-                        ? "text-[15px] text-foreground leading-7" 
-                        : "text-sm text-muted-foreground"
-                    }`}>
-                      {currentSpokenText}
-                    </p>
-                  </div>
-                  {!isTextOnlyMode && (
-                    <button
-                      onClick={() => toggleNarrationText(false)}
-                      className="mt-1 text-xs text-muted-foreground hover:text-foreground transition-colors mx-auto block"
-                    >
-                      {vl.hideTranscript}
-                    </button>
-                  )}
-
-                  {/* ── Sources + Issue Report (scholarly + institutional) ── */}
-                  {currentStop && (currentStop as any).provenance && (
-                    <div className="mt-2 flex items-center gap-3">
-                      <StopSourcesView
-                        provenance={(currentStop as any).provenance}
-                        scholarlyMode={isScholarlyMode}
-                      />
-                      <StopIssueReport
-                        stopId={currentStop.id}
-                        stopTitle={currentStop.title}
-                        museumId={museumId}
-                      />
-                    </div>
-                  )}
-                </motion.div>
-              )}
-
-              {/* Toggle to show transcript (when hidden and audio is playing) */}
-              {currentSpokenText && !showNarrationText && !isTextOnlyMode && isPlaying && (
-                <motion.button
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 1 }}
-                  onClick={() => toggleNarrationText(true)}
-                  className="mt-3 text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1 mx-auto"
-                >
-                  <BookOpen className="w-3 h-3" />
-                  {vl.showTranscript}
-                </motion.button>
-              )}
-
-              {/* Subtle next-direction hint when guide is ready */}
-              {guideStateLabel === vl.stReady &&
-                hasNextStop &&
-                nextStopData?.walkingInstruction && (
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: 0.5 }}
-                    className="mt-4 flex items-center justify-center gap-2 text-sm text-muted-foreground"
-                  >
-                    <Footprints className="w-4 h-4 shrink-0" />
-                    <span className="line-clamp-1">
-                      {nextStopData.walkingInstruction}
-                    </span>
-                  </motion.div>
-                )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+      <AudioController
+        visitPlan={visitPlan}
+        currentStop={currentStop}
+        currentStopIndex={currentStopIndex}
+        isPlaying={isPlaying}
+        isInterrupted={isInterrupted}
+        isTextOnlyMode={isTextOnlyMode}
+        isFirstTimerMode={isFirstTimerMode}
+        isScholarlyMode={isScholarlyMode}
+        isCreatorMode={isCreatorMode}
+        museumId={museumId}
+        language={language}
+        guideStateLabel={guideStateLabel}
+        currentChunkIndex={currentChunkIndex}
+        totalChunks={totalChunks}
+        currentSpokenText={currentSpokenText}
+        showNarrationText={showNarrationText}
+        onToggleNarrationText={toggleNarrationText}
+        walkingTransition={walkingTransition}
+        navContext={navContext}
+        walkingProgress={walkingProgress}
+        onSkipWalking={skipWalkingTransition}
+        nextStopData={nextStopData}
+        hasReroute={hasReroute}
+        galleryReroutePlan={galleryReroutePlan as any}
+        rerouteApplied={rerouteApplied}
+        onAcceptReroute={handleAcceptReroute}
+        onDismissReroute={dismissGalleryReroute}
+        activeTip={activeTip}
+        onDismissTip={handleDismissTip}
+        labels={{
+          hideTranscript: vl.hideTranscript,
+          showTranscript: vl.showTranscript,
+          stReady: vl.stReady,
+        }}
+        t={t}
+      />
 
       {/* ══════════════════════════════════════════════════════════════════════
            BOTTOM CONTROLS — one primary action, two secondary
          ══════════════════════════════════════════════════════════════════════ */}
       <div className="px-6 pb-8 safe-area-bottom space-y-3">
-        {/* Post-stop feedback strip (appears when guide finishes a stop) */}
-        <StopFeedback
-          visible={
-            !!pacing.pendingFeedback &&
-            !isPlaying &&
-            !walkingTransition &&
-            !isInterrupted
-          }
-          onRate={(rating) => pacing.submitRating(rating)}
-          onDismiss={() => pacing.dismissFeedback()}
-          isCoupleMode={isCoupleMode}
+        {/* ── Core navigation controls (prev / primary action / QA + secondary row) ── */}
+        <StopNavigator
+          visitPlan={visitPlan}
+          currentStop={currentStop}
+          currentStopIndex={currentStopIndex}
+          isPlaying={isPlaying}
+          isInterrupted={isInterrupted}
+          isTextOnlyMode={isTextOnlyMode}
+          walkingTransition={walkingTransition}
+          hasPreviousStop={hasPreviousStop}
+          parentLockActive={parentLockActive}
+          language={language}
+          primaryAction={primaryAction}
+          onPreviousStop={previousStop}
+          onSpeakCurrentStop={() => speakCurrentStop()}
+          onOpenScan={openScan}
+          onOpenSerendipity={openSerendipity}
+          onShowHelp={() => setShowHelp(true)}
+          onOpenMap={() => setShowMap(true)}
+          onTogglePocketMode={togglePocketMode}
+          onHaptic={haptic}
+          audioDescEnabled={audioDescEnabled}
+          onToggleAudioDesc={() => {
+            setAudioDescEnabled(prev => !prev);
+            haptic();
+            const newState = !audioDescEnabled;
+            queueAnnouncement(
+              newState
+                ? (language === "es" ? "Descripciones de audio activadas" : language === "he" ? "תיאורי שמע מופעלים" : "Audio descriptions on. Artwork visuals will be described before each narration.")
+                : (language === "es" ? "Descripciones de audio desactivadas" : language === "he" ? "תיאורי שמע כבויים" : "Audio descriptions off."),
+              "assertive",
+              "description",
+            );
+          }}
+          onQuestion={offlineAwareQuestion}
+          lastQAAnswer={offlineQueuedMsg || qa.displayAnswer}
           isKidsMode={isKidsMode}
+          pendingFeedback={!!pacing.pendingFeedback}
+          onRate={(rating) => pacing.submitRating(rating)}
+          onDismissFeedback={() => pacing.dismissFeedback()}
+          isCoupleMode={isCoupleMode}
           isFriendsMode={socialMode === "friends"}
           isScholarlyMode={isScholarlyMode}
+          isSoloMode={isSoloMode}
+          showSecondaryControls={showSecondaryControls}
+          onShowSecondaryControls={() => setShowSecondaryControls(true)}
+          labels={{
+            repeatThat: vl.repeatThat,
+            scan: vl.scan,
+            imLost: vl.imLost,
+          }}
         />
 
-        {/* Action row — gated by parent lock in kids mode */}
-        <div className={`flex items-center gap-3 ${parentLockActive ? "opacity-40 pointer-events-none" : ""}`}>
-          {/* Previous (small) */}
-          <button
-            onClick={previousStop}
-            disabled={!hasPreviousStop || parentLockActive}
-            className="min-w-[52px] min-h-[52px] rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors disabled:opacity-30 disabled:pointer-events-none"
-            aria-label="Previous stop"
-          >
-            <ChevronLeft className="w-6 h-6" />
-          </button>
-
-          {/* PRIMARY ACTION — the one thing on screen */}
-          <Button
-            onClick={() => { haptic(); primaryAction.action(); }}
-            disabled={!currentStop || parentLockActive}
-            aria-label={primaryAction.label}
-            className={`flex-1 h-16 text-lg font-bold rounded-2xl shadow-lg transition-all ${primaryAction.color}`}
-          >
-            <primaryAction.Icon className="w-6 h-6 mr-2" />
-            {primaryAction.label}
-          </Button>
-
-          {/* Ask question (small) */}
-          <QAButton
-            onQuestion={async (question) => {
-              pacing.onQuestion();
-              await interruptForQuestion(question);
+        {/* After-dark social pulse (event attendee reactions) */}
+        {afterDarkSession?.socialPulseEventId && currentStop && hasUserStarted && (
+          <SocialPulsePanel
+            eventId={afterDarkSession.socialPulseEventId}
+            currentStopId={currentStop.id}
+            stopEntry={
+              getSocialPulse(afterDarkSession.socialPulseEventId).stops.get(currentStop.id) || null
+            }
+            activeAttendees={
+              getSocialPulse(afterDarkSession.socialPulseEventId).activeAttendees
+            }
+            trending={
+              getSocialPulse(afterDarkSession.socialPulseEventId).trending
+            }
+            onReact={(type) => {
+              if (afterDarkSession.socialPulseEventId && currentStop) {
+                recordReaction(afterDarkSession.socialPulseEventId, currentStop.id, type);
+              }
             }}
-            isActive={isInterrupted}
-            isSpeaking={isPlaying}
-            variant="minimal"
-            className="min-w-[52px] min-h-[52px] rounded-xl"
-            lastAnswer={isTextOnlyMode ? lastQAAnswer : undefined}
-            isKidsMode={isKidsMode}
+            onSubmitQuote={(quote) => {
+              if (afterDarkSession.socialPulseEventId && currentStop) {
+                submitAttendeeQuote(afterDarkSession.socialPulseEventId, currentStop.id, quote);
+              }
+            }}
           />
-        </div>
-
-        {/* Solo minimal mode: disclosure toggle for secondary controls */}
-        {isSoloMode && !showSecondaryControls && (
-          <button
-            onClick={() => setShowSecondaryControls(true)}
-            className="w-full py-1.5 text-xs text-muted-foreground/50 hover:text-muted-foreground transition-colors flex items-center justify-center gap-1"
-          >
-            <ChevronDownIcon className="w-3.5 h-3.5" />
-            {language === "es" ? "Más opciones" : language === "he" ? "אפשרויות נוספות" : "More options"}
-          </button>
         )}
 
-        {/* Secondary row — Repeat | Scan | Where am I? */}
-        {/* In solo mode: hidden until user taps "More options" */}
-        {(showSecondaryControls || !isSoloMode) && (
-          <div className="flex items-center gap-2">
-            {/* Repeat last narration (esp. useful in noisy galleries) */}
-            <button
-              onClick={() => speakCurrentStop()}
-              disabled={isPlaying || !currentStop}
-              className="flex-1 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl disabled:opacity-30 disabled:pointer-events-none"
-              aria-label={vl.repeatThat}
-            >
-              <RotateCcw className="w-4 h-4" />
-              {vl.repeatThat}
-            </button>
-
-            {/* Scan label or QR — opens unified scan sheet */}
-            {visitPlan && (
-              <button
-                onClick={openScan}
-                disabled={!currentStop}
-                className="flex-1 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl disabled:opacity-30 disabled:pointer-events-none"
-                aria-label={vl.scan}
-              >
-                <Scan className="w-4 h-4" />
-                {vl.scan}
-              </button>
-            )}
-
-            {/* Help */}
-            <button
-              onClick={() => setShowHelp(true)}
-              className="flex-1 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl"
-            >
-              <HelpCircle className="w-4 h-4" />
-              {vl.imLost}
-            </button>
-          </div>
-        )}
-
-        {/* ── Couple / shared controls row ──────────────────────────── */}
+        {/* ── Couple experience controls ──────────────────────────── */}
         {isCoupleMode && (
-          <div className="flex items-center gap-2 pt-1">
-            {/* Save this moment — quiet, 1 tap */}
-            <button
-              onClick={saveMoment}
-              disabled={!currentStop}
-              className={`flex-1 py-2 min-h-[44px] text-sm transition-colors flex items-center justify-center gap-1.5 rounded-xl disabled:opacity-30 disabled:pointer-events-none ${
-                justSaved
-                  ? "text-[var(--terracotta)] bg-[var(--terracotta)]/10"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              aria-label={vl.saveMoment}
-            >
-              <Bookmark className="w-4 h-4" />
-              {justSaved ? vl.momentSaved : vl.saveMoment}
-            </button>
-
-            {/* Speaker / Headphones toggle */}
-            <button
-              onClick={() => {
-                if (audioMode === "headphones") {
-                  setAudioMode("speaker");
-                  setShowSpeakerWarning(true);
-                  setTimeout(() => setShowSpeakerWarning(false), 4000);
-                } else {
-                  setAudioMode("headphones");
-                  setShowSpeakerWarning(false);
-                }
-                haptic();
-              }}
-              className="flex-1 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl"
-              aria-label={audioMode === "headphones" ? vl.headphonesMode : vl.speakerMode}
-            >
-              {audioMode === "headphones" ? (
-                <><Headphones className="w-4 h-4" />{vl.headphonesMode}</>
-              ) : (
-                <><Volume1 className="w-4 h-4" />{vl.speakerMode}</>
-              )}
-            </button>
-          </div>
+          <CoupleControls
+            language={language}
+            vl={vl}
+            isPlaying={isPlaying}
+            currentStop={currentStop}
+            currentStopIndex={currentStopIndex}
+            visitPlan={visitPlan}
+            hasNextStop={hasNextStop}
+            activeConvStarter={activeConvStarter}
+            setActiveConvStarter={setActiveConvStarter}
+            engagedConversations={engagedConversations}
+            setEngagedConversations={setEngagedConversations}
+            saveMoment={saveMoment}
+            justSaved={justSaved}
+            audioMode={audioMode}
+            setAudioMode={setAudioMode}
+            showSpeakerWarning={showSpeakerWarning}
+            setShowSpeakerWarning={setShowSpeakerWarning}
+            sharedWall={sharedWall}
+            showSharedWall={showSharedWall}
+            setShowSharedWall={setShowSharedWall}
+            couplePartnerName={couplePartnerName}
+            sharedFavorites={sharedFavorites}
+            jumpToStop={jumpToStop}
+            speakCurrentStop={speakCurrentStop}
+            copyJoinUrl={copyJoinUrl}
+            joinLinkCopied={joinLinkCopied}
+            museumId={museumId}
+            showOurEvening={showOurEvening}
+            setShowOurEvening={setShowOurEvening}
+          />
         )}
 
-        {/* Speaker etiquette warning — auto-dismiss */}
-        <AnimatePresence>
-          {showSpeakerWarning && (
-            <motion.p
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              className="text-xs text-amber-600 dark:text-amber-400 text-center px-4"
-            >
-              {vl.speakerWarning}
-            </motion.p>
-          )}
-        </AnimatePresence>
-
-        {/* Mid-tour adjust — Shorten / Deepen (couple or anyone) */}
-        {isCoupleMode && visitPlan && currentStopIndex < (visitPlan.stops.length - 2) && (
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                // Shorten: skip to last 2 stops
-                const remaining = visitPlan.stops.length - currentStopIndex;
-                if (remaining > 3) {
-                  const target = visitPlan.stops.length - 2;
-                  jumpToStop(target);
-                  haptic();
-                }
-              }}
-              className="flex-1 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 rounded-lg"
-            >
-              <Timer className="w-3.5 h-3.5" />
-              {vl.shortenTour}
-            </button>
-            <button
-              onClick={() => {
-                // Deepen: replay current stop with longer narration
-                speakCurrentStop();
-                haptic();
-              }}
-              className="flex-1 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 rounded-lg"
-            >
-              <Layers className="w-3.5 h-3.5" />
-              {vl.deepenTour}
-            </button>
-          </div>
-        )}
-
-        {/* Join my tour — copy a link for the second device */}
-        {isCoupleMode && visitPlan && (
-          <button
-            onClick={() => {
-              const character = typeof window !== "undefined"
-                ? sessionStorage.getItem("guideCharacter") || "warm"
-                : "warm";
-              copyJoinUrl({
-                museumId,
-                visitPlanId: visitPlan.id,
-                stopIndex: currentStopIndex,
-                language,
-                guideCharacter: character,
-              });
-              haptic();
-            }}
-            className="w-full py-1.5 text-xs text-muted-foreground/60 hover:text-muted-foreground transition-colors text-center flex items-center justify-center gap-1"
-          >
-            <Heart className="w-3 h-3" />
-            {joinLinkCopied ? (language === "es" ? "Enlace copiado" : language === "he" ? "הקישור הועתק" : "Link copied!") : vl.joinTour}
-          </button>
-        )}
-
-        {/* ── Family / kids controls row ──────────────────────────── */}
+        {/* ── Family / kids controls ──────────────────────────── */}
         {isKidsMode && (
-          <>
-            {/* "Tell me more" button — expands narration for curious kids */}
-            <button
-              onClick={() => {
-                setShowTellMeMore(true);
-                speakCurrentStop();
-                haptic();
-              }}
-              disabled={isPlaying || !currentStop}
-              className="w-full py-2.5 text-sm font-medium text-amber-600 hover:text-amber-700 bg-amber-50 dark:bg-amber-950/20 hover:bg-amber-100 dark:hover:bg-amber-950/30 transition-colors rounded-xl flex items-center justify-center gap-2 disabled:opacity-30 disabled:pointer-events-none"
-            >
-              <Sparkles className="w-4 h-4" />
-              {vl.tellMeMore}
-            </button>
-
-            {/* Snack break / we're tired — gated by parent lock */}
-            {!parentLockActive && (
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    setShowBreakMenu(true);
-                    if (isPlaying) togglePlayPause();
-                    haptic();
-                  }}
-                  className="flex-1 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl"
-                >
-                  <Coffee className="w-4 h-4" />
-                  {vl.snackBreak}
-                </button>
-                <button
-                  onClick={() => {
-                    setShowBreakMenu(true);
-                    if (isPlaying) togglePlayPause();
-                    haptic();
-                  }}
-                  className="flex-1 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl"
-                >
-                  {vl.wereTired}
-                </button>
-              </div>
-            )}
-
-            {/* Parent lock toggle — long-press (2 s) required to unlock */}
-            <button
-              onPointerDown={() => {
-                if (parentLockActive) {
-                  // Start long-press timer to unlock
-                  parentLockTimerRef.current = setTimeout(() => {
-                    setParentLockActive(false);
-                    haptic([50, 100, 50]);
-                    parentLockTimerRef.current = null;
-                  }, 2000);
-                } else {
-                  // Instant lock
-                  setParentLockActive(true);
-                  haptic();
-                }
-              }}
-              onPointerUp={() => {
-                // Cancel long-press if released early
-                if (parentLockTimerRef.current) {
-                  clearTimeout(parentLockTimerRef.current);
-                  parentLockTimerRef.current = null;
-                }
-              }}
-              onPointerLeave={() => {
-                if (parentLockTimerRef.current) {
-                  clearTimeout(parentLockTimerRef.current);
-                  parentLockTimerRef.current = null;
-                }
-              }}
-              className="w-full py-1.5 text-[11px] text-muted-foreground/50 hover:text-muted-foreground transition-colors text-center flex items-center justify-center gap-1 select-none"
-            >
-              {parentLockActive ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-              {parentLockActive ? vl.unlockHint : vl.parentLock}
-            </button>
-          </>
+          <FamilyKidsControls
+            language={language}
+            vl={vl}
+            isPlaying={isPlaying}
+            walkingTransition={walkingTransition}
+            currentStop={currentStop}
+            currentStopIndex={currentStopIndex}
+            speakCurrentStop={speakCurrentStop}
+            togglePlayPause={togglePlayPause}
+            speakText={speakText}
+            parentLockActive={parentLockActive}
+            setParentLockActive={setParentLockActive}
+            parentLockTimerRef={parentLockTimerRef}
+            showBreakMenu={showBreakMenu}
+            setShowBreakMenu={setShowBreakMenu}
+            showTellMeMore={showTellMeMore}
+            setShowTellMeMore={setShowTellMeMore}
+          />
         )}
 
-        {/* Break menu overlay — real rerouting actions for restroom/cafe */}
-        <AnimatePresence>
-          {showBreakMenu && (
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 10 }}
-              className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200/30 dark:border-amber-800/20 space-y-3"
-            >
-              <p className="text-sm font-medium text-foreground text-center">
-                {language === "he" ? "בסדר, נחכה. קחו את הזמן." : language === "es" ? "Tómense su tiempo. Los esperamos." : "Take your time. We\u2019ll be here."}
-              </p>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => {
-                    // Speak restroom directions based on current stop
-                    const restroomDir = language === "es"
-                      ? "Busca las señales de baños. Suelen estar cerca de las escaleras o la entrada principal."
-                      : language === "he"
-                        ? "חפשו שלטים לשירותים. הם בדרך כלל ליד המדרגות או הכניסה הראשית."
-                        : "Look for restroom signs. They\u2019re usually near the staircases or main entrance.";
-                    speakText(restroomDir);
-                    setShowBreakMenu(false);
-                  }}
-                  className="flex-1 py-2 text-xs text-muted-foreground hover:text-foreground bg-background rounded-lg border border-border flex items-center justify-center gap-1"
-                >
-                  {vl.nearbyRestrooms}
-                </button>
-                <button
-                  onClick={() => {
-                    // Speak cafe directions
-                    const cafeDir = language === "es"
-                      ? "El café suele estar en la planta baja o cerca de la tienda del museo. Pregunta a cualquier empleado."
-                      : language === "he"
-                        ? "בית הקפה בדרך כלל בקומת הקרקע או ליד חנות המוזיאון. שאלו כל עובד."
-                        : "The caf\u00e9 is usually on the ground floor or near the museum shop. Ask any staff member.";
-                    speakText(cafeDir);
-                    setShowBreakMenu(false);
-                  }}
-                  className="flex-1 py-2 text-xs text-muted-foreground hover:text-foreground bg-background rounded-lg border border-border flex items-center justify-center gap-1"
-                >
-                  <Coffee className="w-3 h-3" />
-                  {vl.nearbyCafe}
-                </button>
-              </div>
-              <button
-                onClick={() => {
-                  setShowBreakMenu(false);
-                  haptic();
-                }}
-                className="w-full py-2.5 text-sm font-medium text-amber-700 bg-amber-100 dark:bg-amber-900/30 hover:bg-amber-200 dark:hover:bg-amber-900/50 rounded-xl transition-colors"
-              >
-                {vl.resumeTour}
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Museum etiquette coaching — gentle, periodic reminders for families */}
-        {isKidsMode && currentStopIndex > 0 && currentStopIndex % 4 === 0 && !walkingTransition && !isPlaying && (
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="text-[11px] text-amber-600/70 text-center px-4 flex items-center justify-center gap-1"
-          >
-            <Hand className="w-3 h-3" />
-            {currentStopIndex % 8 === 0
-              ? vl.insideVoices
-              : currentStopIndex % 8 === 4
-                ? vl.dontTouch
-                : vl.stayClose}
-          </motion.p>
+        {/* ── Field trip student controls ────────────────────────── */}
+        {isFieldTripMode && (
+          <FieldTripControls
+            language={language}
+            fieldTripAnnouncement={fieldTripAnnouncement}
+            setFieldTripAnnouncement={setFieldTripAnnouncement}
+            activeQuiz={activeQuiz}
+            setActiveQuiz={setActiveQuiz}
+            fieldTripSessionId={fieldTripSessionId}
+            fieldTripPaused={fieldTripPaused}
+          />
         )}
-
-        {/* Pocket mode toggle — discreet, bottom-most */}
-        <button
-          onClick={togglePocketMode}
-          className="w-full py-1.5 text-[11px] text-muted-foreground/50 hover:text-muted-foreground transition-colors text-center"
-        >
-          {vl.pocketMode}
-        </button>
 
         {/* Data freshness timestamp — subtle, informational */}
         {visitPlan?.dataFreshness?.label && (
@@ -2243,52 +2451,33 @@ function VisitContent() {
         )}
       </div>
 
-      {/* Pocket mode overlay — fullscreen, minimal, huge tap targets */}
-      <AnimatePresence>
-        {isPocketMode && hasUserStarted && (
-          <motion.div
-            key="pocket-mode"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[70] bg-black flex flex-col items-center justify-center"
-            onClick={togglePocketMode}
-          >
-            <div className="text-center space-y-8" onClick={(e) => e.stopPropagation()}>
-              {/* Giant play/pause */}
-              <button
-                onClick={togglePlayPause}
-                className="w-32 h-32 rounded-full bg-white/10 flex items-center justify-center active:bg-white/20 transition-colors"
-                aria-label={isPlaying ? vl.pause : vl.resume}
-              >
-                {isPlaying
-                  ? <Pause className="w-16 h-16 text-white" />
-                  : <Play className="w-16 h-16 text-white ml-2" />}
-              </button>
+      {/* Silence moment overlay (AGENTS.md rule #9) — dimmed screen, artwork, soft pulse */}
+      <SilenceMomentOverlay
+        isActive={silenceMomentActive && !isPocketMode}
+        durationSec={
+          (currentStop as any)?.fullSilenceDurationSec || 8
+        }
+        promptText={(currentStop as any)?.fullSilencePrompt}
+        artworkImageUrl={(currentStop as any)?.narrative?.imageUrl || (currentStop as any)?.imageUrl}
+        artworkTitle={currentStop?.title}
+        onSilenceComplete={handleSilenceComplete}
+      />
 
-              {/* Stop title */}
-              <p className="text-white/60 text-lg max-w-[280px] line-clamp-2">
-                {currentStop?.title || ""}
-              </p>
-
-              {/* Giant next */}
-              <button
-                onClick={hasNextStop ? handleNextStop : undefined}
-                disabled={!hasNextStop}
-                className="w-full max-w-[280px] h-16 rounded-2xl bg-white/10 text-white text-lg font-medium flex items-center justify-center gap-2 active:bg-white/20 transition-colors disabled:opacity-30"
-              >
-                <ChevronRight className="w-6 h-6" />
-                {vl.nextStop}
-              </button>
-
-              {/* Exit hint */}
-              <p className="text-white/30 text-sm mt-8">
-                {vl.exitPocket}
-              </p>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Pocket mode overlay — fullscreen gesture-driven black screen */}
+      <PocketModeOverlay
+        active={isPocketMode && hasUserStarted}
+        isPlaying={isPlaying}
+        currentStopTitle={currentStop?.title || ""}
+        currentStopIndex={currentStopIndex}
+        totalStops={visitPlan?.stops.length ?? 0}
+        hasNextStop={hasNextStop}
+        isTourComplete={showCelebration}
+        isListeningForQuestion={isListeningForQuestion}
+        language={language}
+        gestureAreaRef={pocketGestureAreaRef}
+        lastGesture={lastPocketGesture}
+        onExitPocketMode={() => setPocketMode(false)}
+      />
 
       {/* Live Captions — show if explicitly enabled in a11y settings.
           In text-only mode, the narration panel already displays the text,
@@ -2326,6 +2515,70 @@ function VisitContent() {
         isKidsMode={isKidsMode}
         wasSpeaking={wasSpeakingOnScanOpen}
       />
+
+      {/* ── Serendipity sheet ("Scan Anything" mode) ──────────────────────── */}
+      <SerendipitySheet
+        open={serendipityOpen}
+        onClose={closeSerendipity}
+        museumId={museumId}
+        onSpeak={speakText}
+        onJumpToStop={jumpToStop}
+        onInsertStop={handleSerendipityInsert}
+        onTrackBehavior={(evt) => {
+          if (process.env.NODE_ENV === "development") {
+            console.log("[Serendipity analytics]", evt);
+          }
+        }}
+        tourStops={visitPlan?.stops.map((s) => ({ id: s.id, title: s.title, sectionHint: s.sectionHint })) ?? []}
+        visitPlanJson={visitPlan ? JSON.stringify(visitPlan) : undefined}
+        currentStopIndex={currentStopIndex}
+        language={language}
+        wasSpeaking={wasSpeakingOnSerendipity}
+      />
+
+      {/* ── Tour map sheet ────────────────────────────────────────────────── */}
+      <TourMapSheet
+        isOpen={showMap}
+        onClose={() => setShowMap(false)}
+        museumId={museumId}
+        stops={visitPlan?.stops ?? []}
+        currentStopIndex={currentStopIndex}
+        onStopTap={(idx) => {
+          jumpToStop(idx);
+          setShowMap(false);
+        }}
+        language={language}
+      />
+
+      {/* ── Our Evening souvenir card (couple mode end-of-tour) ───────────── */}
+      <AnimatePresence>
+        {showOurEvening && isCoupleMode && visitPlan && (
+          <OurEveningCard
+            souvenir={buildOurEveningSouvenir({
+              museumName: visitPlan.museumName || museumId,
+              partner1Name: typeof window !== "undefined" ? sessionStorage.getItem("visitorName") || "You" : "You",
+              partner2Name: couplePartnerName || (language === "es" ? "Pareja" : language === "he" ? "בן/בת הזוג" : "Partner"),
+              visitDate: new Date(),
+              durationMin: Math.round((Date.now() - tourStartedAtRef.current) / 60000),
+              stopsVisited: currentStopIndex + 1,
+              favorites: sharedFavorites,
+              conversationStarters: engagedConversations,
+              language: (language as "en" | "es" | "he") || "en",
+            })}
+            onClose={() => setShowOurEvening(false)}
+            onShare={() => {
+              // Share via Web Share API if available
+              if (navigator.share) {
+                navigator.share({
+                  title: `Our Evening at ${visitPlan.museumName || museumId}`,
+                  text: `We visited ${currentStopIndex + 1} stops and saved ${sharedFavorites.length} moments together.`,
+                  url: window.location.href,
+                }).catch(() => {});
+              }
+            }}
+          />
+        )}
+      </AnimatePresence>
     </main>
   );
 }

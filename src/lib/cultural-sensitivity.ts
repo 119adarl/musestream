@@ -458,7 +458,12 @@ export function detectSensitivityNeeds(
   const sacredKeywords = [
     "sacred", "ritual", "ceremonial", "religious", "spiritual", "funerary",
     "burial", "ancestor", "deity", "god", "goddess", "shrine", "temple",
-    "mask", "totem", "fetish", "idol",
+    "mask", "power figure", "nkisi", "sacred figure",
+    // NOTE: "totem", "fetish", and "idol" removed — these are colonial-era
+    // terms that delegitimize non-European religious/material practices.
+    // "fetish" (Portuguese feitiço) was applied to West African objects;
+    // "idol" is Abrahamic-centric; "totem" is Anishinaabe-specific but
+    // misapplied globally.
   ];
   
   const colonialIndicators = [
@@ -467,9 +472,16 @@ export function detectSensitivityNeeds(
   ];
   
   const indigenousCultures = [
-    "indigenous", "native", "tribal", "aboriginal", "first nations",
-    "maori", "inuit", "navajo", "hopi", "yoruba", "benin", "akan",
-    "aztec", "maya", "inca", "polynesian", "african", "oceanic",
+    "indigenous", "aboriginal", "first nations",
+    "maori", "māori", "inuit", "navajo", "hopi", "lakota", "cherokee", "haida",
+    "kwakwaka'wakw", "yoruba", "igbo", "benin", "akan", "kongo", "bamana", "dogon",
+    "aztec", "mexica", "maya", "inca", "quechua", "mapuche",
+    "polynesian", "melanesian", "micronesian", "hawaiian", "samoan", "tongan",
+    "ainu", "adivasi",
+    // NOTE: "native" and "tribal" removed as detection terms — they are
+    // colonial-era classifiers that should not be used to identify cultures.
+    // Instead, we list specific cultural identifiers.
+    // "african" and "oceanic" removed — too broad; use specific peoples.
   ];
   
   const interpretationIndicators = [
@@ -480,7 +492,9 @@ export function detectSensitivityNeeds(
   // Contested names — objects whose very naming is politically charged
   const contestedNameIndicators = [
     "elgin", "parthenon marbles", "benin bronzes", "indian gallery",
-    "oriental", "primitive art", "tribal art",
+    "primitive art",
+    // NOTE: "oriental" and "tribal art" still detected here because in this
+    // context we WANT to flag their appearance as contested/problematic naming
   ];
   
   const needsOriginAcknowledgment = indigenousCultures.some(k => combined.includes(k));

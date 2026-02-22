@@ -108,7 +108,7 @@ const ADJUSTMENT_EXPLANATIONS: Record<TimeAdjustmentType, Record<Language, strin
   extend: {
     en: [
       "Great! Since we have more time, I can show you a few extra pieces.",
-      "Wonderful! Let me add some stops I think you'll love.",
+      "Wonderful! Let me add some stops that are well worth seeing.",
       "Perfect. There are a few more things I was hoping we'd have time for.",
     ],
     es: [

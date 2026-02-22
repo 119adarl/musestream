@@ -27,6 +27,7 @@
  */
 
 import { createHash } from "crypto";
+import { env } from "@/lib/env";
 
 // =============================================================================
 // TYPES
@@ -66,23 +67,23 @@ export interface CDNStats {
 // =============================================================================
 
 function getCDNConfig(): CDNConfig | null {
-  const bucketName = process.env.CDN_BUCKET_NAME;
-  const publicUrl = process.env.CDN_PUBLIC_URL;
-  const accessKeyId = process.env.CDN_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.CDN_SECRET_ACCESS_KEY;
+  const bucketName = env.CDN_BUCKET_NAME;
+  const publicUrl = env.CDN_PUBLIC_URL;
+  const accessKeyId = env.CDN_ACCESS_KEY_ID;
+  const secretAccessKey = env.CDN_SECRET_ACCESS_KEY;
 
   if (!bucketName || !publicUrl || !accessKeyId || !secretAccessKey) {
     return null;
   }
 
   return {
-    provider: (process.env.CDN_PROVIDER as "r2" | "s3") || "r2",
+    provider: env.CDN_PROVIDER,
     bucketName,
     publicUrl: publicUrl.replace(/\/$/, ""), // Remove trailing slash
     accessKeyId,
     secretAccessKey,
-    region: process.env.CDN_REGION || "us-east-1",
-    endpoint: process.env.CDN_ENDPOINT,
+    region: env.CDN_REGION,
+    endpoint: env.CDN_ENDPOINT,
   };
 }
 

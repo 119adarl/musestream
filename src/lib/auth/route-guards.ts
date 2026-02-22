@@ -33,6 +33,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import { can, isRoleAtLeast } from "@/lib/auth/rbac";
+import { env } from "@/lib/env";
 import type { UserRole, Permission } from "@/lib/auth/rbac";
 
 // =============================================================================
@@ -150,7 +151,7 @@ export async function requireCron(request: NextRequest): Promise<CronAuth | Next
   }
 
   // 2. CRON_SECRET bearer token
-  const cronSecret = process.env.CRON_SECRET;
+  const cronSecret = env.CRON_SECRET;
   if (cronSecret) {
     const authHeader = request.headers.get("authorization");
     if (authHeader === `Bearer ${cronSecret}`) {

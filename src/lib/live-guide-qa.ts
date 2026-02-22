@@ -56,6 +56,19 @@ export interface LiveGuideQAInput {
   totalStops?: number;
   /** Previous questions in this conversation */
   previousQuestions?: string[];
+  /** Social mode — affects Q&A acknowledgment style */
+  socialMode?: string;
+  /**
+   * TRUST FIX (F7): Data provenance for the current stop.
+   * When set, the Q&A system hedges answers for low-trust stops.
+   * Values: "museum-verified" | "curated-verified" | "web-sourced" | "general-context"
+   */
+  provenanceType?: string;
+  /**
+   * TRUST FIX (F7): Confidence level for the current stop.
+   * 0-1 numeric. Below 0.6 triggers hedging language.
+   */
+  confidenceLevel?: number;
 }
 
 export interface LiveGuideQAResponse {
@@ -91,14 +104,14 @@ const ACKNOWLEDGMENTS: Record<Language, {
     general: [
       "Oh, good question.",
       "I'm glad you asked that.",
-      "Actually, that's something I love talking about.",
+      "Actually, that's really worth talking about.",
       "Ah, you noticed that too?",
       "That's exactly what I hoped someone would ask.",
       "You know, a lot of people wonder about that.",
     ],
     curious: [
       "Oh, that's a fun one to answer.",
-      "I love that you're curious about that.",
+      "Good — that's a worthwhile question.",
       "Great eye for detail.",
       "That's the question that really gets at it.",
       "You're asking the right questions.",
@@ -111,7 +124,7 @@ const ACKNOWLEDGMENTS: Record<Language, {
       "Let me back up and give you more context.",
     ],
     deepDive: [
-      "Oh, you want to go deeper? I love it.",
+      "Oh, you want to go deeper? Let's do it.",
       "Now we're getting into the good stuff.",
       "That's the kind of question that deserves a real answer.",
       "You're asking a question scholars still debate.",
@@ -420,19 +433,415 @@ export function analyzeQuestion(question: string, language: Language): {
  * This integrates the Q&A naturally into the tour narrative
  */
 export function generateLiveGuideResponse(input: LiveGuideQAInput): LiveGuideQAResponse {
-  const { question, currentStop, language, narrativeContext } = input;
+  const { question, currentStop, language, narrativeContext, socialMode } = input;
   
   // Analyze the question
   const analysis = analyzeQuestion(question, language);
   
-  // Select appropriate acknowledgment
-  const acknowledgment = selectAcknowledgment(analysis, language);
+  // Select appropriate acknowledgment — group mode uses group-specific phrasing
+  let acknowledgment: string;
+  if (socialMode === "group") {
+    const groupAcks: Record<string, string[]> = {
+      en: [
+        "Good question from the group — let me answer that real quick.",
+        "Someone asked a great question. Short answer for everyone:",
+        "Hold on, everyone. This is a good one.",
+        "Glad someone spoke up. Here's the deal:",
+        "Great question — and the rest of you should hear this too.",
+      ],
+      es: [
+        "Buena pregunta del grupo — déjenme responder rápido.",
+        "Alguien hizo una gran pregunta. Respuesta corta para todos:",
+        "Esperen todos. Esta es buena.",
+        "Me alegra que alguien pregunte. Así está la cosa:",
+        "Gran pregunta — y el resto debería escuchar esto también.",
+        "Eso me lo preguntan mucho. Va la respuesta para todos.",
+        "Paren un segundo. Esto vale la pena escucharlo.",
+      ],
+      he: [
+        "שאלה טובה מהקבוצה — תנו לי לענות מהר.",
+        "מישהו שאל שאלה מעולה. תשובה קצרה לכולם:",
+        "רגע, כולם. זו שאלה טובה.",
+        "שמח שמישהו פתח את הפה. ככה זה עובד:",
+        "שאלה מצוינת — וכל השאר צריכים לשמוע את זה גם.",
+      ],
+    };
+    const pool = groupAcks[language] || groupAcks.en;
+    acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "analytical") {
+    const analyticalAcks: Record<string, string[]> = {
+      en: [
+        "Good question. Here's what the evidence shows.",
+        "Legitimate question. Let me give you the documented answer.",
+        "That has a specific answer. Here it is.",
+        "Fair question. The data indicates the following.",
+        "Let me address that with what we actually know.",
+      ],
+      es: [
+        "Buena pregunta. Esto es lo que muestra la evidencia.",
+        "Pregunta legítima. Aquí está la respuesta documentada.",
+        "Eso tiene una respuesta específica.",
+        "Pregunta justa. Los datos indican lo siguiente.",
+        "Déjame responder con lo que realmente sabemos.",
+      ],
+      he: [
+        "שאלה טובה. הנה מה שהראיות מראות.",
+        "שאלה לגיטימית. הנה התשובה המתועדת.",
+        "לזה יש תשובה ספציפית.",
+      ],
+    };
+    const pool = analyticalAcks[language] || analyticalAcks.en;
+    acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "visually_impaired") {
+    const viAcks: Record<string, string[]> = {
+      en: [
+        "Good question. Let me answer that.",
+        "I'm glad you asked. Here's the thing:",
+        "That's a great question. Let me tell you.",
+        "Sure — here's what I can tell you about that.",
+        "You're onto something. Let me explain.",
+      ],
+      es: [
+        "Buena pregunta. Déjame responder.",
+        "Me alegra que preguntes. El tema es:",
+        "Excelente pregunta. Te cuento.",
+        "Claro — esto es lo que puedo decirte.",
+        "Vas por buen camino. Déjame explicar.",
+      ],
+      he: [
+        "שאלה טובה. תן לי לענות.",
+        "אני שמח ששאלת. ככה זה עובד:",
+        "שאלה מצוינת. אני מסביר.",
+      ],
+    };
+    const pool = viAcks[language] || viAcks.en;
+    acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "decolonial") {
+    const decolonialAcks: Record<string, string[]> = {
+      en: [
+        "That's exactly the kind of question this tour is built around.",
+        "Good question. Let me answer that directly, not defensively.",
+        "That's a fair question. Let me give you what I know and be clear about what I don't.",
+        "I'm glad you asked that. It's uncomfortable, and it should be.",
+        "That question gets at something most museum tours skip over entirely.",
+      ],
+      es: [
+        "Esa es exactamente el tipo de pregunta en torno a la cual está construido este recorrido.",
+        "Bien. Déjame responder eso con honestidad, no a la defensiva.",
+        "Es una pregunta justa. Déjame darte lo que sé y ser claro sobre lo que no sé.",
+        "Me alegra que preguntes eso. Es incómodo, y debería serlo.",
+        "Esa pregunta llega a algo que la mayoría de los recorridos omiten.",
+      ],
+      he: [
+        "זו בדיוק סוג השאלה שהסיור הזה בנוי סביבה.",
+        "טוב. תן/י לי לענות על זה בכנות, לא בהגנתיות.",
+        "זו שאלה הוגנת. תן/י לי לתת לך מה שאני יודע/ת.",
+      ],
+    };
+    const pool = decolonialAcks[language] || decolonialAcks.en;
+    acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "speed") {
+    const speedAcks: Record<string, string[]> = {
+      en: [
+        "Quick answer:",
+        "Short version:",
+        "In brief:",
+      ],
+      es: [
+        "Respuesta rápida:",
+        "En resumen:",
+      ],
+      he: [
+        "בקצרה:",
+        "תשובה מהירה:",
+      ],
+    };
+    const pool = speedAcks[language] || speedAcks.en;
+    acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "intellectual") {
+    const intellectualAcks: Record<string, string[]> = {
+      en: [
+        "That's exactly the kind of question that makes this interesting. Let me address it properly.",
+        "Good — that's a scholarly question. Here's what the evidence suggests.",
+        "I appreciate the depth of that question. Let me give you a nuanced answer.",
+        "That's been debated. Here's where the scholarship currently stands.",
+        "Excellent question. Let me give you the short answer and then the longer one.",
+      ],
+      es: [
+        "Esa es exactamente la pregunta interesante. Permíteme responder con rigor.",
+        "Buena pregunta académica. Esto es lo que sugiere la evidencia.",
+        "Eso se ha debatido. Aquí está el estado actual del estudio.",
+        "Aprecio la profundidad de esa pregunta. Déjame darte una respuesta con matices.",
+        "Excelente pregunta. Primero la respuesta corta y luego la larga.",
+      ],
+      he: [
+        "זו בדיוק השאלה שהופכת את זה למעניין. תן/י לי לענות כראוי.",
+        "שאלה טובה. הנה מה שהמחקר מראה כרגע.",
+        "זה נידון. הנה איפה העמדה האקדמית נמצאת.",
+      ],
+    };
+    const pool = intellectualAcks[language] || intellectualAcks.en;
+    acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "relaxed") {
+    const relaxedAcks: Record<string, string[]> = {
+      en: [
+        "That's a lovely question. Let me explain simply.",
+        "Good question. Let me answer that clearly.",
+        "I'm glad you asked. Here's the simple answer.",
+        "Of course. Let me go over that for you.",
+        "No problem. Let me explain that again, nice and slow.",
+        "That's a great thing to ask. I'll keep it short and clear.",
+        "Let me take my time with that one. It's a good question.",
+      ],
+      es: [
+        "Buena pregunta. Déjame explicar con calma.",
+        "Me alegra que preguntes. Aquí va la respuesta sencilla.",
+        "Claro. Déjame repasar eso para ti.",
+        "Buena pregunta. Voy despacio.",
+        "Qué buena pregunta. Voy a ser breve y claro.",
+        "Déjame tomarme un momento para eso. Es buena pregunta.",
+        "Sin problema. Déjame explicar eso otra vez, con calma.",
+      ],
+      he: [
+        "שאלה יפה. בוא אסביר בפשטות.",
+        "שאלה טובה. הנה תשובה ברורה.",
+        "שמח שאת/ה שואל/ת. בוא נעבור על זה.",
+        "שאלה מצוינת. אני אסביר לאט.",
+      ],
+    };
+    const pool = relaxedAcks[language] || relaxedAcks.en;
+    acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "field_trip") {
+    // FIX B6/B12: Field-trip-specific Q&A — quick, warm, classroom-appropriate.
+    // Practical questions (lunch, bathroom) get deflected to the teacher.
+    const isPracticalQuestion = /\b(lunch|bathroom|restroom|bus|leave|snack|water|gift shop|when.*go)\b/i.test(question);
+    if (isPracticalQuestion) {
+      const deflectors: Record<string, string[]> = {
+        en: [
+          "Good question — but ask your teacher about that one. I'm here for the art.",
+          "That's a logistics question. Your teacher's got you. Back to the good stuff —",
+          "Fair question. Teacher's department. Now, look at this —",
+        ],
+        es: [
+          "Buena pregunta — pero pregúntale a tu profesor. Yo estoy para el arte.",
+          "Eso es logística. Tu profesor te ayuda. Volvamos a lo bueno —",
+        ],
+        he: [
+          "שאלה טובה — אבל תשאלו את המורה. אני כאן בשביל האמנות.",
+          "זו שאלה לוגיסטית. המורה יעזור. חזרה לדברים הטובים —",
+        ],
+      };
+      const pool = deflectors[language] || deflectors.en;
+      acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+    } else {
+      const ftAcks: Record<string, string[]> = {
+        en: [
+          "Good question. Quick answer for everyone:",
+          "Someone's paying attention. Here's the deal:",
+          "Love that question. Here's what I know:",
+          "Great question — everyone listen up for this one.",
+          "I was hoping someone would ask that. Here's the answer:",
+        ],
+        es: [
+          "Buena pregunta. Respuesta rápida para todos:",
+          "Alguien está prestando atención. Aquí va:",
+          "Me encanta esa pregunta. Esto es lo que sé:",
+        ],
+        he: [
+          "שאלה טובה. תשובה מהירה לכולם:",
+          "מישהו שם לב. הנה העניין:",
+          "אוהב את השאלה. הנה מה שאני יודע:",
+        ],
+      };
+      const pool = ftAcks[language] || ftAcks.en;
+      acknowledgment = pool[Math.floor(Math.random() * pool.length)];
+    }
+  } else {
+    acknowledgment = selectAcknowledgment(analysis, language);
+  }
   
   // Generate answer that references the current stop
   const answer = generateStopReferencedAnswer(input, analysis);
   
-  // Generate bridge back to narrative
-  const narrativeReconnection = selectNarrativeReconnection(analysis, language, narrativeContext);
+  // Generate bridge back to narrative — group mode uses inclusive return
+  let narrativeReconnection: string;
+  if (socialMode === "group") {
+    const groupReturns: Record<string, string[]> = {
+      en: [
+        "Good. Now, everyone — back to the main story.",
+        "Thanks for the question. So, where was I? Right — everyone look here.",
+        "Now that we've cleared that up — let me get back on track for the whole group.",
+        "Alright, everyone back with me? Let's continue.",
+      ],
+      es: [
+        "Bien. Ahora, todos — de vuelta a la historia principal.",
+        "Gracias por la pregunta. ¿Dónde estaba? Sí — todos miren aquí.",
+        "Ahora que aclaramos eso — déjenme retomar para todo el grupo.",
+        "¿Todos conmigo? Sigamos.",
+        "Buena pregunta. Ahora — de vuelta al tema para todos.",
+        "Bien. Atención todos. Continuamos.",
+      ],
+      he: [
+        "טוב. עכשיו, כולם — חזרה לסיפור המרכזי.",
+        "תודה על השאלה. אז, איפה הייתי? נכון — כולם תסתכלו פה.",
+        "עכשיו שזה ברור — תנו לי לחזור למסלול בשביל כל הקבוצה.",
+        "כולם איתי? ממשיכים.",
+      ],
+    };
+    const pool = groupReturns[language] || groupReturns.en;
+    narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "analytical") {
+    const analyticalReturns: Record<string, string[]> = {
+      en: [
+        "Good. Resuming the analysis.",
+        "Back to the evidence. Where were we —",
+        "Right. Continuing with the technical assessment.",
+        "Noted. Now — back to the data on this piece.",
+      ],
+      es: [
+        "Bien. Reanudando el análisis.",
+        "De vuelta a la evidencia.",
+        "Continuando con la evaluación técnica.",
+        "Anotado. Ahora — de vuelta a los datos sobre esta pieza.",
+      ],
+      he: [
+        "טוב. חוזרים לניתוח.",
+        "חזרה לראיות.",
+        "ממשיכים עם ההערכה הטכנית.",
+      ],
+    };
+    const pool = analyticalReturns[language] || analyticalReturns.en;
+    narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "visually_impaired") {
+    const viReturns: Record<string, string[]> = {
+      en: [
+        "Good. Now let me get back to describing this piece.",
+        "Alright — back to where we were. So, this piece —",
+        "Thanks for asking. Now, let me continue with the description.",
+        "Coming back to what we were exploring —",
+        "Okay — let me pick up where I left off. So —",
+      ],
+      es: [
+        "Bien. Ahora déjame volver a describir esta pieza.",
+        "De acuerdo — de vuelta a donde estábamos.",
+        "Gracias por preguntar. Déjame continuar con la descripción.",
+        "Retomando lo que estábamos explorando —",
+        "Bien — déjame continuar donde lo dejé.",
+      ],
+      he: [
+        "טוב. עכשיו תנו לי לחזור לתיאור היצירה.",
+        "בסדר — חזרה למקום שהיינו.",
+        "תודה על השאלה. אני ממשיך עם התיאור.",
+      ],
+    };
+    const pool = viReturns[language] || viReturns.en;
+    narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "decolonial") {
+    const decolonialReturns: Record<string, string[]> = {
+      en: [
+        "Good question. Now, coming back to what we're looking at here...",
+        "That connects directly to this next piece, actually.",
+        "Let's hold that thought — it's going to come up again.",
+        "Coming back to this room, and bringing that question with us...",
+        "Thank you for raising that. Now — let me tell you the rest of this object's story.",
+      ],
+      es: [
+        "Buena pregunta. Ahora, volviendo a lo que estamos viendo aquí...",
+        "Eso conecta directamente con la siguiente pieza, en realidad.",
+        "Guardemos ese pensamiento — va a volver a surgir.",
+        "Regresando a esta sala, y llevando esa pregunta con nosotros...",
+        "Gracias por mencionarlo. Ahora — déjame contarte el resto de la historia de este objeto.",
+      ],
+      he: [
+        "שאלה טובה. עכשיו, חוזרים למה שאנחנו מסתכלים עליו כאן...",
+        "זה מתחבר ישירות ליצירה הבאה, בעצם.",
+        "בואו נחזיק את המחשבה הזו — היא תעלה שוב.",
+      ],
+    };
+    const pool = decolonialReturns[language] || decolonialReturns.en;
+    narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "speed") {
+    const speedReturns: Record<string, string[]> = {
+      en: ["Moving on.", "Next.", "Let's keep going.", "Onward."],
+      es: ["Continuamos.", "Siguiente.", "Vamos."],
+      he: ["ממשיכים.", "הלאה.", "יאללה."],
+    };
+    const pool = speedReturns[language] || speedReturns.en;
+    narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "intellectual") {
+    const intellectualReturns: Record<string, string[]> = {
+      en: [
+        "Good. Now, that question actually connects to what I was about to show you next.",
+        "Let's fold that insight back into the tour. Coming back to this piece —",
+        "That's going to come up again. For now, let me return to the thread we were building.",
+        "Hold that thought — it's going to pay off in two stops. Now, back to where we were.",
+        "That deepens what we were discussing. Let me continue with that added layer.",
+      ],
+      es: [
+        "Bien. Esa pregunta conecta con lo que iba a mostrarles a continuación.",
+        "Integremos esa idea al recorrido. Volviendo a esta pieza —",
+        "Mantengamos esa idea — va a reaparecer. Ahora, volvamos.",
+        "Guarden ese pensamiento — va a dar frutos en dos paradas. Ahora, de vuelta a donde estábamos.",
+        "Eso profundiza lo que estábamos discutiendo. Déjame continuar con esa capa añadida.",
+      ],
+      he: [
+        "טוב. השאלה הזו מתחברת למה שעמדתי להראות.",
+        "בואו נשלב את התובנה הזו בחזרה לסיור.",
+        "תחזיקו את המחשבה — היא תחזור. עכשיו, חזרה לאן שהיינו.",
+      ],
+    };
+    const pool = intellectualReturns[language] || intellectualReturns.en;
+    narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "relaxed") {
+    const relaxedReturns: Record<string, string[]> = {
+      en: [
+        "Alright. Want me to repeat anything? If not, let's carry on at our own pace.",
+        "Good. If that was clear, let's go back to where we were. No rush.",
+        "Okay. Let's gently continue. Remember, you can always ask me to say it again.",
+        "No rush at all. Let's pick up where we left off. Just say 'again' if you need.",
+        "I hope that helped. Let's go back now. We're in no hurry.",
+      ],
+      es: [
+        "Bien. ¿Quieres que lo repita? Si no, sigamos a nuestro ritmo.",
+        "De acuerdo. Volvamos a donde estábamos. Sin prisa.",
+        "Sin prisa. Continuemos. Siempre puedes pedir que repita.",
+        "No hay apuro. Retomemos donde lo dejamos. Solo di 'otra vez' si lo necesitas.",
+        "Espero que haya servido. Volvamos. No hay prisa ninguna.",
+      ],
+      he: [
+        "טוב. רוצה שאחזור? אם לא, בואו נמשיך בקצב שלנו.",
+        "בסדר. חזרה למקום שהיינו. אין לחץ.",
+        "אין לחץ. בואו נמשיך. תמיד אפשר לבקש שאחזור.",
+      ],
+    };
+    const pool = relaxedReturns[language] || relaxedReturns.en;
+    narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
+  } else if (socialMode === "field_trip") {
+    // FIX B6: Classroom-appropriate narrative return — re-gather attention
+    const ftReturns: Record<string, string[]> = {
+      en: [
+        "Good question. Now — everyone back with me. Where were we?",
+        "Alright, question answered. Eyes up. Let's keep going.",
+        "Cool. Now, back to the main event. Everyone paying attention?",
+        "Thanks for asking. Now — the rest of you need to hear this next part.",
+        "Good. Back to the tour. This next bit is the important part.",
+      ],
+      es: [
+        "Buena pregunta. Ahora — todos conmigo. ¿Dónde estábamos?",
+        "Bien, pregunta respondida. Ojos arriba. Sigamos.",
+        "Genial. Ahora, de vuelta a lo principal. ¿Todos prestando atención?",
+      ],
+      he: [
+        "שאלה טובה. עכשיו — כולם איתי. איפה היינו?",
+        "אוקיי, שאלה ענויה. עיניים למעלה. ממשיכים.",
+        "מגניב. עכשיו, חזרה לעניין. כולם שמים לב?",
+      ],
+    };
+    const pool = ftReturns[language] || ftReturns.en;
+    narrativeReconnection = pool[Math.floor(Math.random() * pool.length)];
+  } else {
+    narrativeReconnection = selectNarrativeReconnection(analysis, language, narrativeContext);
+  }
   
   // Combine all elements naturally
   const fullResponse = combineResponse(acknowledgment, answer, narrativeReconnection, language);
@@ -497,9 +906,32 @@ function generateStopReferencedAnswer(
   const templates = STOP_REFERENCE_TEMPLATES[language] || STOP_REFERENCE_TEMPLATES.en;
   const template = templates[Math.floor(Math.random() * templates.length)];
   
-  return template
+  let answer = template
     .replace("{stopTitle}", stopTitle)
     .replace("{answer}", baseAnswer);
+
+  // TRUST FIX (F7): Prepend uncertainty disclaimer for low-trust stops
+  const isLowTrust = input.provenanceType === "general-context"
+    || (input.confidenceLevel !== undefined && input.confidenceLevel < 0.6);
+  if (isLowTrust) {
+    const hedges: Record<string, string[]> = {
+      en: [
+        "I should be honest — I'm working from general knowledge here, not the museum's own records. ",
+        "I want to be upfront — I'm less certain about the specifics of this piece. ",
+        "A note of transparency — my answer is based on general art historical sources. ",
+      ],
+      es: [
+        "Debo ser honesto — estoy trabajando con conocimiento general aquí. ",
+      ],
+      he: [
+        "אני צריך להיות כנה — אני עובד מידע כללי כאן. ",
+      ],
+    };
+    const pool = hedges[language] || hedges.en;
+    answer = pool[Math.floor(Math.random() * pool.length)] + answer;
+  }
+
+  return answer;
 }
 
 /**
@@ -607,16 +1039,16 @@ function generateWhyAnswer(stop: VisitPlanStop, language: Language): string {
   const context = stop.contextSpoken || "";
   const templates: Record<Language, string[]> = {
     en: [
-      `the 'why' is really the heart of it. ${context} People don't create things like this without deep motivation.`,
-      `great question. ${context} It comes down to human need — the need to express, to communicate, to leave something behind.`,
+      `that's a great question. ${context} Based on what we know, one likely reason is the human desire to express something that words alone couldn't capture.`,
+      `the 'why' is worth asking. ${context} The available evidence suggests it came from a combination of personal expression, cultural context, and the practical circumstances of the time.`,
     ],
     es: [
-      `el 'por qué' es realmente el corazón de esto. ${context} La gente no crea cosas así sin una motivación profunda.`,
-      `excelente pregunta. ${context} Se reduce a la necesidad humana — la necesidad de expresar, comunicar, dejar algo.`,
+      `es una gran pregunta. ${context} Según lo que sabemos, una razón probable es el deseo humano de expresar algo que las palabras solas no podían captar.`,
+      `vale la pena preguntar el 'por qué'. ${context} La evidencia disponible sugiere que vino de una combinación de expresión personal, contexto cultural y las circunstancias de la época.`,
     ],
     he: [
-      `ה'למה' זה באמת הלב של העניין. ${context} אנשים לא יוצרים דברים כאלה בלי מוטיבציה עמוקה.`,
-      `שאלה מצוינת. ${context} זה מגיע לצורך האנושי — הצורך לבטא, לתקשר, להשאיר משהו.`,
+      `שאלה מצוינת. ${context} על סמך מה שידוע, סיבה סבירה היא הרצון האנושי לבטא משהו שמילים לבד לא יכלו ללכוד.`,
+      `שווה לשאול למה. ${context} העדויות הזמינות מרמזות שזה בא משילוב של ביטוי אישי, הקשר תרבותי ונסיבות התקופה.`,
     ],
   };
   const pool = templates[language] || templates.en;
@@ -631,7 +1063,7 @@ function generateHowAnswer(stop: VisitPlanStop, language: Language): string {
     ],
     es: [
       "la técnica aquí es fascinante. Si miras de cerca, puedes ver las marcas del proceso. Cada elección — los materiales, el método — nos dice algo sobre la habilidad e intención del creador.",
-      "cómo se hizo es parte de la historia. Las manos que crearon esto tenían años de práctica.",
+      "cómo se hizo es parte de la historia. Las manos que crearon esto tenían años de práctica. Lo que estás viendo es el resultado de muchas decisiones, cada una deliberada.",
     ],
     he: [
       "הטכניקה כאן מרתקת. אם תסתכלו מקרוב, תראו את הסימנים של התהליך. כל בחירה — החומרים, השיטה — מספרת לנו משהו על המיומנות והכוונה של היוצר.",
@@ -646,16 +1078,16 @@ function generateDeeperAnswer(stop: VisitPlanStop, language: Language): string {
   const context = stop.contextSpoken || stop.shortSpokenText || "";
   const templates: Record<Language, string[]> = {
     en: [
-      `let me go deeper. ${context} But there's more beneath the surface. The real story is about the tensions — what was happening in the world, in the artist's life, in the culture. Nothing exists in isolation.`,
-      `you want the deeper story? Here it is. ${context} But what really matters is why this still moves people centuries later. That's not about facts — that's about human truth.`,
+      `let me share some more context. ${context} What scholars have explored is the broader picture — what was happening in the world, in the maker's circumstances, in the culture at the time. Context like that can change how we read a work.`,
+      `there's more to this than first meets the eye. ${context} One reason it continues to resonate, according to art historians, is the layered meanings it carries — meanings that different eras have read differently.`,
     ],
     es: [
-      `déjame profundizar. ${context} Pero hay más bajo la superficie. La historia real es sobre las tensiones — lo que pasaba en el mundo, en la vida del artista, en la cultura.`,
-      `¿quieres la historia más profunda? Aquí está. ${context} Pero lo que realmente importa es por qué esto sigue moviendo a la gente siglos después.`,
+      `déjame compartir algo más de contexto. ${context} Lo que los estudiosos han explorado es el panorama más amplio — lo que pasaba en el mundo, en las circunstancias del creador, en la cultura de la época.`,
+      `hay más de lo que parece a simple vista. ${context} Una razón por la que sigue resonando, según los historiadores del arte, son los significados en capas que contiene.`,
     ],
     he: [
-      `תן לי להעמיק. ${context} אבל יש עוד מתחת לפני השטח. הסיפור האמיתי הוא על המתחים — מה שקרה בעולם, בחיי האמן, בתרבות.`,
-      `אתם רוצים את הסיפור העמוק יותר? הנה הוא. ${context} אבל מה שבאמת חשוב הוא למה זה עדיין מרגש אנשים מאות שנים אחר כך.`,
+      `תן לי לשתף עוד הקשר. ${context} מה שחוקרים בחנו הוא התמונה הרחבה — מה שקרה בעולם, בנסיבות של היוצר, בתרבות של התקופה.`,
+      `יש כאן יותר ממה שנראה במבט ראשון. ${context} סיבה אחת שזה ממשיך להדהד, לפי היסטוריונים של אמנות, היא המשמעויות הרב-שכבתיות שזה נושא.`,
     ],
   };
   const pool = templates[language] || templates.en;
@@ -684,17 +1116,19 @@ function generateSimplerAnswer(stop: VisitPlanStop, language: Language): string 
 function generatePersonalAnswer(stop: VisitPlanStop, language: Language): string {
   const templates: Record<Language, string[]> = {
     en: [
-      "personally? I find myself drawn to pieces like this because they're honest. You can feel the intention behind them. There's no pretense here.",
-      "what do I think? I think this is the kind of work that rewards patience. The more time you spend with it, the more it gives back.",
-      "honestly, I love showing people this one. There's something about it that catches people off guard. It's not what you expect, and that's the point.",
+      "many visitors find themselves drawn to pieces like this — there's something direct about it. The intention feels clear, even without knowing the full story.",
+      "this is the kind of work that tends to reward patience. Visitors who spend more time with it often notice new details each time.",
+      "it's interesting — a lot of people are surprised by this one. It's not what they expect, and that reaction itself is worth paying attention to.",
     ],
     es: [
-      "¿personalmente? Me atraen piezas como esta porque son honestas. Puedes sentir la intención detrás de ellas.",
-      "¿qué pienso? Creo que este es el tipo de trabajo que recompensa la paciencia. Cuanto más tiempo pasas con él, más te da.",
+      "muchos visitantes se sienten atraídos por piezas como esta — hay algo directo en ella. La intención se siente clara, incluso sin conocer toda la historia.",
+      "este es el tipo de trabajo que suele recompensar la paciencia. Los visitantes que pasan más tiempo con él a menudo notan nuevos detalles cada vez.",
+      "es interesante — mucha gente se sorprende con esta pieza. No es lo que esperan, y esa reacción en sí vale la pena observar.",
     ],
     he: [
-      "אישית? אני מוצא את עצמי נמשך ליצירות כאלה כי הן כנות. אתה יכול להרגיש את הכוונה מאחוריהן.",
-      "מה אני חושב? אני חושב שזו עבודה שמתגמלת סבלנות. ככל שמבלים איתה יותר זמן, היא נותנת יותר.",
+      "הרבה מבקרים מוצאים את עצמם נמשכים ליצירות כאלה — יש בה משהו ישיר. הכוונה מורגשת ברורה, גם בלי לדעת את כל הסיפור.",
+      "זו עבודה שנוטה לתגמל סבלנות. מבקרים שמבלים איתה יותר זמן לעתים קרובות שמים לב לפרטים חדשים בכל פעם.",
+      "מעניין — הרבה אנשים מופתעים מהיצירה הזו. היא לא מה שציפו, והתגובה הזו בפני עצמה שווה תשומת לב.",
     ],
   };
   const pool = templates[language] || templates.en;
@@ -709,7 +1143,7 @@ function generateCompareAnswer(stop: VisitPlanStop, language: Language): string 
     ],
     es: [
       "es una comparación interesante. Lo que estás viendo aquí representa un enfoque, un momento en el tiempo. Otras obras pueden compartir temas, pero la ejecución, el contexto — esos son únicos.",
-      "comparar es una gran manera de entender. Esta pieza tiene su propia voz.",
+      "comparar es una gran manera de entender. Esta pieza tiene su propia voz. Cuando la ves junto a otras, empiezas a entender qué hace especial a cada una.",
     ],
     he: [
       "זו השוואה מעניינת. מה שאתם רואים כאן מייצג גישה אחת, רגע אחד בזמן. עבודות אחרות אולי חולקות נושאים, אבל הביצוע, ההקשר — אלה ייחודיים.",

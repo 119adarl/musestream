@@ -38,6 +38,11 @@ import {
   type LiveGallery,
   type LiveExhibit,
 } from "./live-museum-data";
+import {
+  scrapeMuseumExhibitions,
+  type ExhibitionScrapeResult,
+  type ExistingExhibition,
+} from "./ingestion/exhibition-scraper";
 
 // =============================================================================
 // TYPES
@@ -343,7 +348,7 @@ export async function refreshMuseumData(
   let wasRefreshed = false;
 
   // ── 1. Check current data age ────────────────────────────────────────
-  const existing = getSyncedMuseum(museumId);
+  const existing = await getSyncedMuseum(museumId);
   const currentAge = existing?.syncMeta?.lastSyncedAt
     ? sourceAgeMs(existing.syncMeta.lastSyncedAt)
     : Infinity;
@@ -420,6 +425,55 @@ export async function refreshMuseumData(
     warnings.push(
       `${closures.length} gallery/galleries currently closed: ${closures.map(c => c.galleryName).join(", ")}`,
     );
+  }
+
+  // ── 4b. Live exhibition scrape (if museum has a website) ────────────
+  if (existing?.website) {
+    try {
+      const existingExhForDiff: ExistingExhibition[] = exhibitions.map((e) => ({
+        id: e.id,
+        title: e.title,
+        startDate: e.startDate,
+        endDate: e.endDate,
+        description: e.description,
+        isActive: e.isActive,
+      }));
+
+      const scrapeResult = await scrapeMuseumExhibitions(
+        museumId,
+        existing.website,
+        existingExhForDiff,
+        { scrapeObjects: false, maxExhibitions: 20 },
+      );
+
+      if (scrapeResult.success) {
+        // Merge newly scraped exhibitions into the detected list
+        for (const entry of scrapeResult.diff) {
+          if (entry.type === "new" && entry.scraped) {
+            exhibitions.push({
+              id: `exh_scraped_${exhibitions.length}`,
+              title: entry.scraped.title,
+              galleryIds: entry.scraped.galleryLocation ? [entry.scraped.galleryLocation] : [],
+              startDate: entry.scraped.startDate,
+              endDate: entry.scraped.endDate,
+              isActive: true,
+              description: entry.scraped.description,
+              source: "calendar",
+            });
+          }
+        }
+
+        if (scrapeResult.scraped.length > 0) {
+          console.log(
+            `[MuseumRefresh] ${museumId}: scraped ${scrapeResult.scraped.length} exhibitions from website`,
+          );
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      warnings.push(`Exhibition scrape failed: ${msg}`);
+      console.warn(`[MuseumRefresh] ${museumId}: exhibition scrape failed — ${msg}`);
+    }
   }
 
   // Mark ended exhibitions' galleries

@@ -1,24 +1,131 @@
-# MuseStream: SQLite → PostgreSQL Migration Guide
+# MuseStream: PostgreSQL Database Guide
 
-**Zero-downtime production deployment guide.**
+**Complete database setup, migration, seeding, and operations guide.**
 
 ---
 
 ## Table of Contents
 
-1. [Overview](#overview)
-2. [Architecture Changes](#architecture-changes)
-3. [Prerequisites](#prerequisites)
-4. [Development Setup](#development-setup)
-5. [Data Migration from SQLite](#data-migration-from-sqlite)
-6. [Production Deployment — Zero Downtime](#production-deployment--zero-downtime)
-7. [Connection Pooling (PgBouncer)](#connection-pooling-pgbouncer)
-8. [Read Replicas](#read-replicas)
-9. [Performance Tuning](#performance-tuning)
-10. [Monitoring & Alerting](#monitoring--alerting)
-11. [Rollback Procedures](#rollback-procedures)
-12. [Environment Variables Reference](#environment-variables-reference)
-13. [Troubleshooting](#troubleshooting)
+1. [Quick Start — From Scratch](#quick-start--from-scratch)
+2. [Overview](#overview)
+3. [Architecture Changes](#architecture-changes)
+4. [Prerequisites](#prerequisites)
+5. [Development Setup](#development-setup)
+6. [Database Seeding](#database-seeding)
+7. [Health Checks](#health-checks)
+8. [CI/CD Integration](#cicd-integration)
+9. [Data Migration from SQLite](#data-migration-from-sqlite)
+10. [Production Deployment — Zero Downtime](#production-deployment--zero-downtime)
+11. [Connection Pooling (PgBouncer)](#connection-pooling-pgbouncer)
+12. [Read Replicas](#read-replicas)
+13. [Performance Tuning](#performance-tuning)
+14. [Monitoring & Alerting](#monitoring--alerting)
+15. [Rollback Procedures](#rollback-procedures)
+16. [Environment Variables Reference](#environment-variables-reference)
+17. [Troubleshooting](#troubleshooting)
+
+---
+
+## Quick Start — From Scratch
+
+Set up the entire database in under 2 minutes:
+
+```bash
+# 1. Start PostgreSQL (Docker required)
+docker compose up -d postgres
+
+# 2. Wait for healthy status
+docker compose ps  # should show "healthy"
+
+# 3. Set env vars (create .env if needed)
+echo 'DATABASE_URL="postgresql://musestream:musestream_dev@localhost:5432/musestream"' >> .env
+echo 'DIRECT_DATABASE_URL="postgresql://musestream:musestream_dev@localhost:5432/musestream"' >> .env
+
+# 4. Generate Prisma client
+npm run db:generate
+
+# 5. Apply all migrations
+npm run db:migrate
+
+# 6. Seed with 3 museums (AIC, Met, Rijksmuseum), 60+ objects, 3 sample tours
+npm run db:seed
+
+# 7. Verify everything works
+npm run db:health
+```
+
+**Expected output from seed:**
+```
+  Museums:     3
+  Galleries:   18
+  Objects:     61
+  Tours:       3
+  Tour stops:  16
+```
+
+**Expected output from health check:**
+```
+  ✅ RESULT: HEALTHY — All checks passed
+```
+
+### What Gets Seeded
+
+| Museum | Galleries | Objects | Tour Stops |
+|--------|-----------|---------|------------|
+| Art Institute of Chicago | 6 | 21 | 6 |
+| The Metropolitan Museum of Art | 7 | 20 | 5 |
+| Rijksmuseum, Amsterdam | 5 | 20 | 5 |
+
+Each museum includes:
+- Real gallery names and numbers from the actual museum
+- Real artworks with titles, artists, dates, descriptions, and significance
+- One complete sample tour with human-like spoken narration (AGENTS.md compliant)
+- Data provenance marked as `Museum-Verified` with source URLs
+
+---
+
+## Health Checks
+
+The health check script (`scripts/db-health-check.ts`) verifies 4 categories:
+
+```bash
+npm run db:health
+```
+
+### Check Categories
+
+| # | Category | What It Verifies |
+|---|----------|-----------------|
+| 1 | **Connectivity** | Primary connection, latency, PostgreSQL version |
+| 2 | **Migration status** | All migrations applied, none pending, schema in sync |
+| 3 | **Seed data** | 3 required museums, ≥20 objects each, sample tours present |
+| 4 | **Index health** | Sequential scan ratio, dead tuple count, index coverage |
+
+### Exit Codes
+
+| Code | Meaning | CI Action |
+|------|---------|-----------|
+| `0` | Healthy — all checks pass | Deploy |
+| `1` | Degraded — warnings, still functional | Deploy with review |
+| `2` | Unhealthy — critical failures | Block deployment |
+
+---
+
+## CI/CD Integration
+
+The `db-integration` job in `.github/workflows/ci.yml` proves the database setup is reproducible from scratch on every PR:
+
+```yaml
+# What the CI job does:
+1. Spins up PostgreSQL 16 via GitHub Actions service container
+2. Installs dependencies + generates Prisma client
+3. Runs `prisma migrate deploy` (applies all migrations)
+4. Runs `npm run db:seed` (seeds 3 museums, 60+ objects, 3 tours)
+5. Runs `npm run db:health` (verifies connectivity + migrations + seed data + indexes)
+6. Verifies exact data counts (≥3 museums, ≥60 objects, ≥3 tours, ≥15 stops)
+```
+
+This means **every deployment is guaranteed to work with a fresh database**.
 
 ---
 
@@ -114,20 +221,91 @@ DATABASE_TIMEOUT_MS=5000
 ### 3. Run Migrations
 
 ```bash
-# Apply all migrations
-npm run db:migrate
-
 # Generate Prisma client
 npm run db:generate
 
-# Verify
+# Apply all committed migrations
+npm run db:migrate
+
+# Verify migration status
 npm run db:migrate:status
 ```
 
-### 4. Start the Application
+### 4. Seed the Database
+
+```bash
+# Populate with 3 museums, 60+ real objects, 3 sample tours
+npm run db:seed
+```
+
+The seed script is **idempotent** — it uses upserts, so running it multiple times is safe.
+
+### 5. Verify Setup
+
+```bash
+# Run the health check
+npm run db:health
+
+# (Optional) Browse data in Prisma Studio
+npm run db:studio
+```
+
+### 6. Start the Application
 
 ```bash
 npm run dev
+```
+
+---
+
+## Database Seeding
+
+### Seed Script Location
+
+`prisma/seed.ts` — run with `npm run db:seed`.
+
+### What Gets Created
+
+**3 Museums with real data:**
+
+1. **Art Institute of Chicago (AIC)**
+   - 6 galleries (Impressionism, Medieval, American Art, Modern, Photography, Arms & Armor)
+   - 21 exhibits (Seurat's *Grande Jatte*, Hopper's *Nighthawks*, Van Gogh's *Bedroom*, etc.)
+   - 1 sample tour: "AIC Highlights" (6 stops, 60 min)
+
+2. **The Metropolitan Museum of Art (Met)**
+   - 7 galleries (European Paintings, Egyptian Art, Arms & Armor, American Wing, Temple of Dendur, Asian Art, Greek & Roman)
+   - 20 exhibits (Temple of Dendur, *Washington Crossing the Delaware*, Vermeer's *Water Pitcher*, etc.)
+   - 1 sample tour: "Met Essentials" (5 stops, 60 min)
+
+3. **Rijksmuseum (Rijks)**
+   - 5 galleries (Gallery of Honour, Night Watch Gallery, Portrait Gallery, Delftware, Asian Pavilion)
+   - 20 exhibits (Rembrandt's *Night Watch*, Vermeer's *Milkmaid*, *The Jewish Bride*, etc.)
+   - 1 sample tour: "Dutch Golden Age" (5 stops, 45 min)
+
+### Narration Quality
+
+All sample tour narration follows AGENTS.md policies:
+- **First-person guide voice**: "Stand with me here...", "Notice how..."
+- **Gallery narration policy**: Object-first, not gallery-number-first
+- **Intentional silence**: At least one "Let's stop talking" moment per tour
+- **Conflict requirement**: Scholarly disagreements and historical tensions included
+- **Tour closing policy**: Reflection + present-day connection + human thank-you
+
+### Re-seeding
+
+The script is idempotent:
+- Museums and galleries use `upsert` (safe to re-run)
+- Tour stops are deleted and recreated (to handle order changes)
+- Content versions are upserted
+
+```bash
+# Safe to run multiple times
+npm run db:seed
+
+# To start completely fresh
+npm run db:migrate:reset   # WARNING: drops all data
+npm run db:seed
 ```
 
 ---

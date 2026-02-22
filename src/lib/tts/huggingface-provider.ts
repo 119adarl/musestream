@@ -32,6 +32,7 @@ import type {
   ApprovedTTSProviderType,
 } from "./types";
 import { audioCache, generateCacheKey } from "./audio-cache";
+import { env } from "@/lib/env";
 
 // =============================================================================
 // CONFIGURATION
@@ -310,7 +311,7 @@ async function callHFInference(
     rate?: number;
   }
 ): Promise<{ audioBuffer: Buffer; format: string } | null> {
-  const apiToken = process.env.HUGGINGFACE_API_TOKEN;
+  const apiToken = env.HUGGINGFACE_API_TOKEN;
   if (!apiToken) {
     console.error("[HF-TTS] HUGGINGFACE_API_TOKEN not set");
     return null;
@@ -438,7 +439,7 @@ export class HuggingFaceNeuralProvider implements NeuralTTSProvider {
    * Check if Hugging Face TTS is available.
    */
   isAvailable(): boolean {
-    return !!process.env.HUGGINGFACE_API_TOKEN;
+    return !!env.HUGGINGFACE_API_TOKEN;
   }
 
   /**

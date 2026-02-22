@@ -36,7 +36,9 @@ const BACKUP_CODE_COUNT = 10;
  * Encryption key for TOTP secrets at rest.
  * MUST be set in production. 256-bit key, hex-encoded.
  */
-const ENCRYPTION_KEY = process.env.TOTP_ENCRYPTION_KEY || "";
+import { env } from "@/lib/env";
+
+const ENCRYPTION_KEY = env.TOTP_ENCRYPTION_KEY;
 
 // =============================================================================
 // SECRET ENCRYPTION (at rest)

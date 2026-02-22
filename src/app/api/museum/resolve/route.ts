@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
 
     // If no query, return all museums
     if (!query) {
-      const museums = getAllMuseums();
+      const museums = await getAllMuseums();
       return NextResponse.json({
         success: true,
         museums,
@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
  */
 export async function GET() {
   try {
-    const museums = getAllMuseums();
+    const museums = await getAllMuseums();
     return NextResponse.json({
       success: true,
       museums,

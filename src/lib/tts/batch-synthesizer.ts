@@ -123,8 +123,10 @@ export interface BatchResult {
 // CONFIGURATION
 // =============================================================================
 
-const BATCH_MAX_CHARS = parseInt(process.env.TTS_BATCH_MAX_CHARS || "4500", 10);
-const BATCH_CONCURRENCY = parseInt(process.env.TTS_BATCH_CONCURRENCY || "2", 10);
+import { env } from "@/lib/env";
+
+const BATCH_MAX_CHARS = env.TTS_BATCH_MAX_CHARS;
+const BATCH_CONCURRENCY = env.TTS_BATCH_CONCURRENCY;
 
 /** Separator between stops in a concatenated batch */
 const STOP_SEPARATOR = "\n\n... ... ...\n\n";

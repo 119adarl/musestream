@@ -23,6 +23,7 @@ import type {
   ApprovedTTSProviderType,
 } from "./types";
 import { audioCache, generateCacheKey } from "./audio-cache";
+import { env } from "@/lib/env";
 
 // =============================================================================
 // CONFIGURATION
@@ -171,7 +172,7 @@ export class ElevenLabsNeuralProvider implements NeuralTTSProvider {
   private readonly VOICE_CACHE_TTL = 60 * 60 * 1000; // 1 hour
 
   constructor() {
-    this.apiKey = process.env.ELEVENLABS_API_KEY || null;
+    this.apiKey = env.ELEVENLABS_API_KEY || null;
   }
 
   /**

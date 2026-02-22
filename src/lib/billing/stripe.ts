@@ -16,6 +16,7 @@
  */
 
 import Stripe from "stripe";
+import { env } from "@/lib/env";
 
 // =============================================================================
 // SINGLETON CLIENT
@@ -24,7 +25,7 @@ import Stripe from "stripe";
 const globalForStripe = globalThis as unknown as { stripe: Stripe | undefined };
 
 function createStripeClient(): Stripe {
-  const secretKey = process.env.STRIPE_SECRET_KEY;
+  const secretKey = env.STRIPE_SECRET_KEY;
   if (!secretKey) {
     throw new Error(
       "STRIPE_SECRET_KEY is not set. Add it to your .env file."
@@ -101,7 +102,7 @@ export function verifyWebhookSignature(
   payload: string | Buffer,
   signature: string
 ): Stripe.Event {
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  const webhookSecret = env.STRIPE_WEBHOOK_SECRET;
   if (!webhookSecret) {
     throw new Error("STRIPE_WEBHOOK_SECRET is not set");
   }

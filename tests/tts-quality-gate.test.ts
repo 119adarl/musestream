@@ -1,7 +1,6 @@
-#!/usr/bin/env tsx
 /**
  * =============================================================================
- * TTS QUALITY GATE — CI TEST
+ * TTS QUALITY GATE — CI TEST (Vitest)
  * =============================================================================
  *
  * Validates that generated SSML narration would produce natural, human-sounding
@@ -16,49 +15,25 @@
  *   6. Repetition         — rejects copy-paste prosody patterns
  *   7. Human-like shape   — fast+slow, loud+soft, dramatic pauses
  *
- * If ANY production sample fails:
- *   - prints remediation action ("regenerate" / "switch-model" / etc.)
- *   - exits with code 1  → FAILS THE BUILD
- *
  * WHAT IT ALSO CHECKS (holistic):
  *   8. Humanity check     — cadence, pauses, sentence variation, markers
  *   9. Voice config       — perceptual expressiveness thresholds
  *  10. Phase modulation   — voices must modulate across narrative phases
  *
  * Run:
- *   npx tsx tests/tts-quality-gate.test.ts
- *
- * Integrate:
- *   Add "test:tts" to package.json scripts and call it in CI.
+ *   npm test -- tests/tts-quality-gate.test.ts
+ * =============================================================================
  */
+
+import { describe, it, expect } from "vitest";
 
 import {
   runAudioQualityGate,
   analyzeSSMLQuality,
-  type AudioQualityResult,
-  type AudioQualityGateResult,
 } from "../src/lib/tts/audio-quality-gate";
 
-import { performHumanityCheck, type HumanityCheckResult } from "../src/lib/tts/humanity-check";
+import { performHumanityCheck } from "../src/lib/tts/humanity-check";
 import { validateSSML } from "../src/lib/tts/ssml-builder";
-
-// =============================================================================
-// ANSI COLORS
-// =============================================================================
-
-const C = {
-  reset: "\x1b[0m",
-  red: "\x1b[31m",
-  green: "\x1b[32m",
-  yellow: "\x1b[33m",
-  cyan: "\x1b[36m",
-  bold: "\x1b[1m",
-  dim: "\x1b[2m",
-};
-
-function log(msg: string, color: keyof typeof C = "reset") {
-  console.log(`${C[color]}${msg}${C.reset}`);
-}
 
 // =============================================================================
 // SSML SAMPLES — representative of every narration block type
@@ -149,254 +124,81 @@ const FLAT_SAMPLE: { label: string; ssml: string } = {
 };
 
 // =============================================================================
-// SECTION 1: AUDIO PERCEPTUAL QUALITY (SSML analysis)
-// =============================================================================
-
-function runPerceptualTests(): { passed: boolean; score: number } {
-  log("\n" + "═".repeat(64), "bold");
-  log("  SECTION 1: AUDIO PERCEPTUAL QUALITY", "bold");
-  log("  Loudness · Tempo · Pauses · Pitch · Repetition · Human shape", "cyan");
-  log("═".repeat(64) + "\n", "bold");
-
-  const gateResult: AudioQualityGateResult = runAudioQualityGate(SAMPLES);
-
-  for (const sample of gateResult.samples) {
-    const r = sample.result;
-    const icon = r.passed ? "✅" : "❌";
-    log(`${icon} ${sample.label}  (score: ${r.score}/100)`, r.passed ? "green" : "red");
-
-    for (const check of r.checks) {
-      const mark = check.passed ? "  ✓" : "  ✗";
-      const color: keyof typeof C = check.passed ? "dim" : "yellow";
-      log(`${mark} ${check.name}: ${check.score}/100 — ${check.detail}`, color);
-    }
-
-    if (!r.passed) {
-      log(`  ➜ Remediation: ${r.remediation}`, "yellow");
-    }
-    console.log();
-  }
-
-  // Also run the negative sample and verify it fails
-  log("─".repeat(64), "dim");
-  const flatResult = analyzeSSMLQuality(FLAT_SAMPLE.ssml);
-  const flatIcon = flatResult.passed ? "⚠️  UNEXPECTED PASS" : "✅ Correctly rejected";
-  log(`${flatIcon}  ${FLAT_SAMPLE.label}  (score: ${flatResult.score}/100)`, flatResult.passed ? "yellow" : "green");
-  if (flatResult.passed) {
-    log("  WARNING: Flat sample should have been rejected but wasn't!", "yellow");
-  } else {
-    log(`  ➜ Remediation: ${flatResult.remediation}`, "dim");
-  }
-  console.log();
-
-  // Summary
-  log("─".repeat(64), "dim");
-  const icon = gateResult.passed ? "✅" : "❌";
-  log(`${icon} PERCEPTUAL GATE: ${gateResult.passed ? "PASSED" : "FAILED"} (avg score: ${gateResult.averageScore}/100)`, gateResult.passed ? "green" : "red");
-
-  if (gateResult.failures.length > 0) {
-    log("\nFailures:", "red");
-    for (const f of gateResult.failures) {
-      log(`  • ${f}`, "red");
-    }
-  }
-
-  return { passed: gateResult.passed && !flatResult.passed, score: gateResult.averageScore };
-}
-
-// =============================================================================
-// SECTION 2: HUMANITY CHECK (text-level naturalness)
+// HELPERS
 // =============================================================================
 
 function stripSSML(ssml: string): string {
   return ssml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
 
-function runHumanityTests(): { passed: boolean; score: number } {
-  log("\n" + "═".repeat(64), "bold");
-  log("  SECTION 2: HUMANITY CHECK", "bold");
-  log("  Cadence · Pauses · Sentence variation · Natural markers", "cyan");
-  log("═".repeat(64) + "\n", "bold");
+// =============================================================================
+// TEST SUITE
+// =============================================================================
 
-  let totalScore = 0;
-  let allPassed = true;
+describe("TTS Quality Gate", () => {
+  describe("Section 1: Audio Perceptual Quality", () => {
+    it("all production SSML samples pass the audio quality gate", () => {
+      const gateResult = runAudioQualityGate(SAMPLES);
 
-  for (const sample of SAMPLES) {
-    const plainText = stripSSML(sample.ssml);
-    const result: HumanityCheckResult = performHumanityCheck(plainText, { strictness: "normal" });
-    totalScore += result.score;
-
-    const icon = result.passed ? "✅" : "❌";
-    log(`${icon} ${sample.label}  (score: ${result.score}/100)`, result.passed ? "green" : "red");
-
-    const checks = result.checks;
-    for (const [key, detail] of Object.entries(checks)) {
-      const mark = detail.passed ? "  ✓" : "  ✗";
-      const color: keyof typeof C = detail.passed ? "dim" : "yellow";
-      log(`${mark} ${key}: ${detail.score}/100 — ${detail.detail}`, color);
-    }
-
-    if (!result.passed) {
-      allPassed = false;
-      log(`  ➜ Action: ${result.recommendedAction}`, "yellow");
-      if (result.suggestions.length > 0) {
-        log(`  ➜ Suggestions: ${result.suggestions[0]}`, "dim");
+      for (const sample of gateResult.samples) {
+        expect(sample.result.passed, `Sample "${sample.label}" failed: ${sample.result.remediation}`).toBe(true);
       }
-    }
-    console.log();
-  }
 
-  // Also check flat sample
-  log("─".repeat(64), "dim");
-  const flatText = stripSSML(FLAT_SAMPLE.ssml);
-  const flatResult = performHumanityCheck(flatText, { strictness: "strict" });
-  const flatIcon = flatResult.passed ? "⚠️  UNEXPECTED PASS" : "✅ Correctly rejected";
-  log(`${flatIcon}  ${FLAT_SAMPLE.label}  (score: ${flatResult.score}/100)`, flatResult.passed ? "yellow" : "green");
-  if (flatResult.passed) {
-    log("  WARNING: Flat sample should have been rejected!", "yellow");
-  }
-  console.log();
+      expect(gateResult.passed).toBe(true);
+    });
 
-  const avgScore = Math.round(totalScore / SAMPLES.length);
-  log("─".repeat(64), "dim");
-  const icon = allPassed ? "✅" : "❌";
-  log(`${icon} HUMANITY GATE: ${allPassed ? "PASSED" : "FAILED"} (avg score: ${avgScore}/100)`, allPassed ? "green" : "red");
-
-  return { passed: allPassed && !flatResult.passed, score: avgScore };
-}
-
-// =============================================================================
-// SECTION 3: SSML STRUCTURAL QUALITY
-// =============================================================================
-
-function runSSMLStructuralTests(): { passed: boolean; score: number } {
-  log("\n" + "═".repeat(64), "bold");
-  log("  SECTION 3: SSML STRUCTURAL QUALITY", "bold");
-  log("  Breaks · Emphasis · Prosody · Unbroken runs", "cyan");
-  log("═".repeat(64) + "\n", "bold");
-
-  let totalPassed = 0;
-
-  for (const sample of SAMPLES) {
-    const validation = validateSSML(sample.ssml);
-    const errors: string[] = [...validation.errors];
-
-    if (validation.metrics.breakCount === 0) errors.push("No <break> tags");
-    if (validation.metrics.prosodyCount === 0) errors.push("No <prosody> tags");
-    if (validation.metrics.longestUnbrokenRun > 25) {
-      errors.push(`Unbroken run: ${validation.metrics.longestUnbrokenRun} words (max 25)`);
-    }
-
-    const passed = errors.length === 0;
-    if (passed) totalPassed++;
-
-    const icon = passed ? "✅" : "❌";
-    log(
-      `${icon} ${sample.label}  breaks:${validation.metrics.breakCount} emphasis:${validation.metrics.emphasisCount} prosody:${validation.metrics.prosodyCount} maxRun:${validation.metrics.longestUnbrokenRun}`,
-      passed ? "green" : "red",
-    );
-
-    if (!passed) {
-      for (const e of errors) log(`  ⛔ ${e}`, "red");
-    }
-  }
-  console.log();
-
-  const allPassed = totalPassed === SAMPLES.length;
-  const score = Math.round((totalPassed / SAMPLES.length) * 100);
-  log("─".repeat(64), "dim");
-  const icon = allPassed ? "✅" : "❌";
-  log(`${icon} SSML STRUCTURAL GATE: ${allPassed ? "PASSED" : "FAILED"} (${totalPassed}/${SAMPLES.length})`, allPassed ? "green" : "red");
-
-  return { passed: allPassed, score };
-}
-
-// =============================================================================
-// SECTION 4: VOICE CONFIG QUALITY (from quality-gate.ts)
-// =============================================================================
-
-function runVoiceConfigTests(): { passed: boolean; score: number } {
-  log("\n" + "═".repeat(64), "bold");
-  log("  SECTION 4: VOICE CONFIGURATION QUALITY", "bold");
-  log("  Expressiveness thresholds · Phase modulation diversity", "cyan");
-  log("═".repeat(64) + "\n", "bold");
-
-  // Import dynamically to avoid circular deps at top level
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { runTTSQualityGate } = require("../src/lib/tts/quality-gate") as typeof import("../src/lib/tts/quality-gate");
-
-  const result = runTTSQualityGate({
-    activeProvider: "elevenlabs",
-    sampleNarration: SAMPLES[0].ssml,
-    throwOnFailure: false,
+    it("flat/robotic sample is correctly rejected", () => {
+      const flatResult = analyzeSSMLQuality(FLAT_SAMPLE.ssml);
+      expect(flatResult.passed).toBe(false);
+    });
   });
 
-  for (const check of result.checks) {
-    const icon = check.passed ? "✅" : "❌";
-    const color: keyof typeof C = check.passed ? "green" : (check.severity === "error" ? "red" : "yellow");
-    log(`${icon} ${check.name}: ${check.message}`, color);
-  }
-  console.log();
+  describe("Section 2: Humanity Check", () => {
+    it.each(SAMPLES.map((s) => [s.label, s]))("sample %s passes humanity check", (_label, sample) => {
+      const s = sample as (typeof SAMPLES)[number];
+      const plainText = stripSSML(s.ssml);
+      const result = performHumanityCheck(plainText, { strictness: "normal" });
+      expect(result.passed, `Humanity check failed for "${s.label}": action=${result.recommendedAction}`).toBe(true);
+    });
 
-  log("─".repeat(64), "dim");
-  const icon = result.passed ? "✅" : "❌";
-  log(`${icon} VOICE CONFIG GATE: ${result.passed ? "PASSED" : "FAILED"} (${result.score}%)`, result.passed ? "green" : "red");
+    it("flat/robotic sample fails humanity check (strict)", () => {
+      const flatText = stripSSML(FLAT_SAMPLE.ssml);
+      const flatResult = performHumanityCheck(flatText, { strictness: "strict" });
+      expect(flatResult.passed).toBe(false);
+    });
+  });
 
-  return { passed: result.passed, score: result.score };
-}
+  describe("Section 3: SSML Structural Quality", () => {
+    it.each(SAMPLES.map((s) => [s.label, s]))("sample %s has valid SSML structure", (_label, sample) => {
+      const s = sample as (typeof SAMPLES)[number];
+      const validation = validateSSML(s.ssml);
+      const errors: string[] = [...validation.errors];
 
-// =============================================================================
-// MAIN — Run all sections, exit 1 if any fail
-// =============================================================================
+      if (validation.metrics.breakCount === 0) errors.push("No <break> tags");
+      if (validation.metrics.prosodyCount === 0) errors.push("No <prosody> tags");
+      if (validation.metrics.longestUnbrokenRun > 25) {
+        errors.push(
+          `Unbroken run: ${validation.metrics.longestUnbrokenRun} words (max 25)`,
+        );
+      }
 
-function main() {
-  log("\n" + "█".repeat(64), "bold");
-  log("  TTS QUALITY GATE — FULL CI TEST", "bold");
-  log("  Perceptual variation · Human likeness · SSML quality · Config", "cyan");
-  log("█".repeat(64), "bold");
+      expect(errors, `SSML structural errors in "${s.label}": ${errors.join(", ")}`).toEqual([]);
+    });
+  });
 
-  const s1 = runPerceptualTests();
-  const s2 = runHumanityTests();
-  const s3 = runSSMLStructuralTests();
-  const s4 = runVoiceConfigTests();
+  describe("Section 4: Voice Configuration Quality", () => {
+    it("voice configuration passes quality gate", async () => {
+      const { runTTSQualityGate } = await import(
+        "../src/lib/tts/quality-gate"
+      );
 
-  // Final summary
-  log("\n" + "█".repeat(64), "bold");
-  log("  FINAL RESULTS", "bold");
-  log("█".repeat(64) + "\n", "bold");
+      const result = runTTSQualityGate({
+        activeProvider: "elevenlabs",
+        sampleNarration: SAMPLES[0].ssml,
+        throwOnFailure: false,
+      });
 
-  const sections = [
-    { name: "Perceptual quality", ...s1 },
-    { name: "Humanity check", ...s2 },
-    { name: "SSML structural", ...s3 },
-    { name: "Voice configuration", ...s4 },
-  ];
-
-  let anyFailed = false;
-  for (const s of sections) {
-    const icon = s.passed ? "✅" : "❌";
-    const color: keyof typeof C = s.passed ? "green" : "red";
-    log(`${icon} ${s.name}: ${s.passed ? "PASS" : "FAIL"} (score: ${s.score})`, color);
-    if (!s.passed) anyFailed = true;
-  }
-
-  const overallScore = Math.round(sections.reduce((a, s) => a + s.score, 0) / sections.length);
-  console.log();
-
-  if (anyFailed) {
-    log(`❌ TTS QUALITY GATE FAILED (overall: ${overallScore}/100)`, "red");
-    log("   Fix the failures above to unblock the build.\n", "red");
-    log("   Remediation options:", "yellow");
-    log("   • regenerate   — rewrite script with different emotional tones", "dim");
-    log("   • switch-model — try a more expressive TTS model/voice", "dim");
-    log("   • enrich-ssml  — run enrichSSML() pipeline again", "dim");
-    log("   • add-variation — inject prosody variation post-hoc\n", "dim");
-    process.exit(1);
-  } else {
-    log(`✅ TTS QUALITY GATE PASSED (overall: ${overallScore}/100)`, "green");
-    log("   All audio would sound natural, varied, and human-like.\n", "green");
-    process.exit(0);
-  }
-}
-
-main();
+      expect(result.passed).toBe(true);
+    });
+  });
+});

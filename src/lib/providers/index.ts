@@ -1,6 +1,17 @@
 /**
+ * =============================================================================
  * Museum Provider Registry
- * Aggregates all museum providers and provides unified access
+ * =============================================================================
+ *
+ * Aggregates all museum providers and provides unified access.
+ *
+ * Persistence strategy:
+ *   L1: In-process TTL cache (10 min) — avoids DB round-trips for hot reads
+ *   L2: Postgres via Prisma (Museum + Gallery + MuseumObject rows)
+ *   L3: External APIs (AIC, Met, etc.) — fetched on cache miss or forced refresh
+ *
+ * Every cold start falls through L1 → L2 → L3 so that serverless deployments
+ * never lose synced data.
  */
 
 import type {
@@ -12,22 +23,148 @@ import type {
 } from "./types";
 import { isStale } from "./types";
 import { aicProvider, getAICSyncedData } from "./aic-provider";
+import { metProvider, getMetSyncedData } from "./met-provider";
+import { rijksProvider, getRijksSyncedData } from "./rijks-provider";
+import { iiifProviders } from "./iiif-provider";
 import { WORLD_MUSEUMS, searchWorldMuseums, getMuseumById } from "./world-museums";
+import { TTLCache } from "./ttl-cache";
+import { prisma } from "@/lib/db";
 
 // Re-export types
 export * from "./types";
 export { isStale };
 
-/**
- * Registered providers
- */
-const providers: MuseumProvider[] = [aicProvider];
+// =============================================================================
+// CONFIGURATION
+// =============================================================================
+
+/** Registered providers — dedicated API providers + IIIF providers */
+const providers: MuseumProvider[] = [aicProvider, metProvider, rijksProvider, ...iiifProviders];
 
 /**
- * In-memory store for all synced museum data
- * In production, use a database
+ * L1 hot cache with 10-minute TTL.
+ * Falls through to Postgres on miss.
  */
-const museumStore = new Map<string, MuseumData>();
+const museumCache = new TTLCache<MuseumData>({ ttlMs: 10 * 60 * 1000 });
+
+// =============================================================================
+// DATABASE HELPERS (L2)
+// =============================================================================
+
+/**
+ * Load assembled MuseumData from Postgres for any museum by its externalId.
+ */
+async function loadMuseumFromDb(externalId: string): Promise<MuseumData | undefined> {
+  try {
+    const museum = await prisma.museum.findUnique({
+      where: { externalId },
+      include: {
+        galleries: {
+          include: {
+            objects: {
+              where: { isOnView: true },
+              orderBy: { title: "asc" },
+              take: 5,
+            },
+          },
+          orderBy: { name: "asc" },
+        },
+      },
+    });
+
+    if (!museum || !museum.lastSyncedAt) return undefined;
+
+    const sections = museum.galleries
+      .filter((g) => g.objects.length > 0)
+      .map((gallery) => ({
+        id: gallery.galleryNumber ? `gallery_${gallery.galleryNumber}` : gallery.id,
+        name: gallery.name,
+        floor: gallery.floor ?? undefined,
+        description: gallery.description ?? undefined,
+        artworks: gallery.objects.map((obj) => ({
+          id: obj.externalId ?? obj.id,
+          title: obj.title,
+          artist: obj.artist ?? undefined,
+          date: obj.date ?? undefined,
+          medium: obj.medium ?? undefined,
+          description: obj.shortDescription ?? obj.description ?? undefined,
+          imageUrl: obj.primaryImageUrl ?? undefined,
+          galleryTitle: gallery.name,
+          galleryId: gallery.galleryNumber ?? gallery.id,
+          provenance: (obj.dataSource === "museum-api"
+            ? "museum-verified"
+            : "general-context") as "museum-verified" | "general-context",
+        })),
+        provenance: "museum-verified" as const,
+      }));
+
+    return {
+      id: museum.externalId,
+      name: museum.name,
+      city: museum.city,
+      address: museum.address ?? undefined,
+      description: undefined,
+      website: museum.officialWebsite ?? undefined,
+      sections,
+      syncMeta: {
+        lastSyncedAt: museum.lastSyncedAt.toISOString(),
+        sources: [
+          {
+            type: museum.apiEndpoint ? "api" : "manual",
+            name: `${museum.name} data`,
+            url: museum.apiEndpoint ?? undefined,
+            lastFetched: museum.lastSyncedAt.toISOString(),
+          },
+        ],
+        artworkCount: museum.objectCount,
+        sectionCount: sections.length,
+        isStale: isStale(museum.lastSyncedAt.toISOString()),
+      },
+    };
+  } catch (err) {
+    console.error(`[ProviderRegistry] Failed to load museum "${externalId}" from DB:`, err);
+    return undefined;
+  }
+}
+
+/**
+ * Persist a MuseumData snapshot to Postgres (for non-provider museums like
+ * world-museum metadata-only entries).
+ */
+async function persistMuseumToDb(data: MuseumData): Promise<void> {
+  try {
+    await prisma.museum.upsert({
+      where: { externalId: data.id },
+      update: {
+        name: data.name,
+        city: data.city,
+        address: data.address,
+        officialWebsite: data.website,
+        lastSyncedAt: new Date(data.syncMeta.lastSyncedAt),
+        syncStatus: data.sections.length > 0 ? "synced" : "pending",
+        objectCount: data.syncMeta.artworkCount,
+        galleryCount: data.syncMeta.sectionCount,
+      },
+      create: {
+        externalId: data.id,
+        name: data.name,
+        city: data.city,
+        address: data.address,
+        officialWebsite: data.website,
+        lastSyncedAt: new Date(data.syncMeta.lastSyncedAt),
+        syncStatus: data.sections.length > 0 ? "synced" : "pending",
+        objectCount: data.syncMeta.artworkCount,
+        galleryCount: data.syncMeta.sectionCount,
+      },
+    });
+  } catch (err) {
+    console.error(`[ProviderRegistry] Failed to persist museum "${data.id}" to DB:`, err);
+  }
+}
+
+// =============================================================================
+// PUBLIC API
+// =============================================================================
 
 /**
  * Get provider for a museum
@@ -45,7 +182,9 @@ export async function resolveMuseums(query?: string): Promise<ResolveResult> {
 
   // Query all providers in parallel
   const providerResults = await Promise.all(
-    providers.map((p) => p.resolve(normalizedQuery).catch(() => ({ success: false, museums: [] })))
+    providers.map((p) =>
+      p.resolve(normalizedQuery).catch(() => ({ success: false, museums: [] })),
+    ),
   );
 
   for (const result of providerResults) {
@@ -56,25 +195,24 @@ export async function resolveMuseums(query?: string): Promise<ResolveResult> {
 
   // Search world museums database
   const worldMuseumResults = searchWorldMuseums(normalizedQuery);
-  
+
   for (const museum of worldMuseumResults) {
-    // Skip if already in results from providers
     if (results.find((m) => m.id === museum.id)) continue;
-    
-    // Check if we have synced data
-    const syncedData = museumStore.get(museum.id);
+
+    // L1 → L2 lookup for sync metadata
+    const syncedData = await getSyncedMuseum(museum.id);
     results.push({
       ...museum,
       syncMeta: syncedData?.syncMeta,
     });
   }
 
-  // Sort results: prioritize exact name matches, then city matches
+  // Sort: prioritize exact name matches, then city matches
   results.sort((a, b) => {
     const aNameMatch = a.name.toLowerCase().startsWith(normalizedQuery) ? 0 : 1;
     const bNameMatch = b.name.toLowerCase().startsWith(normalizedQuery) ? 0 : 1;
     if (aNameMatch !== bNameMatch) return aNameMatch - bNameMatch;
-    
+
     const aCityMatch = a.city.toLowerCase().includes(normalizedQuery) ? 0 : 1;
     const bCityMatch = b.city.toLowerCase().includes(normalizedQuery) ? 0 : 1;
     return aCityMatch - bCityMatch;
@@ -84,60 +222,82 @@ export async function resolveMuseums(query?: string): Promise<ResolveResult> {
 }
 
 /**
- * Sync museum data
+ * Sync museum data.
+ *
+ * Attempts the registered provider first. If no provider exists, falls back
+ * to a metadata-only record from the world museums database. Data is
+ * persisted to Postgres and cached in L1.
  */
 export async function syncMuseum(
   museumId: string,
-  forceRefresh = false
+  forceRefresh = false,
 ): Promise<SyncResult> {
-  // Check for provider
+  // ── Provider-based sync ──
   const provider = getProviderForMuseum(museumId);
 
   if (provider) {
     const result = await provider.sync(museumId, forceRefresh);
     if (result.success && result.museum) {
-      museumStore.set(museumId, result.museum);
+      museumCache.set(museumId, result.museum);
+      // The provider is responsible for persisting its own data to Postgres
+      // (see aic-provider.ts persistToDatabase).
     }
     return result;
   }
 
-  // No provider - check world museums database
+  // ── No provider — check L1 cache ──
+  if (!forceRefresh) {
+    const cached = museumCache.get(museumId);
+    if (cached) return { success: true, museum: cached };
+  }
+
+  // ── Check L2 (Postgres) ──
+  if (!forceRefresh) {
+    const dbData = await loadMuseumFromDb(museumId);
+    if (dbData) {
+      museumCache.set(museumId, dbData);
+      return { success: true, museum: dbData };
+    }
+  }
+
+  // ── World museums metadata-only fallback ──
   // =========================================================================
   // ROOT CAUSE OF SHALLOW TOURS (DOCUMENTED):
   // =========================================================================
   // Previously, this code created synthetic MuseumData with sections: []
   // (empty sections). This caused the tour generator to produce filler stops.
-  // 
+  //
   // FIX: We now return a clear error indicating the museum lacks data,
   // rather than pretending we have content when we don't.
   // =========================================================================
   const worldMuseum = getMuseumById(museumId);
   if (worldMuseum) {
-    // World museum exists but has no data provider
-    // Return structured result indicating limited data availability
     const museumData: MuseumData = {
       id: worldMuseum.id,
       name: worldMuseum.name,
       city: worldMuseum.city,
       address: worldMuseum.address,
-      sections: [], // EMPTY - no real exhibit data available
+      sections: [], // EMPTY — no real exhibit data available
       syncMeta: {
         lastSyncedAt: new Date().toISOString(),
-        sources: [{ type: "manual", name: "World Museums Database (metadata only)" }],
+        sources: [
+          { type: "manual", name: "World Museums Database (metadata only)" },
+        ],
         artworkCount: 0,
         sectionCount: 0,
-        isStale: true, // Mark as stale since we have no real content
+        isStale: true,
       },
     };
 
-    museumStore.set(museumId, museumData);
-    
-    // Log warning about insufficient data
+    // Persist to L1 + L2 so subsequent reads don't re-compute
+    museumCache.set(museumId, museumData);
+    persistMuseumToDb(museumData).catch(() => {});
+
     console.warn(
       `[INSUFFICIENT_DATA] Museum "${worldMuseum.name}" (${museumId}) has no exhibit data. ` +
-      `Tour generation will fail. Consider adding a data provider for this museum.`
+        `Tour generation will fail. Consider adding a data provider for this museum.`,
     );
-    
+
     return { success: true, museum: museumData };
   }
 
@@ -145,21 +305,60 @@ export async function syncMuseum(
 }
 
 /**
- * Get synced museum data
+ * Get synced museum data.
+ *
+ * Lookup order: L1 (TTL cache) → L2 (Postgres) → undefined.
  */
-export function getSyncedMuseum(museumId: string): MuseumData | undefined {
-  // Check AIC provider's cache
+export async function getSyncedMuseum(
+  museumId: string,
+): Promise<MuseumData | undefined> {
+  // L1: hot cache
+  const cached = museumCache.get(museumId);
+  if (cached) return cached;
+
+  // Providers with their own optimized loaders (gallery + object joins)
   if (museumId === "aic") {
-    return getAICSyncedData();
+    const aicData = await getAICSyncedData();
+    if (aicData) {
+      museumCache.set("aic", aicData);
+      return aicData;
+    }
+    return undefined;
   }
-  return museumStore.get(museumId);
+
+  if (museumId === "met") {
+    const metData = await getMetSyncedData();
+    if (metData) {
+      museumCache.set("met", metData);
+      return metData;
+    }
+    return undefined;
+  }
+
+  if (museumId === "rijks") {
+    const rijksData = await getRijksSyncedData();
+    if (rijksData) {
+      museumCache.set("rijks", rijksData);
+      return rijksData;
+    }
+    return undefined;
+  }
+
+  // L2: generic Postgres loader
+  const dbData = await loadMuseumFromDb(museumId);
+  if (dbData) {
+    museumCache.set(museumId, dbData);
+    return dbData;
+  }
+
+  return undefined;
 }
 
 /**
  * Check if museum data is stale
  */
-export function isMuseumStale(museumId: string): boolean {
-  const data = getSyncedMuseum(museumId);
+export async function isMuseumStale(museumId: string): Promise<boolean> {
+  const data = await getSyncedMuseum(museumId);
   if (!data) return true;
   return isStale(data.syncMeta.lastSyncedAt);
 }
@@ -167,24 +366,33 @@ export function isMuseumStale(museumId: string): boolean {
 /**
  * Get all available museums (returns top museums for browsing)
  */
-export function getAllMuseums(): MuseumSearchResult[] {
-  // Return all world museums with synced data info
-  return WORLD_MUSEUMS.map(museum => {
-    const syncedData = museumStore.get(museum.id);
-    
-    // Check if AIC has special data
-    if (museum.id === "aic") {
-      const aicData = getAICSyncedData();
-      return {
+export async function getAllMuseums(): Promise<MuseumSearchResult[]> {
+  const results: MuseumSearchResult[] = [];
+
+  // Museum IDs with dedicated provider accessors
+  const providerAccessors: Record<string, () => Promise<MuseumData | undefined>> = {
+    aic: getAICSyncedData,
+    met: getMetSyncedData,
+    rijks: getRijksSyncedData,
+  };
+
+  for (const museum of WORLD_MUSEUMS) {
+    const accessor = providerAccessors[museum.id];
+    if (accessor) {
+      const providerData = await accessor();
+      results.push({
         ...museum,
-        provenance: aicData ? "museum-verified" : museum.provenance,
-        syncMeta: aicData?.syncMeta || syncedData?.syncMeta,
-      };
+        provenance: providerData ? "museum-verified" : museum.provenance,
+        syncMeta: providerData?.syncMeta,
+      });
+    } else {
+      const syncedData = await getSyncedMuseum(museum.id);
+      results.push({
+        ...museum,
+        syncMeta: syncedData?.syncMeta,
+      });
     }
-    
-    return {
-      ...museum,
-      syncMeta: syncedData?.syncMeta,
-    };
-  });
+  }
+
+  return results;
 }

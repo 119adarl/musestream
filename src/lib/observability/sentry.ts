@@ -26,6 +26,7 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { privacyHash, scrubPII } from "../planner/observability-quality-telemetry";
+import { env } from "@/lib/env";
 
 // =============================================================================
 // INITIALIZATION
@@ -35,18 +36,18 @@ let isInitialized = false;
 
 export function initSentry(): void {
   if (isInitialized) return;
-  if (!process.env.SENTRY_DSN) {
+  if (!env.SENTRY_DSN) {
     console.log("[Sentry] No DSN configured — error tracking disabled");
     return;
   }
 
   Sentry.init({
-    dsn: process.env.SENTRY_DSN,
-    environment: process.env.SENTRY_ENVIRONMENT || process.env.NODE_ENV || "development",
-    release: process.env.SENTRY_RELEASE || "musestream@dev",
+    dsn: env.SENTRY_DSN,
+    environment: env.SENTRY_ENVIRONMENT || process.env.NODE_ENV || "development",
+    release: env.SENTRY_RELEASE,
 
     // Performance monitoring — sample 10% of transactions in production
-    tracesSampleRate: parseFloat(process.env.SENTRY_TRACES_SAMPLE_RATE || "0.1"),
+    tracesSampleRate: env.SENTRY_TRACES_SAMPLE_RATE,
 
     // PRIVACY: Never send PII
     sendDefaultPii: false,

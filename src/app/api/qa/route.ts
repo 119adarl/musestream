@@ -124,18 +124,18 @@ const RETURN_PHRASES_WITH_TITLE: Record<string, ((title: string) => string)[]> =
  *     the museum label, staff, or website rather than inventing facts.
  *   - Support en / es / he.
  */
-function generateAnswer(
+async function generateAnswer(
   question: string,
   museumId: string,
   currentStop: VisitPlanStop | null,
   visitPlan: VisitPlan | null,
   conversationHistory: Array<{ role: "user" | "assistant"; content: string }> = [],
   language: "en" | "es" | "he" = "en"
-): string {
+): Promise<string> {
   const lowerQuestion = question.toLowerCase();
   
   // Museum context
-  const museum = getSyncedMuseum(museumId);
+  const museum = await getSyncedMuseum(museumId);
   const museumName = museum?.name || visitPlan?.museumName || (
     language === "es" ? "este museo" : language === "he" ? "המוזיאון הזה" : "this museum"
   );
@@ -760,7 +760,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
     // Fallback: Generate conversational answer without stop context
     console.log(`[Q&A] Using fallback conversational answer (no context)`);
     
-    const answer = generateAnswer(
+    const answer = await generateAnswer(
       question.slice(0, MAX_QUESTION_LENGTH),
       museumId,
       currentStop,

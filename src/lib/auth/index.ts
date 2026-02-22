@@ -36,6 +36,7 @@ import { prisma } from "../db";
 import { verifyPassword, needsRehash, hashPassword } from "./password";
 import { isTwoFactorEnabled } from "./two-factor";
 import type { UserRole } from "./rbac";
+import { env } from "@/lib/env";
 
 // =============================================================================
 // EXTEND NEXT-AUTH TYPES
@@ -149,7 +150,7 @@ setInterval(() => {
 // NEXTAUTH v5 CONFIGURATION
 // =============================================================================
 
-const JWT_MAX_AGE = parseInt(process.env.AUTH_JWT_MAX_AGE || "3600", 10); // 1 hour default
+const JWT_MAX_AGE = env.AUTH_JWT_MAX_AGE;
 
 export const authConfig: NextAuthConfig = {
   adapter: PrismaAdapter(prisma) as NextAuthConfig["adapter"],
@@ -157,8 +158,8 @@ export const authConfig: NextAuthConfig = {
   providers: [
     // ── Google OAuth ────────────────────────────────────────────────────
     Google({
-      clientId: process.env.AUTH_GOOGLE_ID,
-      clientSecret: process.env.AUTH_GOOGLE_SECRET,
+      clientId: env.AUTH_GOOGLE_ID,
+      clientSecret: env.AUTH_GOOGLE_SECRET,
       authorization: {
         params: {
           prompt: "consent",
@@ -170,8 +171,8 @@ export const authConfig: NextAuthConfig = {
 
     // ── Apple Sign In ───────────────────────────────────────────────────
     Apple({
-      clientId: process.env.AUTH_APPLE_ID,
-      clientSecret: process.env.AUTH_APPLE_SECRET || "",
+      clientId: env.AUTH_APPLE_ID,
+      clientSecret: env.AUTH_APPLE_SECRET || "",
     }),
 
     // ── Email/Password Credentials ──────────────────────────────────────
@@ -424,7 +425,7 @@ export const authConfig: NextAuthConfig = {
 
   // ── Security ──────────────────────────────────────────────────────────
   debug: process.env.NODE_ENV === "development",
-  secret: process.env.AUTH_SECRET,
+  secret: env.AUTH_SECRET,
   trustHost: true,
 };
 

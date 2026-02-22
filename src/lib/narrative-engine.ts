@@ -429,13 +429,16 @@ function generateHook(
   const period = exhibit.period || "";
   const desc = exhibit.description || exhibit.shortDescription || "";
 
-  // ── Pool index: deterministic variety using exhibit + stop data ───────
-  // Avoid Math.random() which causes flaky tests; use a hash of exhibit
-  // title + stopIndex to pick from pools deterministically but differently
-  // across stops and exhibits.
+  // ── Pool index: variety using exhibit + stop data + generation salt ───
+  // STRUCTURAL ENTROPY FIX (R4): Old seed was purely title-based, so the
+  // SAME exhibit always produced the SAME hook across tours. Adding a
+  // generation salt (minutes since epoch, bucketed to 10-min windows)
+  // rotates the selection for repeat visitors while keeping picks stable
+  // within a single tour generation.
+  const _generationSalt = Math.floor(Date.now() / 600_000); // changes every 10 min
   const poolSeed = (exhibit.title || "").split("").reduce(
     (acc, ch, i) => acc + ch.charCodeAt(0) * (i + 1), 0,
-  );
+  ) + _generationSalt;
   const pick = (arr: string[]) => arr[Math.abs(poolSeed) % arr.length];
 
   const templates: Record<HookType, () => string> = {
@@ -491,11 +494,17 @@ function generateHook(
         pool.push(`Stand back for a second. Let the size of this hit you before the details do. Someone made this — a human being — with their hands.`);
         pool.push(`The scale is the first thing that gets you. Before your brain makes sense of it, your body already knows: this is big in every way. Notice how you feel standing in front of it.`);
       }
-      // Fallbacks
+      // Fallbacks — EXPANDED (R6): Was 3 fallbacks, all starting with
+      // "Close your eyes" / "Before the crowds" / "Imagine the dust".
+      // Repeat visitors heard these every tour. Now 7 with varied openings.
       if (pool.length === 0) {
-        pool.push(`Close your eyes for a second. Imagine the room where this was created. The silence. The doubt. The first mark. A person needed this to exist — and that need still echoes here.`);
-        pool.push(`Before the crowds, before the label, before the fame — there was just a person and a surface. Someone struggling with something real. That's where this starts.`);
-        pool.push(`Imagine the dust. The light through a window. Someone working in silence on something they felt the world needed. That's the real story behind what you're about to see.`);
+        pool.push(`Close your eyes for a second. Imagine the room where this was created. The silence. The doubt. The first mark.`);
+        pool.push(`Before the crowds and the label — there was just a person and a surface. Someone struggling with something real.`);
+        pool.push(`Imagine the dust. The light through a window. Someone working in silence. That's the real story here.`);
+        pool.push(`A room. A surface. A hand that hesitated before making the first mark. That hesitation — you can still see it.`);
+        pool.push(`This started as nothing. Blank. Empty. Everything you're about to see came from a decision to begin. That's braver than it sounds.`);
+        pool.push(`Forget the museum for a second. This object was once brand new. Unfinished. Surrounded by failed attempts. That context matters.`);
+        pool.push(`The lighting here is different from the light it was made in. Keep that in mind — the artist never saw it like this.`);
       }
       return pick(pool);
     },
@@ -556,11 +565,16 @@ function generateHook(
         pool.push(`This person sat for hours while someone studied every line in their face. That's an act of trust most of us never experience. Can you feel it?`);
         pool.push(`The person in this frame had a life that continued after the sitting ended. We only get this one frozen moment. But what a moment to carry forward.`);
       }
-      // Fallbacks
+      // Fallbacks — EXPANDED (R7): Was 2-3, repeat visitors heard these
+      // on every tour. Now 7 with distinct rhetorical shapes.
       if (pool.length === 0) {
-        pool.push(`Someone made this with their hands. Slowly. Over days, maybe months. Every mark was a choice. Every choice was a risk. That human courage endures.`);
-        pool.push(`Behind the glass and the label, there's a person who needed this to exist. That need — honest and real — is still in the work.`);
-        pool.push(`This was someone's obsession. Their late nights. Their doubt. Their defiance. All of it still echoes here, centuries later.`);
+        pool.push(`Someone made this with their hands. Slowly. Every mark was a choice. That courage endures.`);
+        pool.push(`Behind the glass, there's a person who needed this to exist. That need is still in the work.`);
+        pool.push(`This was someone's obsession. Their late nights. Their doubt. All of it echoes here.`);
+        pool.push(`The person who made this didn't know you'd see it. They made it anyway. For reasons that felt urgent at the time.`);
+        pool.push(`Think about the last thing you made with your hands. Now multiply that effort by years. That's the scale of commitment here.`);
+        pool.push(`Somewhere in this object is a fingerprint. Not literally — but the trace of a hand that shaped every decision you're looking at.`);
+        pool.push(`Nobody makes something this carefully without caring deeply. That care is invisible — but it's the first thing you feel.`);
       }
       return pick(pool);
     },
@@ -768,10 +782,11 @@ function generateConnection(
   const artist = exhibit.artist || "the artist";
   const period = exhibit.period || "";
 
-  // Deterministic pick using exhibit + stopIndex to avoid repetition
+  // STRUCTURAL ENTROPY FIX (R4): Add generation salt for cross-tour variety
+  const _connSalt = Math.floor(Date.now() / 600_000);
   const seed = (exhibit.title || "").split("").reduce(
     (acc, ch, i) => acc + ch.charCodeAt(0) * (i + 1), 0,
-  ) + stopIndex * 17;
+  ) + stopIndex * 17 + _connSalt;
   const pick = (arr: string[]) => arr[Math.abs(seed) % arr.length];
 
   // Only quote the central question explicitly on the first and last references.
@@ -799,8 +814,13 @@ function generateConnection(
     `${facet} — but not the version you saw two stops ago. This one talks back. And it has a point.`,
   ];
 
-  // Stops 0 and last: explicit. Middle stops: implicit.
-  const isExplicit = stopIndex === 0 || stopIndex >= 4;
+  // STRUCTURAL ENTROPY FIX (R11): Was always explicit at stops 0, 4+,
+  // implicit at 1-3. This created a predictable rhythm pattern. Now the
+  // switchover varies: stops 0 and last are always explicit (anchors),
+  // but the middle boundary shifts so the repeating visitor doesn't
+  // hear the same explicit/implicit handoff every time.
+  const switchStop = 3 + Math.floor(Math.random() * 2); // 3 or 4
+  const isExplicit = stopIndex === 0 || stopIndex >= switchStop;
   const pool = isExplicit ? explicitTemplates : implicitTemplates;
 
   return {
@@ -820,11 +840,16 @@ function generateReflection(
   stopIndex: number = 0,
 ): NarrativeBeats["reflection"] {
   if (isLast) {
+    // EXPANDED: Was 4, guaranteed repeat by tour 5. Now 8.
     const lastPool = [
-      "That's the last one. Take a moment if you want. Let the meaning settle — how far we've come.",
-      "We end here. No rush — let it sit. Carry what resonates. Leave what doesn't.",
-      "That's where we leave it. One last look. Carry whatever stayed with you — that's the real takeaway.",
-      "This is where the tour ends — but the looking doesn't have to. You'll see differently now. That's what this journey was for.",
+      "That's the last one. Take a moment if you want. Let the meaning settle.",
+      "We end here. No rush. Carry what resonates. Leave what doesn't.",
+      "That's where we leave it. One last look — then carry it with you.",
+      "This is where the tour ends, but the looking doesn't have to.",
+      "The last piece. Not because the museum runs out — because this is the right place to pause.",
+      "We could keep going, but this is where the story wants to stop. Trust that.",
+      "There's no grand finale. Just this — quiet, real, and worth sitting with.",
+      "One more breath. Look at it once more. What you take from here is yours.",
     ];
     const seed = (exhibit.title || "").length;
     return {
@@ -833,10 +858,12 @@ function generateReflection(
     };
   }
 
-  // Deterministic pick using exhibit title hash + stopIndex for variety
+  // STRUCTURAL ENTROPY FIX (R5): Same generation salt as hook selection
+  // so reflections rotate across tours for the same exhibit.
+  const _reflectionSalt = Math.floor(Date.now() / 600_000);
   const seed = (exhibit.title || "").split("").reduce(
     (acc, ch, i) => acc + ch.charCodeAt(0) * (i + 1), 0,
-  ) + stopIndex * 31;
+  ) + stopIndex * 31 + _reflectionSalt;
 
   const PHASE_REFLECTIONS: Record<NarrativePhase, string[]> = {
     orientation: [

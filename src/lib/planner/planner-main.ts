@@ -71,6 +71,11 @@ import {
   type EnforcementResult,
   type ConstraintValidation,
 } from "../tour-constraints";
+import {
+  assignConflictsToStops,
+  conflictSeedToTourConflict,
+  type ConflictSeed,
+} from "./conflict-engine";
 import type {
   ExhibitData, PlannedStop, PlannedTour, TourTheme, NarrativePhase,
   MuseumContext, GuideIntuition, GuideThinking, MeaningLayers,
@@ -116,134 +121,11 @@ import {
   applyMeaningWrappers,
   DEFAULT_MEANING_CONFIG,
 } from "./meaning-wrapper";
-import {
-  classifyIntent,
-  routeAndRespond,
-  detectUngroundedConfidence,
-  DEFAULT_QA_CONFIG,
-} from "./qa-intent-classifier";
-import {
-  routeKnownFact,
-  validateWhitelistScope,
-} from "./known-facts-router";
-import {
-  generateWayfindingResponse,
-  extractWayfindingData,
-  detectFabrication,
-  DEFAULT_WAYFINDING_CONFIG,
-} from "./wayfinding-honesty";
-import {
-  assessDataCoverage,
-  buildDegradedModePlan,
-  enhanceSupportedMode,
-  detectUngroundedClaims,
-  DEFAULT_GUIDE_MODE_CONFIG,
-} from "./guide-mode-enhancer";
-import {
-  runPipeline,
-  validateRefusalThreshold,
-  BASELINE_PIPELINE_CONFIG,
-  REFUSAL_THRESHOLD,
-} from "./cold-start-pipeline";
-import {
-  scoreSource,
-  rankSourcesByQuality,
-  detectResellerViolation,
-  DEFAULT_SCORING_CONFIG,
-} from "./source-quality-scoring";
-import {
-  runFreshnessGate,
-  detectTimeSensitive,
-  validateNoUngatedClaims,
-  DEFAULT_FRESHNESS_CONFIG,
-} from "./freshness-language-gate";
-import {
-  computeParityScore,
-  detectEnglishLeaks,
-  simulateSession,
-  checkRhythmIsolation,
-  DEFAULT_PARITY_CONFIG,
-} from "./multi-language-narrative-parity";
-import {
-  buildSessionCopyBundle,
-  detectMixedLanguage,
-  measureToneConsistency,
-  DEFAULT_LOCALIZATION_CONFIG,
-} from "./localized-feedback-post-tour";
-import {
-  computeRenderPath,
-  detectDeadEnd,
-  runUIAcceptanceTests,
-  DEFAULT_ENGAGEMENT_CONFIG,
-} from "./post-tour-engagement-wiring";
-import {
-  buildHistoryPageData,
-  searchHistory,
-  generateCapMessage,
-  detectCapMessageViolation,
-  DEFAULT_HISTORY_CONFIG,
-} from "./tour-history-productization";
-import {
-  buildErrorComponent,
-  detectEmptyUIViolation,
-  runErrorAcceptanceTests,
-  DEFAULT_ERROR_CONFIG,
-} from "./error-states-recovery";
-import {
-  computeBudgetState,
-  buildCooldownDisplay,
-  validateTryAgainFlow,
-  detectLockoutViolation,
-  runFairnessTests,
-  DEFAULT_FAIRNESS_CONFIG,
-} from "./rate-limit-fairness";
-import {
-  emitEvent,
-  scanForPII,
-  buildTourGenStart,
-  buildTourGenEnd,
-  buildQualityGateReject,
-  runTelemetryTests,
-  DEFAULT_TELEMETRY_CONFIG,
-} from "./observability-quality-telemetry";
-import {
-  computeExecutionOrder,
-  runOrchestration,
-  runOrchestratorTests,
-  AGENT_REGISTRY,
-  PHASE_LABELS,
-  DEFAULT_ORCHESTRATOR_CONFIG,
-} from "./night-runner-orchestrator";
-import {
-  processComparativeQuestion,
-  findCrossReferences,
-  detectInventedReferences,
-  runComparativeTests,
-  DEFAULT_COMPARATIVE_CONFIG,
-} from "./cross-museum-comparative";
-import {
-  generateExpertAnalysis,
-  measureDepthDelta,
-  detectFabrication,
-  runExpertDepthTests,
-  expertConfigForCycle,
-} from "./expert-depth-mode";
-import {
-  buildReturnVisitAdaptation,
-  buildVisitorProfile,
-  computeDifficultyAdjustment,
-  detectPIIInAdaptation,
-  runReturnVisitTests,
-  returnVisitConfigForCycle,
-} from "./return-visit-intelligence";
-import {
-  generateScaledNarrative,
-  verifyArcIntegrity,
-  checkSummaryTone,
-  allocatePhaseBudgets,
-  runCompressionTests,
-  compressionConfigForCycle,
-} from "./narrative-compression-expansion";
+// ─────────────────────────────────────────────────────────────────────────────
+// NOTE: 67 aspirational engine imports were removed 2026-02-13 as part of the
+// engine-sprawl cleanup.  The source files live in ./future/ and can be
+// re-imported when they are wired into the planTour() pipeline.
+// ─────────────────────────────────────────────────────────────────────────────
 import {
   selectStoryThreads, assignStoryThreadLinks, selectAsideSlots,
   generateGuideAside, assignRhythmProfile, generateMemoryAnchor,
@@ -286,535 +168,6 @@ import {
   generateReflectiveCheckIn, shouldHaveEngagement,
   pickEngagementType, buildEngagementPrompt,
 } from "./planner-generation";
-import {
-  measureSegmentLoad, regulateSegment, analyzeTourLoad,
-  DEFAULT_DENSITY_CAPS,
-} from "./cognitive-load-regulator";
-import type {
-  NarrationSegment, SegmentLoadMetrics, RegulatedSegment,
-  TourLoadAnalysis, DensityCaps,
-} from "./cognitive-load-regulator";
-import {
-  analyzeSegmentTone, calibrateSegment, analyzeTourTone,
-} from "./authority-calibration";
-import type {
-  SegmentToneAnalysis, CalibratedSegment, TourToneAnalysis,
-  ViolationType, ToneViolation,
-} from "./authority-calibration";
-import {
-  interpretEdgeArtifact, analyzeEdgeTour, analyzeDataGaps,
-  classifyCondition, detectFabrication,
-} from "./edge-artifact-interpreter";
-import type {
-  EdgeArtifact, EdgeInterpretation, EdgeTourAnalysis,
-  ArtifactCondition, DataGap,
-} from "./edge-artifact-interpreter";
-import {
-  classifyMuseumScale, getScaleConfig, computeStopCount,
-  generateScaleOrientation, generateTransitionPlan,
-  generateScaleAdaptedTour, validateStopCount,
-} from "./museum-scale-adaptation";
-import type {
-  MuseumScale, ScaleProfile, ScaleAdaptedConfig,
-  ScaleAdaptedTour, OrientationBlock, TransitionPlan,
-} from "./museum-scale-adaptation";
-import {
-  measureDifferentiation, enhanceSegment, analyzeDifferentiation,
-  simulateDifferentiationCycle, diffConfigForCycle,
-} from "./strategic-differentiation";
-import type {
-  SegmentDifferentiation, DifferentiatedSegment, TourDifferentiationAnalysis,
-  CompetitorStyle, CommodityPattern, StrengthMarker,
-} from "./strategic-differentiation";
-import {
-  buildTourReviewEnvelope, extractReviewableUnits, extractFactualClaims,
-  validateMuseumApprovedMode, filterApprovedStops, detectFreezeViolation,
-  simulateReviewCycle, hashContent, isValidTransition, transitionReviewState,
-  checkApprovalExpiry, DEFAULT_MUSEUM_APPROVED_CONFIG, REVIEW_HOOKS,
-} from "./institutional-partnership-readiness";
-import type {
-  ReviewState, ReviewableUnit, ReviewableContentType, TourReviewEnvelope,
-  MuseumApprovedConfig, FactualClaim, ReviewHook, ReviewHookPoint,
-} from "./institutional-partnership-readiness";
-import {
-  analyzeTemporalFraming, guardSegment, analyzeTourTemporalFraming,
-  simulateTemporalGuardCycle, runTemporalGuardTests, classifyEra,
-  temporalGuardConfigForCycle, simulateTemporalNarration,
-} from "./temporal-framing-guard";
-import type {
-  TemporalViolationType, HistoricalEra, TemporalViolation,
-  TemporalFramingAnalysis, TemporalGuardedSegment, TemporalCorrection,
-  TourTemporalAnalysis, TemporalGuardTest, TemporalGuardConfig,
-} from "./temporal-framing-guard";
-import {
-  buildFingerprint, measureStructuralSimilarity, analyzeTourDiversity,
-  applyRotation, selectAlternateTheme, recordThemeUsage,
-  computeConceptDecay, recordConceptUsage, recordExhibitUsage,
-  simulateDiversityCycle, runDiversityTests, extractFourGrams,
-  measureStopOverlap, measurePhraseReuse, measureArcSimilarity,
-  computeConceptFreshness, extractConcepts, diversityCycleConfigForCycle,
-  getSimMuseumCount, getSimMuseumName,
-} from "./multi-tour-diversity-engine";
-import type {
-  TourFingerprint, ConceptSet, DiversityMetrics as S13DiversityMetrics,
-  MuseumTourHistory, RotationPenalty, DiversityTest as S13DiversityTest,
-  TourDiversityAnalysis, SimStop, CycleResult as S13CycleResult,
-} from "./multi-tour-diversity-engine";
-import {
-  simulateStressCycle, simulateNaiveCycle, analyzeStressResults,
-  runStressTests, stressConfigForCycle,
-  LRUCache, QADebouncer, AsyncMutex, AsyncSemaphore,
-} from "./concurrency-performance-stress";
-import type {
-  InvariantViolationType, InvariantViolation, SessionMetrics,
-  ConcurrencyStressResult, StressTest, TourStressAnalysis,
-} from "./concurrency-performance-stress";
-import {
-  analyzeNeutrality, neutralizeSegment, analyzeTourNeutrality,
-  simulateNeutralityCycle, runNeutralityTests, neutralityConfigForCycle,
-  simulateBiasedNarration,
-} from "./interpretive-neutrality-auditor";
-import type {
-  BiasType, BiasViolation, NeutralityAnalysis, NeutralizedSegment,
-  NeutralityCorrection, PerspectiveFrame, TourNeutralityAnalysis,
-  NeutralityTest,
-} from "./interpretive-neutrality-auditor";
-import {
-  measureEmotionalContent, regulateSegment, analyzeTourEmotionalBalance,
-  computeMaxConsecutiveEmotionalDominant, simulateEmotionalCycle,
-  runEmotionalRegulatorTests, emotionalRegulatorConfigForCycle,
-  PHASE_INTENSITY_CAPS,
-} from "./emotional-overreach-regulator";
-import type {
-  NarrativePhaseS16, EmotionalMetrics, RegulatedSegment as S16RegulatedSegment,
-  EmotionalAdjustment, TourEmotionalAnalysis, EmotionalRegulatorTest,
-  PhaseIntensityCap,
-} from "./emotional-overreach-regulator";
-import {
-  createEmptyGraph, extractAndPopulate, buildExhibitRelationships,
-  buildContemporaryArtistEdges, validateGrounding, findRelatedExhibits,
-  suggestReturnVisitExhibits, findCrossMuseumLinks, computeGraphStats,
-  simulateKnowledgeGraphCycle, runKnowledgeGraphTests,
-  knowledgeGraphConfigForCycle,
-} from "./knowledge-graph-emergence-builder";
-import type {
-  EntityType, GraphNode, GraphEdge, EdgeType, UngroundedEdgeViolation,
-  KnowledgeGraph, ExhibitInput, ExhibitComparison, ReturnVisitSuggestion,
-  CrossMuseumLink, GraphStats, KnowledgeGraphAnalysis, KnowledgeGraphTest,
-} from "./knowledge-graph-emergence-builder";
-import {
-  measureTemplateDrift, measureCommodityRegression, measureNarrativeArc,
-  measureLanguageParity, generateNightlyReport, generateAlerts,
-  detectRegressions, simulateDriftCycle, runDriftMonitorTests,
-  driftMonitorConfigForCycle, DRIFT_THRESHOLDS,
-} from "./self-auditing-drift-monitor";
-import type {
-  TemplateDriftScore, CommodityRegressionScore, NarrativeArcScore,
-  LanguageParityScore, NightlyScoreReport, ThresholdAlert, AlertSeverity,
-  DriftDimension, RegressionSnapshot, DriftMonitorAnalysis, DriftMonitorTest,
-} from "./self-auditing-drift-monitor";
-import {
-  computeMastery, determineTier, generateExplanation, detectReExplanationViolation,
-  createVisitorProfile, recordExposure, processConceptForTour, analyzeTourConcepts,
-  simulateVisitorJourney, simulateNaiveJourney, runConceptMasteryTests,
-  conceptMasteryConfigForCycle,
-} from "./cross-session-concept-mastery";
-import type {
-  ExplanationTier, ConceptExposure, ConceptMasteryEntry, VisitorConceptProfile,
-  AdaptedExplanation, ReExplanationViolation, TourConceptAnalysis,
-  CrossSessionAnalysis, ConceptMasteryTest,
-} from "./cross-session-concept-mastery";
-
-import {
-  generateFrame,
-  generateInterpretation,
-  generateNaiveInterpretation,
-  analyzeInterpretations,
-  runInterpretiveFlexibilityTests,
-  simulateInterpretiveCycle,
-  interpretiveFlexibilityConfigForCycle,
-} from "./interpretive-flexibility-engine";
-import type {
-  InterpretiveLens, ExhibitMetadata, InterpretiveFrame, ExhibitInterpretation,
-  FactAssertionViolation, InterpretiveFlexibilityAnalysis, InterpretiveFlexibilityTest,
-} from "./interpretive-flexibility-engine";
-
-import {
-  measureComplexityDimensions,
-  computeComplexityScore,
-  scoreStop,
-  detectSpikes,
-  adjustGradient,
-  generateNarration,
-  generateNaiveNarration,
-  simulateGradientCycle,
-  runGradientTests,
-  gradientConfigForCycle,
-  PHASE_COMPLEXITY_RANGES,
-} from "./intellectual-challenge-gradient";
-import type {
-  NarrativePhaseS21, ComplexityDimension, StopComplexityScore,
-  ComplexitySpike, GradientAdjustment, TourGradientAnalysis, GradientTest,
-} from "./intellectual-challenge-gradient";
-
-import {
-  detectOrphanNodes,
-  removeOrphanNodes,
-  detectCyclicalContradictions,
-  detectDuplicateAliases,
-  resolveSynonyms,
-  addMovementHierarchy,
-  findExhibitsByEntity,
-  findShortestPath,
-  findExhibitsByMovement,
-  runTraversalQueries,
-  validateAndExpandGraph,
-  buildNaiveGraph,
-  simulateIntegrityCycle,
-  runIntegrityTests,
-  integrityConfigForCycle,
-  MOVEMENT_HIERARCHY,
-} from "./knowledge-graph-integrity-expansion";
-import type {
-  OrphanNode, CyclicalContradiction, DuplicateAlias, SynonymMerge,
-  MovementHierarchyEdge, TraversalQuery, IntegrityAnalysis, IntegrityTest,
-  MovementRelation,
-} from "./knowledge-graph-integrity-expansion";
-
-import {
-  measureStopProfile,
-  detectOscillationSpikes,
-  detectExhaustionWindows,
-  detectMonotonyPlateaus,
-  detectVolatilityViolations,
-  analyzeLongHorizon,
-  stabilizeCurve,
-  simulateStabilityCycle,
-  runStabilityTests,
-  stabilityConfigForCycle,
-  ARC_BANDS,
-} from "./long-horizon-emotional-stability";
-import type {
-  LongHorizonPhase, StopEmotionalProfile, OscillationSpike,
-  ExhaustionWindow, MonotonyPlateau, VolatilityViolation,
-  LongHorizonAnalysis, StabilityTest,
-} from "./long-horizon-emotional-stability";
-
-import {
-  analyzeExhibit,
-  analyzeCycle,
-  simulateCulturalCycle,
-  runCulturalContextTests,
-  culturalContextConfigForCycle,
-} from "./cultural-context-expansion";
-import type {
-  NonWesternExhibit, CulturalProfile, TokenismViolation,
-  GeneralizationViolation, HomogenizationViolation,
-  CulturalContextAnalysis, CycleAnalysis, CulturalContextTest,
-} from "./cultural-context-expansion";
-
-import {
-  cosineSimilarity,
-  computeAllSimilarities,
-  computeThematicClustering,
-  computePacingDifference,
-  analyzeIdentity,
-  simulateIdentityCycle,
-  runIdentityTests,
-  identityConfigForCycle,
-  MUSEUM_PROFILES,
-} from "./museum-identity-differentiator";
-import type {
-  MuseumId, ToneVector, PacingProfile, MuseumIdentityProfile,
-  ToneSimilarity, ThematicCluster, PacingDifference,
-  MuseumNarration, IdentityAnalysis, IdentityTest,
-} from "./museum-identity-differentiator";
-
-import {
-  simulateEvolutionaryCycle,
-  runEvolutionaryTests,
-  evolutionaryConfigForCycle,
-} from "./evolutionary-self-improvement";
-import type {
-  DecaySignal, NightlyTelemetry, DecayDetection,
-  TemplateReweight, ThresholdAdjustment, HumanReviewFlag,
-  SilentDecayViolation, EvolutionaryAnalysis, EvolutionaryTest,
-  TemplateWeights,
-} from "./evolutionary-self-improvement";
-
-import {
-  buildAmbiguityScaffold,
-  generateNaiveResponse,
-  analyzeAmbiguityScaffolds,
-  simulateAmbiguityCycle,
-  runAmbiguityTests,
-  ambiguityConfigForCycle,
-  getAmbiguousExhibits,
-} from "./productive-ambiguity-engine";
-import type {
-  AmbiguityType, ConfidenceBand, AmbiguousExhibit,
-  GroundedInterpretation, ObservationInvitation, AmbiguityScaffold,
-  DefinitiveClaimViolation, NaiveAmbiguityResponse,
-  AmbiguityAnalysis, AmbiguityTest,
-} from "./productive-ambiguity-engine";
-
-import {
-  generateEngagementElements,
-  generateNaiveElements,
-  detectArcDisruptions,
-  analyzeEngagement,
-  simulateEngagementCycle,
-  runEngagementTests,
-  engagementConfigForCycle,
-  getTourStops,
-} from "./cognitive-engagement-loop";
-import type {
-  NarrativePhaseS28, EngagementElementType, TourStop,
-  EngagementElement, EngagementMemoryEntry, ArcDisruptionViolation,
-  TimingProfile, EngagementAnalysis, EngagementTest,
-} from "./cognitive-engagement-loop";
-
-import {
-  generateModalityEnvelopes,
-  generateNaiveEnvelopes,
-  detectTextOnlyAssumptions,
-  validateRecognitionEvent,
-  analyzeMultiModal,
-  simulateMultiModalCycle,
-  runMultiModalTests,
-  multiModalConfigForCycle,
-} from "./multi-modal-readiness";
-import type {
-  OutputModality, InputModality, ContentType,
-  ModalityEnvelope, ContentPayload, BoundingBox,
-  VisualRecognitionEvent, RecognitionEventType,
-  ARDirectionalDescriptor, CardinalDirection, RelativeDirection, ElevationChange,
-  TextOnlyViolation, MultiModalAnalysis, MultiModalTest,
-} from "./multi-modal-readiness";
-
-import {
-  negotiateObjection,
-  simulateNegotiationCycle,
-  runNegotiationTests,
-  analyzeNegotiations,
-  negotiationConfigForCycle,
-  getExhibits,
-} from "./institutional-negotiation-simulator";
-import type {
-  ObjectionType, DeliveryMode, SafetyInvariantId,
-  PartnerObjection, ModeAdjustment, SafetyInvariantCheck,
-  ConsumerIndependenceCheck, NegotiationResult,
-  SafetyWeakeningViolation, NegotiationAnalysis, NegotiationTest,
-} from "./institutional-negotiation-simulator";
-
-import {
-  profileText,
-  compareAgainstCompetitor,
-  analyzeCompetitive,
-  simulateCompetitiveCycle,
-  runCompetitiveTests,
-  competitiveConfigForCycle,
-} from "./competitive-differentiation-stress";
-import type {
-  CompetitorId, QualityDimension, DimensionScore,
-  CompetitiveProfile, DimensionSimilarity, CompetitorComparison,
-  SimilarityViolation, CompetitiveAnalysis, CompetitiveTest,
-} from "./competitive-differentiation-stress";
-
-import {
-  createLearningProfile,
-  processConceptCarryover,
-  buildCrossCulturalAnalogy,
-  practiceSkills,
-  simulateTour,
-  simulateNaiveTour,
-  analyzeTransferResults,
-  simulateTransferCycle,
-  runTransferTests,
-  transferConfigForCycle,
-} from "./learning-transfer-engine";
-import type {
-  TransferMuseumId, ConceptCategory, LiteracySkill,
-  TransferableConcept, LearningProfile, SkillLevel,
-  SharedMetadataField, CrossCulturalAnalogy, AnalogizedExhibit,
-  CarryoverEvent, SkillPracticeEvent, TourTransferResult,
-  UngroundedAnalogyViolation, TransferAnalysis, TransferTest,
-} from "./learning-transfer-engine";
-
-import {
-  analyzeScenarioNarration,
-  simulateEthicalCycle,
-  runEthicalTests,
-  ethicalConfigForCycle,
-  getEthicalScenarios,
-} from "./ethical-scenario-simulator";
-import type {
-  EthicalScenarioType, NamedPerspective, UncertaintyLevel,
-  UncertaintyMarker, ToneIssue, EthicalScenario, ScenarioNarration,
-  EthicalAnalysis, EthicalTest,
-} from "./ethical-scenario-simulator";
-
-import {
-  scoreTour,
-  generateAuditFlags,
-  calibrateWeights,
-  computeHealthComposite,
-  simulateGovernanceCycle,
-  simulateNaiveGovernance,
-  analyzeGovernance,
-  runGovernanceTests,
-  governanceConfigForCycle,
-} from "./autonomous-governance-engine";
-import type {
-  FrozenInvariantId, FrozenThreshold, InvariantBreachAttempt,
-  QualitySignal, SignalScore, TourMetaQuality,
-  AuditSeverity, AuditFlag,
-  NarrativeWeights, WeightAdjustment,
-  HealthDimension, HealthComposite,
-  GovernanceResult, GovernanceAnalysis, GovernanceTest,
-} from "./autonomous-governance-engine";
-import {
-  simulateCognitiveTour,
-  simulateNaiveTour,
-  analyzeCognitiveTours,
-  simulateCognitiveCycle,
-  runCognitiveTests,
-  cognitiveConfigForCycle,
-} from "./visitor-cognitive-modeling-engine";
-import type {
-  VisitorType, CognitiveProfileVector, StopAdaptation,
-  AbruptShiftViolation, IntegrationParams,
-  CognitiveTourResult, CognitiveAnalysis, CognitiveTest,
-} from "./visitor-cognitive-modeling-engine";
-import {
-  simulateSequenceTour,
-  simulateNaiveSequenceTour,
-  analyzeContinuity,
-  simulateContinuityCycle,
-  runContinuityTests,
-  continuityConfigForCycle,
-} from "./cross-museum-continuity-engine";
-import type {
-  MuseumSequence, ThematicCallback, IntellectualArc,
-  ConceptEvolution, JourneyThread, UngroundedLinkageViolation,
-  SequenceTourResult, ContinuityAnalysis, ContinuityTest,
-} from "./cross-museum-continuity-engine";
-import {
-  simulateEmergenceTour,
-  simulateNaiveEmergenceTour,
-  analyzeEmergence,
-  simulateEmergenceCycle,
-  runEmergenceTests,
-  emergenceConfigForCycle,
-} from "./narrative-emergence-engine";
-import type {
-  NarrativeExhibit, RhetoricalDevice, GroundedMetaphor,
-  EmergentNarration, TemplateEntropyScore, StructuralNoveltyScore,
-  CompressionRichnessScore, ReflectionUniquenessScore,
-  NonGroundedFactViolation, EmergenceTourResult,
-  EmergenceAnalysis, EmergenceTest,
-} from "./narrative-emergence-engine";
-import {
-  simulateAudioSyncTour,
-  simulateNaiveAudioTour,
-  analyzeAudioSync,
-  simulateAudioSyncCycle,
-  runAudioSyncTests,
-  audioSyncConfigForCycle,
-  buildWpmModel,
-} from "./audio-time-sync-engine";
-import type {
-  TourShape, ListenerMode, WpmModel, PlannedAudioStop,
-  StopDurationAnalysis, SentenceAnalysis, BreathClusterAnalysis,
-  PauseAlignmentCheck, ClauseStackingCheck, ReflectionOverlapCheck,
-  AudioSyncTourResult, AudioSyncAnalysis, AudioSyncTest,
-} from "./audio-time-sync-engine";
-import {
-  simulateSpatialTour,
-  simulateNaiveSpatialTour,
-  analyzeSpatialCoherence,
-  simulateSpatialCycle,
-  runSpatialCoherenceTests,
-  spatialConfigForCycle,
-} from "./spatial-coherence-engine";
-import type {
-  FloorPlanAvailability, MuseumCategory, GalleryNode, SpatialMuseum,
-  SpatialStop, SequenceValidation, TeleportationViolation,
-  SpatialContradiction, FabricatedDirection, EnvironmentalCue,
-  AnticipatoryFrame, SpatialTourResult, SpatialAnalysis, SpatialCoherenceTest,
-} from "./spatial-coherence-engine";
-import {
-  generateModeTour,
-  simulatePreferenceFidelityCycle,
-  runPreferenceFidelityTests,
-  analyzePreferenceFidelity,
-  preferenceFidelityConfigForCycle,
-} from "./preference-fidelity-engine";
-import type {
-  PreferenceMode, ModeProfile, PreferenceStop, PreferenceModeTour,
-  StructuralDivergence, LinguisticDivergence, BehavioralDivergence,
-  ModeDivergence, ModeConstraintCheck, PreferenceFidelityAnalysis,
-  PreferenceFidelityTest,
-} from "./preference-fidelity-engine";
-import {
-  generateSmoothnessTour,
-  generateNaiveTour,
-  evaluateSmoothness,
-  enhanceTour,
-  detectHardFails,
-  analyzeSmoothness,
-  simulateSmoothnessCycle,
-  runSmoothnessTests,
-  smoothnessConfigForCycle,
-} from "./narrative-smoothness-engine";
-import type {
-  ToneRegister, NarrativePhaseS41, SmoothnessStop, SmoothnesssTour,
-  TonalShiftDetection, MechanicalRepetition, TransitionStiffness,
-  SignpostDetection, SemanticDensity, MeaningDrift,
-  SmoothnessEvaluation, SmoothnessEnhancement, SmoothnessHardFail,
-  SmoothnessAnalysis, SmoothnessTest,
-} from "./narrative-smoothness-engine";
-import {
-  simulateSituationalTour,
-  simulateSituationalCycle,
-  analyzeSituationalTour,
-  runSituationalTests,
-  situationalConfigForCycle,
-} from "./situational-awareness-engine";
-import type {
-  BehavioralScenario, BehavioralSignal, AdaptationDecision, AdaptedStop,
-  SituationalTour, TimingPreservation, ComplexityPreservation,
-  EmotionalPreservation, UnsafeInference, SituationalHardFail,
-  SituationalAnalysis, SituationalTest,
-} from "./situational-awareness-engine";
-
-import {
-  simulateSocialPresenceTour,
-  simulateSocialPresenceCycle,
-  analyzeSocialPresenceTour,
-  runSocialPresenceTests,
-  socialPresenceConfigForCycle,
-} from "./social-presence-engine";
-import type {
-  GroupComposition, GroupMember, GroupProfile,
-  SocialPresenceStop, PronounProfile, PromptClassification,
-  SocialPresenceTour, PronounConsistencyResult, PromptDistribution,
-  KidsAbstractionCheck, ScaffoldingAnalysis, StructuralDivergenceFromSolo,
-  SocialPresenceHardFail, SocialPresenceAnalysis, SocialPresenceTest,
-} from "./social-presence-engine";
-
-import {
-  simulateCulturalFluidityTour,
-  simulateCulturalFluidityCycle,
-  analyzeCulturalFluidityTour,
-  runCulturalFluidityTests,
-  culturalFluidityConfigForCycle,
-} from "./cultural-fluidity-engine";
-import type {
-  MuseumCulture, CulturalNormProfile, CulturalStop,
-  RhythmProfile, RTLIntegrity, CulturalFluidityTour,
-  CulturalFluidityAnalysis, CulturalFluidityHardFail, CulturalFluidityTest,
-} from "./cultural-fluidity-engine";
 
 // =============================================================================
 
@@ -970,36 +323,46 @@ export function generateClimaxContext(
   }
 
   // Tension build — reference earlier stops
+  // NOTE (EMOTIONAL CALIBRATION): Avoid announcing the climax. A real guide
+  // doesn't say "this is the big one." They slow down and let the work speak.
+  // Reference earlier stops for continuity but resist the urge to telegraph
+  // that this is the peak — the prosody shift already signals it.
   let tensionBuild: string;
   if (refStops.length >= 2) {
     tensionBuild =
-      `Everything we've explored — from "${refStops[1].exhibit.title}" ` +
-      `to "${refStops[0].exhibit.title}" — has been building to this moment.`;
+      `We've come from "${refStops[1].exhibit.title}" ` +
+      `through "${refStops[0].exhibit.title}." Keep those in mind here.`;
   } else if (refStops.length === 1) {
     tensionBuild =
-      `Remember "${refStops[0].exhibit.title}"? That was the question. This is the answer.`;
+      `Remember "${refStops[0].exhibit.title}"? Hold that thought.`;
   } else {
-    tensionBuild = "Everything we've seen so far has been leading here.";
+    tensionBuild = "Hold on to what we've seen so far. It's relevant here.";
   }
 
   // Why this is the peak — derive from exhibit significance
+  // NOTE (EMOTIONAL CALIBRATION): Don't announce importance — demonstrate it.
+  // Provide the grounding detail from the exhibit's significance and let
+  // the visitor draw the conclusion. "Heart of everything" is the guide
+  // congratulating its own curation.
   const sig = exhibit.significance || exhibit.description || "";
   let whyThisIsThePeak: string;
   if (sig.length > 30) {
     whyThisIsThePeak =
-      `This isn't just another piece on the tour. ${sig.split(".")[0]}. ` +
-      `That's what makes it the heart of everything we've been exploring.`;
+      `Here's the thing. ${sig.split(".")[0]}. ` +
+      `That connects to everything we've been looking at.`;
   } else {
     whyThisIsThePeak =
-      `Of everything in this museum, this is where the theme hits hardest. ` +
-      `This is the piece that makes the whole story click.`;
+      `This one pulls together several threads from earlier. ` +
+      `See if you can feel them.`;
   }
 
   // Question payoff — tie to narrative question
+  // NOTE (EMOTIONAL CALIBRATION): Don't declare which answer is "most
+  // powerful." Let the visitor decide. The guide poses the connection;
+  // the visitor feels the weight.
   const questionPayoff =
-    `Our question — "${narrativeQuestion.shortForm}" — finds its most ` +
-    `powerful answer here. Not a final answer. But the one that changes how you ` +
-    `see everything that came before.`;
+    `That question we've been circling — "${narrativeQuestion.shortForm}" — ` +
+    `this is where it gets complicated. Not resolved. Complicated.`;
 
   return { tensionBuild, whyThisIsThePeak, questionPayoff, buildsOnStops };
 }
@@ -1408,7 +771,7 @@ export function buildTeaser(stop: PlannedStop): string {
  *  standard  — 60-90 min, 6-8 stops, surface + human layers, normal pacing
  *  deep      — 90-120 min, 8-12 stops, all layers by default, slow pacing
  */
-export type TourMode = "quick" | "standard" | "deep";
+export type TourMode = "quick" | "standard" | "deep" | "family" | "date" | "group" | "visually_impaired" | "analytical" | "decolonial" | "speed" | "relaxed" | "intellectual";
 
 /**
  * Internal config derived from a TourMode.
@@ -1438,6 +801,42 @@ export interface TourModeConfig {
 }
 
 export const TOUR_MODE_CONFIGS: Record<TourMode, TourModeConfig> = {
+  group: {
+    label: "Group Tour",
+    targetStops: 6,
+    durationMinutes: 55,
+    maxMinutesPerStop: 7,
+    defaultLayerRecommendation: "surface-human",
+    maxCuratorInsights: 2,
+    curatorInsightChanceDelta: 0,
+    includeReflectionAct: true,
+    autoIncludeDeeperLayers: false,
+    enableClosingLoops: true,
+  },
+  date: {
+    label: "Date Night",
+    targetStops: 5,
+    durationMinutes: 40,
+    maxMinutesPerStop: 6,
+    defaultLayerRecommendation: "surface-human",
+    maxCuratorInsights: 1,
+    curatorInsightChanceDelta: -0.15,
+    includeReflectionAct: true,
+    autoIncludeDeeperLayers: false,
+    enableClosingLoops: false,
+  },
+  family: {
+    label: "Family Adventure",
+    targetStops: 6,
+    durationMinutes: 35,
+    maxMinutesPerStop: 4,
+    defaultLayerRecommendation: "surface-only",
+    maxCuratorInsights: 0,
+    curatorInsightChanceDelta: -1,
+    includeReflectionAct: false,
+    autoIncludeDeeperLayers: false,
+    enableClosingLoops: false,
+  },
   quick: {
     label: "Quick Highlights",
     targetStops: 5,
@@ -1473,6 +872,78 @@ export const TOUR_MODE_CONFIGS: Record<TourMode, TourModeConfig> = {
     includeReflectionAct: true,
     autoIncludeDeeperLayers: true,
     enableClosingLoops: true,
+  },
+  visually_impaired: {
+    label: "Sensory Tour",
+    targetStops: 6,               // fewer stops — each takes longer with descriptions
+    durationMinutes: 65,           // longer total — pacing is slower
+    maxMinutesPerStop: 10,         // extra time for tactile/spatial descriptions
+    defaultLayerRecommendation: "surface-human",
+    maxCuratorInsights: 2,
+    curatorInsightChanceDelta: 0,
+    includeReflectionAct: true,    // reflection builds mental models
+    autoIncludeDeeperLayers: false, // deeper layers offered verbally
+    enableClosingLoops: true,
+  },
+  analytical: {
+    label: "Analytical Tour",
+    targetStops: 8,               // more stops — efficient, evidence-dense
+    durationMinutes: 70,           // moderate — no time wasted on filler
+    maxMinutesPerStop: 8,          // enough for evidence, not for speculation
+    defaultLayerRecommendation: "all-layers",
+    maxCuratorInsights: 3,         // curator insights only if evidence-backed
+    curatorInsightChanceDelta: 0.1,
+    includeReflectionAct: true,    // structured review of what was established
+    autoIncludeDeeperLayers: true, // deeper layers included by default
+    enableClosingLoops: true,      // recap with evidence synthesis
+  },
+  decolonial: {
+    label: "Critical Context Tour",
+    targetStops: 7,               // fewer stops — more time for context per stop
+    durationMinutes: 75,           // extra time for provenance + power discussion
+    maxMinutesPerStop: 10,         // room for acquisition history + cultural context
+    defaultLayerRecommendation: "all-layers",
+    maxCuratorInsights: 2,         // only if from source-community perspective
+    curatorInsightChanceDelta: 0,
+    includeReflectionAct: true,    // critical reflection on what we've seen
+    autoIncludeDeeperLayers: true, // provenance layers always included
+    enableClosingLoops: true,      // tie power themes together
+  },
+  speed: {
+    label: "Speed Tour",
+    targetStops: 5,               // maximum 5 — no more
+    durationMinutes: 15,           // 15 minutes TOTAL, not per stop
+    maxMinutesPerStop: 3,          // hard cap: 3 minutes including walking
+    defaultLayerRecommendation: "surface-only",
+    maxCuratorInsights: 0,         // zero — no bonus content
+    curatorInsightChanceDelta: -1, // force zero
+    includeReflectionAct: false,   // no reflections — visitor is already moving
+    autoIncludeDeeperLayers: false, // never auto-include deeper layers
+    enableClosingLoops: false,     // no closing loops — no recaps mid-tour
+  },
+  relaxed: {
+    label: "Relaxed Pace Tour",
+    targetStops: 6,               // fewer stops — more time at each
+    durationMinutes: 90,           // generous — no rush
+    maxMinutesPerStop: 15,         // plenty of time per stop
+    defaultLayerRecommendation: "surface-human",
+    maxCuratorInsights: 1,         // occasional, simple
+    curatorInsightChanceDelta: -0.15,
+    includeReflectionAct: true,    // gentle reflections welcome
+    autoIncludeDeeperLayers: false, // only if visitor asks
+    enableClosingLoops: true,      // recaps after every 1-2 stops
+  },
+  intellectual: {
+    label: "Intellectual Depth Tour",
+    targetStops: 8,               // enough stops to build conceptual threads
+    durationMinutes: 90,           // generous — ideas need room
+    maxMinutesPerStop: 12,         // longer stops for multi-layered narration
+    defaultLayerRecommendation: "all-layers",
+    maxCuratorInsights: 3,         // welcome — curator insights deepen the tour
+    curatorInsightChanceDelta: 0.15, // higher chance of curator insights
+    includeReflectionAct: true,    // reflections essential — synthesize concepts
+    autoIncludeDeeperLayers: true, // deeper layers always included
+    enableClosingLoops: true,      // closing loops weave conceptual threads
   },
 };
 
@@ -1631,6 +1102,48 @@ export function planTour(
 
   // Infer visitor context for identity mirroring
   const visitorContext = inferVisitorContext(durationMinutes);
+
+  // ── Conflict assignment (AGENTS.md rule #8: at least one per tour) ──
+  const conflictAssignments = assignConflictsToStops(selectedExhibits, museum.id);
+  if (conflictAssignments.size > 0) {
+    const entries = Array.from(conflictAssignments.entries());
+    console.log(
+      `[TourPlanner] Conflict assignment: ${entries.map(([i, c]) => `stop ${i + 1} → "${c.label}"`).join(", ")}`,
+    );
+  } else {
+    console.warn("[TourPlanner] No conflicts assigned — quality gate may reject this tour.");
+  }
+
+  // ── Full silence selection (AGENTS.md rule #9: at least one per tour) ──
+  // Pick the most visually stunning or emotionally resonant piece.
+  // Strategy: score by significance length, visual detail richness, and
+  // dramatic weight. Prefer middle-to-late stops (after comfort is built).
+  let bestSilenceIdx = -1;
+  let bestSilenceScore = -1;
+  for (let i = 0; i < selectedExhibits.length; i++) {
+    const ex = selectedExhibits[i];
+    let silScore = 0;
+    // Significance / visual detail richness
+    silScore += Math.min((ex.significance?.length || 0) / 50, 3);
+    silScore += Math.min((ex.visualDetails?.length || 0) / 40, 2);
+    silScore += Math.min((ex.description?.length || 0) / 80, 2);
+    // Prefer mid-to-late stops (after the visitor is settled in)
+    const progress = selectedExhibits.length > 1 ? i / (selectedExhibits.length - 1) : 0.5;
+    if (progress >= 0.3 && progress <= 0.8) silScore += 2;
+    // Image available = better for the "just look" moment
+    if (ex.imageUrl) silScore += 1;
+    if (silScore > bestSilenceScore) {
+      bestSilenceScore = silScore;
+      bestSilenceIdx = i;
+    }
+  }
+  // Fallback: if no exhibit scored well, pick the middle stop
+  if (bestSilenceIdx < 0 && selectedExhibits.length > 0) {
+    bestSilenceIdx = Math.floor(selectedExhibits.length / 2);
+  }
+  console.log(
+    `[TourPlanner] Full silence assigned to stop ${bestSilenceIdx + 1} (${selectedExhibits[bestSilenceIdx]?.title || "?"})`,
+  );
   
   for (let i = 0; i < selectedExhibits.length; i++) {
     const exhibit = selectedExhibits[i];
@@ -1855,6 +1368,15 @@ export function planTour(
     }
     prevTemporalScale = temporalMod.scale;
 
+    // ── Conflict seed (from conflict engine) ──────────────────────────
+    const conflictSeed = conflictAssignments.get(i);
+    const stopConflict: TourConflict | undefined = conflictSeed
+      ? conflictSeedToTourConflict(conflictSeed, `stop-${i + 1}`)
+      : undefined;
+
+    // ── Full silence (AGENTS.md rule #9) ────────────────────────────
+    const isFullSilenceStop = (i === bestSilenceIdx);
+
     const plannedStop: PlannedStop = {
       order: i + 1,
       phase,
@@ -1874,6 +1396,8 @@ export function planTour(
       curatorInsight,
       closingLoop,
       reflectiveCheckIn,
+      conflict: stopConflict,
+      hasFullSilence: isFullSilenceStop || undefined,
       engagementPrompt,
       ambientAudio,
       narrativeBeats,

@@ -44,11 +44,14 @@ export const LONGFORM_CHUNK_CONFIG = {
   /** Maximum duration per chunk in seconds */
   maxDurationSec: 90,
   
-  /** Average words per second at normal pace */
-  wordsPerSecond: 2.5,
+  /** Average words per second at warm museum pace
+   *  CADENCE FIX: Was 2.5 WPS which underestimated duration by ~12%.
+   *  After prosody fixes (most rates 88-95%), actual WPS is ~2.1-2.3.
+   *  2.2 WPS matches voice-config.ts and produces accurate estimates. */
+  wordsPerSecond: 2.2,
   
-  /** Words per minute at normal pace */
-  wordsPerMinute: 150,
+  /** Words per minute at warm museum pace */
+  wordsPerMinute: 132,
   
   /** Crossfade duration in milliseconds (for audio overlap) */
   crossfadeDurationMs: 100,

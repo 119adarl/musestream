@@ -551,6 +551,15 @@ export interface PlannedStop {
   silenceMoment?: SilenceMoment;
 
   /**
+   * AGENTS.md rule #9: Full intentional silence (5-10 seconds).
+   * When true, the scriptwriter inserts an approved silence prompt
+   * ("Let's stop talking for a moment and just look.") followed by
+   * [SILENCE: 8 seconds] in the SSML. At most 1-2 per tour.
+   * Different from silenceMoment which is a 1-2 second dramatic pause.
+   */
+  hasFullSilence?: boolean;
+
+  /**
    * REQUIRED: Existential framing — at least one of why-made, why-here,
    * why-then, why-still-matters.  Prevents description without purpose.
    */
@@ -851,12 +860,50 @@ export interface TourOrientation {
 /**
  * A complete planned tour (ready for Scriptwriter)
  */
+/**
+ * Visitor profile — used by the scriptwriter to adapt language complexity,
+ * jargon handling, reassurance level, and orientation detail.
+ *
+ * A first-timer gets: no jargon, extra orientation, encouragement, progress
+ * signposting, simpler vocabulary, and never-assumed context.
+ */
+export interface VisitorProfile {
+  /** Is this their first museum visit (or close to it)? */
+  isFirstTimer: boolean;
+  /** Should art jargon be replaced with plain language? */
+  avoidJargon: boolean;
+  /** Include mid-tour reassurance/encouragement? */
+  includeReassurance: boolean;
+  /** Include progress signposting ("stop 3 of 8")? */
+  includeProgressSignposting: boolean;
+}
+
+export const DEFAULT_VISITOR_PROFILE: VisitorProfile = {
+  isFirstTimer: false,
+  avoidJargon: false,
+  includeReassurance: false,
+  includeProgressSignposting: false,
+};
+
+export const FIRST_TIMER_VISITOR_PROFILE: VisitorProfile = {
+  isFirstTimer: true,
+  avoidJargon: true,
+  includeReassurance: true,
+  includeProgressSignposting: true,
+};
+
 export interface PlannedTour {
   theme: TourTheme;
   museum: MuseumContext;
   language: Language;
   /** The mode that shaped this tour's depth and pacing */
   tourMode: TourMode;
+
+  /** Visitor profile for language adaptation (jargon, reassurance, etc.) */
+  visitorProfile?: VisitorProfile;
+
+  /** Social mode — solo, date, kids, friends, scholarly, group, visually_impaired, analytical, decolonial, speed, relaxed, intellectual, etc. */
+  socialMode?: "solo" | "kids" | "date" | "friends" | "scholarly" | "field_trip" | "creator" | "group" | "visually_impaired" | "analytical" | "decolonial" | "speed" | "relaxed" | "intellectual";
 
   // ── Narrative engine fields ──────────────────────────────────────────
   /** The central question that threads through every stop */

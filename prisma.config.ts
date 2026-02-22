@@ -1,5 +1,4 @@
 import { defineConfig } from "prisma/config";
-import path from "path";
 
 export default defineConfig({
   schema: "prisma/schema.prisma",
@@ -7,6 +6,8 @@ export default defineConfig({
     path: "prisma/migrations",
   },
   datasource: {
-    url: `file:${path.join(process.cwd(), "prisma", "dev.db")}`,
+    // Use DIRECT_DATABASE_URL for migrations (bypasses PgBouncer),
+    // fall back to DATABASE_URL for convenience.
+    url: process.env.DIRECT_DATABASE_URL ?? process.env.DATABASE_URL ?? "",
   },
 });

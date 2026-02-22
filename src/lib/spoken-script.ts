@@ -22,6 +22,41 @@ import {
   adjustPOVForCouple,
 } from "./social-context";
 import {
+  selectDatePrompt,
+  selectWhisperedAside,
+  trimFactsForDateMode,
+} from "./date-mode";
+import {
+  adjustPOVForGroup,
+  softenForGroup,
+  selectGroupPoll,
+  selectPhotoStop,
+} from "./group-mode";
+import {
+  translateVisualToSensory,
+  enrichColorsWithAssociations,
+  selectPacingPause,
+} from "./visually-impaired-mode";
+import {
+  stripFluff as stripAnalyticalFluff,
+} from "./analytical-mode";
+import {
+  stripColonialTerms,
+} from "./decolonial-mode";
+import {
+  compressForSpeed,
+  SPEED_WORD_LIMITS,
+} from "./speed-mode";
+import {
+  simplifyVocabulary,
+  simplifyVocabularyDeep,
+  splitLongSentences,
+  splitLongSentencesDeep,
+} from "./relaxed-mode";
+import {
+  upgradeShallowInsights as upgradeShallowInsightsInScript,
+} from "./intellectual-depth-mode";
+import {
   createMicroLearningChunk,
   formatMicroLearningChunk,
   isComplexStop,
@@ -678,9 +713,9 @@ const OPENERS: Record<Language, {
       "Take a breath here. This one deserves it.",
     ],
     chill: [
-      "Oh, I love this one.",
+      "Oh, this one's a gem.",
       "This one's nice.",
-      "This is a favorite of mine.",
+      "This is a standout.",
       "There's something lovely about this one.",
     ],
     transition: [
@@ -791,33 +826,41 @@ const ARRIVAL_PHRASES: Record<Language, string[]> = {
 /**
  * FIRST-PERSON GUIDE VOICE: Directing attention together
  */
+/**
+ * LOOK_AT_PHRASES — Non-directional attention cues.
+ *
+ * CRITICAL: These must NOT include left/right directions because the
+ * system has no spatial data about where an exhibit hangs. Random
+ * left/right would contradict itself on replay or backward navigation.
+ * Only use phrases that work regardless of the visitor's orientation.
+ */
 const LOOK_AT_PHRASES: Record<Language, string[]> = {
   en: [
-    "On your left —",
+    "Right here —",
     "Straight ahead of you —",
-    "On the wall to your right —",
     "Up above you —",
     "Right in front of you —",
-    "On the wall ahead —",
-    "Just to your left —",
+    "Here on the wall —",
+    "Take a look —",
+    "See this —",
   ],
   es: [
-    "A tu izquierda —",
+    "Justo aquí —",
     "Justo frente a ti —",
-    "En la pared a tu derecha —",
     "Arriba, sobre ti —",
     "Justo delante de ti —",
-    "En la pared de enfrente —",
-    "A tu izquierda —",
+    "Aquí en la pared —",
+    "Mira esto —",
+    "Observa —",
   ],
   he: [
-    "משמאלכם —",
+    "ממש כאן —",
     "ישר מולכם —",
-    "על הקיר מימין —",
     "למעלה מעליכם —",
     "ממש מולכם —",
-    "על הקיר לפניכם —",
-    "משמאלכם —",
+    "כאן על הקיר —",
+    "תסתכלו —",
+    "ראו את זה —",
   ],
 };
 
@@ -860,7 +903,10 @@ const WALKING_TEMPLATES: Record<Language, {
   left: string[];
   right: string[];
   stairs: string[];
+  stairsDown: string[];
   nearby: string[];
+  backtrack: string[];
+  skipAhead: string[];
 }> = {
   en: {
     straight: [
@@ -883,10 +929,25 @@ const WALKING_TEMPLATES: Record<Language, {
       "Come with me up these stairs.",
       "Let's go up one level, I'm with you.",
     ],
+    stairsDown: [
+      "Let's head down the stairs together.",
+      "Come with me, we're going down a level.",
+      "Let's go down one floor, I'm with you.",
+    ],
     nearby: [
       "A few steps forward, same wall.",
       "Stay in this room. It's close — just ahead of you.",
       "Don't go far. Turn slightly and you'll see the next one.",
+    ],
+    backtrack: [
+      "Let's go back the way we came.",
+      "We're retracing our steps here — follow me back.",
+      "Let's head back. I want you to see this again.",
+    ],
+    skipAhead: [
+      "We're jumping ahead a bit. Walk with me.",
+      "Let's skip ahead — there's something I want you to see.",
+      "We're going to move forward a few stops. Stay with me.",
     ],
   },
   es: {
@@ -910,10 +971,25 @@ const WALKING_TEMPLATES: Record<Language, {
       "Ven conmigo por estas escaleras.",
       "Subamos un nivel, estoy contigo.",
     ],
+    stairsDown: [
+      "Bajemos las escaleras juntos.",
+      "Ven conmigo, bajamos un nivel.",
+      "Bajemos un piso, estoy contigo.",
+    ],
     nearby: [
       "Unos pasos hacia adelante, misma pared.",
       "Quédate en esta sala. Está cerca — justo delante de ti.",
       "No vayas lejos. Gira un poco y verás la siguiente.",
+    ],
+    backtrack: [
+      "Volvamos por donde vinimos.",
+      "Estamos deshaciendo el camino — sígueme.",
+      "Regresemos. Quiero que veas esto de nuevo.",
+    ],
+    skipAhead: [
+      "Vamos a adelantarnos un poco. Camina conmigo.",
+      "Saltemos adelante — hay algo que quiero mostrarte.",
+      "Vamos a avanzar unas paradas. Quédate conmigo.",
     ],
   },
   he: {
@@ -937,10 +1013,25 @@ const WALKING_TEMPLATES: Record<Language, {
       "בוא איתי במדרגות האלה.",
       "נעלה קומה אחת, אני איתך.",
     ],
+    stairsDown: [
+      "בואו נרד במדרגות יחד.",
+      "בוא איתי, אנחנו יורדים קומה.",
+      "נרד קומה אחת, אני איתך.",
+    ],
     nearby: [
       "כמה צעדים קדימה, אותו קיר.",
       "תישאר באולם הזה. זה קרוב — ממש לפניך.",
       "אל תלך רחוק. סובב קצת ותראה את הבאה.",
+    ],
+    backtrack: [
+      "בואו נחזור בדרך שבאנו.",
+      "אנחנו חוזרים על העקבות שלנו — לך אחרי.",
+      "בואו נחזור. אני רוצה שתראה את זה שוב.",
+    ],
+    skipAhead: [
+      "אנחנו מדלגים קצת קדימה. לך איתי.",
+      "בואו נדלג קדימה — יש משהו שאני רוצה שתראה.",
+      "אנחנו ממשיכים קדימה כמה תחנות. תישאר איתי.",
     ],
   },
 };
@@ -1079,16 +1170,16 @@ function generateFallbackVisualDescription(description: string, language: Langua
 function generateFallbackWhyItExists(title: string, description: string, language: Language): string {
   const templates: Record<Language, string[]> = {
     en: [
-      `We don't know the full story of why ${title} was made. But someone sat down and decided this needed to exist.`,
-      `Somebody made this. That's what I keep coming back to — a real person chose to make this.`,
+      `The full story of why ${title} was made isn't entirely known. What we can say is that it was deliberately created — someone chose to bring this into the world.`,
+      `The circumstances behind this work's creation aren't fully documented. But the fact that it exists tells us someone had a reason to make it.`,
     ],
     es: [
-      `No sabemos la historia completa de por qué se hizo ${title}. Pero alguien se sentó y decidió que esto debía existir.`,
-      `Alguien hizo esto. Eso es lo que me sigue llamando la atención — una persona real decidió hacer esto.`,
+      `La historia completa de por qué se hizo ${title} no se conoce del todo. Lo que podemos decir es que fue creado deliberadamente.`,
+      `Las circunstancias detrás de la creación de esta obra no están completamente documentadas. Pero el hecho de que exista nos dice que alguien tuvo una razón para hacerla.`,
     ],
     he: [
-      `אנחנו לא יודעים את הסיפור המלא למה ${title} נוצר. אבל מישהו ישב והחליט שזה צריך להתקיים.`,
-      `מישהו עשה את זה. זה מה שלא מפסיק לעניין אותי — בן אדם אמיתי בחר ליצור את זה.`,
+      `הסיפור המלא מאחורי יצירת ${title} אינו ידוע במלואו. מה שאפשר לומר הוא שזה נוצר בכוונה — מישהו בחר להביא את זה לעולם.`,
+      `הנסיבות מאחורי יצירת העבודה הזו אינן מתועדות במלואן. אבל העובדה שזה קיים אומרת לנו שמישהו מצא סיבה ליצור אותה.`,
     ],
   };
   
@@ -1102,16 +1193,16 @@ function generateFallbackWhyItExists(title: string, description: string, languag
 function generateFallbackWhyItSurvived(title: string, language: Language): string {
   const templates: Record<Language, string[]> = {
     en: [
-      `The fact that this is still here — that's not obvious. A lot didn't make it.`,
-      `Someone kept this safe. Maybe on purpose, maybe by luck. Either way, it's here.`,
+      `The fact that this is still here isn't something to take for granted. Many works from the same period were lost to time, conflict, or neglect.`,
+      `Its survival likely involved some combination of deliberate preservation and fortunate circumstances — though the specifics aren't always documented.`,
     ],
     es: [
-      `El hecho de que esto siga aquí — no es algo obvio. Mucho no sobrevivió.`,
-      `Alguien mantuvo esto a salvo. Quizás a propósito, quizás por suerte. De cualquier manera, está aquí.`,
+      `El hecho de que esto siga aquí no es algo que se deba dar por sentado. Muchas obras del mismo período se perdieron por el tiempo, conflictos o descuido.`,
+      `Su supervivencia probablemente involucró alguna combinación de preservación deliberada y circunstancias afortunadas — aunque los detalles no siempre están documentados.`,
     ],
     he: [
-      `העובדה שזה עדיין כאן — זה לא מובן מאליו. הרבה לא שרד.`,
-      `מישהו שמר על זה. אולי בכוונה, אולי במזל. כך או כך, זה כאן.`,
+      `העובדה שזה עדיין כאן היא לא מובנת מאליה. עבודות רבות מאותה תקופה אבדו בגלל הזמן, סכסוכים או הזנחה.`,
+      `ההישרדות שלה ככל הנראה כללה שילוב כלשהו של שימור מכוון ונסיבות מזל — אם כי הפרטים לא תמיד מתועדים.`,
     ],
   };
   
@@ -1125,16 +1216,16 @@ function generateFallbackWhyItSurvived(title: string, language: Language): strin
 function generateFallbackWhyItIsHere(title: string, museumName: string, language: Language): string {
   const templates: Record<Language, string[]> = {
     en: [
-      `How it ended up at ${museumName} — that's its own story. But it's here now, and you're looking at it.`,
-      `It landed here at ${museumName}. That's worth something.`,
+      `How this work came to be part of ${museumName}'s collection is a story in itself — one that involves decisions by collectors, donors, and the museum over time.`,
+      `Its presence at ${museumName} reflects the museum's collecting history. The specific path it took to arrive here may involve donations, acquisitions, or transfers.`,
     ],
     es: [
-      `Cómo terminó en ${museumName} — esa es su propia historia. Pero está aquí ahora, y tú lo estás viendo.`,
-      `Terminó aquí en ${museumName}. Eso vale algo.`,
+      `Cómo esta obra llegó a formar parte de la colección de ${museumName} es una historia en sí misma — una que involucra decisiones de coleccionistas, donantes y el museo a lo largo del tiempo.`,
+      `Su presencia en ${museumName} refleja la historia de la colección del museo. El camino específico que tomó para llegar aquí puede involucrar donaciones, adquisiciones o transferencias.`,
     ],
     he: [
-      `איך זה הגיע ל${museumName} — זה סיפור בפני עצמו. אבל זה כאן עכשיו, ואתם מסתכלים על זה.`,
-      `זה נחת כאן ב${museumName}. זה שווה משהו.`,
+      `איך העבודה הזו הגיעה להיות חלק מהאוסף של ${museumName} זה סיפור בפני עצמו — כזה שכולל החלטות של אספנים, תורמים והמוזיאון לאורך זמן.`,
+      `נוכחותה ב${museumName} משקפת את היסטוריית האיסוף של המוזיאון. הנתיב הספציפי שהיא עברה כדי להגיע לכאן עשוי לכלול תרומות, רכישות או העברות.`,
     ],
   };
   
@@ -1613,7 +1704,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
         `Now, before we get to the big names, let me show you something most people walk right past.`,
         `Okay, come this way. I want to show you something small but fascinating.`,
         `Here's where it gets interesting. Most tours skip this, but that's their loss.`,
-        `Hold on — before we go further, there's something here. This is the kind of thing I love showing people.`,
+        `Hold on — before we go further, there's something here. This is the kind of detail people are glad they didn't miss.`,
         `Let me share a secret with you. This little piece tells you more about this museum than any masterpiece could.`,
       ],
       es: [
@@ -1709,6 +1800,32 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
       ],
     };
     arrivalSpoken = randomFrom(kidsArrivals[language]);
+  }
+
+  if (socialMode === "intellectual" && !isFirstStop) {
+    // Intellectual depth: arrivals that set up conceptual engagement
+    const intellectualArrivals: Record<Language, string[]> = {
+      en: [
+        "Now — this is where the argument gets interesting.",
+        "What we're about to see takes everything we've discussed and complicates it.",
+        "This next piece is going to test the framework we've been building.",
+        "Here's where the conceptual thread pays off. Look closely.",
+        "This one connects to at least two ideas we've already laid down. See if you can spot them.",
+        "Before I say anything, take ten seconds and see what you notice. Then I'll tell you what the scholarship says.",
+        "This is one of those pieces where the standard reading and the deeper reading diverge. Let me show you both.",
+      ],
+      es: [
+        "Ahora — aquí es donde el argumento se pone interesante.",
+        "Lo que estamos por ver toma todo lo que discutimos y lo complica.",
+        "Esta pieza va a poner a prueba el marco que hemos construido.",
+      ],
+      he: [
+        "עכשיו — כאן הטיעון נהיה מעניין.",
+        "מה שנראה עכשיו לוקח את כל מה שדיברנו עליו ומסבך את זה.",
+        "היצירה הזו הולכת לבחון את המסגרת שבנינו.",
+      ],
+    };
+    arrivalSpoken = randomFrom(intellectualArrivals[language]);
   }
 
   if (socialMode === "scholarly" && !isFirstStop) {
@@ -1881,8 +1998,8 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     }
   }
 
-  if (socialContext.adjustments.includeDebates && socialMode === "friends") {
-    // Friends: debate prompts on ~40% of stops (was 20%)
+  if (socialContext.adjustments.includeDebates && (socialMode === "friends" || socialMode === "group")) {
+    // Friends/Group: debate prompts on ~40% of stops
     const debateQuestions = generateDebateQuestions(cleanTitle, cleanDesc, language);
     if (debateQuestions.length > 0 && Math.random() < 0.4) {
       const question = debateQuestions[Math.floor(Math.random() * debateQuestions.length)];
@@ -1891,22 +2008,116 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   }
 
   if (socialMode === "date") {
-    // Apply couple POV: "you" → "you two" naturally
+    // ── DATE MODE: Full couple experience ────────────────────────────────
+    // 1. POV: "you" → "you two" naturally
     arrivalSpoken = adjustPOVForCouple(arrivalSpoken, language);
     lookAtSpoken = adjustPOVForCouple(lookAtSpoken, language);
     contextSpoken = adjustPOVForCouple(contextSpoken, language);
 
-    // Inject a conversation starter every 2-3 stops (not during walking or first stop)
-    const shouldInjectStarter =
-      !isFirstStop &&
-      (stopIndex % 3 === 1 || (stopIndex % 3 === 2 && Math.random() < 0.4));
+    // 2. Trim fact density — couples don't need a lecture
+    contextSpoken = trimFactsForDateMode(contextSpoken, language);
 
-    if (shouldInjectStarter) {
-      const starters = generateDateConversationStarters(cleanTitle, cleanDesc, language);
-      if (starters.length > 0) {
-        const starter = starters[Math.floor(Math.random() * starters.length)];
-        contextSpoken = `${contextSpoken} ${starter}`;
+    // 3. Progressive date prompt — escalates from light → medium → deep
+    const datePrompt = selectDatePrompt(stopIndex, totalStops, language);
+    if (datePrompt) {
+      contextSpoken = `${contextSpoken} ${datePrompt}`;
+    }
+
+    // 4. Whispered aside on ~30% of stops — the guide shares something personal
+    if (!isFirstStop && Math.random() < 0.3) {
+      const aside = selectWhisperedAside(language);
+      arrivalSpoken = `${aside} ${arrivalSpoken}`;
+    }
+  }
+
+  if (socialMode === "group") {
+    // ── GROUP MODE: Multi-person experience ──────────────────────────────
+    // 1. POV: singular → natural group plural
+    arrivalSpoken = adjustPOVForGroup(arrivalSpoken, language);
+    lookAtSpoken = adjustPOVForGroup(lookAtSpoken, language);
+    contextSpoken = adjustPOVForGroup(contextSpoken, language);
+
+    // 2. Soften academic register for mixed expertise
+    contextSpoken = softenForGroup(contextSpoken, language);
+
+    // 3. Group poll on ~40% of non-first stops
+    if (!isFirstStop && Math.random() < 0.4) {
+      const poll = selectGroupPoll(language);
+      contextSpoken = `${contextSpoken} ${poll}`;
+    }
+
+    // 4. Photo stop on ~20% of stops
+    if (!isFirstStop && Math.random() < 0.2) {
+      const photo = selectPhotoStop(language);
+      contextSpoken = `${contextSpoken} ${photo}`;
+    }
+  }
+
+  if (socialMode === "visually_impaired") {
+    // ── VISUALLY IMPAIRED MODE: Sensory-first experience ───────────────
+    // All visual language → sensory-inclusive language
+    arrivalSpoken = translateVisualToSensory(arrivalSpoken, language);
+    contextSpoken = translateVisualToSensory(contextSpoken, language);
+    // Enrich colors for EN
+    if (language === "en") {
+      contextSpoken = enrichColorsWithAssociations(contextSpoken, language);
+    }
+    // Pacing pause on longer descriptions
+    if (contextSpoken.length > 250) {
+      const pause = selectPacingPause(language);
+      const mid = Math.floor(contextSpoken.length / 2);
+      const sentEnd = contextSpoken.indexOf(". ", mid);
+      if (sentEnd > 0 && sentEnd < contextSpoken.length - 40) {
+        contextSpoken =
+          contextSpoken.slice(0, sentEnd + 1) +
+          ` ${pause} ` +
+          contextSpoken.slice(sentEnd + 1);
       }
+    }
+  }
+
+  if (socialMode === "analytical") {
+    // ── ANALYTICAL MODE: Evidence-first, no emotional fluff ─────────────
+    // Strip fluff from both arrival and context
+    const { text: cleanedArrival } = stripAnalyticalFluff(arrivalSpoken, language);
+    arrivalSpoken = cleanedArrival;
+    const { text: cleanedContext } = stripAnalyticalFluff(contextSpoken, language);
+    contextSpoken = cleanedContext;
+  }
+
+  if (socialMode === "decolonial") {
+    // ── DECOLONIAL MODE: Strip colonial framing, hierarchy language ──────
+    const { text: cleanedArrival } = stripColonialTerms(arrivalSpoken, language);
+    arrivalSpoken = cleanedArrival;
+    const { text: cleanedContext } = stripColonialTerms(contextSpoken, language);
+    contextSpoken = cleanedContext;
+  }
+
+  if (socialMode === "speed") {
+    // ── SPEED MODE: Compress everything, strip preambles, hard word cap ──
+    const { text: compArrival } = compressForSpeed(arrivalSpoken, language, SPEED_WORD_LIMITS.opening.max);
+    arrivalSpoken = compArrival;
+    const { text: compContext } = compressForSpeed(contextSpoken, language, SPEED_WORD_LIMITS.middle.max);
+    contextSpoken = compContext;
+  }
+
+  if (socialMode === "relaxed") {
+    // ── RELAXED MODE: Deep simplification + recursive sentence splitting ──
+    const { text: simpArrival } = simplifyVocabularyDeep(arrivalSpoken, language);
+    arrivalSpoken = splitLongSentencesDeep(simpArrival, 12);
+    const { text: simpContext } = simplifyVocabularyDeep(contextSpoken, language);
+    contextSpoken = splitLongSentencesDeep(simpContext, 12);
+  }
+
+  if (socialMode === "intellectual") {
+    // ── INTELLECTUAL DEPTH MODE: Concept-first, citations in speech, cross-refs ──
+    // Upgrade shallow insights in both arrival and context
+    const { text: upgArrival, modifications: arrMods } = upgradeShallowInsightsInScript(arrivalSpoken, language);
+    arrivalSpoken = upgArrival;
+    const { text: upgContext, modifications: ctxMods } = upgradeShallowInsightsInScript(contextSpoken, language);
+    contextSpoken = upgContext;
+    if (arrMods + ctxMods > 0) {
+      console.log(`[SpokenScript] Intellectual mode: upgraded ${arrMods + ctxMods} shallow insight(s)`);
     }
   }
 
@@ -2472,7 +2683,7 @@ function extractTransitionHint(transition: string, language: Language): string {
  * 
  * @param verifiedDirection - Pre-fetched walking direction from museum data (if available)
  */
-function generateWalkingDirection(sectionName: string, floor?: string, language: Language = "en", verifiedDirection?: string): string {
+function generateWalkingDirection(sectionName: string, floor?: string, language: Language = "en", verifiedDirection?: string, sourceFloor?: string): string {
   // If we have a verified walking direction from museum data, use it
   if (verifiedDirection) {
     return verifiedDirection;
@@ -2480,14 +2691,41 @@ function generateWalkingDirection(sectionName: string, floor?: string, language:
 
   const templates = WALKING_TEMPLATES[language];
   
-  // Floor changes are safe to infer — they require stairs/elevator regardless of layout
-  if (floor && (floor.includes("2") || floor.includes("upper") || floor.includes("second"))) {
+  // Floor changes are safe to infer — they require stairs/elevator regardless of layout.
+  // Compare source and destination floors to determine direction.
+  if (floor && sourceFloor && floor !== sourceFloor) {
+    const destNum = extractFloorNum(floor);
+    const srcNum = extractFloorNum(sourceFloor);
+    if (destNum !== null && srcNum !== null) {
+      return destNum > srcNum
+        ? randomFrom(templates.stairs)
+        : randomFrom(templates.stairsDown);
+    }
+    // Can't determine direction — use generic stairs-up as safer default
+    return randomFrom(templates.stairs);
+  }
+  
+  // Single-floor heuristic for when sourceFloor is unknown (legacy callers)
+  if (floor && !sourceFloor && (floor.includes("2") || floor.includes("upper") || floor.includes("second"))) {
     return randomFrom(templates.stairs);
   }
   
   // Without verified spatial data, use non-directional nearby templates.
   // Do NOT infer left/right/straight from section names — that's fabrication.
   return randomFrom(templates.nearby);
+}
+
+/**
+ * Extract numeric floor from a floor label string.
+ * "2nd Floor" → 2, "Ground Floor" → 0, "Basement" → -1.
+ */
+function extractFloorNum(floor: string): number | null {
+  const match = floor.match(/(\d+)/);
+  if (match) return parseInt(match[1], 10);
+  if (/ground|lobby|entrada|כניסה|rez/i.test(floor)) return 0;
+  if (/basement|sótano|מרתף|sous-sol|lower/i.test(floor)) return -1;
+  if (/upper/i.test(floor)) return 2;
+  return null;
 }
 
 /**

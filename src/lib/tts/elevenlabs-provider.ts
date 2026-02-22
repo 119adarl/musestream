@@ -28,6 +28,7 @@ import {
   ENGLISH_GUIDE_VOICES,
   getExpressiveSettings,
 } from "./guide-characters";
+import { env } from "@/lib/env";
 
 /**
  * ElevenLabs API configuration
@@ -397,7 +398,7 @@ export class ElevenLabsProvider implements TTSProvider {
   private apiKey: string | null;
 
   constructor() {
-    this.apiKey = process.env.ELEVENLABS_API_KEY || null;
+    this.apiKey = env.ELEVENLABS_API_KEY || null;
   }
 
   /**

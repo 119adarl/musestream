@@ -48,9 +48,22 @@ import type { UILanguage } from "@/lib/i18n/languages";
 import type { VisitPlan } from "@/types/tour";
 import { extractPipelineFailure, type PipelineFailure } from "@/lib/tour-pipeline";
 import { OnboardingDisclosure, useOnboardingGate } from "@/components/onboarding-disclosure";
+import { isFirstTimeVisitor } from "@/lib/first-timer-experience";
+import { ExhibitionBanner } from "@/components/exhibition-banner";
+import type { ExhibitionTourMode } from "@/lib/exhibition-engine";
+import { getClosingTimeInfo, type ClosingTimeInfo } from "@/lib/express-mode-engine";
 import { safeFetchJSON, type SafeFetchError } from "@/lib/client-fetch";
+import { useResilientFetch } from "@/hooks/use-resilient-fetch";
+import { ReconnectingIndicator } from "@/components/reconnecting-indicator";
 import { RateLimitBanner } from "@/components/rate-limit-banner";
 import { useOffline } from "@/hooks/use-offline";
+import { useReturnVisitor } from "@/hooks/use-return-visitor";
+import type { ReturnVisitMode } from "@/lib/return-visit-digest";
+import { LanguagePicker } from "@/components/multilingual-picker";
+import { getContentStrategy, LANGUAGE_READINESS, BASIC_MODE_DISCLAIMERS, type ExpandedLanguage } from "@/lib/multilingual-engine";
+import { AfterDarkBanner, EventCard } from "@/components/after-dark-ui";
+import { createAfterDarkSession, type AfterDarkSession } from "@/lib/after-dark-engine";
+import { MuseumRequestForm } from "@/components/museum-request-form";
 
 // ── Fetch timeout (generous — museum WiFi is slow) ───────────────────────────
 const FETCH_TIMEOUT_MS = 15_000;
@@ -627,6 +640,11 @@ export default function StartPage() {
   // Onboarding gate — shown once, before anything else
   const { needsOnboarding, completeOnboarding, loading: onboardingLoading } = useOnboardingGate();
 
+  // First-timer detection — used to signal tour preferences
+  const [isFirstTimerVisitor] = useState(() =>
+    typeof window !== "undefined" ? isFirstTimeVisitor() : false
+  );
+
   // Session
   const { session: activeSession, hasActiveSession, loading: sessionLoading, abandonSession } = useSession();
 
@@ -640,6 +658,7 @@ export default function StartPage() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [loadingLocation, setLoadingLocation] = useState(false);
   const [museumListError, setMuseumListError] = useState<string | null>(null);
+  const [showMuseumRequest, setShowMuseumRequest] = useState(false);
 
   // Step 2: Preferences
   const [duration, setDuration] = useState<TourDuration>(60);
@@ -664,6 +683,7 @@ export default function StartPage() {
     kids: "family",
     friends: "casual",
     scholarly: "expert",
+    field_trip: "student",
   };
   const audienceConfig = { type: SOCIAL_TO_AUDIENCE[socialMode] };
   const firstTimerConfig = DEFAULT_FIRST_TIMER_CONFIG;
@@ -671,6 +691,16 @@ export default function StartPage() {
   // Step 3: Building + launch
   const [buildState, setBuildState] = useState<BuildState>({ step: "idle", message: "" });
   const sessionIdRef = useRef<string | null>(null);
+  const buildAbortRef = useRef<AbortController | null>(null);
+
+  // Resilient fetch — exponential backoff, circuit breaker, dedup, adaptive timeout
+  const {
+    fetchJSON: resilientFetch,
+    isRetrying,
+    retryAttempt,
+    maxRetries: retryMaxRetries,
+    circuitOpen,
+  } = useResilientFetch(3);
 
   // Banner / dialog
   const [sessionBannerDismissed, setSessionBannerDismissed] = useState(false);
@@ -678,6 +708,57 @@ export default function StartPage() {
 
   // Visitor memory (used by PreferencesDialog through context)
   useVisitorMemory();
+
+  // Return-visitor intelligence — detects returning visitors and offers modes
+  const {
+    isReturning,
+    welcome: returnWelcome,
+    selectedMode: returnMode,
+    setSelectedMode: setReturnMode,
+    digest: returnDigest,
+    visitCount: returnVisitCount,
+  } = useReturnVisitor(selectedMuseum?.id || null, language as "en" | "es" | "he");
+
+  const [returnBannerDismissed, setReturnBannerDismissed] = useState(false);
+
+  // Exhibition mode — for temporary/special exhibition tours
+  const [selectedExhibitionId, setSelectedExhibitionId] = useState<string | undefined>();
+  const [exhibitionMode, setExhibitionMode] = useState<ExhibitionTourMode | undefined>();
+
+  // Closing time awareness
+  const [closingTimeInfo, setClosingTimeInfo] = useState<ClosingTimeInfo | null>(null);
+  useEffect(() => {
+    if (!selectedMuseum?.id) { setClosingTimeInfo(null); return; }
+    const info = getClosingTimeInfo(selectedMuseum.id);
+    setClosingTimeInfo(info);
+    // Auto-adjust duration when time is very limited
+    if (info.suggestExpressMode && info.minutesUntilClose <= 30 && duration > 30) {
+      setDuration(30 as TourDuration);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedMuseum?.id]);
+
+  // After-dark / special event detection
+  const [afterDarkSession, setAfterDarkSession] = useState<AfterDarkSession | null>(null);
+  const [showAfterDarkBanner, setShowAfterDarkBanner] = useState(true);
+  const [showEventCard, setShowEventCard] = useState(false);
+  useEffect(() => {
+    if (!selectedMuseum?.id) { setAfterDarkSession(null); return; }
+    const session = createAfterDarkSession(selectedMuseum.id);
+    setAfterDarkSession(session);
+    if (session.active) setShowAfterDarkBanner(true);
+  }, [selectedMuseum?.id]);
+
+  const handleSelectExhibition = useCallback((exhId: string, mode: ExhibitionTourMode) => {
+    setSelectedExhibitionId(exhId);
+    setExhibitionMode(mode);
+  }, []);
+
+  // Reset exhibition selection when museum changes
+  useEffect(() => {
+    setSelectedExhibitionId(undefined);
+    setExhibitionMode(undefined);
+  }, [selectedMuseum?.id]);
 
   // ── Preflight validation ────────────────────────────────────────────────
   const [preflight, setPreflight] = useState<PreflightState>({ status: "idle", issues: [] });
@@ -691,7 +772,7 @@ export default function StartPage() {
     setPreflight({ status: "checking", issues: [] });
     const errCopy = NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang];
     try {
-      const { data } = await safeFetchJSON<{
+      const { data } = await resilientFetch<{
         ready: boolean;
         issues?: PreflightIssue[];
         museumName?: string;
@@ -699,7 +780,7 @@ export default function StartPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ museumId: museum.id, preferences: { duration: dur, vibe: v } }),
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        circuitKey: "musestream:preflight",
       });
       setPreflight({
         status: data.ready ? "ready" : "failed",
@@ -742,13 +823,13 @@ export default function StartPage() {
       if (museumInput.length < 2) { setMuseumSuggestions([]); setShowSuggestions(false); setMuseumSearchError(null); return; }
       const errCopy = NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang];
       try {
-        const { data } = await safeFetchJSON<{ success: boolean; museums?: Museum[] }>(
+        const { data } = await resilientFetch<{ success: boolean; museums?: Museum[] }>(
           "/api/museum/resolve",
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ query: museumInput }),
-            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+            circuitKey: "musestream:resolve",
           },
         );
         if (data.success && data.museums) {
@@ -772,9 +853,9 @@ export default function StartPage() {
   const fetchMuseumList = useCallback(async () => {
     const errCopy = NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang];
     try {
-      const { data } = await safeFetchJSON<{ success: boolean; museums?: Museum[] }>(
+      const { data } = await resilientFetch<{ success: boolean; museums?: Museum[] }>(
         "/api/museum/resolve",
-        { method: "GET", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) },
+        { method: "GET", circuitKey: "musestream:resolve" },
       );
       if (data.success && data.museums) {
         setMuseumSuggestions(data.museums);
@@ -912,31 +993,49 @@ export default function StartPage() {
     router.push(`/visit?museum=${selectedMuseum.id}&autoplay=true`);
   }, [selectedMuseum, buildState.visitPlan, guideCharacter, socialMode, audienceConfig.type, contentPrefs, familyOptions, accessibilityProfile, router]);
 
+  const handleCancelBuild = useCallback(() => {
+    buildAbortRef.current?.abort();
+    buildAbortRef.current = null;
+    setBuildState({ step: "idle", message: "" });
+  }, []);
+
   const handleStartTour = async () => {
     if (!selectedMuseum || !preflightReady) return;
+
+    // Create an AbortController so the user can cancel
+    const ac = new AbortController();
+    buildAbortRef.current = ac;
+
     try {
       setBuildState({ step: "resolving", message: "" });
       console.log("[Pipeline 1/5 →] Preferences received", { museum: selectedMuseum.id, duration, vibe, language });
       await new Promise((r) => setTimeout(r, 200)); // let overlay render
+      if (ac.signal.aborted) return;
 
       setBuildState({ step: "syncing", message: "" });
       let syncData: { success: boolean; error?: string };
       try {
-        const syncResult = await safeFetchJSON<{ success: boolean; error?: string }>("/api/museum/sync", {
+        // resilientFetch handles retries with exponential backoff internally
+        const syncResult = await resilientFetch<{ success: boolean; error?: string }>("/api/museum/sync", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: true }),
-          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+          signal: ac.signal,
+          circuitKey: "musestream:sync",
         });
         syncData = syncResult.data;
       } catch (syncErr) {
-        // Retry with cache on failure (also with timeout)
-        const retryResult = await safeFetchJSON<{ success: boolean; error?: string }>("/api/museum/sync", {
+        if (ac.signal.aborted) return;
+        // Final fallback: try from cache (with fresh resilient fetch)
+        const retryResult = await resilientFetch<{ success: boolean; error?: string }>("/api/museum/sync", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: false }),
-          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+          signal: ac.signal,
+          circuitKey: "musestream:sync",
+          maxRetries: 2,
         });
         syncData = retryResult.data;
       }
+      if (ac.signal.aborted) return;
       if (!syncData.success) {
         failBuild(extractPipelineFailure(syncData), syncData.error || "Museum data could not be loaded.");
         return;
@@ -944,7 +1043,7 @@ export default function StartPage() {
 
       setBuildState({ step: "generating", message: "" });
       const visitorId = getVisitorId();
-      const { data: generateData } = await safeFetchJSON<{
+      const { data: generateData } = await resilientFetch<{
         success: boolean;
         visitPlan?: VisitPlan;
         sessionId?: string;
@@ -952,13 +1051,15 @@ export default function StartPage() {
       }>("/api/tour/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-visitor-id": visitorId, "x-language": language },
-        signal: AbortSignal.timeout(60_000), // generation can be slow — 60 s
+        signal: ac.signal,
+        circuitKey: "musestream:generate",
+        maxRetries: 2, // generate is expensive — fewer retries
         body: JSON.stringify({
           museumId: selectedMuseum.id,
           preferences: {
             duration, vibe, focus, language, socialMode, guideCharacter,
             audienceType: audienceConfig.type,
-            isFirstTimer: firstTimerConfig.isFirstTime,
+            isFirstTimer: isFirstTimerVisitor || firstTimerConfig.isFirstTime,
             avoidJargon: firstTimerConfig.avoidJargon || (socialMode === "kids" && familyOptions.ageRange === "4-6"),
             extraReassurance: firstTimerConfig.extraReassurance,
             kidsAgeRange: socialMode === "kids" ? familyOptions.ageRange : undefined,
@@ -967,8 +1068,13 @@ export default function StartPage() {
             scholarlyMode: socialMode === "scholarly",
             accessibilityProfile: Object.values(accessibilityProfile).some(Boolean) ? accessibilityProfile : undefined,
           },
+          // Return-visit intelligence: send history digest + mode if returning
+          ...(returnDigest ? { visitHistory: returnDigest, returnMode } : {}),
+          // Exhibition tour: include exhibition ID and blend mode
+          ...(selectedExhibitionId && exhibitionMode ? { exhibitionId: selectedExhibitionId, exhibitionMode } : {}),
         }),
       });
+      if (ac.signal.aborted) return;
       if (!generateData.success || !generateData.visitPlan) {
         failBuild(extractPipelineFailure(generateData), generateData.error || "Tour generation did not produce a valid plan.");
         return;
@@ -979,6 +1085,7 @@ export default function StartPage() {
       sessionIdRef.current = generateData.sessionId || null;
       setBuildState({ step: "done", message: "", visitPlan: generateData.visitPlan });
     } catch (err) {
+      if (ac.signal.aborted) return; // User cancelled — don't show error
       const sfErr = err as SafeFetchError;
       if (sfErr.status === 429) {
         // Rate-limited: show dedicated countdown banner, not a generic error
@@ -1031,11 +1138,24 @@ export default function StartPage() {
             language={language}
             museumName={selectedMuseum?.name || ""}
             onNavigate={handleLaunchNavigate}
+            onCancel={handleCancelBuild}
             onDismissError={() => setBuildState({ step: "idle", message: "" })}
             onRateLimitExpired={() => setBuildState((prev) => ({ ...prev, rateLimitRetryAfterSec: 0 }))}
           />
         )}
       </AnimatePresence>
+
+      {/* ── Reconnecting indicator — shown during resilient fetch retries ── */}
+      <div className="px-5 pt-1">
+        <ReconnectingIndicator
+          isVisible={isRetrying}
+          attempt={retryAttempt}
+          maxRetries={retryMaxRetries}
+          circuitOpen={circuitOpen}
+          language={language}
+          position="inline"
+        />
+      </div>
 
       {/* Header */}
       <motion.header
@@ -1254,6 +1374,38 @@ export default function StartPage() {
                 </motion.p>
               )}
 
+              {/* ── "Request this museum" — shown when search has no results ── */}
+              <AnimatePresence>
+                {museumInput.length >= 2 && museumSuggestions.length === 0 && !selectedMuseum && !showMuseumRequest && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 8 }}
+                    className="text-center space-y-2"
+                  >
+                    <p className="text-sm text-muted-foreground">
+                      {language === "es" ? "¿No encuentras tu museo?" : language === "he" ? "לא מוצא את המוזיאון שלך?" : "Can\u2019t find your museum?"}
+                    </p>
+                    <Button
+                      variant="outline"
+                      onClick={() => setShowMuseumRequest(true)}
+                      className="w-full h-12 rounded-xl text-sm border-dashed border-2 hover:border-primary/50 hover:bg-primary/5"
+                    >
+                      <Plus className="w-4 h-4 mr-2" />
+                      {language === "es" ? "Solicitar este museo" : language === "he" ? "בקש מוזיאון זה" : "Request this museum"}
+                    </Button>
+                  </motion.div>
+                )}
+
+                {showMuseumRequest && (
+                  <MuseumRequestForm
+                    initialMuseumName={museumInput}
+                    onClose={() => setShowMuseumRequest(false)}
+                    language={language}
+                  />
+                )}
+              </AnimatePresence>
+
               <Button variant="outline" onClick={handleUseLocation} disabled={loadingLocation} className="w-full h-14 rounded-xl text-base">
                 {loadingLocation ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <Navigation className="w-5 h-5 mr-2" />}
                 {t.start.nearMe}
@@ -1275,6 +1427,145 @@ export default function StartPage() {
                     museumId={selectedMuseum.id} fallbackName={selectedMuseum.name}
                     fallbackCity={selectedMuseum.city} expanded isSelected
                   />
+                </motion.div>
+              )}
+
+              {/* ── Exhibition Banner — "Currently showing" ────────── */}
+              {selectedMuseum && (
+                <ExhibitionBanner
+                  museumId={selectedMuseum.id}
+                  language={language}
+                  onSelectExhibition={handleSelectExhibition}
+                  selectedExhibitionId={selectedExhibitionId}
+                  selectedMode={exhibitionMode}
+                />
+              )}
+
+              {/* ── Closing Time Banner ── */}
+              {selectedMuseum && closingTimeInfo && closingTimeInfo.suggestExpressMode && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="flex items-center gap-3 p-3 rounded-xl bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-800"
+                >
+                  <div className="w-8 h-8 bg-orange-100 dark:bg-orange-900/40 rounded-full flex items-center justify-center flex-shrink-0">
+                    <span className="text-sm">⏰</span>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-orange-800 dark:text-orange-200">
+                      {closingTimeInfo.message}
+                    </p>
+                    <p className="text-xs text-orange-600 dark:text-orange-400">
+                      {language === "es"
+                        ? "Se ha seleccionado automáticamente un tour de 30 minutos."
+                        : language === "he"
+                          ? "נבחר אוטומטית סיור של 30 דקות."
+                          : "Auto-selected 30-minute express tour for you."}
+                    </p>
+                  </div>
+                </motion.div>
+              )}
+
+              {/* ── After Dark / Special Event Banner ────────────── */}
+              {selectedMuseum && afterDarkSession && afterDarkSession.active && showAfterDarkBanner && (
+                <AfterDarkBanner
+                  session={afterDarkSession}
+                  onExploreTour={() => { setShowEventCard(true); setShowAfterDarkBanner(false); }}
+                  onDismiss={() => setShowAfterDarkBanner(false)}
+                />
+              )}
+              <AnimatePresence>
+                {showEventCard && afterDarkSession?.event && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.95 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.95 }}
+                    className="w-full"
+                  >
+                    <EventCard
+                      event={afterDarkSession.event}
+                      onStartThemedTour={() => {
+                        // Store event context for tour generation
+                        if (typeof window !== "undefined" && afterDarkSession.event) {
+                          sessionStorage.setItem("after_dark_event_id", afterDarkSession.event.id);
+                          sessionStorage.setItem("after_dark_theme", afterDarkSession.event.theme?.title || "");
+                        }
+                        setShowEventCard(false);
+                      }}
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* ── Return Visitor Welcome Banner ────────────────── */}
+              {selectedMuseum && isReturning && returnWelcome && !returnBannerDismissed && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.2, duration: 0.4 }}
+                  className="relative"
+                >
+                  <Card className="bg-[var(--sage)]/8 border-[var(--sage)]/25 overflow-hidden">
+                    <CardContent className="p-4">
+                      {/* Dismiss button */}
+                      <button
+                        onClick={() => setReturnBannerDismissed(true)}
+                        className="absolute top-3 right-3 text-muted-foreground hover:text-foreground p-1 rounded-full"
+                        aria-label="Dismiss"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+
+                      {/* Welcome message */}
+                      <div className="flex items-start gap-3 mb-3 pr-6">
+                        <div className="w-9 h-9 rounded-full bg-[var(--sage)]/20 flex items-center justify-center shrink-0 mt-0.5">
+                          <History className="w-4 h-4 text-[var(--sage)]" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-foreground leading-snug">
+                            {returnWelcome.welcomeMessage}
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            {language === "es"
+                              ? `Has visitado ${returnWelcome.visitCount} ${returnWelcome.visitCount === 1 ? "vez" : "veces"}`
+                              : language === "he"
+                                ? `ביקרת ${returnWelcome.visitCount} פעמים`
+                                : `You've visited ${returnWelcome.visitCount} ${returnWelcome.visitCount === 1 ? "time" : "times"}`}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Mode selection */}
+                      <div className="space-y-2">
+                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                          {language === "es" ? "¿Cómo quieres explorar hoy?" : language === "he" ? "איך תרצה לחקור היום?" : "How would you like to explore today?"}
+                        </p>
+                        {returnWelcome.modeOptions.map((opt) => (
+                          <button
+                            key={opt.mode}
+                            onClick={() => setReturnMode(opt.mode)}
+                            className={`w-full p-3 rounded-xl border-2 transition-all text-left ${
+                              returnMode === opt.mode
+                                ? "border-[var(--sage)] bg-[var(--sage)]/10"
+                                : "border-border hover:border-[var(--sage)]/40"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <div className="flex-1 min-w-0">
+                                <p className={`text-sm font-medium ${returnMode === opt.mode ? "text-[var(--sage)]" : "text-foreground"}`}>
+                                  {opt.label}
+                                </p>
+                                <p className="text-xs text-muted-foreground mt-0.5">{opt.description}</p>
+                              </div>
+                              {returnMode === opt.mode && (
+                                <Check className="w-4 h-4 text-[var(--sage)] shrink-0 ml-2" />
+                              )}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
                 </motion.div>
               )}
             </motion.div>
@@ -1335,6 +1626,29 @@ export default function StartPage() {
                   selectedDuration={duration}
                   onTimeSelect={(m) => setDuration(m as TourDuration)}
                   compact
+                />
+              )}
+
+              {/* ── Expanded language picker (museum-aware) ─────────── */}
+              {selectedMuseum && (
+                <LanguagePicker
+                  museumId={selectedMuseum.id}
+                  currentLanguage={language}
+                  onSelectLanguage={(lang: ExpandedLanguage) => {
+                    // Update the i18n context (falls back to "en" for non-UI languages)
+                    const readiness = LANGUAGE_READINESS[lang];
+                    if (readiness) {
+                      // Store the expanded language choice for tour generation
+                      if (typeof window !== "undefined") {
+                        sessionStorage.setItem("tour_language", lang);
+                        sessionStorage.setItem("tour_language_mode", readiness.level);
+                      }
+                    }
+                    // For UI languages (en/es/fr/he), update the i18n context directly
+                    if (lang === "en" || lang === "es" || lang === "he" || lang === "fr") {
+                      setLanguage(lang as Parameters<typeof setLanguage>[0]);
+                    }
+                  }}
                 />
               )}
 

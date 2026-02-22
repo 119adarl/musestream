@@ -109,11 +109,12 @@ export interface TierSynthesisResult {
 // CONFIGURATION
 // =============================================================================
 
-const DEFAULT_TIER: UserTier =
-  (process.env.TTS_DEFAULT_TIER as UserTier) || "free";
+import { env } from "@/lib/env";
+
+const DEFAULT_TIER: UserTier = env.TTS_DEFAULT_TIER as UserTier;
 
 const PREMIUM_VOICE_IDS = new Set(
-  (process.env.TTS_PREMIUM_VOICE_IDS || "").split(",").filter(Boolean)
+  (env.TTS_PREMIUM_VOICE_IDS || "").split(",").filter(Boolean)
 );
 
 /** ElevenLabs cost per character */

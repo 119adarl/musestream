@@ -212,9 +212,21 @@ const MEANING_PRESENT_PATTERNS: RegExp[] = [
   /\bconnect(?:s|ed|ing)?\s+(?:to|with)\b/i,
   /\brewards?\s+(?:close|careful|patient)\b/i,
   /\blook (?:for|at the way|closely)\b/i,
+  // NOTE: "imagine" and "feel" were previously listed here as meaning-present
+  // indicators. They are NOT analytical meaning — they are experiential prompts.
+  // They remain soft signals for casual/family modes but should not suppress
+  // detail-dump detection for scholarly/analytical audiences.
+  // Kept as weak signals (moved to separate check with lower weight):
   /\bimagine\b/i,
   /\bfeel\b/i,
   /\bstill (?:holds|captures|speaks|resonates)\b/i,
+  // STRONGER meaning signals: causal/evidential language
+  /\bthe (?:reason|cause|mechanism|result|consequence|effect) (?:is|was|being)\b/i,
+  /\bbased on\b/i,
+  /\baccording to\b/i,
+  /\bevidence (?:shows?|suggests?|indicates?)\b/i,
+  /\bdocumented\b/i,
+  /\banalysis (?:shows?|reveals?|confirms?)\b/i,
 ];
 
 /**

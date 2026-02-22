@@ -1,11 +1,10 @@
 /**
  * =============================================================================
- * NARRATION QUALITY SYSTEM — Comprehensive Test Suite
+ * NARRATION QUALITY SYSTEM — Comprehensive Test Suite (Vitest)
  * =============================================================================
  */
 
-import { describe, test } from "node:test";
-import assert from "node:assert/strict";
+import { describe, test, expect } from "vitest";
 
 import {
   // Rubric
@@ -45,15 +44,10 @@ import {
 import type { EvalTourInput, DimensionScore, QualityFinding } from "../src/lib/narration-quality/index";
 
 // =============================================================================
-// TEST DATA: HIGH QUALITY TOUR
+// TEST DATA
 // =============================================================================
 
 const HIGH_QUALITY_TOUR: EvalTourInput = EXAMPLE_CORPUS[0].tour;
-
-// =============================================================================
-// TEST DATA: LOW QUALITY TOUR (with hallucinations)
-// =============================================================================
-
 const LOW_QUALITY_TOUR: EvalTourInput = EXAMPLE_CORPUS[2].tour;
 
 // =============================================================================
@@ -62,24 +56,25 @@ const LOW_QUALITY_TOUR: EvalTourInput = EXAMPLE_CORPUS[2].tour;
 
 describe("Quality Rubric", () => {
   test("rubric has 7 dimensions", () => {
-    assert.equal(QUALITY_DIMENSIONS.length, 7);
+    expect(QUALITY_DIMENSIONS.length).toBe(7);
   });
 
   test("rubric integrity: composite weights sum to 1.0", () => {
     const result = validateRubricIntegrity();
-    assert(result.valid, `Rubric integrity failed: ${result.errors.join(", ")}`);
+    expect(result.valid).toBe(true);
   });
 
   test("rubric integrity: sub-criteria weights sum to 1.0 per dimension", () => {
     for (const dim of QUALITY_DIMENSIONS) {
       const sum = dim.subCriteria.reduce((s, c) => s + c.weight, 0);
-      assert(Math.abs(sum - 1.0) < 0.001, `${dim.dimension} sub-criteria sum to ${sum}`);
+      expect(Math.abs(sum - 1.0)).toBeLessThan(0.001);
     }
   });
 
   test("every dimension has a pass threshold", () => {
     for (const dim of QUALITY_DIMENSIONS) {
-      assert(dim.passThreshold > 0 && dim.passThreshold <= 100, `${dim.dimension} threshold out of range`);
+      expect(dim.passThreshold).toBeGreaterThan(0);
+      expect(dim.passThreshold).toBeLessThanOrEqual(100);
     }
   });
 
@@ -88,32 +83,32 @@ describe("Quality Rubric", () => {
     for (const dim of QUALITY_DIMENSIONS) {
       for (const sub of dim.subCriteria) {
         for (const band of bands) {
-          assert(sub.bandGuidance[band], `${sub.id} missing guidance for ${band}`);
+          expect(sub.bandGuidance[band]).toBeTruthy();
         }
       }
     }
   });
 
   test("scoreToBand maps correctly", () => {
-    assert.equal(scoreToBand(95), "exceptional");
-    assert.equal(scoreToBand(85), "good");
-    assert.equal(scoreToBand(75), "acceptable");
-    assert.equal(scoreToBand(65), "below_bar");
-    assert.equal(scoreToBand(50), "fail");
+    expect(scoreToBand(95)).toBe("exceptional");
+    expect(scoreToBand(85)).toBe("good");
+    expect(scoreToBand(75)).toBe("acceptable");
+    expect(scoreToBand(65)).toBe("below_bar");
+    expect(scoreToBand(50)).toBe("fail");
   });
 
   test("getDimension returns correct dimension", () => {
     const dim = getDimension("factuality");
-    assert(dim, "Should find factuality");
-    assert.equal(dim.compositeWeight, 0.20);
+    expect(dim).toBeTruthy();
+    expect(dim.compositeWeight).toBe(0.20);
   });
 
   test("PACING_EXPECTATIONS defined for all audience modes", () => {
     const modes = ["casual", "enthusiast", "expert", "family", "student", "accessibility"] as const;
     for (const mode of modes) {
-      assert(PACING_EXPECTATIONS[mode], `Missing pacing for ${mode}`);
-      assert(PACING_EXPECTATIONS[mode].stopDurationRangeSeconds[0] > 0);
-      assert(PACING_EXPECTATIONS[mode].maxWordsPerStop > 0);
+      expect(PACING_EXPECTATIONS[mode]).toBeTruthy();
+      expect(PACING_EXPECTATIONS[mode].stopDurationRangeSeconds[0]).toBeGreaterThan(0);
+      expect(PACING_EXPECTATIONS[mode].maxWordsPerStop).toBeGreaterThan(0);
     }
   });
 
@@ -133,10 +128,11 @@ describe("Quality Rubric", () => {
     }));
 
     const composite = computeComposite(mockDimScores);
-    assert(composite.score >= 0 && composite.score <= 100);
-    assert.equal(composite.band, "good");
-    assert(composite.passed);
-    assert.equal(composite.deliveryDecision, "deliver");
+    expect(composite.score).toBeGreaterThanOrEqual(0);
+    expect(composite.score).toBeLessThanOrEqual(100);
+    expect(composite.band).toBe("good");
+    expect(composite.passed).toBe(true);
+    expect(composite.deliveryDecision).toBe("deliver");
   });
 
   test("computeComposite blocks on critical findings", () => {
@@ -153,7 +149,7 @@ describe("Quality Rubric", () => {
     }));
 
     const composite = computeComposite(mockDimScores);
-    assert.equal(composite.deliveryDecision, "block_and_regenerate");
+    expect(composite.deliveryDecision).toBe("block_and_regenerate");
   });
 });
 
@@ -164,60 +160,59 @@ describe("Quality Rubric", () => {
 describe("Eval Runner", () => {
   test("evaluates high-quality tour with good scores", () => {
     const report = evaluateNarrationQuality(HIGH_QUALITY_TOUR);
-    assert(report.composite.score > 60, `Expected > 60, got ${report.composite.score}`);
-    assert.equal(report.composite.dimensions.length, 7);
-    assert(report.tourId === HIGH_QUALITY_TOUR.id);
+    expect(report.composite.score).toBeGreaterThan(60);
+    expect(report.composite.dimensions.length).toBe(7);
+    expect(report.tourId).toBe(HIGH_QUALITY_TOUR.id);
   });
 
   test("evaluates low-quality tour with low scores", () => {
     const report = evaluateNarrationQuality(LOW_QUALITY_TOUR);
-    assert(report.composite.score < 70, `Expected < 70 for bad tour, got ${report.composite.score}`);
-    assert(report.composite.allFindings.length > 0, "Should have findings for low quality tour");
+    expect(report.composite.score).toBeLessThan(70);
+    expect(report.composite.allFindings.length).toBeGreaterThan(0);
   });
 
   test("produces per-stop diagnostics", () => {
     const report = evaluateNarrationQuality(HIGH_QUALITY_TOUR);
-    assert.equal(report.stopDiagnostics.length, HIGH_QUALITY_TOUR.stops.length);
+    expect(report.stopDiagnostics.length).toBe(HIGH_QUALITY_TOUR.stops.length);
     for (const diag of report.stopDiagnostics) {
-      assert(diag.wordCount > 0, `Stop ${diag.stopIndex} should have words`);
-      assert(diag.sentenceCount > 0, `Stop ${diag.stopIndex} should have sentences`);
-      assert(diag.objectTitle, `Stop ${diag.stopIndex} should have title`);
+      expect(diag.wordCount).toBeGreaterThan(0);
+      expect(diag.sentenceCount).toBeGreaterThan(0);
+      expect(diag.objectTitle).toBeTruthy();
     }
   });
 
   test("identifies high and low quality stops", () => {
     const report = evaluateNarrationQuality(HIGH_QUALITY_TOUR);
-    // High quality tour may not have a low quality stop
-    // But should identify at least a high quality one
-    assert(report.exampleHighQualityStop !== null || report.exampleLowQualityStop !== null,
-      "Should identify at least one extreme");
+    expect(
+      report.exampleHighQualityStop !== null || report.exampleLowQualityStop !== null,
+    ).toBe(true);
   });
 
   test("diagnostic summary is non-empty", () => {
     const report = evaluateNarrationQuality(HIGH_QUALITY_TOUR);
-    assert(report.diagnosticSummary.length > 50, "Summary should be substantial");
-    assert(report.diagnosticSummary.includes("QUALITY:"), "Should include quality header");
+    expect(report.diagnosticSummary.length).toBeGreaterThan(50);
+    expect(report.diagnosticSummary).toContain("QUALITY:");
   });
 
   test("all 7 dimensions are scored", () => {
     const report = evaluateNarrationQuality(HIGH_QUALITY_TOUR);
     const dims = report.composite.dimensions.map((d) => d.dimension);
-    assert(dims.includes("factuality"));
-    assert(dims.includes("narrative_coherence"));
-    assert(dims.includes("pacing_fit"));
-    assert(dims.includes("emotional_arc"));
-    assert(dims.includes("multilingual_parity"));
-    assert(dims.includes("anti_hallucination"));
-    assert(dims.includes("audience_adaptation"));
+    expect(dims).toContain("factuality");
+    expect(dims).toContain("narrative_coherence");
+    expect(dims).toContain("pacing_fit");
+    expect(dims).toContain("emotional_arc");
+    expect(dims).toContain("multilingual_parity");
+    expect(dims).toContain("anti_hallucination");
+    expect(dims).toContain("audience_adaptation");
   });
 
   test("findings have required fields", () => {
     const report = evaluateNarrationQuality(LOW_QUALITY_TOUR);
     for (const finding of report.composite.allFindings) {
-      assert(finding.ruleId, "Finding missing ruleId");
-      assert(finding.dimension, "Finding missing dimension");
-      assert(finding.severity, "Finding missing severity");
-      assert(finding.description, "Finding missing description");
+      expect(finding.ruleId).toBeTruthy();
+      expect(finding.dimension).toBeTruthy();
+      expect(finding.severity).toBeTruthy();
+      expect(finding.description).toBeTruthy();
     }
   });
 });
@@ -229,22 +224,22 @@ describe("Eval Runner", () => {
 describe("Quality Gates", () => {
   test("pre-delivery gate passes good tour", () => {
     const result = preDeliveryGate(HIGH_QUALITY_TOUR);
-    assert(result.overallPassed, "Good tour should pass pre-delivery gate");
-    assert(result.durationMs >= 0, "Should report duration");
-    assert.equal(result.gate, "pre_delivery");
+    expect(result.overallPassed).toBe(true);
+    expect(result.durationMs).toBeGreaterThanOrEqual(0);
+    expect(result.gate).toBe("pre_delivery");
   });
 
   test("pre-delivery gate blocks tour with missing narration", () => {
     const badTour: EvalTourInput = {
       ...HIGH_QUALITY_TOUR,
       stops: HIGH_QUALITY_TOUR.stops.map((s, i) =>
-        i === 0 ? { ...s, scripts: { ...s.scripts, narrationPlainText: "" } } : s
+        i === 0 ? { ...s, scripts: { ...s.scripts, narrationPlainText: "" } } : s,
       ),
     };
     const result = preDeliveryGate(badTour);
-    assert(!result.overallPassed, "Tour with missing narration should fail");
-    assert.equal(result.decision, "block");
-    assert(result.blockingReasons.length > 0);
+    expect(result.overallPassed).toBe(false);
+    expect(result.decision).toBe("block");
+    expect(result.blockingReasons.length).toBeGreaterThan(0);
   });
 
   test("pre-delivery gate blocks tour with < 3 stops", () => {
@@ -253,48 +248,45 @@ describe("Quality Gates", () => {
       stops: HIGH_QUALITY_TOUR.stops.slice(0, 2),
     };
     const result = preDeliveryGate(shortTour);
-    assert(!result.overallPassed, "Tour with 2 stops should fail");
+    expect(result.overallPassed).toBe(false);
   });
 
   test("full quality scan returns eval report", () => {
     const { gateResult, evalReport } = fullQualityScan(HIGH_QUALITY_TOUR);
-    assert(gateResult.gate === "full_scan");
-    assert(evalReport.composite.score > 0);
-    assert(gateResult.checks.length > 0);
+    expect(gateResult.gate).toBe("full_scan");
+    expect(evalReport.composite.score).toBeGreaterThan(0);
+    expect(gateResult.checks.length).toBeGreaterThan(0);
   });
 
   test("full quality scan generates remediation plan for low quality", () => {
     const { gateResult } = fullQualityScan(LOW_QUALITY_TOUR);
-    // Low quality tour should have some remediation actions
-    assert(gateResult.decision === "block" || gateResult.decision === "remediate",
-      `Expected block or remediate, got ${gateResult.decision}`);
+    expect(["block", "remediate"]).toContain(gateResult.decision);
   });
 
   test("post-delivery audit flags low-quality for review", () => {
     const report = evaluateNarrationQuality(LOW_QUALITY_TOUR);
     const audit = postDeliveryAudit(report);
-    assert(audit.needsCuratorReview, "Low quality tour should need review");
-    assert(audit.addToReplayCorpus, "Should always add to replay corpus");
-    assert(audit.dashboardMetrics.composite_score > 0);
+    expect(audit.needsCuratorReview).toBe(true);
+    expect(audit.addToReplayCorpus).toBe(true);
+    expect(audit.dashboardMetrics.composite_score).toBeGreaterThan(0);
   });
 
-  test("post-delivery audit doesn't flag high-quality for review", () => {
+  test("post-delivery audit returns reasonable tier for high-quality", () => {
     const report = evaluateNarrationQuality(HIGH_QUALITY_TOUR);
     const audit = postDeliveryAudit(report);
-    // High quality may or may not need review depending on exact scores
-    assert(audit.qualityTier === "exceptional" || audit.qualityTier === "good" || audit.qualityTier === "needs_improvement",
-      `Expected reasonable tier, got ${audit.qualityTier}`);
+    expect(["exceptional", "good", "needs_improvement"]).toContain(audit.qualityTier);
   });
 
   test("per-stop quality metadata generated correctly", () => {
     const report = evaluateNarrationQuality(HIGH_QUALITY_TOUR);
     const metas = generateStopQualityMeta(HIGH_QUALITY_TOUR, report);
-    assert.equal(metas.length, HIGH_QUALITY_TOUR.stops.length);
+    expect(metas.length).toBe(HIGH_QUALITY_TOUR.stops.length);
 
     for (const meta of metas) {
-      assert(meta.confidenceScore >= 0 && meta.confidenceScore <= 1, `Invalid confidence: ${meta.confidenceScore}`);
-      assert(meta.sources.length > 0, "Should have at least one source");
-      assert(["high", "acceptable", "needs_review", "needs_remediation"].includes(meta.qualityStatus));
+      expect(meta.confidenceScore).toBeGreaterThanOrEqual(0);
+      expect(meta.confidenceScore).toBeLessThanOrEqual(1);
+      expect(meta.sources.length).toBeGreaterThan(0);
+      expect(["high", "acceptable", "needs_review", "needs_remediation"]).toContain(meta.qualityStatus);
     }
   });
 });
@@ -306,47 +298,47 @@ describe("Quality Gates", () => {
 describe("Replay Corpus", () => {
   test("example corpus has entries in all categories", () => {
     const categories = new Set(EXAMPLE_CORPUS.map((e) => e.category));
-    assert(categories.has("golden"), "Should have golden entries");
-    assert(categories.has("edge_case"), "Should have edge case entries");
-    assert(categories.has("failure"), "Should have failure entries");
+    expect(categories.has("golden")).toBe(true);
+    expect(categories.has("edge_case")).toBe(true);
+    expect(categories.has("failure")).toBe(true);
   });
 
   test("every corpus entry has required fields", () => {
     for (const entry of EXAMPLE_CORPUS) {
-      assert(entry.id, "Entry missing id");
-      assert(entry.tour, "Entry missing tour");
-      assert(entry.baselineScore > 0 || entry.expectFailure, "Entry missing baseline score");
-      assert(entry.expectedScoreRange[0] <= entry.expectedScoreRange[1], "Invalid score range");
+      expect(entry.id).toBeTruthy();
+      expect(entry.tour).toBeTruthy();
+      expect(entry.baselineScore > 0 || entry.expectFailure).toBe(true);
+      expect(entry.expectedScoreRange[0]).toBeLessThanOrEqual(entry.expectedScoreRange[1]);
     }
   });
 
   test("replayCorpus produces report", () => {
     const report = replayCorpus(EXAMPLE_CORPUS, "v2.1.0");
-    assert.equal(report.totalEntries, EXAMPLE_CORPUS.length);
-    assert.equal(report.results.length, EXAMPLE_CORPUS.length);
-    assert(report.modelVersion === "v2.1.0");
-    assert(report.summary.passed + report.summary.regressed <= report.totalEntries);
+    expect(report.totalEntries).toBe(EXAMPLE_CORPUS.length);
+    expect(report.results.length).toBe(EXAMPLE_CORPUS.length);
+    expect(report.modelVersion).toBe("v2.1.0");
+    expect(report.summary.passed + report.summary.regressed).toBeLessThanOrEqual(report.totalEntries);
   });
 
   test("failure set entries are properly evaluated", () => {
     const report = replayCorpus(EXAMPLE_CORPUS, "v2.1.0");
     const failureResult = report.results.find((r) => r.entryId === "fail-001");
-    assert(failureResult, "Should have result for failure entry");
-    assert(failureResult.currentScore < 75, `Failure entry should score below 75, got ${failureResult.currentScore}`);
+    expect(failureResult).toBeTruthy();
+    expect(failureResult!.currentScore).toBeLessThan(75);
   });
 
   test("formatReplayReport produces readable output", () => {
     const report = replayCorpus(EXAMPLE_CORPUS, "v2.1.0");
     const formatted = formatReplayReport(report);
-    assert(formatted.includes("REPLAY CORPUS REGRESSION REPORT"), "Should have header");
-    assert(formatted.includes("SUMMARY:"), "Should have summary");
-    assert(formatted.includes("Deployment:"), "Should have deployment decision");
+    expect(formatted).toContain("REPLAY CORPUS REGRESSION REPORT");
+    expect(formatted).toContain("SUMMARY:");
+    expect(formatted).toContain("Deployment:");
   });
 
   test("regression thresholds are defined", () => {
-    assert(REGRESSION_THRESHOLDS.minor > 0);
-    assert(REGRESSION_THRESHOLDS.major > REGRESSION_THRESHOLDS.minor);
-    assert(REGRESSION_THRESHOLDS.critical > REGRESSION_THRESHOLDS.major);
+    expect(REGRESSION_THRESHOLDS.minor).toBeGreaterThan(0);
+    expect(REGRESSION_THRESHOLDS.major).toBeGreaterThan(REGRESSION_THRESHOLDS.minor);
+    expect(REGRESSION_THRESHOLDS.critical).toBeGreaterThan(REGRESSION_THRESHOLDS.major);
   });
 });
 
@@ -357,57 +349,38 @@ describe("Replay Corpus", () => {
 describe("Curator Feedback", () => {
   test("createFeedbackEntry auto-maps dimension", () => {
     const entry = createFeedbackEntry({
-      tourId: "tour-1",
-      museumId: "museum-1",
-      curatorId: "cur-1",
-      curatorName: "Dr. Smith",
-      submittedAt: new Date().toISOString(),
-      category: "hallucination",
-      severity: "major",
-      notes: "Fabricated gallery number",
-      tags: ["fabrication"],
+      tourId: "tour-1", museumId: "museum-1", curatorId: "cur-1", curatorName: "Dr. Smith",
+      submittedAt: new Date().toISOString(), category: "hallucination",
+      severity: "major", notes: "Fabricated gallery number", tags: ["fabrication"],
     });
-    assert(entry.id, "Should generate ID");
-    assert.equal(entry.dimension, "anti_hallucination", "Should map hallucination to anti_hallucination dim");
-    assert.equal(entry.actionStatus, "pending");
-    assert(!entry.isPositive);
+    expect(entry.id).toBeTruthy();
+    expect(entry.dimension).toBe("anti_hallucination");
+    expect(entry.actionStatus).toBe("pending");
+    expect(entry.isPositive).toBe(false);
   });
 
   test("createFeedbackEntry marks good_example as positive", () => {
     const entry = createFeedbackEntry({
-      tourId: "tour-1",
-      museumId: "museum-1",
-      curatorId: "cur-1",
-      curatorName: "Dr. Smith",
-      submittedAt: new Date().toISOString(),
-      category: "good_example",
-      severity: "suggestion",
-      notes: "Excellent narration",
-      tags: ["exemplary"],
+      tourId: "tour-1", museumId: "museum-1", curatorId: "cur-1", curatorName: "Dr. Smith",
+      submittedAt: new Date().toISOString(), category: "good_example",
+      severity: "suggestion", notes: "Excellent narration", tags: ["exemplary"],
     });
-    assert(entry.isPositive);
+    expect(entry.isPositive).toBe(true);
   });
 
   test("detectPatterns finds recurring issues", () => {
     const entries = Array.from({ length: 5 }, (_, i) =>
       createFeedbackEntry({
-        tourId: `tour-${i}`,
-        museumId: "museum-1",
-        curatorId: "cur-1",
-        curatorName: "Dr. Smith",
-        submittedAt: new Date().toISOString(),
-        category: "hallucination",
-        severity: "major",
-        notes: `Fabricated detail ${i}`,
-        tags: ["fabrication"],
+        tourId: `tour-${i}`, museumId: "museum-1", curatorId: "cur-1", curatorName: "Dr. Smith",
+        submittedAt: new Date().toISOString(), category: "hallucination",
+        severity: "major", notes: `Fabricated detail ${i}`, tags: ["fabrication"],
       }),
     );
-
     const patterns = detectPatterns(entries, 3);
-    assert(patterns.length > 0, "Should detect pattern from 5 similar entries");
-    assert(patterns[0].category === "hallucination");
-    assert(patterns[0].occurrenceCount >= 3);
-    assert(patterns[0].suggestedPromptChange, "Should suggest prompt change");
+    expect(patterns.length).toBeGreaterThan(0);
+    expect(patterns[0].category).toBe("hallucination");
+    expect(patterns[0].occurrenceCount).toBeGreaterThanOrEqual(3);
+    expect(patterns[0].suggestedPromptChange).toBeTruthy();
   });
 
   test("detectPatterns ignores categories below threshold", () => {
@@ -419,7 +392,7 @@ describe("Curator Feedback", () => {
       }),
     ];
     const patterns = detectPatterns(entries, 3);
-    assert.equal(patterns.length, 0, "Single entry shouldn't create a pattern");
+    expect(patterns.length).toBe(0);
   });
 
   test("FeedbackStore manages entries", () => {
@@ -431,17 +404,17 @@ describe("Curator Feedback", () => {
     });
 
     store.add(entry);
-    assert.equal(store.size, 1);
-    assert.equal(store.getByTour("tour-1").length, 1);
-    assert.equal(store.getByMuseum("museum-1").length, 1);
-    assert.equal(store.getPending().length, 1);
+    expect(store.size).toBe(1);
+    expect(store.getByTour("tour-1").length).toBe(1);
+    expect(store.getByMuseum("museum-1").length).toBe(1);
+    expect(store.getPending().length).toBe(1);
 
     store.updateStatus(entry.id, "resolved", "Fixed in v2.1");
-    assert.equal(store.getPending().length, 0);
-    assert.equal(store.getAll()[0].actionStatus, "resolved");
+    expect(store.getPending().length).toBe(0);
+    expect(store.getAll()[0].actionStatus).toBe("resolved");
 
     store.clear();
-    assert.equal(store.size, 0);
+    expect(store.size).toBe(0);
   });
 
   test("generateEffectivenessReport produces report", () => {
@@ -456,17 +429,11 @@ describe("Curator Feedback", () => {
     feedback[1].actionStatus = "resolved";
 
     const patterns = detectPatterns(feedback, 3);
-    const report = generateEffectivenessReport(
-      feedback,
-      patterns,
-      { factuality: 75 },
-      { factuality: 82 },
-      2,
-    );
+    const report = generateEffectivenessReport(feedback, patterns, { factuality: 75 }, { factuality: 82 }, 2);
 
-    assert.equal(report.totalFeedback, 5);
-    assert(report.resolutionRate > 0, "Should have non-zero resolution rate");
-    assert(report.qualityDelta.factuality === 7, "Should show +7 improvement");
+    expect(report.totalFeedback).toBe(5);
+    expect(report.resolutionRate).toBeGreaterThan(0);
+    expect(report.qualityDelta.factuality).toBe(7);
   });
 });
 
@@ -476,35 +443,29 @@ describe("Curator Feedback", () => {
 
 describe("Anti-Hallucination", () => {
   test("detects fabricated specifics", () => {
-    const report = detectHallucinations([
-      "This painting costs exactly 45,000,000 dollars.",
-    ]);
-    assert(report.totalSignals > 0, "Should detect fabricated specific");
-    assert(report.byType.fabricated_specific > 0);
+    const report = detectHallucinations(["This painting costs exactly 45,000,000 dollars."]);
+    expect(report.totalSignals).toBeGreaterThan(0);
+    expect(report.byType.fabricated_specific).toBeGreaterThan(0);
   });
 
   test("detects fabricated locations", () => {
-    const report = detectHallucinations([
-      "Located in gallery 4521 on floor 23.",
-    ]);
-    assert(report.totalSignals > 0, "Should detect fabricated location");
-    assert(report.byType.fabricated_location > 0);
+    const report = detectHallucinations(["Located in gallery 4521 on floor 23."]);
+    expect(report.totalSignals).toBeGreaterThan(0);
+    expect(report.byType.fabricated_location).toBeGreaterThan(0);
   });
 
   test("detects false authority", () => {
-    const report = detectHallucinations([
-      "Without a doubt, this is the definitive masterpiece.",
-    ]);
-    assert(report.totalSignals > 0, "Should detect false authority");
-    assert(report.byType.false_authority > 0);
+    const report = detectHallucinations(["Without a doubt, this is the definitive masterpiece."]);
+    expect(report.totalSignals).toBeGreaterThan(0);
+    expect(report.byType.false_authority).toBeGreaterThan(0);
   });
 
   test("clean text passes hallucination check", () => {
     const report = detectHallucinations([
       "Scholars believe this work represents an important moment in art history. The composition invites contemplation.",
     ]);
-    assert(report.passed, "Clean text should pass");
-    assert(report.riskScore < 30, "Risk should be low");
+    expect(report.passed).toBe(true);
+    expect(report.riskScore).toBeLessThan(30);
   });
 
   test("hallucination report has correct structure", () => {
@@ -512,14 +473,14 @@ describe("Anti-Hallucination", () => {
       "Exactly 2,847 visitors see this daily in gallery 9999.",
       "Without doubt, this is the only surviving example.",
     ]);
-    assert(report.totalSignals > 0);
-    assert(report.byStop.size > 0);
-    assert(report.riskScore > 0);
+    expect(report.totalSignals).toBeGreaterThan(0);
+    expect(report.byStop.size).toBeGreaterThan(0);
+    expect(report.riskScore).toBeGreaterThan(0);
     for (const signal of report.signals) {
-      assert(signal.type);
-      assert(signal.evidence);
-      assert(signal.severity);
-      assert(signal.stopIndex >= 0);
+      expect(signal.type).toBeTruthy();
+      expect(signal.evidence).toBeTruthy();
+      expect(signal.severity).toBeTruthy();
+      expect(signal.stopIndex).toBeGreaterThanOrEqual(0);
     }
   });
 
@@ -530,45 +491,44 @@ describe("Anti-Hallucination", () => {
       { text: "Perhaps the artist felt joy.", hasSource: false, sourceVerified: false, hasHedging: true },
       { text: "This is the best painting ever.", hasSource: false, sourceVerified: false, hasHedging: false },
     ]);
-
-    assert.equal(annotations[0].level, "high");
-    assert.equal(annotations[1].level, "medium");
-    assert.equal(annotations[2].level, "low");
-    assert.equal(annotations[3].level, "very_low");
+    expect(annotations[0].level).toBe("high");
+    expect(annotations[1].level).toBe("medium");
+    expect(annotations[2].level).toBe("low");
+    expect(annotations[3].level).toBe("very_low");
   });
 
   test("autoFixHallucinations removes false authority", () => {
     const { fixed, changesApplied } = autoFixHallucinations(
       "This is undeniably the greatest work. Without question, the only explanation is genius.",
     );
-    assert(!fixed.includes("undeniably"), "Should remove 'undeniably'");
-    assert(changesApplied > 0, "Should report changes");
+    expect(fixed).not.toContain("undeniably");
+    expect(changesApplied).toBeGreaterThan(0);
   });
 
   test("autoFixHallucinations handles clean text", () => {
-    const { fixed, changesApplied } = autoFixHallucinations(
+    const { fixed } = autoFixHallucinations(
       "Scholars believe this represents an important artistic development.",
     );
-    assert.equal(fixed, "Scholars believe this represents an important artistic development.");
+    expect(fixed).toBe("Scholars believe this represents an important artistic development.");
   });
 
   test("getConfidenceWording returns templates for all levels", () => {
     const levels = ["high", "medium", "low", "very_low"] as const;
     for (const level of levels) {
       const wording = getConfidenceWording(level);
-      assert(wording.prefixes.length > 0, `${level} should have prefixes`);
-      assert(wording.connectors.length > 0, `${level} should have connectors`);
+      expect(wording.prefixes.length).toBeGreaterThan(0);
+      expect(wording.connectors.length).toBeGreaterThan(0);
     }
   });
 
   test("policies are defined", () => {
     const policies = getPolicies();
-    assert(policies.length >= 5, "Should have at least 5 anti-hallucination policies");
+    expect(policies.length).toBeGreaterThanOrEqual(5);
     for (const policy of policies) {
-      assert(policy.id);
-      assert(policy.name);
-      assert(policy.description);
-      assert(policy.fixStrategy);
+      expect(policy.id).toBeTruthy();
+      expect(policy.name).toBeTruthy();
+      expect(policy.description).toBeTruthy();
+      expect(policy.fixStrategy).toBeTruthy();
     }
   });
 
@@ -576,17 +536,18 @@ describe("Anti-Hallucination", () => {
     const violations = checkPolicyViolations(
       "Located in gallery 9999, this painting costs exactly 50,000 dollars. Undeniably brilliant.",
     );
-    assert(violations.length > 0, "Should detect policy violations");
+    expect(violations.length).toBeGreaterThan(0);
     const policyIds = violations.map((v) => v.policyId);
-    assert(policyIds.includes("AHP-001") || policyIds.includes("AHP-002") || policyIds.includes("AHP-003"),
-      "Should match known policy IDs");
+    expect(
+      policyIds.includes("AHP-001") || policyIds.includes("AHP-002") || policyIds.includes("AHP-003"),
+    ).toBe(true);
   });
 
   test("checkPolicyViolations returns empty for clean text", () => {
     const violations = checkPolicyViolations(
       "This work is widely regarded as significant in the development of modern art.",
     );
-    assert.equal(violations.length, 0, "Clean text should have no violations");
+    expect(violations.length).toBe(0);
   });
 });
 
@@ -598,65 +559,56 @@ describe("Cross-Module Integration", () => {
   test("golden corpus tour scores within expected range", () => {
     const golden = EXAMPLE_CORPUS.find((e) => e.id === "golden-001")!;
     const report = evaluateNarrationQuality(golden.tour);
-    const [min, max] = golden.expectedScoreRange;
-    assert(
-      report.composite.score >= min - 10, // Allow some tolerance for scoring heuristics
-      `Golden tour score ${report.composite.score} below expected min ${min}`,
-    );
+    const [min] = golden.expectedScoreRange;
+    expect(report.composite.score).toBeGreaterThanOrEqual(min - 10);
   });
 
   test("failure corpus tour scores below good threshold", () => {
     const failure = EXAMPLE_CORPUS.find((e) => e.id === "fail-001")!;
     const report = evaluateNarrationQuality(failure.tour);
-    assert(
-      report.composite.score < 75,
-      `Failure tour score ${report.composite.score} should be below 75 (good threshold)`,
-    );
-    assert(
-      report.composite.allFindings.length > 2,
-      `Failure tour should have multiple findings, got ${report.composite.allFindings.length}`,
-    );
+    expect(report.composite.score).toBeLessThan(75);
+    expect(report.composite.allFindings.length).toBeGreaterThan(2);
   });
 
   test("eval report feeds into quality gate", () => {
     const { gateResult, evalReport } = fullQualityScan(HIGH_QUALITY_TOUR);
-    assert(evalReport.composite.score > 0);
-    assert(gateResult.checks.length > 0);
-    // Gate result and eval report should be consistent
+    expect(evalReport.composite.score).toBeGreaterThan(0);
+    expect(gateResult.checks.length).toBeGreaterThan(0);
     const compositeCheck = gateResult.checks.find((c) => c.name === "composite_score");
-    assert(compositeCheck, "Should have composite score check");
+    expect(compositeCheck).toBeTruthy();
   });
 
   test("eval report feeds into post-delivery audit", () => {
     const report = evaluateNarrationQuality(HIGH_QUALITY_TOUR);
     const audit = postDeliveryAudit(report);
-    assert(audit.dashboardMetrics.composite_score === report.composite.score);
+    expect(audit.dashboardMetrics.composite_score).toBe(report.composite.score);
   });
 
   test("eval report feeds into stop quality metadata", () => {
     const report = evaluateNarrationQuality(HIGH_QUALITY_TOUR);
     const metas = generateStopQualityMeta(HIGH_QUALITY_TOUR, report);
-    assert.equal(metas.length, report.stopDiagnostics.length);
+    expect(metas.length).toBe(report.stopDiagnostics.length);
   });
 
   test("replay corpus integrates with eval runner", () => {
     const report = replayCorpus(EXAMPLE_CORPUS, "v2.1.0");
     for (const result of report.results) {
-      assert(result.currentScore >= 0 && result.currentScore <= 100);
-      assert(typeof result.scoreDelta === "number");
+      expect(result.currentScore).toBeGreaterThanOrEqual(0);
+      expect(result.currentScore).toBeLessThanOrEqual(100);
+      expect(typeof result.scoreDelta).toBe("number");
     }
   });
 
   test("anti-hallucination detects issues in low-quality tour", () => {
     const texts = LOW_QUALITY_TOUR.stops.map((s) => s.scripts.narrationPlainText);
     const halReport = detectHallucinations(texts);
-    assert(halReport.totalSignals > 0, "Low quality tour should have hallucination signals");
-    assert(!halReport.passed, "Should fail hallucination check");
+    expect(halReport.totalSignals).toBeGreaterThan(0);
+    expect(halReport.passed).toBe(false);
   });
 
   test("anti-hallucination passes clean tour", () => {
     const texts = HIGH_QUALITY_TOUR.stops.map((s) => s.scripts.narrationPlainText);
     const halReport = detectHallucinations(texts);
-    assert(halReport.passed, `Clean tour should pass, risk: ${halReport.riskScore}`);
+    expect(halReport.passed).toBe(true);
   });
 });
