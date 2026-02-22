@@ -1238,6 +1238,331 @@ function combineResponse(
 }
 
 // ============================================================================
+// PROACTIVE Q&A — The guide ANTICIPATES questions
+// ============================================================================
+
+/**
+ * Templates for proactive questions the guide weaves into narration.
+ * These preempt what the visitor is likely wondering, making the
+ * experience feel telepathic rather than one-directional.
+ */
+const PROACTIVE_TEMPLATES: Record<Language, string[]> = {
+  en: [
+    "You're probably wondering why {detail}. Most people are surprised.",
+    "I know what you might be thinking — {detail}. It's a question worth asking.",
+    "You might be asking yourself: {question}. Let me tell you.",
+    "Here's the thing everyone wants to know but nobody asks: {detail}.",
+    "I can see you looking at {detail}. There's a reason for that.",
+    "If you're wondering {question} — you're not alone. Here's the answer.",
+    "The most common question I get at this stop: {question}. Fair enough.",
+    "Before you ask — yes, {detail}. I know. It surprises everyone.",
+  ],
+  es: [
+    "Probablemente se preguntan por qué {detail}. La mayoría se sorprende.",
+    "Sé lo que podrían estar pensando — {detail}. Es una pregunta válida.",
+    "Quizás se estén preguntando: {question}. Déjenme contarles.",
+    "Aquí está lo que todos quieren saber pero nadie pregunta: {detail}.",
+    "Los veo mirando {detail}. Hay una razón para eso.",
+    "Si se preguntan {question} — no son los únicos. Aquí la respuesta.",
+    "La pregunta más común en esta parada: {question}. Justo.",
+    "Antes de que pregunten — sí, {detail}. Lo sé. Sorprende a todos.",
+  ],
+  he: [
+    "אתם כנראה תוהים למה {detail}. רוב האנשים מופתעים.",
+    "אני יודע מה אתם חושבים — {detail}. זו שאלה ששווה לשאול.",
+    "אולי אתם שואלים את עצמכם: {question}. תנו לי לספר.",
+    "הנה הדבר שכולם רוצים לדעת אבל אף אחד לא שואל: {detail}.",
+    "אני רואה שאתם מסתכלים על {detail}. יש סיבה לזה.",
+    "אם אתם תוהים {question} — אתם לא לבד. הנה התשובה.",
+    "השאלה הכי נפוצה בתחנה הזו: {question}. הוגן.",
+    "לפני שתשאלו — כן, {detail}. אני יודע. זה מפתיע את כולם.",
+  ],
+};
+
+/**
+ * Common proactive topics by exhibit characteristics.
+ * Maps exhibit features to likely visitor curiosities.
+ */
+const PROACTIVE_TRIGGERS: Record<string, { question: string; detail: string }[]> = {
+  small_size: [
+    { question: "why is it so small", detail: "the painting is so small" },
+    { question: "why this is in a museum when it's tiny", detail: "something this small ended up behind glass" },
+  ],
+  large_size: [
+    { question: "how they even got this in here", detail: "it's enormous" },
+    { question: "how long this took to create", detail: "a piece this massive took years" },
+  ],
+  damaged: [
+    { question: "what happened to it", detail: "this piece has visible damage" },
+    { question: "why they didn't restore it", detail: "they left the damage visible" },
+  ],
+  controversial: [
+    { question: "is this real", detail: "there's a question of authenticity" },
+    { question: "why this is controversial", detail: "not everyone thinks this belongs here" },
+  ],
+  abstract: [
+    { question: "what you're supposed to see in this", detail: "this doesn't look like anything" },
+    { question: "why this is considered important", detail: "a child could do this — or could they" },
+  ],
+  portrait: [
+    { question: "who this person was", detail: "this face has been staring back at visitors for centuries" },
+    { question: "if they actually looked like that", detail: "portraitists were the Instagram filters of their day" },
+  ],
+};
+
+export interface ProactiveQA {
+  spokenText: string;
+  triggerCategory: string;
+  anticipatedQuestion: string;
+}
+
+/**
+ * Generate a proactive Q&A moment for a stop.
+ */
+export function generateProactiveQA(
+  currentStop: VisitPlanStop,
+  language: Language,
+): ProactiveQA | null {
+  const category = detectProactiveTrigger(currentStop);
+  if (!category) return null;
+
+  const triggers = PROACTIVE_TRIGGERS[category];
+  if (!triggers || triggers.length === 0) return null;
+
+  const trigger = triggers[Math.floor(Math.random() * triggers.length)];
+  const templates = PROACTIVE_TEMPLATES[language] || PROACTIVE_TEMPLATES.en;
+  const template = templates[Math.floor(Math.random() * templates.length)];
+
+  const spokenText = template
+    .replace("{detail}", trigger.detail)
+    .replace("{question}", trigger.question);
+
+  return {
+    spokenText,
+    triggerCategory: category,
+    anticipatedQuestion: trigger.question,
+  };
+}
+
+function detectProactiveTrigger(stop: VisitPlanStop): string | null {
+  const text = [stop.title, stop.shortSpokenText, stop.contextSpoken]
+    .filter(Boolean).join(" ").toLowerCase();
+
+  if (/\bsmall\b|\btiny\b|\bminiature\b/i.test(text)) return "small_size";
+  if (/\benormous\b|\bmassive\b|\blarge-scale\b|\bmonumental\b/i.test(text)) return "large_size";
+  if (/\bdamaged?\b|\bbroken\b|\bfragment\b|\bincomplete\b/i.test(text)) return "damaged";
+  if (/\bcontrovers\b|\bdebate\b|\bdispute\b|\bfake\b|\bforgery\b/i.test(text)) return "controversial";
+  if (/\babstract\b|\bnon-representational\b|\bminimalist\b/i.test(text)) return "abstract";
+  if (/\bportrait\b|\bself-portrait\b|\bdepicts\b/i.test(text)) return "portrait";
+
+  return null;
+}
+
+// ============================================================================
+// FOLLOW-UP THREADING — Questions influence later stops
+// ============================================================================
+
+export interface QuestionThread {
+  /** The original question */
+  question: string;
+  /** Topic category */
+  topic: string;
+  /** Stop where question was asked */
+  askedAtStop: number;
+  /** Keywords extracted from the question */
+  keywords: string[];
+  /** Whether this thread has been referenced again */
+  referenced: boolean;
+}
+
+export interface QAThreadingState {
+  threads: QuestionThread[];
+  maxThreads: number;
+}
+
+export function createQAThreadingState(maxThreads: number = 5): QAThreadingState {
+  return { threads: [], maxThreads };
+}
+
+/**
+ * Record a question as a thread for future reference.
+ */
+export function recordQuestionThread(
+  state: QAThreadingState,
+  question: string,
+  topic: string,
+  stopIndex: number,
+): QAThreadingState {
+  const keywords = extractQuestionKeywords(question);
+  const thread: QuestionThread = {
+    question,
+    topic,
+    keywords,
+    askedAtStop: stopIndex,
+    referenced: false,
+  };
+
+  const threads = [...state.threads, thread];
+  if (threads.length > state.maxThreads) {
+    threads.shift();
+  }
+
+  return { ...state, threads };
+}
+
+/**
+ * Check if a stop connects to a previous question thread.
+ * If so, generate a callback reference.
+ */
+export function findThreadCallback(
+  state: QAThreadingState,
+  stopText: string,
+  stopIndex: number,
+  language: Language,
+): { thread: QuestionThread; callbackScript: string } | null {
+  const lowerText = stopText.toLowerCase();
+
+  for (const thread of state.threads) {
+    if (thread.referenced) continue;
+    if (stopIndex - thread.askedAtStop < 2) continue;
+
+    const matchingKeywords = thread.keywords.filter(kw =>
+      lowerText.includes(kw.toLowerCase()),
+    );
+
+    if (matchingKeywords.length >= 1) {
+      const callbacks = THREAD_CALLBACKS[language] || THREAD_CALLBACKS.en;
+      const template = callbacks[Math.floor(Math.random() * callbacks.length)];
+      const callbackScript = template
+        .replace("{topic}", thread.topic)
+        .replace("{question}", thread.question);
+
+      thread.referenced = true;
+
+      return { thread, callbackScript };
+    }
+  }
+
+  return null;
+}
+
+const THREAD_CALLBACKS: Record<Language, string[]> = {
+  en: [
+    "Remember when you asked about {topic} earlier? Look at THIS. Completely different approach, same period.",
+    "This connects to that question you asked about {topic}. See it?",
+    "You asked about {topic} a few stops back. Well, here's another angle on that.",
+    "Coming back to your question about {topic} — this piece is part of the answer.",
+    "I've been waiting to show you this since you asked about {topic}.",
+  ],
+  es: [
+    "¿Recuerdan cuando preguntaron sobre {topic}? Miren ESTO. Enfoque completamente diferente, mismo periodo.",
+    "Esto conecta con su pregunta sobre {topic}. ¿Lo ven?",
+    "Preguntaron sobre {topic} hace unas paradas. Bueno, aquí hay otro ángulo.",
+    "Volviendo a su pregunta sobre {topic} — esta pieza es parte de la respuesta.",
+    "Estuve esperando mostrarles esto desde que preguntaron sobre {topic}.",
+  ],
+  he: [
+    "זוכרים כששאלתם על {topic} קודם? תסתכלו על זה. גישה אחרת לגמרי, אותה תקופה.",
+    "זה מתחבר לשאלה שלכם על {topic}. רואים?",
+    "שאלתם על {topic} כמה תחנות אחורה. ובכן, הנה זווית אחרת.",
+    "חוזר לשאלה שלכם על {topic} — היצירה הזו חלק מהתשובה.",
+    "חיכיתי להראות לכם את זה מאז ששאלתם על {topic}.",
+  ],
+};
+
+function extractQuestionKeywords(question: string): string[] {
+  const stopWords = new Set([
+    "the", "a", "an", "is", "was", "were", "are", "be", "been",
+    "this", "that", "it", "they", "them", "what", "how", "why",
+    "who", "when", "where", "which", "do", "does", "did", "can",
+    "could", "would", "should", "will", "have", "has", "had",
+    "to", "of", "in", "for", "on", "with", "at", "by", "from",
+    "about", "into", "so", "and", "but", "or", "if", "not", "no",
+  ]);
+
+  return question
+    .toLowerCase()
+    .replace(/[^\w\s]/g, "")
+    .split(/\s+/)
+    .filter(w => w.length > 2 && !stopWords.has(w));
+}
+
+// ============================================================================
+// GRACEFUL IGNORANCE — Admitting when the guide doesn't know
+// ============================================================================
+
+const IGNORANCE_ADMISSIONS: Record<Language, string[]> = {
+  en: [
+    "That's a great question, and honestly, I'm not 100% sure. The scholarship is divided. What I can tell you is...",
+    "I wish I had a definitive answer for that one. The truth is, experts disagree.",
+    "Here's the honest answer: nobody knows for certain. And that's part of what makes it fascinating.",
+    "I don't want to make something up. The real answer is: we're not sure. But here's what we do know...",
+    "That's one of those questions where the honest answer is 'it's complicated.' Let me tell you why.",
+    "I'd rather tell you I don't know than give you a confident wrong answer. Here's what the evidence suggests...",
+  ],
+  es: [
+    "Es una gran pregunta, y honestamente, no estoy 100% seguro. Los expertos están divididos.",
+    "Me gustaría tener una respuesta definitiva. La verdad es que los expertos no están de acuerdo.",
+    "La respuesta honesta: nadie sabe con certeza. Y eso es parte de lo fascinante.",
+    "No quiero inventar algo. La respuesta real: no estamos seguros. Pero esto es lo que sabemos...",
+    "Es de esas preguntas donde la respuesta honesta es 'es complicado.' Déjenme explicar por qué.",
+    "Prefiero decirles que no sé a darles una respuesta equivocada con confianza.",
+  ],
+  he: [
+    "זו שאלה מצוינת, ובכנות, אני לא בטוח ב-100%. המחקר מחולק. מה שאני יכול לספר...",
+    "הלוואי שהייתה לי תשובה סופית. האמת היא שהמומחים חלוקים.",
+    "התשובה הכנה: אף אחד לא יודע בוודאות. וזה חלק ממה שעושה את זה מרתק.",
+    "אני לא רוצה להמציא. התשובה האמיתית: אנחנו לא בטוחים. אבל הנה מה שכן ידוע...",
+    "זו מהשאלות שהתשובה הכנה היא 'זה מסובך.' תנו לי להסביר למה.",
+    "אני מעדיף להגיד שאני לא יודע מאשר לתת תשובה שגויה בביטחון.",
+  ],
+};
+
+export interface UnansweredQuestion {
+  question: string;
+  stopIndex: number;
+  timestamp: number;
+}
+
+export interface IgnoranceState {
+  unansweredQuestions: UnansweredQuestion[];
+}
+
+export function createIgnoranceState(): IgnoranceState {
+  return { unansweredQuestions: [] };
+}
+
+/**
+ * Generate an honest "I don't know" response.
+ * Used when confidence is too low to answer definitively.
+ */
+export function generateGracefulIgnorance(
+  question: string,
+  stopIndex: number,
+  language: Language,
+): { admission: string; state: UnansweredQuestion } {
+  const pool = IGNORANCE_ADMISSIONS[language] || IGNORANCE_ADMISSIONS.en;
+  const admission = pool[Math.floor(Math.random() * pool.length)];
+
+  return {
+    admission,
+    state: { question, stopIndex, timestamp: Date.now() },
+  };
+}
+
+/**
+ * Record an unanswered question for potential post-tour follow-up.
+ */
+export function trackUnanswered(
+  state: IgnoranceState,
+  record: UnansweredQuestion,
+): IgnoranceState {
+  return {
+    unansweredQuestions: [...state.unansweredQuestions, record],
+  };
+}
+
+// ============================================================================
 // VALIDATION
 // ============================================================================
 

@@ -624,6 +624,267 @@ export const SPLIT_OPINION_FRAMES: Record<Language, string[]> = {
   ],
 };
 
+// =============================================================================
+// REAL-TIME REACTIONS — Tap-based group engagement
+// =============================================================================
+
+export type ReactionType = "wow" | "interesting" | "meh";
+
+export interface GroupReaction {
+  memberId: string;
+  reaction: ReactionType;
+  stopIndex: number;
+  timestamp: number;
+}
+
+export interface GroupReactionState {
+  reactions: GroupReaction[];
+  memberCount: number;
+}
+
+export function createGroupReactionState(memberCount: number): GroupReactionState {
+  return { reactions: [], memberCount };
+}
+
+export function recordReaction(
+  state: GroupReactionState,
+  memberId: string,
+  reaction: ReactionType,
+  stopIndex: number,
+): GroupReactionState {
+  const existing = state.reactions.findIndex(
+    r => r.memberId === memberId && r.stopIndex === stopIndex,
+  );
+
+  const updated = [...state.reactions];
+  const entry: GroupReaction = {
+    memberId,
+    reaction,
+    stopIndex,
+    timestamp: Date.now(),
+  };
+
+  if (existing >= 0) {
+    updated[existing] = entry;
+  } else {
+    updated.push(entry);
+  }
+
+  return { ...state, reactions: updated };
+}
+
+/**
+ * Aggregate reactions for a specific stop.
+ */
+export function aggregateReactions(
+  state: GroupReactionState,
+  stopIndex: number,
+): Record<ReactionType, number> {
+  const counts: Record<ReactionType, number> = { wow: 0, interesting: 0, meh: 0 };
+  for (const r of state.reactions) {
+    if (r.stopIndex === stopIndex) {
+      counts[r.reaction]++;
+    }
+  }
+  return counts;
+}
+
+/**
+ * Generate a guide acknowledgment of group reactions.
+ */
+export function generateReactionAcknowledgment(
+  counts: Record<ReactionType, number>,
+  memberCount: number,
+  language: Language,
+): string | null {
+  const total = counts.wow + counts.interesting + counts.meh;
+  if (total < 2) return null;
+
+  const templates = REACTION_ACKNOWLEDGMENTS[language] || REACTION_ACKNOWLEDGMENTS.en;
+
+  if (counts.wow >= 2) {
+    return templates.highEngagement
+      .replace("{count}", String(counts.wow))
+      .replace("{total}", String(memberCount));
+  }
+  if (counts.meh >= Math.ceil(memberCount / 2)) {
+    return templates.lowEngagement;
+  }
+  if (counts.interesting >= 2) {
+    return templates.mixedEngagement
+      .replace("{count}", String(counts.interesting));
+  }
+  return null;
+}
+
+const REACTION_ACKNOWLEDGMENTS: Record<Language, {
+  highEngagement: string;
+  lowEngagement: string;
+  mixedEngagement: string;
+}> = {
+  en: {
+    highEngagement: "Looks like {count} of you found that one really interesting. Let me show you something similar...",
+    lowEngagement: "I can tell this one isn't landing for everyone. That's fine — the next one's completely different.",
+    mixedEngagement: "{count} of you seem intrigued. I'll go a little deeper for those who want it.",
+  },
+  es: {
+    highEngagement: "Parece que a {count} de ustedes les pareció muy interesante. Déjenme mostrarles algo similar...",
+    lowEngagement: "Noto que esta no conecta con todos. Está bien — la siguiente es totalmente diferente.",
+    mixedEngagement: "{count} de ustedes parecen intrigados. Voy a profundizar un poco para quienes quieran.",
+  },
+  he: {
+    highEngagement: "נראה ש-{count} מכם מצאו את זה ממש מעניין. תנו לי להראות לכם משהו דומה...",
+    lowEngagement: "אני מרגיש שזו לא עושה את זה לכולם. בסדר — הבאה שונה לגמרי.",
+    mixedEngagement: "{count} מכם נראים מסוקרנים. אני אעמיק קצת למי שרוצה.",
+  },
+};
+
+// =============================================================================
+// SHARED QUIZ — All group members answer simultaneously
+// =============================================================================
+
+export interface SharedQuizQuestion {
+  question: string;
+  correctAnswer: string;
+  relatedToStop: number;
+}
+
+export interface SharedQuizAnswer {
+  memberId: string;
+  answer: string;
+  isCorrect: boolean;
+}
+
+export interface SharedQuizResult {
+  question: SharedQuizQuestion;
+  answers: SharedQuizAnswer[];
+  correctCount: number;
+  totalAnswers: number;
+}
+
+/**
+ * Generate a group quiz question for a stop.
+ */
+export function generateSharedQuiz(
+  stopTitle: string,
+  quizQuestion: string,
+  correctAnswer: string,
+  stopIndex: number,
+): SharedQuizQuestion {
+  return {
+    question: quizQuestion,
+    correctAnswer,
+    relatedToStop: stopIndex,
+  };
+}
+
+/**
+ * Score all group answers and generate a results summary.
+ */
+export function scoreSharedQuiz(
+  quiz: SharedQuizQuestion,
+  answers: SharedQuizAnswer[],
+): SharedQuizResult {
+  return {
+    question: quiz,
+    answers,
+    correctCount: answers.filter(a => a.isCorrect).length,
+    totalAnswers: answers.length,
+  };
+}
+
+/**
+ * Generate spoken results for a group quiz.
+ */
+export function generateQuizResultsScript(
+  result: SharedQuizResult,
+  language: Language,
+): string {
+  const ratio = result.correctCount / Math.max(result.totalAnswers, 1);
+  const templates = QUIZ_RESULT_SCRIPTS[language] || QUIZ_RESULT_SCRIPTS.en;
+
+  if (ratio >= 0.7) return templates.mostCorrect.replace("{count}", String(result.correctCount));
+  if (ratio >= 0.3) return templates.split.replace("{count}", String(result.correctCount));
+  return templates.fewCorrect;
+}
+
+const QUIZ_RESULT_SCRIPTS: Record<Language, {
+  mostCorrect: string;
+  split: string;
+  fewCorrect: string;
+}> = {
+  en: {
+    mostCorrect: "{count} of you got it. I'm impressed. You've been paying attention.",
+    split: "Split decision — {count} got it right. The rest of you, don't worry. It was tricky.",
+    fewCorrect: "Almost nobody got that one. Which is exactly why I asked — it's a great surprise.",
+  },
+  es: {
+    mostCorrect: "{count} de ustedes lo lograron. Estoy impresionado.",
+    split: "Decisión dividida — {count} acertaron. El resto, no se preocupen. Era difícil.",
+    fewCorrect: "Casi nadie lo logró. Por eso pregunté — es una gran sorpresa.",
+  },
+  he: {
+    mostCorrect: "{count} מכם צדקו. אני מתרשם. שמתם לב.",
+    split: "מחולק — {count} צדקו. השאר, אל תדאגו. זה היה מסובך.",
+    fewCorrect: "כמעט אף אחד לא צדק. בדיוק בגלל זה שאלתי — זו הפתעה מעולה.",
+  },
+};
+
+// =============================================================================
+// DISCUSSION PROMPTS — Turn and talk to each other
+// =============================================================================
+
+const DISCUSSION_PROMPTS: Record<Language, string[]> = {
+  en: [
+    "Turn to each other. What's your read on this?",
+    "Here's a thirty-second challenge: discuss with the person next to you — what's the artist trying to say?",
+    "Talk amongst yourselves for a moment. I want to hear what the group thinks.",
+    "Quick group question: does this feel hopeful or sad to you? Turn and compare notes.",
+    "I'll give you twenty seconds. Turn to someone and share one thing you noticed that they didn't.",
+    "Before I give you my take — what does the group think? Anyone brave enough to start?",
+  ],
+  es: [
+    "Hablen entre ustedes. ¿Qué opinan?",
+    "Desafío de treinta segundos: discutan con quien esté al lado — ¿qué intenta decir el artista?",
+    "Hablen entre ustedes un momento. Quiero escuchar qué piensa el grupo.",
+    "Pregunta grupal rápida: ¿esto les parece esperanzador o triste? Comparen notas.",
+    "Les doy veinte segundos. Hablen con alguien y compartan algo que notaron.",
+    "Antes de dar mi opinión — ¿qué piensa el grupo? ¿Alguien se anima a empezar?",
+  ],
+  he: [
+    "דברו ביניכם. מה אתם חושבים?",
+    "אתגר של שלושים שניות: דונו עם מי שלידכם — מה האמן מנסה להגיד?",
+    "דברו ביניכם רגע. אני רוצה לשמוע מה הקבוצה חושבת.",
+    "שאלה קבוצתית מהירה: זה מרגיש מקווה או עצוב? תשוו הערות.",
+    "עשרים שניות. דברו עם מישהו ושתפו דבר אחד ששמתם לב אליו.",
+    "לפני שאני נותן את דעתי — מה הקבוצה חושבת? מישהו אמיץ מספיק להתחיל?",
+  ],
+};
+
+/**
+ * Select a discussion prompt.
+ * Designed for select stops where the piece invites conversation.
+ */
+export function selectDiscussionPrompt(language: Language): string {
+  return randomFrom(DISCUSSION_PROMPTS[language]);
+}
+
+/**
+ * Should we insert a discussion moment at this stop?
+ * Max 2 per tour, only at stops with conflict or emotional weight.
+ */
+export function shouldHaveDiscussion(
+  stopIndex: number,
+  totalStops: number,
+  hasConflict: boolean,
+  discussionCount: number,
+): boolean {
+  if (discussionCount >= 2) return false;
+  if (stopIndex < 2 || stopIndex >= totalStops - 1) return false;
+  if (!hasConflict) return false;
+  return true;
+}
+
 export function selectSplitOpinion(language: Language): string {
   return randomFrom(SPLIT_OPINION_FRAMES[language]);
 }

@@ -28,6 +28,26 @@ export interface ChoiceOption {
   icon: string;
   /** What this choice affects */
   effect: "route" | "content" | "pace" | "mood";
+  /** Estimated time for this path (e.g. "2 min deeper") */
+  timeEstimate?: string;
+  /** Estimated additional minutes this choice adds/removes */
+  timeImpactMinutes?: number;
+}
+
+/**
+ * Alternate stop path — pre-planned stops that replace the default
+ * route when a specific choice is made. The planner generates both
+ * paths but only scripts the chosen one.
+ */
+export interface BranchPath {
+  /** The choice option ID that triggers this branch */
+  triggerOptionId: string;
+  /** Stop indices in the main tour to replace (e.g. [3, 4, 5]) */
+  replacesStopIndices: number[];
+  /** Alternate exhibit IDs to use instead */
+  alternateExhibitIds: string[];
+  /** Number of stops this branch affects */
+  affectedStopCount: number;
 }
 
 /**
@@ -38,12 +58,17 @@ export interface ChoiceMoment {
   type: ChoiceType;
   /** The question posed */
   prompt: string;
-  /** Spoken introduction */
+  /** Spoken introduction — conversational, not formal */
   spokenIntro: string;
   /** The options */
   options: [ChoiceOption, ChoiceOption];
   /** Which stop to show this at (as fraction of tour) */
   idealPosition: number;
+  /**
+   * Branch paths — pre-planned alternate routes for each option.
+   * When present, the choice ACTUALLY changes the next 2-3 stops.
+   */
+  branches?: [BranchPath, BranchPath];
 }
 
 /**
@@ -248,6 +273,87 @@ const CHOICE_TEMPLATES: Record<Language, Record<ChoiceType, ChoiceMoment[]>> = {
           },
         ],
         idealPosition: 0.3,
+      },
+      {
+        id: "history-vs-surprise",
+        type: "style",
+        prompt: "What sounds better?",
+        spokenIntro: "We can go deeper into the history, or I can show you something surprising nearby.",
+        options: [
+          {
+            id: "history-deep",
+            label: "History",
+            description: "Dive into the backstory",
+            icon: "📖",
+            effect: "content",
+            timeEstimate: "2 min deeper",
+            timeImpactMinutes: 2,
+          },
+          {
+            id: "surprise-nearby",
+            label: "Surprise",
+            description: "Something unexpected",
+            icon: "✨",
+            effect: "route",
+            timeEstimate: "3 min surprise",
+            timeImpactMinutes: 3,
+          },
+        ],
+        idealPosition: 0.35,
+      },
+      {
+        id: "controversy-vs-light",
+        type: "style",
+        prompt: "Your call.",
+        spokenIntro: "Do you want to know the controversy around this piece, or should we keep it light?",
+        options: [
+          {
+            id: "controversy",
+            label: "Tell me",
+            description: "The real story, unfiltered",
+            icon: "🔥",
+            effect: "content",
+            timeEstimate: "2 min",
+            timeImpactMinutes: 2,
+          },
+          {
+            id: "keep-light",
+            label: "Keep it light",
+            description: "Just the beauty today",
+            icon: "🌸",
+            effect: "mood",
+            timeEstimate: "1 min",
+            timeImpactMinutes: 0,
+          },
+        ],
+        idealPosition: 0.5,
+      },
+      {
+        id: "intense-vs-peaceful",
+        type: "style",
+        prompt: "Your call.",
+        spokenIntro: "There are two incredible pieces nearby. One is violent and intense. The other is peaceful.",
+        options: [
+          {
+            id: "intense",
+            label: "Intense",
+            description: "Raw, powerful, unflinching",
+            icon: "⚡",
+            effect: "route",
+            timeEstimate: "3 min",
+            timeImpactMinutes: 3,
+          },
+          {
+            id: "peaceful",
+            label: "Peaceful",
+            description: "Calm, contemplative, beautiful",
+            icon: "🕊️",
+            effect: "route",
+            timeEstimate: "3 min",
+            timeImpactMinutes: 3,
+          },
+        ],
+        idealPosition: 0.6,
       },
     ],
   },
@@ -601,6 +707,60 @@ export function generateChoicePrompt(
   };
   
   return `${choice.spokenIntro} ${optionA.label}... ${connectors[language]} ${optionB.label}. ${choice.prompt}`;
+}
+
+// =============================================================================
+// BRANCHING LOGIC — Choices that ACTUALLY affect the next 2-3 stops
+// =============================================================================
+
+/**
+ * Pre-plan alternate paths for a choice moment.
+ * Called during tour planning to prepare both branches so the
+ * chosen path can be activated instantly without re-planning.
+ */
+export function planBranches(
+  choice: ChoiceMoment,
+  currentStopIndex: number,
+  totalStops: number,
+  availableExhibitIds: string[],
+): ChoiceMoment {
+  const affectedCount = Math.min(3, totalStops - currentStopIndex - 1);
+  if (affectedCount < 1) return choice;
+
+  const replacesIndices = Array.from(
+    { length: affectedCount },
+    (_, k) => currentStopIndex + 1 + k,
+  );
+
+  const midpoint = Math.floor(availableExhibitIds.length / 2);
+
+  const branchA: BranchPath = {
+    triggerOptionId: choice.options[0].id,
+    replacesStopIndices: replacesIndices,
+    alternateExhibitIds: availableExhibitIds.slice(0, affectedCount),
+    affectedStopCount: affectedCount,
+  };
+
+  const branchB: BranchPath = {
+    triggerOptionId: choice.options[1].id,
+    replacesStopIndices: replacesIndices,
+    alternateExhibitIds: availableExhibitIds.slice(midpoint, midpoint + affectedCount),
+    affectedStopCount: affectedCount,
+  };
+
+  return { ...choice, branches: [branchA, branchB] };
+}
+
+/**
+ * Apply a branch after the visitor makes a choice.
+ * Returns the exhibit IDs that should replace the affected stops.
+ */
+export function applyBranch(
+  choice: ChoiceMoment,
+  selectedOptionId: string,
+): BranchPath | null {
+  if (!choice.branches) return null;
+  return choice.branches.find(b => b.triggerOptionId === selectedOptionId) ?? null;
 }
 
 /**
