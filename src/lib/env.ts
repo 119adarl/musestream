@@ -1,3 +1,4 @@
+<<<<<<< Updated upstream
 /**
  * =============================================================================
  * CENTRALIZED ENVIRONMENT CONFIGURATION — Single source of truth
@@ -264,3 +265,12 @@ function createEnv(): Env {
  * Parsed eagerly at import time — missing required vars crash immediately.
  */
 export const env: Env = createEnv();
+=======
+export const env = {
+  DATABASE_URL: process.env.DATABASE_URL ?? "",
+  AUTH_SECRET: process.env.AUTH_SECRET ?? "",
+  NEXTAUTH_URL: process.env.NEXTAUTH_URL ?? "http://localhost:3000",
+  GOOGLE_SITE_VERIFICATION: process.env.GOOGLE_SITE_VERIFICATION ?? "",
+  NODE_ENV: process.env.NODE_ENV ?? "development",
+} as const;
+>>>>>>> Stashed changes

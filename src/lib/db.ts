@@ -40,22 +40,30 @@ const LOG_LEVELS: Prisma.LogLevel[] =
 function createPrismaClient(): PrismaClient {
   return new PrismaClient({
     log: LOG_LEVELS,
+<<<<<<< Updated upstream
     datasourceUrl: env.DATABASE_URL,
+=======
+>>>>>>> Stashed changes
   });
 }
 
-// Prevent multiple instances in development (Next.js HMR)
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
   prismaRead: PrismaClient | undefined;
 };
 
-export const prisma: PrismaClient =
-  globalForPrisma.prisma ?? createPrismaClient();
-
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
+function getPrisma(): PrismaClient {
+  if (!globalForPrisma.prisma) {
+    globalForPrisma.prisma = createPrismaClient();
+  }
+  return globalForPrisma.prisma;
 }
+
+export const prisma = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    return (getPrisma() as unknown as Record<string | symbol, unknown>)[prop];
+  },
+});
 
 // =============================================================================
 // READ REPLICA CLIENT (Analytics / Heavy Reads)
@@ -64,13 +72,11 @@ if (process.env.NODE_ENV !== "production") {
 function createReadReplicaClient(): PrismaClient {
   const readUrl = env.READ_DATABASE_URL;
   if (!readUrl) {
-    // Fall back to primary if no read replica configured
-    return prisma;
+    return getPrisma();
   }
 
   return new PrismaClient({
     log: LOG_LEVELS,
-    datasourceUrl: readUrl,
   });
 }
 
@@ -84,12 +90,18 @@ function createReadReplicaClient(): PrismaClient {
  *   - Dashboard data
  *   - Any query that doesn't need write-after-read consistency
  */
-export const prismaRead: PrismaClient =
-  globalForPrisma.prismaRead ?? createReadReplicaClient();
-
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prismaRead = prismaRead;
+function getPrismaRead(): PrismaClient {
+  if (!globalForPrisma.prismaRead) {
+    globalForPrisma.prismaRead = createReadReplicaClient();
+  }
+  return globalForPrisma.prismaRead;
 }
+
+export const prismaRead = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    return (getPrismaRead() as unknown as Record<string | symbol, unknown>)[prop];
+  },
+});
 
 // =============================================================================
 // CONNECTION POOL RESILIENCE
@@ -191,8 +203,8 @@ async function gracefulShutdown() {
   console.log("[DB] Database connections closed.");
 }
 
-// Handle process signals for clean shutdown
-if (typeof process !== "undefined") {
+// Handle process signals for clean shutdown (Node.js only, not Edge Runtime)
+if (typeof process !== "undefined" && typeof process.on === "function" && typeof EdgeRuntime === "undefined") {
   process.on("SIGTERM", gracefulShutdown);
   process.on("SIGINT", gracefulShutdown);
 }

@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 import { buildHeaderRules } from "./src/lib/security-headers";
 
 const nextConfig: NextConfig = {
+  turbopack: {
+    root: __dirname,
+  },
   // ═══════════════════════════════════════════════════════════════════════
   // IMAGE OPTIMIZATION — Core Web Vitals: LCP
   // ═══════════════════════════════════════════════════════════════════════
@@ -44,9 +47,6 @@ const nextConfig: NextConfig = {
 
   // Enable React strict mode for better hydration (CLS)
   reactStrictMode: true,
-
-  // SWC minification (faster builds, smaller bundles → better FID)
-  swcMinify: true,
 
   // Experimental optimizations
   experimental: {
