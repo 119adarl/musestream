@@ -642,7 +642,8 @@ export async function assessMuseumCoverage(museumId: string): Promise<MuseumCove
   }
 
   // Check sync provider availability
-  const syncedData = await getSyncedMuseum(museumId);
+  let syncedData: Awaited<ReturnType<typeof getSyncedMuseum>> | undefined = undefined;
+  try { syncedData = await getSyncedMuseum(museumId); } catch { /* DB unavailable */ }
   if (syncedData) {
     availableSources.push("live museum API data");
   } else {

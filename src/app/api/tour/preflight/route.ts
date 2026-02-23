@@ -104,8 +104,10 @@ export async function POST(
 
     // ── 2. Museum resolution ───────────────────────────────────────────────
 
-    const dbMuseum = await getMuseumContent(museumId);
-    const syncedMuseum = await getSyncedMuseum(museumId);
+    let dbMuseum: Awaited<ReturnType<typeof getMuseumContent>> | null = null;
+    try { dbMuseum = await getMuseumContent(museumId); } catch { /* DB unavailable */ }
+    let syncedMuseum: Awaited<ReturnType<typeof getSyncedMuseum>> | undefined = undefined;
+    try { syncedMuseum = await getSyncedMuseum(museumId); } catch { /* DB unavailable */ }
     const staticMuseum = getMuseum(museumId);
 
     if (!dbMuseum && !syncedMuseum && !staticMuseum) {
