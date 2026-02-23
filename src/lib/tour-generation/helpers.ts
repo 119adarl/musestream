@@ -128,8 +128,8 @@ export function convertToExhibitCandidates(
     }
   }
   
-  // Add static museum highlights — carry isEntrance/isFamous/walkingOrder/sectionId
-  if (staticMuseum && candidates.length < 10) {
+  // ALWAYS merge static museum highlights — they include curated entrance, famous works, and rich descriptions
+  if (staticMuseum) {
     for (const section of staticMuseum.sections) {
       for (const highlight of section.highlights) {
         // Skip duplicates

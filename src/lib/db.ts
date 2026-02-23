@@ -40,10 +40,6 @@ const LOG_LEVELS: Prisma.LogLevel[] =
 function createPrismaClient(): PrismaClient {
   return new PrismaClient({
     log: LOG_LEVELS,
-<<<<<<< Updated upstream
-    datasourceUrl: env.DATABASE_URL,
-=======
->>>>>>> Stashed changes
   });
 }
 

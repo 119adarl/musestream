@@ -207,6 +207,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   const interruptedQueueRef = useRef<TTSChunk[]>([]);
   /** The stop index at the time of interruption — used to detect stale resume */
   const interruptedStopIndexRef = useRef(0);
+  /** Stable ref to speakCurrentStop — breaks circular dependency with resumeAfterQuestion */
+  const speakCurrentStopRef = useRef<() => Promise<void>>(async () => {});
   const lastEmotionalPromptTimeRef = useRef(0);
   // Premium TTS audio cache
   const premiumAudioRef = useRef<string | null>(null);
@@ -728,6 +730,212 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   }, [visitPlan, currentStop, conversationHistory, language, currentChunkIndex, speakText]);
 
   /**
+   * Speak the current stop's text with chunking (embodied, spatial guide)
+   * Plays: arrival -> lookAt -> context -> (transition on next)
+   */
+  const speakCurrentStop = useCallback(async () => {
+    if (!currentStop) return;
+
+    // Stop any currently playing audio before starting new narration
+    stopAudioPlayback();
+    setState("speaking");
+
+    // Track replay count for this stop
+    const prevCount = replayCountRef.current[currentStopIndex] || 0;
+    replayCountRef.current[currentStopIndex] = prevCount + 1;
+    const isReplay = prevCount > 0;
+
+    try {
+      // Build the full embodied script sequence
+      const segments: string[] = [];
+
+      // ── Replay prefix — a human guide rephrases; an audio guide replays ──
+      if (isReplay) {
+        const replayIntros: Record<string, string[]> = {
+          en: ["Let me put it another way.", "Here's the short version.", "Simply put —"],
+          es: ["Déjame decirlo de otra forma.", "La versión corta.", "En pocas palabras —"],
+          he: ["בוא ננסה מזווית אחרת.", "הגרסה הקצרה.", "בקיצור —"],
+        };
+        const pool = replayIntros[language as string] || replayIntros.en;
+        segments.push(pool[prevCount % pool.length]);
+      }
+
+      // ── Choose the richest narration source ──
+      const fullNarration = (currentStop as any).narrative?.spokenNarration
+        || currentStop.shortSpokenText
+        || "";
+
+      // ── Orientation text (first stop, first visit only) ──
+      const hasFullNarration = fullNarration.trim().length > 0;
+      if (currentStopIndex === 0 && visitPlan?.orientationText && !hasFullNarration && !isReplay) {
+        segments.push(visitPlan.orientationText);
+        segments.push("...");
+      }
+      const individualFields = [
+        currentStop.arrivalSpoken,
+        currentStop.lookAtSpoken,
+        currentStop.contextSpoken,
+      ].filter(Boolean).join(" ");
+
+      const fullWords = fullNarration.split(/\s+/).length;
+      const individualWords = individualFields.split(/\s+/).length;
+
+      if (fullNarration.trim() && fullWords > individualWords * 1.5) {
+        segments.push(fullNarration);
+
+        const depthHint = getDepthHint?.() ?? "normal";
+        const deeperLayer = (currentStop as any).narrative?.deeperLayerPlainText
+          || (currentStop as any).deeperLayerPlainText;
+        if (depthHint === "deep" && deeperLayer) {
+          segments.push(deeperLayer);
+        }
+      } else if (currentStop.contextSpoken) {
+        const totalStops = visitPlan?.stops.length ?? 1;
+        const presenceIntro = pickPresenceIntro(
+          currentStopIndex,
+          totalStops,
+          language as "en" | "es" | "he",
+        );
+        segments.push(presenceIntro);
+        if (currentStop.arrivalSpoken) segments.push(currentStop.arrivalSpoken);
+        if (currentStop.lookAtSpoken) segments.push(currentStop.lookAtSpoken);
+        segments.push(currentStop.contextSpoken);
+      } else if (fullNarration.trim()) {
+        segments.push(fullNarration);
+      } else {
+        const fallbacks: Record<string, string[]> = {
+          en: [
+            `This is ${currentStop.title}. Let it sit with you for a moment before I say anything.`,
+            `Here — ${currentStop.title}. Just look for a bit. See what catches your eye first.`,
+            `${currentStop.title}. Take a breath and really look. What do you notice?`,
+          ],
+          es: [
+            `Esto es ${currentStop.title}. Déjalo reposar un momento antes de que diga nada.`,
+            `Aquí — ${currentStop.title}. Solo mira un momento. ¿Qué te llama la atención?`,
+            `${currentStop.title}. Respira y observa. ¿Qué notas primero?`,
+          ],
+          he: [
+            `זה ${currentStop.title}. תן לזה לשקוע רגע לפני שאני אומר משהו.`,
+            `הנה — ${currentStop.title}. פשוט תסתכל. מה תופס את העין שלך?`,
+            `${currentStop.title}. קח נשימה ותסתכל באמת. מה אתה שם לב אליו?`,
+          ],
+        };
+        const pool = fallbacks[language as string] || fallbacks.en;
+        segments.push(pool[currentStopIndex % pool.length]);
+      }
+
+      const fullText = segments.join("  ...  ");
+
+      const totalStops = visitPlan?.stops.length ?? 1;
+      const progress = currentStopIndex / Math.max(1, totalStops - 1);
+      const narrativePhase: "orientation" | "rising" | "climax" | "reflection" =
+        currentStopIndex === 0 ? "orientation"
+        : progress < 0.4 ? "rising"
+        : progress < 0.75 ? "climax"
+        : "reflection";
+
+      const { data } = await resilientFetchJSON<ExtendedTTSResponse>("/api/voice/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: fullText,
+          language,
+          voiceStyle,
+          pacing,
+          stopId: currentStop.id,
+          usePremium: true,
+          previousRequestId: lastRequestIdRef.current,
+          guideCharacter: guideCharacter || undefined,
+          narrativePhase,
+        }),
+        circuitKey: "musestream:tts",
+      });
+
+      if (!data.success) {
+        throw new Error(data.error || "TTS failed");
+      }
+
+      chunkQueueRef.current = data.chunks;
+      setTotalChunks(data.chunks.length);
+      setCurrentChunkIndex(0);
+
+      if (data.audio && data.audioFormat) {
+        const providerName = data.ttsProvider === "edge-neural"
+          ? "Edge Neural TTS"
+          : "ElevenLabs Neural TTS";
+        console.log(`[Tour] ✓ Playing ${providerName} audio for stop narration`);
+        premiumAudioRef.current = data.audio;
+
+        setTtsProviderInfo({
+          provider: data.ttsProvider || "elevenlabs",
+          providerName,
+          format: data.audioFormat,
+          sampleRate: data.audioFormat === "mp3" ? 44100 : 22050,
+          isNeural: true,
+          isForbidden: false,
+          isPremium: true,
+          lastUsed: new Date(),
+        });
+
+        await playAudioFromBase64(data.audio, data.audioFormat);
+        setState("ready");
+
+        // ── Prefetch next stop's TTS (fire-and-forget) ──
+        const nextIdx = currentStopIndex + 1;
+        const nextStopForPrefetch = visitPlan?.stops[nextIdx];
+        if (nextStopForPrefetch) {
+          const nextText =
+            (nextStopForPrefetch as any).narrative?.spokenNarration
+            || nextStopForPrefetch.shortSpokenText
+            || "";
+          if (nextText.trim()) {
+            fetch("/api/voice/tts", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                text: nextText.substring(0, 3000),
+                language,
+                voiceStyle,
+                pacing,
+                stopId: nextStopForPrefetch.id,
+                usePremium: true,
+                guideCharacter: guideCharacter || undefined,
+              }),
+            }).catch(() => { /* prefetch failure is fine */ });
+          }
+        }
+
+        return;
+      }
+
+      console.warn(
+        "[Tour] No neural TTS audio for stop narration — text-only mode. " +
+        "To enable voice: add ELEVENLABS_API_KEY to your .env file.",
+      );
+      setTtsProviderInfo({
+        provider: "browser",
+        providerName: "NONE — Text-only mode",
+        isNeural: false,
+        isForbidden: true,
+        isPremium: false,
+        lastUsed: new Date(),
+      });
+      setState("ready");
+    } catch (err) {
+      const sfErr = err as SafeFetchError;
+      if (sfErr.status === 429 && sfErr.retryAfterSec) {
+        setRateLimitInfo({ isRateLimited: true, retryAfterSec: sfErr.retryAfterSec, message: sfErr.message, context: "tts" });
+        setTimeout(() => setRateLimitInfo({ isRateLimited: false, retryAfterSec: 0, message: "", context: "general" }), sfErr.retryAfterSec * 1000);
+      }
+      console.error("[Tour] TTS error (tour remains accessible via text):", err);
+      setState("ready");
+    }
+  }, [currentStop, visitPlan, currentStopIndex, language, voiceStyle, pacing, guideCharacter, speakText, playAudioFromBase64, stopAudioPlayback]);
+
+  // Keep the stable ref in sync so resumeAfterQuestion can call the latest version
+  speakCurrentStopRef.current = speakCurrentStop;
+
+  /**
    * Resume tour after Q&A with smooth transition.
    *
    * SAFETY: If the visitor navigated to a different stop during the Q&A
@@ -773,7 +981,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       }
 
       // Restart the current stop from scratch
-      speakCurrentStop();
+      speakCurrentStopRef.current();
       return;
     }
 
@@ -818,255 +1026,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       // If we can't resume, just set state to ready (user can manually restart)
       setState("ready");
     }
-  }, [language, speakText, processChunkQueue, currentStop, currentStopIndex, speakCurrentStop]);
-
-  /**
-   * Speak the current stop's text with chunking (embodied, spatial guide)
-   * Plays: arrival -> lookAt -> context -> (transition on next)
-   */
-  const speakCurrentStop = useCallback(async () => {
-    if (!currentStop) return;
-
-    // Stop any currently playing audio before starting new narration
-    stopAudioPlayback();
-    setState("speaking");
-
-    // Track replay count for this stop
-    const prevCount = replayCountRef.current[currentStopIndex] || 0;
-    replayCountRef.current[currentStopIndex] = prevCount + 1;
-    const isReplay = prevCount > 0;
-
-    try {
-      // Build the full embodied script sequence
-      const segments: string[] = [];
-
-      // ── Replay prefix — a human guide rephrases; an audio guide replays ──
-      if (isReplay) {
-        const replayIntros: Record<string, string[]> = {
-          en: ["Let me put it another way.", "Here's the short version.", "Simply put —"],
-          es: ["Déjame decirlo de otra forma.", "La versión corta.", "En pocas palabras —"],
-          he: ["בוא ננסה מזווית אחרת.", "הגרסה הקצרה.", "בקיצור —"],
-        };
-        const pool = replayIntros[language as string] || replayIntros.en;
-        segments.push(pool[prevCount % pool.length]);
-      }
-
-      // ── Choose the richest narration source ──
-      // Priority: 
-      //   1. narrative.spokenNarration (full composed script from scriptwriter)
-      //   2. shortSpokenText (fallback, same content for two-stage tours)
-      //   3. Individual fields (arrival + lookAt + context) as last resort
-      //   4. Generated fallback
-      const fullNarration = (currentStop as any).narrative?.spokenNarration
-        || currentStop.shortSpokenText
-        || "";
-
-      // ── Orientation text (first stop, first visit only) ──
-      // The scriptwriter's full narration for stop 1 already includes
-      // the orientation/opening content. Only prepend the separate
-      // orientationText when there is NO full narration (individual
-      // fields fallback), to avoid saying the introduction twice.
-      //
-      // CRITICAL: If this is a REPLAY (visitor navigated back to stop 1),
-      // skip the orientation/welcome entirely. A human guide wouldn't
-      // re-welcome someone who's been touring for 20 minutes.
-      const hasFullNarration = fullNarration.trim().length > 0;
-      if (currentStopIndex === 0 && visitPlan?.orientationText && !hasFullNarration && !isReplay) {
-        segments.push(visitPlan.orientationText);
-        segments.push("...");
-      }
-      const individualFields = [
-        currentStop.arrivalSpoken,
-        currentStop.lookAtSpoken,
-        currentStop.contextSpoken,
-      ].filter(Boolean).join(" ");
-
-      // Prefer the full narration when it's substantially richer (2x+ words)
-      // The scriptwriter's composed narration includes hook, arc, conflict,
-      // vivid detail, reflection — far richer than individual fields.
-      const fullWords = fullNarration.split(/\s+/).length;
-      const individualWords = individualFields.split(/\s+/).length;
-
-      if (fullNarration.trim() && fullWords > individualWords * 1.5) {
-        // Full composed narration already has its own hook — no presence intro needed
-        segments.push(fullNarration);
-
-        // ── Adaptive depth: audio guides play one fixed track; we adapt ──
-        const depthHint = getDepthHint?.() ?? "normal";
-        const deeperLayer = (currentStop as any).narrative?.deeperLayerPlainText
-          || (currentStop as any).deeperLayerPlainText;
-        if (depthHint === "deep" && deeperLayer) {
-          // Visitor is lingering / asking questions → give them more
-          segments.push(deeperLayer);
-        }
-        // "surface" depth: the full narration already plays; trimming would
-        // require re-generating. Instead, surface-mode visitors benefit from
-        // faster pacing (handled by heartbeat → TTS rate) rather than
-        // content removal.
-      } else if (currentStop.contextSpoken) {
-        // Individual fields need a warm-up presence intro
-        const totalStops = visitPlan?.stops.length ?? 1;
-        const presenceIntro = pickPresenceIntro(
-          currentStopIndex,
-          totalStops,
-          language as "en" | "es" | "he",
-        );
-        segments.push(presenceIntro);
-        if (currentStop.arrivalSpoken) segments.push(currentStop.arrivalSpoken);
-        if (currentStop.lookAtSpoken) segments.push(currentStop.lookAtSpoken);
-        segments.push(currentStop.contextSpoken);
-      } else if (fullNarration.trim()) {
-        segments.push(fullNarration);
-      } else {
-        // Fallback: a warm, observational invite — not a generic label.
-        // A real guide without notes would still invite you to look.
-        const fallbacks: Record<string, string[]> = {
-          en: [
-            `This is ${currentStop.title}. Let it sit with you for a moment before I say anything.`,
-            `Here — ${currentStop.title}. Just look for a bit. See what catches your eye first.`,
-            `${currentStop.title}. Take a breath and really look. What do you notice?`,
-          ],
-          es: [
-            `Esto es ${currentStop.title}. Déjalo reposar un momento antes de que diga nada.`,
-            `Aquí — ${currentStop.title}. Solo mira un momento. ¿Qué te llama la atención?`,
-            `${currentStop.title}. Respira y observa. ¿Qué notas primero?`,
-          ],
-          he: [
-            `זה ${currentStop.title}. תן לזה לשקוע רגע לפני שאני אומר משהו.`,
-            `הנה — ${currentStop.title}. פשוט תסתכל. מה תופס את העין שלך?`,
-            `${currentStop.title}. קח נשימה ותסתכל באמת. מה אתה שם לב אליו?`,
-          ],
-        };
-        const pool = fallbacks[language as string] || fallbacks.en;
-        segments.push(pool[currentStopIndex % pool.length]);
-      }
-
-      // Join segments with natural pauses.
-      // A short ellipsis + period creates a ~0.7s breath pause in neural TTS,
-      // which is the natural rhythm of a human guide arriving at a new piece.
-      const fullText = segments.join("  ...  ");
-
-      // NOTE: Emotional prompts are disabled until real behavioral signals
-      // are wired in. The hardcoded defaults produced false prompts that
-      // interrupted the scriptwriter's carefully composed narration flow.
-      // TODO: Re-enable when useHeartbeat provides actual EmotionalSignals.
-
-      // Derive narrative phase from stop position for expressive voice modulation.
-      // This matches getPhaseVoiceModulation: orientation → rising → climax → reflection
-      const totalStops = visitPlan?.stops.length ?? 1;
-      const progress = currentStopIndex / Math.max(1, totalStops - 1);
-      const narrativePhase: "orientation" | "rising" | "climax" | "reflection" =
-        currentStopIndex === 0 ? "orientation"
-        : progress < 0.4 ? "rising"
-        : progress < 0.75 ? "climax"
-        : "reflection";
-
-      // Call TTS API — request premium neural audio (ElevenLabs)
-      const { data } = await resilientFetchJSON<ExtendedTTSResponse>("/api/voice/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: fullText,
-          language,
-          voiceStyle,
-          pacing,
-          stopId: currentStop.id,
-          usePremium: true,
-          previousRequestId: lastRequestIdRef.current,
-          guideCharacter: guideCharacter || undefined,
-          narrativePhase,
-        }),
-        circuitKey: "musestream:tts",
-      });
-
-      if (!data.success) {
-        throw new Error(data.error || "TTS failed");
-      }
-
-      // Set up chunk queue (for progress tracking even with premium audio)
-      chunkQueueRef.current = data.chunks;
-      setTotalChunks(data.chunks.length);
-      setCurrentChunkIndex(0);
-
-      // If we got neural audio (ElevenLabs or Edge TTS), play it directly
-      if (data.audio && data.audioFormat) {
-        const providerName = data.ttsProvider === "edge-neural"
-          ? "Edge Neural TTS"
-          : "ElevenLabs Neural TTS";
-        console.log(`[Tour] ✓ Playing ${providerName} audio for stop narration`);
-        premiumAudioRef.current = data.audio;
-
-        setTtsProviderInfo({
-          provider: data.ttsProvider || "elevenlabs",
-          providerName,
-          format: data.audioFormat,
-          sampleRate: data.audioFormat === "mp3" ? 44100 : 22050,
-          isNeural: true,
-          isForbidden: false,
-          isPremium: true,
-          lastUsed: new Date(),
-        });
-
-        await playAudioFromBase64(data.audio, data.audioFormat);
-        setState("ready");
-
-        // ── Prefetch next stop's TTS (fire-and-forget) ──────────────
-        // Warm the TTS cache while the visitor is still at this stop.
-        // This eliminates the 3-5s delay when advancing on slow WiFi.
-        const nextIdx = currentStopIndex + 1;
-        const nextStopForPrefetch = visitPlan?.stops[nextIdx];
-        if (nextStopForPrefetch) {
-          const nextText =
-            (nextStopForPrefetch as any).narrative?.spokenNarration
-            || nextStopForPrefetch.shortSpokenText
-            || "";
-          if (nextText.trim()) {
-            fetch("/api/voice/tts", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                text: nextText.substring(0, 3000),
-                language,
-                voiceStyle,
-                pacing,
-                stopId: nextStopForPrefetch.id,
-                usePremium: true,
-                guideCharacter: guideCharacter || undefined,
-              }),
-            }).catch(() => { /* prefetch failure is fine */ });
-          }
-        }
-
-        return;
-      }
-
-      // No premium audio returned — text-only mode
-      console.warn(
-        "[Tour] No neural TTS audio for stop narration — text-only mode. " +
-        "To enable voice: add ELEVENLABS_API_KEY to your .env file.",
-      );
-      setTtsProviderInfo({
-        provider: "browser",
-        providerName: "NONE — Text-only mode",
-        isNeural: false,
-        isForbidden: true,
-        isPremium: false,
-        lastUsed: new Date(),
-      });
-      setState("ready");
-    } catch (err) {
-      // FREE-ACCESS GUARANTEE: TTS failure never blocks the tour.
-      // The visitor still has full access to text transcripts, navigation,
-      // and all interactive prompts. Audio is an enhancement, not a gate.
-      const sfErr = err as SafeFetchError;
-      if (sfErr.status === 429 && sfErr.retryAfterSec) {
-        setRateLimitInfo({ isRateLimited: true, retryAfterSec: sfErr.retryAfterSec, message: sfErr.message, context: "tts" });
-        setTimeout(() => setRateLimitInfo({ isRateLimited: false, retryAfterSec: 0, message: "", context: "general" }), sfErr.retryAfterSec * 1000);
-      }
-      console.error("[Tour] TTS error (tour remains accessible via text):", err);
-      setState("ready");
-    }
-  }, [currentStop, visitPlan, currentStopIndex, language, voiceStyle, pacing, guideCharacter, speakText, playAudioFromBase64, stopAudioPlayback]);
+  }, [language, speakText, processChunkQueue, currentStop, currentStopIndex]);
 
   /**
    * Auto-start speaking when plan is loaded (embodied arrival)
@@ -1206,6 +1166,29 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   }, [visitPlan, onStopIndexChange]);
 
   /**
+   * Cancel all pending navigation timeouts. Must be called before starting
+   * any new navigation to prevent orphaned callbacks from rapid taps.
+   */
+  const cancelPendingNavigation = useCallback(() => {
+    for (const t of navigationTimeoutsRef.current) {
+      clearTimeout(t);
+    }
+    navigationTimeoutsRef.current = [];
+  }, []);
+
+  /**
+   * Track a navigation timeout so it can be cancelled.
+   */
+  const trackTimeout = useCallback((cb: () => void, ms: number): NodeJS.Timeout => {
+    const t = setTimeout(() => {
+      navigationTimeoutsRef.current = navigationTimeoutsRef.current.filter(x => x !== t);
+      cb();
+    }, ms);
+    navigationTimeoutsRef.current.push(t);
+    return t;
+  }, []);
+
+  /**
    * Jump to a specific stop with auto-speak.
    *
    * Used by location-aware progression when the visitor physically moves
@@ -1313,30 +1296,6 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       }, 600);
     }
   }, [visitPlan, currentStopIndex, cancelPendingNavigation, stopSpeaking, speakText, speakCurrentStop, onStopIndexChange, language]);
-
-  /**
-   * Cancel all pending navigation timeouts. Must be called before starting
-   * any new navigation to prevent orphaned callbacks from rapid taps.
-   */
-  const cancelPendingNavigation = useCallback(() => {
-    for (const t of navigationTimeoutsRef.current) {
-      clearTimeout(t);
-    }
-    navigationTimeoutsRef.current = [];
-  }, []);
-
-  /**
-   * Track a navigation timeout so it can be cancelled.
-   */
-  const trackTimeout = useCallback((cb: () => void, ms: number): NodeJS.Timeout => {
-    const t = setTimeout(() => {
-      // Remove from tracking after it fires
-      navigationTimeoutsRef.current = navigationTimeoutsRef.current.filter(x => x !== t);
-      cb();
-    }, ms);
-    navigationTimeoutsRef.current.push(t);
-    return t;
-  }, []);
 
   /**
    * Go to next stop (with embodied transition).

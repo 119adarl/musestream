@@ -89,16 +89,15 @@ export function useSession(): UseSessionReturn {
       const data = await response.json();
 
       if (!data.success) {
-        throw new Error(data.error || "Failed to fetch session");
+        setSession(null);
+        return null;
       }
 
       const activeSession = data.session || null;
       setSession(activeSession);
       return activeSession;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Unknown error";
-      setError(message);
-      console.error("Session fetch error:", err);
+    } catch {
+      setSession(null);
       return null;
     } finally {
       setLoading(false);

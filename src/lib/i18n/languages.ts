@@ -5,16 +5,29 @@
 export type Language = "en" | "es" | "he";
 
 /**
- * UI language — all languages available in the interface. Includes additional
- * languages that fall back to English for tour narration content but have
- * full UI translations (menus, buttons, captions, accessibility).
+ * UI language — all languages available in the interface.
+ * Languages beyond the static four use dynamic translation (DeepL / LibreTranslate).
  */
-export type UILanguage = Language | "fr";
+export type UILanguage =
+  | Language | "fr"
+  | "de" | "it" | "ja" | "zh" | "ko"
+  | "ar" | "hi" | "ru" | "pt" | "nl" | "tr"
+  | "th" | "pl" | "id" | "vi" | "sv" | "el";
 
 /**
- * All languages the UI supports (including those with English content fallback).
+ * Languages with hand-crafted, static UI translations.
  */
-export const SUPPORTED_LANGUAGES: UILanguage[] = ["en", "es", "fr", "he"];
+export const STATIC_LANGUAGES: UILanguage[] = ["en", "es", "fr", "he"];
+
+/**
+ * All languages the UI supports (static + dynamically translated).
+ */
+export const SUPPORTED_LANGUAGES: UILanguage[] = [
+  "en", "es", "fr", "he",
+  "de", "it", "ja", "zh", "ko",
+  "ar", "hi", "ru", "pt", "nl", "tr",
+  "th", "pl", "id", "vi", "sv", "el",
+];
 
 /**
  * Languages with full narration content (templates, spoken scripts, etc.).
@@ -26,8 +39,8 @@ export const CONTENT_LANGUAGES: Language[] = ["en", "es", "he"];
  * Languages without full content templates fall back to English.
  */
 export function toContentLanguage(lang: UILanguage): Language {
-  if (lang === "fr") return "en"; // French UI, English narration content
-  return lang;
+  if (lang === "es" || lang === "he") return lang;
+  return "en";
 }
 
 export const LANGUAGE_NAMES: Record<UILanguage, string> = {
@@ -35,6 +48,23 @@ export const LANGUAGE_NAMES: Record<UILanguage, string> = {
   es: "Español",
   fr: "Français",
   he: "עברית",
+  de: "Deutsch",
+  it: "Italiano",
+  ja: "日本語",
+  zh: "中文",
+  ko: "한국어",
+  ar: "العربية",
+  hi: "हिन्दी",
+  ru: "Русский",
+  pt: "Português",
+  nl: "Nederlands",
+  tr: "Türkçe",
+  th: "ภาษาไทย",
+  pl: "Polski",
+  id: "Bahasa Indonesia",
+  vi: "Tiếng Việt",
+  sv: "Svenska",
+  el: "Ελληνικά",
 };
 
 export const LANGUAGE_FLAGS: Record<UILanguage, string> = {
@@ -42,6 +72,23 @@ export const LANGUAGE_FLAGS: Record<UILanguage, string> = {
   es: "🇪🇸",
   fr: "🇫🇷",
   he: "🇮🇱",
+  de: "🇩🇪",
+  it: "🇮🇹",
+  ja: "🇯🇵",
+  zh: "🇨🇳",
+  ko: "🇰🇷",
+  ar: "🇸🇦",
+  hi: "🇮🇳",
+  ru: "🇷🇺",
+  pt: "🇧🇷",
+  nl: "🇳🇱",
+  tr: "🇹🇷",
+  th: "🇹🇭",
+  pl: "🇵🇱",
+  id: "🇮🇩",
+  vi: "🇻🇳",
+  sv: "🇸🇪",
+  el: "🇬🇷",
 };
 
 /**
@@ -52,12 +99,56 @@ export const LANGUAGE_TTS_CODES: Record<UILanguage, string> = {
   es: "es-ES",
   fr: "fr-FR",
   he: "he-IL",
+  de: "de-DE",
+  it: "it-IT",
+  ja: "ja-JP",
+  zh: "zh-CN",
+  ko: "ko-KR",
+  ar: "ar-SA",
+  hi: "hi-IN",
+  ru: "ru-RU",
+  pt: "pt-BR",
+  nl: "nl-NL",
+  tr: "tr-TR",
+  th: "th-TH",
+  pl: "pl-PL",
+  id: "id-ID",
+  vi: "vi-VN",
+  sv: "sv-SE",
+  el: "el-GR",
 };
 
 /**
  * RTL languages
  */
-export const RTL_LANGUAGES: UILanguage[] = ["he"];
+export const RTL_LANGUAGES: UILanguage[] = ["he", "ar"];
+
+/**
+ * DeepL language codes differ from BCP 47 in some cases.
+ */
+export const DEEPL_LANGUAGE_CODES: Record<UILanguage, string> = {
+  en: "EN",
+  es: "ES",
+  fr: "FR",
+  he: "EN", // DeepL doesn't support Hebrew — falls back to static
+  de: "DE",
+  it: "IT",
+  ja: "JA",
+  zh: "ZH",
+  ko: "KO",
+  ar: "AR",
+  hi: "HI",
+  ru: "RU",
+  pt: "PT-BR",
+  nl: "NL",
+  tr: "TR",
+  th: "EN", // DeepL doesn't support Thai — use Google/Libre fallback
+  pl: "PL",
+  id: "ID",
+  vi: "EN", // DeepL doesn't support Vietnamese — use fallback
+  sv: "SV",
+  el: "EL",
+};
 
 /**
  * Translation keys and their values for each language
@@ -202,7 +293,13 @@ export interface Translations {
   };
 }
 
-export const translations: Record<UILanguage, Translations> = {
+/**
+ * Static translations — hand-crafted for en/es/fr/he.
+ * Other languages are translated dynamically via the translation API.
+ */
+export type StaticLanguage = "en" | "es" | "fr" | "he";
+
+export const translations: Record<StaticLanguage, Translations> = {
   en: {
     common: {
       loading: "Loading...",

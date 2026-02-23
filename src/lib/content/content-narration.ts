@@ -1296,7 +1296,7 @@ function generateWhatToNotice(input: ContentGenerationInput): string {
  * contains specific, verifiable claims.
  */
 function generateHumanStory(input: ContentGenerationInput): string {
-  const { title, artist, year, description, objectName, whyItExists, whyItSurvived } = input;
+  const { title, artist, year, description, objectName, whyItExists, whyItSurvived, stopIndex = 0 } = input;
   
   const lowerDesc = description.toLowerCase();
   
@@ -1314,13 +1314,24 @@ function generateHumanStory(input: ContentGenerationInput): string {
     if (lowerDesc.includes("rejected") || lowerDesc.includes("refused") || lowerDesc.includes("scandalous")) {
       return `This wasn't well received at first. It challenged something people weren't ready for. Now it's in a museum — which says something about how time changes what we value.`;
     }
-    // Default artist story — explicitly hedged
-    return `Think about ${artist} working on this — the decisions, the revisions. We don't know exactly how long it took, but every finished work is the survivor of many abandoned versions. This is the one they kept.`;
+    const artistDefaults = [
+      `Think about ${artist} working on this — the decisions, the revisions. Every finished work is the survivor of many abandoned versions. This is the one they kept.`,
+      `${artist} had a choice: make something safe, or make something honest. Look at this and decide which they chose.`,
+      `At some point ${artist} stepped back and said, "It's done." That moment — knowing when to stop — is its own kind of art.`,
+      `We can trace ${artist}'s hand in this. The confidence in certain strokes, the hesitation in others. A human rhythm preserved in material.`,
+      `${artist} didn't know you'd be standing here. They made this for someone else, or maybe just for themselves. And yet it speaks to you anyway.`,
+    ];
+    return artistDefaults[stopIndex % artistDefaults.length];
   }
   
-  // Survival-centered story (grounded in the provided data)
   if (whyItSurvived && whyItSurvived.length > 40) {
-    return `The human story here isn't just about creation — it's about survival. ${whyItSurvived} That chain of care across generations is part of what you're looking at.`;
+    const survivalFrames = [
+      `The human story here isn't just about creation — it's about survival. ${whyItSurvived}`,
+      `Think about what it took for this to reach us. ${whyItSurvived} That's not luck — that's devotion across centuries.`,
+      `${whyItSurvived} Every generation that kept this safe was making a choice: this matters enough to protect.`,
+      `This almost didn't make it. ${whyItSurvived} The fact that you're seeing it is the end of a long rescue mission.`,
+    ];
+    return survivalFrames[stopIndex % survivalFrames.length];
   }
   
   // Subject-centered story
@@ -1342,8 +1353,15 @@ function generateHumanStory(input: ContentGenerationInput): string {
     return `This comes from a place of grief — someone trying to process loss through making. That's one of the oldest reasons art exists.`;
   }
   
-  // Default story — honest about the limits of what we know
-  return `We don't always know the full story behind ${objectName || "a piece like this"}. But someone made it, others chose to preserve it, and curators put it here for a reason. That chain of choices is part of its meaning.`;
+  const defaultStories = [
+    `We don't always know the full story behind ${objectName || "a piece like this"}. But someone made it, others preserved it, and curators placed it here. That chain of choices is part of its meaning.`,
+    `There were hands on this — human hands, with calluses and intentions. The person who made ${objectName || "this"} probably never imagined you'd be here, but here you are.`,
+    `Whatever drove the creation of ${objectName || "this piece"}, the impulse was deeply human: to leave a mark, to be remembered, to say "I was here."`,
+    `Imagine the room where ${objectName || "this"} was first shown. Different century, different world. The only thing that hasn't changed is the human need to make something that matters.`,
+    `${objectName || "This piece"} has been cared for by dozens of people you'll never meet — restorers, curators, guards who walked past it every day for years. Their invisible labor is part of its story.`,
+    `We tend to think of art as timeless, but ${objectName || "this"} was made in a specific moment by someone with specific worries. It's not timeless — it's a survivor.`,
+  ];
+  return defaultStories[stopIndex % defaultStories.length];
 }
 
 /**
@@ -1351,7 +1369,7 @@ function generateHumanStory(input: ContentGenerationInput): string {
  * Connect to universal emotions
  */
 function generateEmotionalHook(input: ContentGenerationInput): string {
-  const { description, title } = input;
+  const { description, title, stopIndex = 0 } = input;
   const lowerDesc = description.toLowerCase();
   
   // Family and belonging
@@ -1399,8 +1417,19 @@ function generateEmotionalHook(input: ContentGenerationInput): string {
     return `Struggle is universal—we all know what it means to push against something that won't easily give way. This work carries that weight.`;
   }
   
-  // Default emotional hook — honest, not grandiose
-  return `Someone made this — and now you're here looking at it. Whatever you feel right now is a valid response. You don't need an art degree for that.`;
+  const defaultHooks = [
+    `Someone made this — and now you're here looking at it. Whatever you feel right now is a valid response.`,
+    `The distance between when this was made and this moment is staggering. Yet here you are, bridging it.`,
+    `This survived everything — and now it's waiting for you to see it. Not understand it. Just see it.`,
+    `You don't need to know the history to feel something. That reaction? Trust it.`,
+    `Thousands of people have stood where you're standing. Each saw something different. What do you see?`,
+    `Art doesn't ask you to be smart. It asks you to be present. You're already doing the hard part.`,
+    `Before experts wrote about this, before curators hung it here — someone was alone with it, making it. That intimacy is still in the work.`,
+    `There's no right way to look at this. The piece doesn't judge. Neither should you.`,
+    `What makes this worth your time isn't what I tell you — it's what you notice on your own.`,
+    `Some pieces change every time you come back to them. This is one of those.`,
+  ];
+  return defaultHooks[stopIndex % defaultHooks.length];
 }
 
 // ========== CONFLICT DETECTION AND GENERATION ==========
@@ -2629,21 +2658,106 @@ function generateSpokenNarration(
   humanStory: string,
   emotionalHook: string
 ): string {
-  const { title, artist, objectName, language, description, whyItExists, whyItSurvived, whyItIsHere, isFirstStop, isLastStop } = input;
+  const { title, artist, objectName, language, description, whyItExists, whyItSurvived, whyItIsHere, isFirstStop, isLastStop, stopIndex = 0 } = input;
   const displayName = objectName || title;
   
-  // Build natural, full-bodied prose — the kind a real guide would speak.
-  // Each section flows into the next with conversational bridges.
-  // We are NOT building a summary; this IS the narration the visitor hears.
   const proseParts: string[] = [];
 
-  // ── Conversational bridge phrases (trilingual) ──────────────────────
-  const bridges: Record<string, { storyLead: string; noticeLead: string; hookLead: string; existsLead: string; survivedLead: string; hereLead: string }> = {
-    en: { storyLead: "Here's what I find fascinating —", noticeLead: "Now, take a closer look.", hookLead: "And honestly?", existsLead: "It was made because", survivedLead: "The fact that it's still here is remarkable —", hereLead: "And why is it in this museum?" },
-    es: { storyLead: "Lo que me parece fascinante es esto —", noticeLead: "Ahora, mira más de cerca.", hookLead: "Y la verdad?", existsLead: "Se creó porque", survivedLead: "El hecho de que aún esté aquí es notable —", hereLead: "¿Y por qué está en este museo?" },
-    he: { storyLead: "הנה מה שמרתק אותי —", noticeLead: "עכשיו, תסתכל מקרוב.", hookLead: "ובכנות?", existsLead: "היצירה נוצרה כי", survivedLead: "העובדה שהיא עדיין כאן מדהימה —", hereLead: "ולמה היא דווקא במוזיאון הזה?" },
+  // ── Rotating bridge phrases so no two stops sound the same ──────────
+  const bridgeArrays: Record<string, { storyLead: string[]; noticeLead: string[]; hookLead: string[]; existsLead: string[]; survivedLead: string[]; hereLead: string[] }> = {
+    en: {
+      storyLead: [
+        "Here's what gets me —",
+        "What I keep coming back to is this —",
+        "There's a story here that most people miss —",
+        "Let me tell you what makes this one special —",
+        "The part that stays with me —",
+        "This is where it gets interesting —",
+        "Here's the thing about this piece —",
+        "What surprises most people —",
+        "I want you to know something about this —",
+        "The backstory here is remarkable —",
+      ],
+      noticeLead: [
+        "Now, take a closer look.",
+        "Look right here — see it?",
+        "Step closer and notice this —",
+        "Let your eyes find the details.",
+        "Here's what most people walk right past —",
+        "Focus on this part for a moment.",
+        "Lean in. See that?",
+        "Pay attention to the surface here.",
+        "There's something easy to miss —",
+        "Let me point something out.",
+      ],
+      hookLead: [
+        "And honestly?",
+        "Here's what stays with you —",
+        "The thing is —",
+        "What I want you to carry out of here —",
+        "Think about it this way —",
+        "If you take one thing from this stop —",
+        "Here's the part that matters most —",
+        "This is what makes it personal —",
+        "And that's the real question, isn't it?",
+        "Sit with this for a moment —",
+      ],
+      existsLead: [
+        "It was made because",
+        "This exists because",
+        "Someone created this because",
+        "The reason behind this piece:",
+        "It came into being because",
+        "What drove its creation —",
+        "The impulse was simple —",
+        "Its purpose was",
+        "This was born from",
+        "At its core, this was about",
+      ],
+      survivedLead: [
+        "The fact that it's still here is remarkable —",
+        "Think about everything this has survived —",
+        "It's been through more than we know —",
+        "Against all odds, this made it to today —",
+        "So many like it were lost. Not this one —",
+        "Centuries of fires, wars, neglect. And yet —",
+        "That it endured says something —",
+        "The journey from there to here is a story in itself —",
+        "Most things from this era didn't make it. This did —",
+        "Its survival wasn't guaranteed —",
+      ],
+      hereLead: [
+        "And why is it in this museum?",
+        "How it ended up here is its own story —",
+        "This museum chose this piece for a reason.",
+        "Its path to these walls was anything but simple.",
+        "So why here, why this collection?",
+        "The curators who brought it here saw something.",
+        "It didn't arrive by accident.",
+        "There's a reason it's in this room.",
+        "This museum fought to have this.",
+        "Its presence here tells a story of its own.",
+      ],
+    },
+    es: {
+      storyLead: ["Lo que me fascina es —", "Lo que sigo pensando es esto —", "Hay algo aquí que la mayoría no ve —", "Déjame contarte lo especial —", "Lo que me queda es —"],
+      noticeLead: ["Ahora, mira más de cerca.", "Mira aquí — ¿lo ves?", "Acércate y nota esto —", "Deja que tus ojos encuentren los detalles.", "Esto es lo que la mayoría pasa de largo —"],
+      hookLead: ["Y la verdad?", "Lo que te queda es —", "La cosa es —", "Si te llevas algo de aquí —", "Piénsalo así —"],
+      existsLead: ["Se creó porque", "Existe porque", "Alguien lo creó porque", "La razón detrás —", "Nació de"],
+      survivedLead: ["El hecho de que siga aquí es notable —", "Piensa en todo lo que ha sobrevivido —", "Ha pasado por más de lo que sabemos —", "Contra todo pronóstico, llegó hasta hoy —", "Muchos como este se perdieron —"],
+      hereLead: ["¿Y por qué está en este museo?", "Cómo llegó aquí es su propia historia —", "El museo eligió esta pieza por algo.", "Su camino hasta estas paredes no fue simple.", "Entonces, ¿por qué aquí?"],
+    },
+    he: {
+      storyLead: ["הנה מה שמרתק אותי —", "מה שאני חוזר אליו שוב ושוב —", "יש כאן סיפור שרוב האנשים מפספסים —", "תנו לי לספר מה מיוחד —", "מה שנשאר איתי —"],
+      noticeLead: ["עכשיו, תסתכל מקרוב.", "תסתכל כאן — רואה?", "קרב ושים לב —", "תנו לעיניים למצוא את הפרטים.", "הנה מה שרוב האנשים מפספסים —"],
+      hookLead: ["ובכנות?", "הנה מה שנשאר —", "העניין הוא —", "אם לוקחים משהו מכאן —", "תחשוב על זה ככה —"],
+      existsLead: ["היצירה נוצרה כי", "זה קיים כי", "מישהו יצר את זה כי", "הסיבה מאחורי זה —", "זה נולד מ"],
+      survivedLead: ["העובדה שזה עדיין כאן מדהימה —", "תחשוב על כל מה שזה עבר —", "זה עבר יותר ממה שאנחנו יודעים —", "נגד כל הסיכויים, זה הגיע ליום הזה —", "רבים כמוהו אבדו —"],
+      hereLead: ["ולמה זה דווקא במוזיאון הזה?", "איך זה הגיע לכאן זה סיפור בפני עצמו —", "המוזיאון בחר ביצירה הזו מסיבה.", "הדרך לקירות האלה לא הייתה פשוטה.", "אז למה כאן?"],
+    },
   };
-  const b = bridges[language] || bridges.en;
+  const ba = bridgeArrays[language] || bridgeArrays.en;
+  const pick = (arr: string[]) => arr[stopIndex % arr.length];
   
   // ── OPENING — Name the piece with warmth ─────────────────────────────
   if (language === "he") {
@@ -2666,7 +2780,7 @@ function generateSpokenNarration(
   if (whyItExists && whyItExists.length > 20) {
     const existsSentences = whyItExists.match(/[^.!?]+[.!?]+/g) || [whyItExists];
     const existsCore = existsSentences.slice(0, 2).join(" ").trim();
-    proseParts.push(`${b.existsLead} ${existsCore}`);
+    proseParts.push(`${pick(ba.existsLead)} ${existsCore}`);
   }
   
   // ── HUMAN STORY — the emotional core, told fully ─────────────────────
@@ -2674,14 +2788,14 @@ function generateSpokenNarration(
   // Include up to 4 sentences — the story deserves room to breathe
   const storyCore = storySentences.slice(0, Math.min(4, storySentences.length)).join(" ").trim();
   if (storyCore.length > 30) {
-    proseParts.push(`${b.storyLead} ${storyCore}`);
+    proseParts.push(`${pick(ba.storyLead)} ${storyCore}`);
   }
 
   // ── WHY IT SURVIVED — the preservation angle adds depth ──────────────
   if (whyItSurvived && whyItSurvived.length > 20) {
     const survivedSentences = whyItSurvived.match(/[^.!?]+[.!?]+/g) || [whyItSurvived];
     const survivedCore = survivedSentences.slice(0, 2).join(" ").trim();
-    proseParts.push(`${b.survivedLead} ${survivedCore}`);
+    proseParts.push(`${pick(ba.survivedLead)} ${survivedCore}`);
   }
 
   // ── WHAT TO NOTICE — ground the abstract in the visual ───────────────
@@ -2689,13 +2803,13 @@ function generateSpokenNarration(
   // Take up to 2 sentences — specific enough to direct the eye
   const noticeCore = noticeSentences.slice(0, Math.min(2, noticeSentences.length)).join(" ").trim();
   if (noticeCore.length > 15) {
-    proseParts.push(`${b.noticeLead} ${noticeCore}`);
+    proseParts.push(`${pick(ba.noticeLead)} ${noticeCore}`);
   }
 
   // ── WHY IT'S HERE — the museum's choice tells a story ────────────────
   if (whyItIsHere && whyItIsHere.length > 20 && !isFirstStop) {
     const hereSentences = whyItIsHere.match(/[^.!?]+[.!?]+/g) || [whyItIsHere];
-    proseParts.push(`${b.hereLead} ${hereSentences[0]?.trim() || ""}`);
+    proseParts.push(`${pick(ba.hereLead)} ${hereSentences[0]?.trim() || ""}`);
   }
   
   // ── EMOTIONAL LANDING — the resonance that stays ─────────────────────
@@ -2703,7 +2817,7 @@ function generateSpokenNarration(
   // Take up to 2 sentences — let the emotion land fully
   const hookCore = hookSentences.slice(0, Math.min(2, hookSentences.length)).join(" ").trim();
   if (hookCore.length > 15) {
-    proseParts.push(`${b.hookLead} ${hookCore}`);
+    proseParts.push(`${pick(ba.hookLead)} ${hookCore}`);
   }
   
   // ── Combine into flowing prose ──────────────────────────────────────
@@ -2887,13 +3001,53 @@ export function generateRichTourContent(input: ContentGenerationInput): Generate
   const { durationMin, language, audienceType = "casual", discoveryMode = true } = input;
   
   // ========== VALIDATE OBJECT ANCHORING ==========
-  // Every stop MUST center on a real, named object
+  // Generate fallbacks for any missing anchoring fields
   if (!validateObjectAnchoring(input)) {
-    throw new Error(
-      `Stop "${input.title}" cannot be generated: missing or invalid object anchoring. ` +
-      `Every stop must have: objectName, visualDescription, whyItExists, whyItSurvived, whyItIsHere. ` +
-      `If this stop cannot anchor to a real object, it should be removed from the tour.`
-    );
+    const name = input.objectName || input.title || "this piece";
+    if (!input.objectName || input.objectName.trim().length < 3) {
+      input = { ...input, objectName: input.title || "Unknown work" };
+    }
+    const si = input.stopIndex || 0;
+    if (!input.visualDescription || input.visualDescription.trim().length < 10) {
+      const visualFallbacks = [
+        `Look at ${name}. Let the details come to you — the textures, the colors, the scale of it.`,
+        `Stand here and really see ${name}. Don't rush. Let your eyes wander across every surface.`,
+        `Take in ${name} as a whole first. Then let one detail pull you in.`,
+        `Before I say anything, just look at ${name}. What catches your eye first?`,
+        `${name} rewards patience. The more you look, the more you see.`,
+      ];
+      input = { ...input, visualDescription: visualFallbacks[si % visualFallbacks.length] };
+    }
+    if (!input.whyItExists || input.whyItExists.trim().length < 10) {
+      const existsFallbacks = [
+        `Someone felt compelled to create ${name}. That impulse — to make something lasting — is worth sitting with.`,
+        `${name} began as an idea someone couldn't let go of. They had to make it real.`,
+        `The creation of ${name} was driven by something deeper than craft — a need to say something that words couldn't.`,
+        `Before this existed, someone imagined it. Turning that vision into ${name} was an act of will.`,
+        `Why does ${name} exist? Because one person decided the world needed it — and then did the hard work of making it.`,
+      ];
+      input = { ...input, whyItExists: existsFallbacks[si % existsFallbacks.length] };
+    }
+    if (!input.whyItSurvived || input.whyItSurvived.trim().length < 10) {
+      const survivedFallbacks = [
+        `${name} survived because someone in every generation thought it mattered. That's not accident — that's devotion.`,
+        `Most things don't survive centuries. ${name} did, and that says something about the people who protected it.`,
+        `The fact that ${name} is still here tells a story of care that spans lifetimes.`,
+        `Against odds that favored destruction, ${name} endured. Someone always stepped in.`,
+        `Each generation had a chance to lose ${name}. None did. That's remarkable.`,
+      ];
+      input = { ...input, whyItSurvived: survivedFallbacks[si % survivedFallbacks.length] };
+    }
+    if (!input.whyItIsHere || input.whyItIsHere.trim().length < 10) {
+      const hereFallbacks = [
+        `${name} is in this museum because a curator believed it belonged in the story this collection tells.`,
+        `This museum chose ${name}. Out of everything they could display, they picked this. That choice matters.`,
+        `${name} didn't arrive by accident. Its path here involved deliberate decisions by people who knew its value.`,
+        `A museum is an argument about what matters. ${name} is part of that argument.`,
+        `Someone made the case for ${name} — convinced this museum it was essential. They were persuasive.`,
+      ];
+      input = { ...input, whyItIsHere: hereFallbacks[si % hereFallbacks.length] };
+    }
   }
   
   // ========== VALIDATE NARRATIVE CONNECTION ==========

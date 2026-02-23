@@ -938,6 +938,12 @@ const WALKING_TEMPLATES: Record<Language, {
       "A few steps forward, same wall.",
       "Stay in this room. It's close — just ahead of you.",
       "Don't go far. Turn slightly and you'll see the next one.",
+      "It's right next to us — just a step over.",
+      "We barely need to move. Look just to your side.",
+      "Stay here with me. Just shift your gaze this way.",
+      "Right around the corner from where we are.",
+      "Just over here — I want to show you something.",
+      "Take a couple of steps with me, it's close.",
     ],
     backtrack: [
       "Let's go back the way we came.",
@@ -980,6 +986,12 @@ const WALKING_TEMPLATES: Record<Language, {
       "Unos pasos hacia adelante, misma pared.",
       "Quédate en esta sala. Está cerca — justo delante de ti.",
       "No vayas lejos. Gira un poco y verás la siguiente.",
+      "Está justo a nuestro lado — un paso más.",
+      "Casi no nos movemos. Mira a tu lado.",
+      "Quédate aquí conmigo. Solo mira hacia aquí.",
+      "Justo a la vuelta de donde estamos.",
+      "Ven por aquí — quiero mostrarte algo.",
+      "Da un par de pasos conmigo, está cerca.",
     ],
     backtrack: [
       "Volvamos por donde vinimos.",
@@ -1022,6 +1034,12 @@ const WALKING_TEMPLATES: Record<Language, {
       "כמה צעדים קדימה, אותו קיר.",
       "תישאר באולם הזה. זה קרוב — ממש לפניך.",
       "אל תלך רחוק. סובב קצת ותראה את הבאה.",
+      "זה ממש לידנו — רק צעד אחד.",
+      "כמעט לא צריך לזוז. תסתכל לצד.",
+      "תישאר כאן איתי. רק תסתכל לכיוון הזה.",
+      "ממש מעבר לפינה מאיפה שאנחנו.",
+      "בוא לכאן — אני רוצה להראות לך משהו.",
+      "תעשה איתי כמה צעדים, זה קרוב.",
     ],
     backtrack: [
       "בואו נחזור בדרך שבאנו.",
@@ -1167,70 +1185,112 @@ function generateFallbackVisualDescription(description: string, language: Langua
 /**
  * Generate a fallback "why it exists" from title and description
  */
-function generateFallbackWhyItExists(title: string, description: string, language: Language): string {
+function generateFallbackWhyItExists(title: string, description: string, language: Language, stopIndex = 0): string {
   const templates: Record<Language, string[]> = {
     en: [
-      `The full story of why ${title} was made isn't entirely known. What we can say is that it was deliberately created — someone chose to bring this into the world.`,
-      `The circumstances behind this work's creation aren't fully documented. But the fact that it exists tells us someone had a reason to make it.`,
+      `${title} was born from a need — to capture something before it slipped away.`,
+      `Someone felt compelled to make ${title}. We may not know every detail of why, but the urge to create it was undeniable.`,
+      `This was no accident. ${title} was a deliberate act of will — a choice to bring something new into the world.`,
+      `The story of why ${title} exists begins with a question: what did its maker need to say?`,
+      `Before this was art, it was an impulse. Someone needed to make ${title}, and that need tells us something important.`,
+      `Every work starts with a gap between what exists and what should exist. ${title} filled that gap.`,
+      `Why was this made? Because someone looked at the world and felt something was missing.`,
+      `The creation of ${title} wasn't inevitable. Someone chose this moment, this form, this statement.`,
+      `Long before this hung in a museum, it lived in someone's imagination. They fought to make it real.`,
+      `${title} exists because one person refused to let an idea stay abstract. They made it tangible.`,
     ],
     es: [
-      `La historia completa de por qué se hizo ${title} no se conoce del todo. Lo que podemos decir es que fue creado deliberadamente.`,
-      `Las circunstancias detrás de la creación de esta obra no están completamente documentadas. Pero el hecho de que exista nos dice que alguien tuvo una razón para hacerla.`,
+      `${title} nació de una necesidad — capturar algo antes de que se desvaneciera.`,
+      `Alguien sintió la necesidad de crear ${title}. No conocemos cada detalle, pero el impulso fue innegable.`,
+      `Esto no fue un accidente. ${title} fue un acto deliberado de voluntad.`,
+      `La historia de por qué existe ${title} comienza con una pregunta: ¿qué necesitaba decir su creador?`,
+      `Antes de ser arte, fue un impulso. Alguien necesitaba hacer ${title}.`,
     ],
     he: [
-      `הסיפור המלא מאחורי יצירת ${title} אינו ידוע במלואו. מה שאפשר לומר הוא שזה נוצר בכוונה — מישהו בחר להביא את זה לעולם.`,
-      `הנסיבות מאחורי יצירת העבודה הזו אינן מתועדות במלואן. אבל העובדה שזה קיים אומרת לנו שמישהו מצא סיבה ליצור אותה.`,
+      `${title} נולד מצורך — ללכוד משהו לפני שייעלם.`,
+      `מישהו הרגיש צורך ליצור את ${title}. אולי לא נדע כל פרט, אבל הדחף היה בלתי ניתן להכחשה.`,
+      `זה לא היה מקרי. ${title} היה מעשה מכוון של רצון.`,
+      `הסיפור של למה ${title} קיים מתחיל בשאלה: מה היוצר שלו היה צריך לומר?`,
+      `לפני שזה היה אמנות, זה היה דחף. מישהו היה צריך ליצור את ${title}.`,
     ],
   };
   
   const options = templates[language];
-  return options[Math.floor(Math.random() * options.length)];
+  return options[stopIndex % options.length];
 }
 
 /**
  * Generate a fallback "why it survived" narrative
  */
-function generateFallbackWhyItSurvived(title: string, language: Language): string {
+function generateFallbackWhyItSurvived(title: string, language: Language, stopIndex = 0): string {
   const templates: Record<Language, string[]> = {
     en: [
-      `The fact that this is still here isn't something to take for granted. Many works from the same period were lost to time, conflict, or neglect.`,
-      `Its survival likely involved some combination of deliberate preservation and fortunate circumstances — though the specifics aren't always documented.`,
+      `Most things from this era didn't survive. This one did — and that's a story worth telling.`,
+      `Think about everything that could have destroyed this: fires, floods, wars, indifference. Somehow it's still here.`,
+      `Its survival wasn't guaranteed. Someone, at every turn, chose to keep it safe. That's not luck — that's love.`,
+      `Countless works were lost. This one made it through because people across centuries decided it mattered.`,
+      `The journey from creation to this gallery involved hands we'll never know — restorers, protectors, quiet guardians.`,
+      `Centuries of upheaval, and this persisted. Not because objects endure by nature, but because people made it so.`,
+      `Every era had a chance to let this disappear. None did. That tells you something about its power.`,
+      `What you're looking at is a survivor. Not all art makes it this far. This one earned its place.`,
+      `The simple fact that this exists today is extraordinary. Time destroys most things. Not this.`,
+      `Wars, revolutions, neglect — this outlasted them all. Its survival is its own kind of masterpiece.`,
     ],
     es: [
-      `El hecho de que esto siga aquí no es algo que se deba dar por sentado. Muchas obras del mismo período se perdieron por el tiempo, conflictos o descuido.`,
-      `Su supervivencia probablemente involucró alguna combinación de preservación deliberada y circunstancias afortunadas — aunque los detalles no siempre están documentados.`,
+      `La mayoría de las cosas de esta época no sobrevivieron. Esta sí — y eso es una historia que vale la pena contar.`,
+      `Piensa en todo lo que podría haberla destruido. De alguna manera sigue aquí.`,
+      `Su supervivencia no estaba garantizada. Alguien eligió protegerla en cada momento.`,
+      `Innumerables obras se perdieron. Esta sobrevivió porque alguien decidió que importaba.`,
+      `El viaje desde su creación hasta esta galería involucró manos que nunca conoceremos.`,
     ],
     he: [
-      `העובדה שזה עדיין כאן היא לא מובנת מאליה. עבודות רבות מאותה תקופה אבדו בגלל הזמן, סכסוכים או הזנחה.`,
-      `ההישרדות שלה ככל הנראה כללה שילוב כלשהו של שימור מכוון ונסיבות מזל — אם כי הפרטים לא תמיד מתועדים.`,
+      `רוב הדברים מהתקופה הזו לא שרדו. זה כן — וזה סיפור שווה לספר.`,
+      `תחשוב על כל מה שיכול היה להרוס את זה. איכשהו זה עדיין כאן.`,
+      `ההישרדות שלו לא הייתה מובטחת. מישהו בכל פעם בחר לשמור עליו.`,
+      `עבודות אינספור אבדו. זה שרד כי מישהו החליט שזה חשוב.`,
+      `המסע מהיצירה עד הגלריה הזו כלל ידיים שלעולם לא נכיר.`,
     ],
   };
   
   const options = templates[language];
-  return options[Math.floor(Math.random() * options.length)];
+  return options[stopIndex % options.length];
 }
 
 /**
  * Generate a fallback "why it is here" (in this museum)
  */
-function generateFallbackWhyItIsHere(title: string, museumName: string, language: Language): string {
+function generateFallbackWhyItIsHere(title: string, museumName: string, language: Language, stopIndex = 0): string {
   const templates: Record<Language, string[]> = {
     en: [
-      `How this work came to be part of ${museumName}'s collection is a story in itself — one that involves decisions by collectors, donors, and the museum over time.`,
-      `Its presence at ${museumName} reflects the museum's collecting history. The specific path it took to arrive here may involve donations, acquisitions, or transfers.`,
+      `${museumName} chose this piece deliberately. Out of thousands of works, this one made the cut.`,
+      `How this ended up at ${museumName} is its own adventure — collectors, donors, curators all played a part.`,
+      `A curator once stood where you're standing and said: "This belongs here." That conviction put it on this wall.`,
+      `${museumName} didn't just accept this — they pursued it. Museums compete for works like this.`,
+      `Its journey to ${museumName} may have involved an auction, a gift, or a long negotiation. Either way, someone fought for it.`,
+      `Think of ${museumName}'s collection as a conversation. This piece was invited because it had something to say.`,
+      `Every work in ${museumName} earned its spot. This one is here because it fills a gap nothing else could.`,
+      `The fact that you're seeing this at ${museumName} means a chain of decisions spanning decades led to this moment.`,
+      `Museums tell stories through what they choose to show. ${museumName} chose this chapter.`,
+      `Before it was "in the permanent collection," someone had to make the case that ${museumName} needed it. They were right.`,
     ],
     es: [
-      `Cómo esta obra llegó a formar parte de la colección de ${museumName} es una historia en sí misma — una que involucra decisiones de coleccionistas, donantes y el museo a lo largo del tiempo.`,
-      `Su presencia en ${museumName} refleja la historia de la colección del museo. El camino específico que tomó para llegar aquí puede involucrar donaciones, adquisiciones o transferencias.`,
+      `${museumName} eligió esta pieza deliberadamente. De miles de obras, esta pasó el corte.`,
+      `Cómo llegó a ${museumName} es su propia aventura — coleccionistas, donantes, curadores jugaron un papel.`,
+      `Un curador una vez estuvo donde estás y dijo: "Esto pertenece aquí."`,
+      `${museumName} no solo aceptó esto — lo buscaron activamente.`,
+      `Su viaje a ${museumName} pudo haber involucrado una subasta, un regalo o una larga negociación.`,
     ],
     he: [
-      `איך העבודה הזו הגיעה להיות חלק מהאוסף של ${museumName} זה סיפור בפני עצמו — כזה שכולל החלטות של אספנים, תורמים והמוזיאון לאורך זמן.`,
-      `נוכחותה ב${museumName} משקפת את היסטוריית האיסוף של המוזיאון. הנתיב הספציפי שהיא עברה כדי להגיע לכאן עשוי לכלול תרומות, רכישות או העברות.`,
+      `${museumName} בחר ביצירה הזו במכוון. מתוך אלפי עבודות, זו עברה את הסינון.`,
+      `איך זה הגיע ל${museumName} זו הרפתקה בפני עצמה — אספנים, תורמים, אוצרים — כולם שיחקו תפקיד.`,
+      `אוצר פעם עמד איפה שאתה עומד ואמר: "זה שייך כאן."`,
+      `${museumName} לא רק קיבל את זה — הם רדפו אחרי זה.`,
+      `המסע שלו ל${museumName} אולי כלל מכירה פומבית, מתנה או משא ומתן ארוך.`,
     ],
   };
   
   const options = templates[language];
-  return options[Math.floor(Math.random() * options.length)];
+  return options[stopIndex % options.length];
 }
 
 // ============================================================================
@@ -1873,11 +1933,11 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   const visualDescription = data.visualDescription || 
     generateFallbackVisualDescription(cleanDesc, language);
   const whyItExists = data.whyItExists || 
-    generateFallbackWhyItExists(cleanTitle, cleanDesc, language);
+    generateFallbackWhyItExists(cleanTitle, cleanDesc, language, stopIndex);
   const whyItSurvived = data.whyItSurvived || 
-    generateFallbackWhyItSurvived(cleanTitle, language);
+    generateFallbackWhyItSurvived(cleanTitle, language, stopIndex);
   const whyItIsHere = data.whyItIsHere || 
-    generateFallbackWhyItIsHere(cleanTitle, museumName || "this museum", language);
+    generateFallbackWhyItIsHere(cleanTitle, museumName || "this museum", language, stopIndex);
   
   // Build previousStop info for narrative transition
   const previousStopInfo = data.previousStop ? {
@@ -2248,15 +2308,13 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     // After climax stops: let the power breathe. Just walk. No commentary.
     const arcPhase = getArcPhase(stopIndex, totalStops);
     if (arcPhase === "climax") {
-      const walkingDir = generateWalkingDirection(sectionName, floor, language);
+      const walkingDir = generateWalkingDirection(sectionName, floor, language, undefined, undefined, stopIndex);
       transitionSpoken = walkingDir;
     } else if (currentSectionName && nextSectionName && currentSectionName !== nextSectionName) {
-      // If changing sections, add section transition
       transitionSpoken = generateSectionTransition(currentSectionName, nextSectionName, language);
-      const walkingDir = generateWalkingDirection(sectionName, floor, language);
+      const walkingDir = generateWalkingDirection(sectionName, floor, language, undefined, undefined, stopIndex);
       transitionSpoken = `${transitionSpoken} ${walkingDir}`;
     } else {
-      // Generate thoughtful transition with summary, connection, and hint
       const transitionContent = generateTransition(
         {
           title: cleanTitle,
@@ -2276,12 +2334,11 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
       transitionSpoken = transitionContent.spoken;
       transitionSummary = transitionContent.summary;
       transitionHint = transitionContent.hint;
-      const walkingDir = generateWalkingDirection(sectionName, floor, language);
+      const walkingDir = generateWalkingDirection(sectionName, floor, language, undefined, undefined, stopIndex);
       transitionSpoken = `${transitionSpoken} ${walkingDir}`;
     }
   } else if (!isLastStop) {
-    // Fallback to basic walking direction
-    transitionSpoken = generateWalkingDirection(sectionName, floor, language);
+    transitionSpoken = generateWalkingDirection(sectionName, floor, language, undefined, undefined, stopIndex);
   } else if (isLastStop && data.journeyClosingText) {
     // Last stop with journey-aware closing — this IS the transition:
     // from the final exhibit back to the visitor's own life.
@@ -2683,8 +2740,7 @@ function extractTransitionHint(transition: string, language: Language): string {
  * 
  * @param verifiedDirection - Pre-fetched walking direction from museum data (if available)
  */
-function generateWalkingDirection(sectionName: string, floor?: string, language: Language = "en", verifiedDirection?: string, sourceFloor?: string): string {
-  // If we have a verified walking direction from museum data, use it
+function generateWalkingDirection(sectionName: string, floor?: string, language: Language = "en", verifiedDirection?: string, sourceFloor?: string, stopIndex: number = 0): string {
   if (verifiedDirection) {
     return verifiedDirection;
   }
@@ -2692,27 +2748,23 @@ function generateWalkingDirection(sectionName: string, floor?: string, language:
   const templates = WALKING_TEMPLATES[language];
   
   // Floor changes are safe to infer — they require stairs/elevator regardless of layout.
-  // Compare source and destination floors to determine direction.
   if (floor && sourceFloor && floor !== sourceFloor) {
     const destNum = extractFloorNum(floor);
     const srcNum = extractFloorNum(sourceFloor);
     if (destNum !== null && srcNum !== null) {
       return destNum > srcNum
-        ? randomFrom(templates.stairs)
-        : randomFrom(templates.stairsDown);
+        ? templates.stairs[stopIndex % templates.stairs.length]
+        : templates.stairsDown[stopIndex % templates.stairsDown.length];
     }
-    // Can't determine direction — use generic stairs-up as safer default
-    return randomFrom(templates.stairs);
+    return templates.stairs[stopIndex % templates.stairs.length];
   }
   
-  // Single-floor heuristic for when sourceFloor is unknown (legacy callers)
   if (floor && !sourceFloor && (floor.includes("2") || floor.includes("upper") || floor.includes("second"))) {
-    return randomFrom(templates.stairs);
+    return templates.stairs[stopIndex % templates.stairs.length];
   }
   
-  // Without verified spatial data, use non-directional nearby templates.
-  // Do NOT infer left/right/straight from section names — that's fabrication.
-  return randomFrom(templates.nearby);
+  // Use stop-index-based selection to guarantee no repeats across sequential stops.
+  return templates.nearby[stopIndex % templates.nearby.length];
 }
 
 /**

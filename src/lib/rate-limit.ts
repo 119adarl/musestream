@@ -39,6 +39,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { env } from "@/lib/env";
 
 // =============================================================================
 // TYPES
@@ -440,7 +441,7 @@ let _memFallback: RateLimitStore | null = null;
 export function getRateLimitStore(): RateLimitStore {
   if (_store) return _store;
 
-  const redisUrl = process.env.REDIS_URL;
+  const redisUrl = env.REDIS_URL;
   if (redisUrl) {
     _store = createRedisStore(redisUrl);
     return _store;
@@ -848,9 +849,9 @@ function build429Response(
 // PRE-CONFIGURED LIMITERS FOR EACH API TIER
 // =============================================================================
 
-/** Tour generation — expensive (LLM + DB writes). 10 per 10 minutes per IP. */
+/** Tour generation — expensive (LLM + DB writes). 50 per 10 minutes per IP in dev, 10 in prod. */
 export const RATE_LIMIT_TOUR_GENERATE: RateLimitConfig = {
-  maxRequests: 10,
+  maxRequests: process.env.NODE_ENV === "development" ? 50 : 10,
   windowMs: 10 * 60 * 1000,
   prefix: "tour-gen",
 };

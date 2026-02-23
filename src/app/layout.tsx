@@ -109,7 +109,6 @@ export default function RootLayout({
         className={`${dmSans.variable} ${dmSerif.variable} font-sans antialiased mobile-only`}
       >
         <ErrorBoundary>
-          <AuthProvider>
           <ServiceWorkerProvider>
             <MobileProvider>
               <AccessibilityProvider>
@@ -126,7 +125,6 @@ export default function RootLayout({
               </AccessibilityProvider>
             </MobileProvider>
           </ServiceWorkerProvider>
-          </AuthProvider>
         </ErrorBoundary>
       </body>
     </html>

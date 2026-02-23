@@ -3,7 +3,7 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { Globe, Check } from "lucide-react";
 import { useI18n } from "@/lib/i18n/context";
-import { SUPPORTED_LANGUAGES, LANGUAGE_NAMES, LANGUAGE_FLAGS, type Language } from "@/lib/i18n/languages";
+import { SUPPORTED_LANGUAGES, LANGUAGE_NAMES, LANGUAGE_FLAGS, type UILanguage } from "@/lib/i18n/languages";
 import { Button } from "@/components/ui/button";
 
 interface LanguageSelectorProps {

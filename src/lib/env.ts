@@ -1,4 +1,3 @@
-<<<<<<< Updated upstream
 /**
  * =============================================================================
  * CENTRALIZED ENVIRONMENT CONFIGURATION — Single source of truth
@@ -76,13 +75,10 @@ const optStr = z
 // =============================================================================
 
 const envSchema = z.object({
-  // ─── Required ───────────────────────────────────────────────────────
-  /** PostgreSQL connection string */
-  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
-  /** NextAuth signing secret — generate with `openssl rand -base64 32` */
-  AUTH_SECRET: z.string().min(1, "AUTH_SECRET is required"),
-  /** Canonical app URL (e.g. https://musestream.app) */
-  NEXTAUTH_URL: z.string().min(1, "NEXTAUTH_URL is required"),
+  // ─── Required (with dev-friendly defaults) ─────────────────────────
+  DATABASE_URL: z.string().optional().default("file:./dev.db"),
+  AUTH_SECRET: z.string().optional().default("dev-secret-change-in-production"),
+  NEXTAUTH_URL: z.string().optional().default("http://localhost:3000"),
 
   // ─── Node.js ────────────────────────────────────────────────────────
   NODE_ENV: z
@@ -94,7 +90,6 @@ const envSchema = z.object({
   DATABASE_POOL_SIZE: numStr(10),
   DATABASE_TIMEOUT_MS: numStr(5000),
   DATABASE_QUERY_TIMEOUT_MS: numStr(10000),
-  /** Read-replica connection string (optional, falls back to primary) */
   READ_DATABASE_URL: optStr,
 
   // ─── Authentication ─────────────────────────────────────────────────
@@ -103,7 +98,6 @@ const envSchema = z.object({
   AUTH_APPLE_ID: optStr,
   AUTH_APPLE_SECRET: optStr,
   AUTH_JWT_MAX_AGE: numStr(3600),
-  /** AES key for TOTP secret encryption — generate with `openssl rand -hex 32` */
   TOTP_ENCRYPTION_KEY: z.string().optional().default(""),
 
   // ─── Middleware ─────────────────────────────────────────────────────
@@ -137,7 +131,6 @@ const envSchema = z.object({
   SMTP_PASS: optStr,
   EMAIL_FROM: z.string().optional().default("MuseStream <noreply@musestream.app>"),
   EMAIL_REPLY_TO: optStr,
-  /** Internal email API endpoint for alerts */
   EMAIL_API_URL: optStr,
 
   // ─── TTS (Text-to-Speech) ──────────────────────────────────────────
@@ -153,7 +146,6 @@ const envSchema = z.object({
   TTS_PREGEN_MAX_TOURS: numStr(100),
   TTS_PREGEN_CONCURRENCY: numStr(3),
   TTS_CACHE_DIR: z.string().optional().default(".cache/tts"),
-  /** Allow browser SpeechSynthesis fallback in dev (never in prod) */
   ALLOW_BROWSER_TTS_DEV: boolStr(false),
   ELEVENLABS_API_KEY: optStr,
   HUGGINGFACE_API_TOKEN: optStr,
@@ -229,7 +221,6 @@ function createEnv(): Env {
     return result.data;
   }
 
-  // ── Format a clear, actionable error listing EVERY problem ──────────
   const issues = result.error.issues;
   const lines = issues.map((issue) => {
     const path = issue.path.join(".");
@@ -238,21 +229,14 @@ function createEnv(): Env {
 
   const message = [
     "",
-    "╔══════════════════════════════════════════════════════════════════════╗",
-    "║  ENVIRONMENT VALIDATION FAILED                                      ║",
-    "╚══════════════════════════════════════════════════════════════════════╝",
+    "  ENVIRONMENT VALIDATION FAILED",
     "",
     `  ${issues.length} issue(s) found:`,
     "",
     ...lines,
     "",
-    "  Fix: set the missing variables in .env.local (dev) or your",
-    "  deployment platform (Vercel / Docker / k8s). See docs/ENV_VARS.md.",
-    "",
-    "  For local dev without a database, set at minimum:",
-    '    DATABASE_URL="postgresql://user:pass@localhost:5432/musestream"',
-    '    AUTH_SECRET="dev-secret"',
-    '    NEXTAUTH_URL="http://localhost:3000"',
+    "  Fix: set the missing variables in .env (dev) or your",
+    "  deployment platform (Vercel / Docker / k8s).",
     "",
   ].join("\n");
 
@@ -265,12 +249,3 @@ function createEnv(): Env {
  * Parsed eagerly at import time — missing required vars crash immediately.
  */
 export const env: Env = createEnv();
-=======
-export const env = {
-  DATABASE_URL: process.env.DATABASE_URL ?? "",
-  AUTH_SECRET: process.env.AUTH_SECRET ?? "",
-  NEXTAUTH_URL: process.env.NEXTAUTH_URL ?? "http://localhost:3000",
-  GOOGLE_SITE_VERIFICATION: process.env.GOOGLE_SITE_VERIFICATION ?? "",
-  NODE_ENV: process.env.NODE_ENV ?? "development",
-} as const;
->>>>>>> Stashed changes

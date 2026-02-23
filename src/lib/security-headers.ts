@@ -50,6 +50,10 @@ export interface HeaderRule {
  * Reference: https://nextjs.org/docs/app/building-your-application/configuring/content-security-policy
  */
 export function buildCSPValue(): string {
+  if (process.env.NODE_ENV === "development") {
+    return "";
+  }
+
   const directives: Record<string, string> = {
     "default-src": "'self'",
 
@@ -166,8 +170,8 @@ export const COMMON_SECURITY_HEADERS: SecurityHeader[] = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   // Speed up external DNS resolution
   { key: "X-DNS-Prefetch-Control", value: "on" },
-  // CSP
-  { key: "Content-Security-Policy", value: buildCSPValue() },
+  // CSP (disabled in development — Turbopack scripts don't carry nonces)
+  ...(buildCSPValue() ? [{ key: "Content-Security-Policy", value: buildCSPValue() }] : []),
 ];
 
 // =============================================================================

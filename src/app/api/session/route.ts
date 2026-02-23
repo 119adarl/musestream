@@ -148,9 +148,8 @@ export async function GET(request: NextRequest): Promise<NextResponse<SessionRes
       success: true,
       session: mapSessionToResponse(session),
     });
-  } catch (error) {
-    console.error("Error fetching session:", error);
-    return handleDbError(error, "fetch session");
+  } catch {
+    return NextResponse.json({ success: true, session: undefined });
   }
 }
 

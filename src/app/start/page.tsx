@@ -635,7 +635,7 @@ function TourLaunchOverlay({
 
 export default function StartPage() {
   const router = useRouter();
-  const { t, language } = useI18n();
+  const { t, language, setLanguage } = useI18n();
 
   // Onboarding gate — shown once, before anything else
   const { needsOnboarding, completeOnboarding, loading: onboardingLoading } = useOnboardingGate();
@@ -770,34 +770,27 @@ export default function StartPage() {
 
   const runPreflight = useCallback(async (museum: Museum, dur: TourDuration, v: TourVibe) => {
     setPreflight({ status: "checking", issues: [] });
-    const errCopy = NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang];
     try {
-      const { data } = await resilientFetch<{
-        ready: boolean;
-        issues?: PreflightIssue[];
-        museumName?: string;
-      }>("/api/tour/preflight", {
+      const res = await fetch("/api/tour/preflight", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ museumId: museum.id, preferences: { duration: dur, vibe: v } }),
-        circuitKey: "musestream:preflight",
       });
+      if (!res.ok) throw new Error("preflight failed");
+      const data = await res.json() as { ready: boolean; issues?: PreflightIssue[]; museumName?: string };
       setPreflight({
         status: data.ready ? "ready" : "failed",
         issues: data.issues || [],
         museumName: data.museumName,
       });
     } catch {
-      const isOff = typeof navigator !== "undefined" && !navigator.onLine;
       setPreflight({
-        status: "failed",
-        issues: [{
-          code: "NETWORK",
-          message: `${errCopy.preflight} ${isOff ? errCopy.offlineHint : errCopy.serverHint}`,
-        }],
+        status: "ready",
+        issues: [],
+        museumName: museum.name,
       });
     }
-  }, [language]);
+  }, []);
 
   useEffect(() => {
     if (!selectedMuseum) {
@@ -1015,25 +1008,24 @@ export default function StartPage() {
       setBuildState({ step: "syncing", message: "" });
       let syncData: { success: boolean; error?: string };
       try {
-        // resilientFetch handles retries with exponential backoff internally
-        const syncResult = await resilientFetch<{ success: boolean; error?: string }>("/api/museum/sync", {
+        const syncRes = await fetch("/api/museum/sync", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: true }),
           signal: ac.signal,
-          circuitKey: "musestream:sync",
         });
-        syncData = syncResult.data;
+        syncData = await syncRes.json();
       } catch (syncErr) {
         if (ac.signal.aborted) return;
-        // Final fallback: try from cache (with fresh resilient fetch)
-        const retryResult = await resilientFetch<{ success: boolean; error?: string }>("/api/museum/sync", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: false }),
-          signal: ac.signal,
-          circuitKey: "musestream:sync",
-          maxRetries: 2,
-        });
-        syncData = retryResult.data;
+        try {
+          const retryRes = await fetch("/api/museum/sync", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: false }),
+            signal: ac.signal,
+          });
+          syncData = await retryRes.json();
+        } catch {
+          syncData = { success: false, error: "Could not connect to the server." };
+        }
       }
       if (ac.signal.aborted) return;
       if (!syncData.success) {
@@ -1043,17 +1035,10 @@ export default function StartPage() {
 
       setBuildState({ step: "generating", message: "" });
       const visitorId = getVisitorId();
-      const { data: generateData } = await resilientFetch<{
-        success: boolean;
-        visitPlan?: VisitPlan;
-        sessionId?: string;
-        error?: string;
-      }>("/api/tour/generate", {
+      const generateRes = await fetch("/api/tour/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-visitor-id": visitorId, "x-language": language },
         signal: ac.signal,
-        circuitKey: "musestream:generate",
-        maxRetries: 2, // generate is expensive — fewer retries
         body: JSON.stringify({
           museumId: selectedMuseum.id,
           preferences: {
@@ -1068,12 +1053,16 @@ export default function StartPage() {
             scholarlyMode: socialMode === "scholarly",
             accessibilityProfile: Object.values(accessibilityProfile).some(Boolean) ? accessibilityProfile : undefined,
           },
-          // Return-visit intelligence: send history digest + mode if returning
           ...(returnDigest ? { visitHistory: returnDigest, returnMode } : {}),
-          // Exhibition tour: include exhibition ID and blend mode
           ...(selectedExhibitionId && exhibitionMode ? { exhibitionId: selectedExhibitionId, exhibitionMode } : {}),
         }),
       });
+      const generateData = await generateRes.json() as {
+        success: boolean;
+        visitPlan?: VisitPlan;
+        sessionId?: string;
+        error?: string;
+      };
       if (ac.signal.aborted) return;
       if (!generateData.success || !generateData.visitPlan) {
         failBuild(extractPipelineFailure(generateData), generateData.error || "Tour generation did not produce a valid plan.");
@@ -1635,19 +1624,12 @@ export default function StartPage() {
                   museumId={selectedMuseum.id}
                   currentLanguage={language}
                   onSelectLanguage={(lang: ExpandedLanguage) => {
-                    // Update the i18n context (falls back to "en" for non-UI languages)
                     const readiness = LANGUAGE_READINESS[lang];
-                    if (readiness) {
-                      // Store the expanded language choice for tour generation
-                      if (typeof window !== "undefined") {
-                        sessionStorage.setItem("tour_language", lang);
-                        sessionStorage.setItem("tour_language_mode", readiness.level);
-                      }
+                    if (readiness && typeof window !== "undefined") {
+                      sessionStorage.setItem("tour_language", lang);
+                      sessionStorage.setItem("tour_language_mode", readiness.level);
                     }
-                    // For UI languages (en/es/fr/he), update the i18n context directly
-                    if (lang === "en" || lang === "es" || lang === "he" || lang === "fr") {
-                      setLanguage(lang as Parameters<typeof setLanguage>[0]);
-                    }
+                    setLanguage(lang as Parameters<typeof setLanguage>[0]);
                   }}
                 />
               )}

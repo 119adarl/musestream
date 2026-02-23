@@ -4283,6 +4283,46 @@ export interface VisitPlanStop {
   /** Normalized Y position on the floorplan image (0-1) */
   pinY?: number;
 
+  // ── Fact grounding (Zero Hallucination Pipeline) ────────────────────────
+
+  /**
+   * Fact confidence score (0-1) computed by the grounding pipeline.
+   * Measures how well the narration is supported by the artwork fact registry.
+   * - >0.8: green badge (well-grounded)
+   * - 0.5-0.8: yellow badge (partially grounded)
+   * - <0.5: red badge (low confidence — spoken caveat required)
+   */
+  factConfidence?: number;
+
+  /**
+   * Sources that support the factual claims in this stop's narration.
+   * E.g., ["artist", "date", "museum-verified", "https://collectionapi.metmuseum.org/..."]
+   */
+  factSources?: string[];
+
+  /**
+   * List of factual claims that could not be verified against the artwork
+   * fact registry. Empty for well-grounded stops.
+   */
+  ungroundedClaims?: string[];
+
+  // ========== ARTWORK IMAGE DATA ==========
+
+  /** Full-resolution image URL (AIC IIIF, Met primaryImage, Rijks webImage) */
+  imageUrl?: string;
+
+  /** Smaller image URL for thumbnails and gallery strips */
+  imageUrlSmall?: string;
+
+  /** Base64 SVG blur placeholder for instant loading (used as blurDataURL) */
+  blurHash?: string;
+
+  /** Whether the artwork image is in the public domain */
+  isPublicDomain?: boolean;
+
+  /** URL to the artwork's page on the museum website */
+  sourceUrl?: string;
+
   // Legacy fields for backward compatibility (deprecated)
   /** @deprecated Use narrative.spokenNarration instead */
   shortSpokenText?: string;
@@ -4292,6 +4332,24 @@ export interface VisitPlanStop {
   lookAtSpoken?: string;
   /** @deprecated Use narrative fields instead */
   contextSpoken?: string;
+}
+
+// =============================================================================
+// TRUST BADGE
+// =============================================================================
+
+export type TrustBadgeLevel = "green" | "yellow" | "red";
+
+/**
+ * Compute the trust badge level from a fact confidence score.
+ *   - green (>0.8): well-grounded, all claims verified
+ *   - yellow (0.5-0.8): partially grounded, some inferred claims
+ *   - red (<0.5): low confidence, spoken caveat required
+ */
+export function getTrustBadge(factConfidence: number | undefined): TrustBadgeLevel {
+  if (factConfidence === undefined || factConfidence < 0.5) return "red";
+  if (factConfidence < 0.8) return "yellow";
+  return "green";
 }
 
 /**

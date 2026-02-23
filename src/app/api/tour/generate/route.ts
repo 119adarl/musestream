@@ -427,8 +427,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     const freshnessCertificate: FreshnessCertificate = refreshResult.freshnessCertificate;
 
     // Log exhibitions & closures for observability
-    const activeExhibitions = getActiveExhibitions(refreshResult);
-    const endingSoon = getExhibitionsEndingSoon(refreshResult, 30);
+    const activeExhibitions = getActiveExhibitionsFromRefresh(refreshResult);
+    const endingSoon = getExhibitionsEndingSoonFromRefresh(refreshResult, 30);
     if (activeExhibitions.length > 0) {
       console.log(
         `[MuseumRefresh] Active exhibitions: ${activeExhibitions.map(e => e.title).join(", ")}`,
@@ -450,8 +450,10 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     );
 
     // ── Keep legacy references alive so downstream code doesn't break ──
-    const dbMuseum = await getMuseumContent(museumId);
-    const syncedMuseum = await getSyncedMuseum(museumId);
+    let dbMuseum: Awaited<ReturnType<typeof getMuseumContent>> | null = null;
+    try { dbMuseum = await getMuseumContent(museumId); } catch { /* DB unavailable */ }
+    let syncedMuseum: Awaited<ReturnType<typeof getSyncedMuseum>> | undefined = undefined;
+    try { syncedMuseum = await getSyncedMuseum(museumId); } catch { /* DB unavailable */ }
     const staticMuseum = getMuseum(museumId);
 
     // ── DB quality gate: having DB objects is not enough; they need DESCRIPTIONS ──
@@ -571,6 +573,65 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       `${totalObjectCount} available objects (static=${isStaticMuseum}), ` +
       `freshness=${liveSnapshot.dataFreshnessTimestamp}, ` +
       `excluded: ${tourReadyData.excludedGalleries.length} galleries, ${tourReadyData.excludedExhibitCount} exhibits`);
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // STEP 3.5 — Pre-tour gallery status check + opening hours
+    // ══════════════════════════════════════════════════════════════════════════
+    logPipelineStep("data_availability", "started", "pre-tour gallery & hours check");
+
+    let galleryWarnings: string[] = [];
+    let closedGalleryIds: string[] = [];
+    let hoursWarning = "";
+
+    // Gallery live-status check (non-blocking — failure doesn't stop tour generation)
+    try {
+      const { getGalleryStatus } = await import("@/lib/gallery/live-status");
+      const candidateGalleryIds = tourReadyData.availableGalleries.map((g: { id: string }) => g.id);
+
+      if (candidateGalleryIds.length > 0) {
+        const statusMap = await getGalleryStatus(museumId, candidateGalleryIds);
+
+        for (const [gid, availability] of statusMap) {
+          if (!availability.open) {
+            closedGalleryIds.push(gid);
+            const reason = availability.reason || "currently closed";
+            galleryWarnings.push(`Gallery ${gid} is ${reason} -- I've routed around it`);
+          }
+        }
+
+        const closedRatio = closedGalleryIds.length / Math.max(candidateGalleryIds.length, 1);
+        if (closedRatio > 0.3) {
+          galleryWarnings.unshift(
+            `More than 30% of galleries are currently closed. I'll create a shorter, focused tour with what's available.`
+          );
+        }
+
+        logPipelineStep("data_availability", "completed",
+          `Gallery check: ${closedGalleryIds.length}/${candidateGalleryIds.length} closed` +
+          (closedGalleryIds.length > 0 ? ` (${closedGalleryIds.join(", ")})` : ""));
+      }
+    } catch (err) {
+      console.warn("[TourGenerate] Gallery status check failed (non-blocking):", err);
+    }
+
+    // Opening hours check
+    try {
+      const { getPreTourTimeRecommendation } = await import("@/lib/museum/hours");
+      const timeRec = getPreTourTimeRecommendation(museumId, duration);
+
+      if (!timeRec.isOpen) {
+        hoursWarning = timeRec.warningMessage;
+      } else if (timeRec.showTimeWarning) {
+        hoursWarning = timeRec.warningMessage;
+      }
+
+      if (timeRec.suggestExpress && duration > timeRec.recommendedDurationMin) {
+        logPipelineStep("data_availability", "completed",
+          `Hours check: ${timeRec.minutesUntilClose}min left, capping tour to ${timeRec.recommendedDurationMin}min`);
+      }
+    } catch (err) {
+      console.warn("[TourGenerate] Hours check failed (non-blocking):", err);
+    }
 
     // ══════════════════════════════════════════════════════════════════════════
     // STEP 4 — Tour generation
@@ -1291,7 +1352,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             whatToNotice: spokenContent.lookAtSpoken,
             humanStory: spokenContent.contextSpoken,
             emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
-            spokenNarration: spokenContent.shortSpoken,
+            spokenNarration: spokenContent.spokenNarration || spokenContent.shortSpoken,
             emotionalTone: {
               primaryTone: emotionalTone,
               expressionPhrase: getEmotionalExpression(emotionalTone, tourLanguage),
@@ -1367,7 +1428,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               whatToNotice: spokenContent.lookAtSpoken,
               humanStory: spokenContent.contextSpoken,
               emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
-              spokenNarration: spokenContent.shortSpoken,
+              spokenNarration: spokenContent.spokenNarration || spokenContent.shortSpoken,
               emotionalTone: {
                 primaryTone: "wonder",
                 expressionPhrase: "Welcome. Let me orient you...",
@@ -1452,7 +1513,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
                   whatToNotice: spokenContent.lookAtSpoken,
                   humanStory: spokenContent.contextSpoken,
                   emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
-                  spokenNarration: spokenContent.shortSpoken,
+                  spokenNarration: spokenContent.spokenNarration || spokenContent.shortSpoken,
                   emotionalTone: {
                     primaryTone: "wonder",
                     expressionPhrase: "There's something remarkable here...",
@@ -1522,7 +1583,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
                 whatToNotice: spokenContent.lookAtSpoken,
                 humanStory: spokenContent.contextSpoken,
                 emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
-                spokenNarration: spokenContent.shortSpoken,
+                spokenNarration: spokenContent.spokenNarration || spokenContent.shortSpoken,
                 emotionalTone: {
                   primaryTone: "curiosity",
                   expressionPhrase: "I find this fascinating...",
@@ -1619,7 +1680,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
                 whatToNotice: spokenContent.lookAtSpoken,
                 humanStory: spokenContent.contextSpoken,
                 emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
-                spokenNarration: spokenContent.shortSpoken,
+                spokenNarration: spokenContent.spokenNarration || spokenContent.shortSpoken,
                 emotionalTone: {
                   primaryTone: "admiration",
                   expressionPhrase: "This is truly remarkable...",
@@ -1983,105 +2044,88 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     
     logPipelineStep("tour_validation", "completed", `score ${qualityResult.score}/100`);
 
-    // Persist to database with full rich spoken content
-    const dbVisitPlan = await prisma.visitPlan.create({
-      data: {
-        museumId,
-        museumName,
-        estimatedDurationMin: Math.min(totalDuration, duration + 10),
-        preferences: JSON.stringify({ duration, vibe }),
-        stops: {
-          create: stops.map((stop) => ({
-            order: stop.order,
-            title: stop.title,
-            sectionHint: stop.sectionHint,
-            durationMin: stop.durationMin,
-            shortSpokenText: stop.shortSpokenText || "",
-            walkingInstruction: stop.walkingInstruction || stop.transitionSpoken || "",
-            arrivalSpoken: stop.arrivalSpoken || "",
-            lookAtSpoken: stop.lookAtSpoken || "",
-            contextSpoken: stop.contextSpoken || "",
-            transitionSpoken: stop.transitionSpoken || "",
-            dataProvenance: stop.dataProvenance,
-            provenanceSources: serializeSources(stop.provenanceInfo.sources),
-            provenanceConfidence: stop.provenanceInfo.confidence,
-            provenanceNote: stop.provenanceInfo.note,
-          })),
+    // Persist to database (graceful fallback to in-memory if DB unavailable)
+    let planId = `local_${Date.now()}`;
+    let sessionId = `session_${Date.now()}`;
+    try {
+      const dbVisitPlan = await prisma.visitPlan.create({
+        data: {
+          museumId,
+          museumName,
+          estimatedDurationMin: Math.min(totalDuration, duration + 10),
+          preferences: JSON.stringify({ duration, vibe }),
+          stops: {
+            create: stops.map((stop) => ({
+              order: stop.order,
+              title: stop.title,
+              sectionHint: stop.sectionHint,
+              durationMin: stop.durationMin,
+              shortSpokenText: stop.shortSpokenText || "",
+              walkingInstruction: stop.walkingInstruction || stop.transitionSpoken || "",
+              arrivalSpoken: stop.arrivalSpoken || "",
+              lookAtSpoken: stop.lookAtSpoken || "",
+              contextSpoken: stop.contextSpoken || "",
+              transitionSpoken: stop.transitionSpoken || "",
+              dataProvenance: stop.dataProvenance,
+              provenanceSources: serializeSources(stop.provenanceInfo.sources),
+              provenanceConfidence: stop.provenanceInfo.confidence,
+              provenanceNote: stop.provenanceInfo.note,
+            })),
+          },
         },
-      },
-      include: {
-        stops: {
-          orderBy: { order: "asc" },
-        },
-      },
-    });
+        include: { stops: { orderBy: { order: "asc" } } },
+      });
+      planId = dbVisitPlan.id;
 
-    // visitorId already retrieved above for preferences
-    const finalVisitorId = visitorId || `visitor_${Date.now()}`;
+      const finalVisitorId = visitorId || `visitor_${Date.now()}`;
+      const session = await prisma.visitSession.create({
+        data: { visitorId: finalVisitorId, visitPlanId: planId, currentStopIndex: 0, status: "active" },
+      });
+      sessionId = session.id;
+    } catch {
+      console.log("[Pipeline] Database unavailable — returning in-memory tour");
+    }
 
-    // Create a session for this tour
-    const session = await prisma.visitSession.create({
-      data: {
-        visitorId: finalVisitorId,
-        visitPlanId: dbVisitPlan.id,
-        currentStopIndex: 0,
-        status: "active",
-      },
-    });
-    
     // Add personalized greeting to first stop if preferences exist
     if (visitorPreferences && visitorPreferences.topics.length > 0 && stops.length > 0) {
-      const greeting = generatePersonalizedGreeting(
-        visitorPreferences,
-        museumName,
-        tourLanguage
-      );
-      // Prepend greeting to first stop's arrival text
+      const greeting = generatePersonalizedGreeting(visitorPreferences, museumName, tourLanguage);
       stops[0].arrivalSpoken = `${greeting} ${stops[0].arrivalSpoken || stops[0].shortSpokenText}`;
     }
 
-    // Map DB result back to API types with full spoken content
+    // Build visit plan from in-memory data (works with or without DB)
     const visitPlan: VisitPlan = {
-      id: dbVisitPlan.id,
-      museumId: dbVisitPlan.museumId,
-      museumName: dbVisitPlan.museumName,
-      createdAt: dbVisitPlan.createdAt.toISOString(),
-      estimatedDurationMin: dbVisitPlan.estimatedDurationMin,
-      conflicts: [], // TODO: Persist conflicts to database
+      id: planId,
+      museumId,
+      museumName,
+      createdAt: new Date().toISOString(),
+      estimatedDurationMin: Math.min(totalDuration, duration + 10),
+      conflicts: [],
       dataFreshness: {
         fetchedAt: liveSnapshot.dataFreshnessTimestamp,
         label: liveSnapshot.freshnessLabel,
         sources: liveSnapshot.dataSources.map(s => s.type),
       },
-      stops: dbVisitPlan.stops.map((s): VisitPlanStop => ({
-        id: s.id,
-        order: s.order,
-        title: s.title,
-        sectionHint: s.sectionHint,
-        durationMin: s.durationMin,
-        shortSpokenText: s.shortSpokenText,
-        walkingInstruction: s.walkingInstruction,
-        arrivalSpoken: s.arrivalSpoken || undefined,
-        lookAtSpoken: s.lookAtSpoken || undefined,
-        contextSpoken: s.contextSpoken || undefined,
-        transitionSpoken: s.transitionSpoken || undefined,
-        dataProvenance: s.dataProvenance as DataProvenance,
-        provenanceInfo: {
-          provenance: s.dataProvenance as DataProvenance,
-          sources: JSON.parse(s.provenanceSources || "[]"),
-          confidence: s.provenanceConfidence,
-          note: s.provenanceNote || undefined,
-        },
-        narrative: {
-          whyThisStopMatters: s.arrivalSpoken || s.shortSpokenText || "",
-          whatToNotice: s.lookAtSpoken || "",
-          humanStory: s.contextSpoken || "",
-          emotionalHook: s.lookAtSpoken?.slice(0, 150) || "",
-          spokenNarration: s.shortSpokenText || "",
-          emotionalTone: {
-            primaryTone: "wonder",
-            expressionPhrase: "There's something remarkable here...",
-          },
+      stops: stops.map((stop): VisitPlanStop => ({
+        id: stop.id || `stop_${stop.order}`,
+        order: stop.order,
+        title: stop.title,
+        sectionHint: stop.sectionHint,
+        durationMin: stop.durationMin,
+        shortSpokenText: stop.shortSpokenText || "",
+        walkingInstruction: stop.walkingInstruction || stop.transitionSpoken || "",
+        arrivalSpoken: stop.arrivalSpoken || undefined,
+        lookAtSpoken: stop.lookAtSpoken || undefined,
+        contextSpoken: stop.contextSpoken || undefined,
+        transitionSpoken: stop.transitionSpoken || undefined,
+        dataProvenance: stop.dataProvenance as DataProvenance,
+        provenanceInfo: stop.provenanceInfo,
+        narrative: stop.narrative || {
+          whyThisStopMatters: stop.arrivalSpoken || stop.shortSpokenText || "",
+          whatToNotice: stop.lookAtSpoken || "",
+          humanStory: stop.contextSpoken || "",
+          emotionalHook: (stop.lookAtSpoken || "").slice(0, 150),
+          spokenNarration: stop.shortSpokenText || "",
+          emotionalTone: { primaryTone: "wonder" as const, expressionPhrase: "There's something remarkable here..." },
         },
       })),
       postVisitContinuity: {
@@ -2092,12 +2136,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       },
     };
 
-    // Commit rate limit ticket only on success — failed attempts don't count
     commitRateLimitTicket(rateLimitTicket);
     return NextResponse.json({
       success: true,
       visitPlan,
-      sessionId: session.id,
+      sessionId,
       personalization: personalizedOpening ? {
         interests: personalizedOpening.interests,
         engagementStyle: personalizedOpening.engagementStyle,
@@ -2106,16 +2149,23 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         matchedStops: personalFit ? personalFit.matchedStops : undefined,
       } : undefined,
       freshness: freshnessCertificate,
-      exhibitions: activeExhibitions.map(e => ({
+      exhibitions: activeExhibitions.map((e: any) => ({
         title: e.title,
+        startDate: e.startDate,
         endDate: e.endDate,
         objectCount: e.objectCount,
+        galleryIds: e.galleryIds,
+        description: e.description,
+        isTicketed: !!e.isTicketed,
       })),
       closures: refreshResult.closures.map(c => ({
         gallery: c.galleryName,
         reason: c.reason,
         reopenDate: c.reopenDate,
       })),
+      galleryWarnings: galleryWarnings.length > 0 ? galleryWarnings : undefined,
+      hoursWarning: hoursWarning || undefined,
+      closedGalleryIds: closedGalleryIds.length > 0 ? closedGalleryIds : undefined,
     });
   } catch (err) {
     const internalReason = err instanceof Error ? err.message : "An unexpected error occurred";
