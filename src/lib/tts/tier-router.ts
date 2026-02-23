@@ -39,6 +39,7 @@ import type {
 } from "./types";
 import { generateRedisCacheKey, redisTTSCache } from "./redis-cache";
 import { audioCDN, hashTextForCDN } from "./audio-cdn";
+import { isProviderHealthy, ensureHealthChecked, type ProviderName } from "./provider-health";
 
 // =============================================================================
 // TYPES
@@ -103,6 +104,8 @@ export interface TierSynthesisResult {
   charCount: number;
   /** Error message if failed */
   error?: string;
+  /** User-facing explanation when audio is unavailable */
+  audioUnavailableReason?: string;
 }
 
 // =============================================================================
@@ -197,6 +200,9 @@ export function getRoutingDecision(
 export async function synthesizeWithTier(
   request: TierSynthesisRequest
 ): Promise<TierSynthesisResult> {
+  // Ensure health checks have run at least once
+  await ensureHealthChecked();
+
   const tier = request.userTier || DEFAULT_TIER;
   const routing = getRoutingDecision(tier, request.voiceId);
   const charCount = request.text.length;
@@ -226,16 +232,74 @@ export async function synthesizeWithTier(
     };
   }
 
-  // ── Step 2: Walk provider chain ───────────────────────────────────────
+  // ── Step 2: Walk provider chain, skipping unhealthy providers ─────────
+  const result = await walkProviderChain(routing, request, tier, charCount, cacheKey);
+  if (result) return result;
+
+  // ── Step 3: All providers failed — retry ONCE with simplified text ────
+  const simplifiedText = simplifyTextForRetry(request.text);
+  if (simplifiedText !== request.text) {
+    console.log("[Tier Router] Retrying with simplified text (first sentence, no SSML)");
+    const retryResult = await walkProviderChain(
+      routing,
+      { ...request, text: simplifiedText },
+      tier,
+      simplifiedText.length,
+      generateRedisCacheKey(
+        simplifiedText,
+        request.voiceId || `default_${request.language}`,
+        request.language,
+        request.pacing || "normal",
+      ),
+    );
+    if (retryResult) return retryResult;
+  }
+
+  // ── All providers exhausted even after retry ──────────────────────────
+  return {
+    success: false,
+    provider: "none",
+    cached: false,
+    tier,
+    costUSD: 0,
+    charCount,
+    error: `All providers exhausted for tier=${tier}. Tried ${routing.providerChain.join(" → ")}.`,
+    audioUnavailableReason: buildAudioUnavailableReason(routing.providerChain),
+  };
+}
+
+/**
+ * Walk the provider chain and return the first successful result, or null.
+ */
+async function walkProviderChain(
+  routing: RoutingDecision,
+  request: TierSynthesisRequest,
+  tier: UserTier,
+  charCount: number,
+  cacheKey: string,
+): Promise<TierSynthesisResult | null> {
+  const HEALTH_MAP: Record<string, ProviderName | null> = {
+    elevenlabs: "elevenlabs",
+    huggingface: "huggingface",
+    edge: "edge",
+    browser: null,
+    "text-only": null,
+  };
+
   for (const providerType of routing.providerChain) {
+    // Skip providers that failed the health check
+    const healthName = HEALTH_MAP[providerType];
+    if (healthName && !isProviderHealthy(healthName)) {
+      console.log(`[Tier Router] Skipping ${providerType} (health check failed)`);
+      continue;
+    }
+
     try {
       const result = await synthesizeWithProvider(providerType, request, routing);
       if (result && result.success && result.audio) {
-        // Cache the result
         if (routing.shouldCache) {
           let cdnUrl: string | undefined;
 
-          // Upload to CDN for premium tier
           if (routing.shouldUploadCDN && audioCDN.isAvailable()) {
             const audioBuffer = Buffer.from(result.audio, "base64");
             if (audioBuffer.length > 64 * 1024) {
@@ -285,22 +349,47 @@ export async function synthesizeWithTier(
     } catch (error) {
       console.warn(
         `[Tier Router] Provider ${providerType} failed for tier=${tier}:`,
-        error instanceof Error ? error.message : error
+        error instanceof Error ? error.message : error,
       );
-      // Continue to next provider in chain
     }
   }
 
-  // ── All providers exhausted ───────────────────────────────────────────
-  return {
-    success: false,
-    provider: "none",
-    cached: false,
-    tier,
-    costUSD: 0,
-    charCount,
-    error: `All providers exhausted for tier=${tier}`,
-  };
+  return null;
+}
+
+/**
+ * Strip SSML and reduce to first sentence for a last-ditch synthesis attempt.
+ */
+function simplifyTextForRetry(text: string): string {
+  let plain = text
+    .replace(/<[^>]+>/g, "")         // strip SSML/XML tags
+    .replace(/\[SILENCE[^\]]*\]/g, "") // strip silence markers
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // Extract first sentence
+  const sentenceEnd = plain.search(/[.!?]\s/);
+  if (sentenceEnd > 10) {
+    plain = plain.substring(0, sentenceEnd + 1);
+  } else if (plain.length > 200) {
+    plain = plain.substring(0, 200);
+  }
+
+  return plain;
+}
+
+/**
+ * Build a user-facing reason why audio is unavailable.
+ */
+function buildAudioUnavailableReason(chain: ProviderType[]): string {
+  if (chain.length === 0) {
+    return "No TTS providers are configured. The tour will continue in reading mode.";
+  }
+  return (
+    "All voice providers are temporarily unavailable. " +
+    "This is usually caused by network issues or high demand. " +
+    "Your tour will continue in reading mode — you can retry audio later."
+  );
 }
 
 // =============================================================================

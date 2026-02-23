@@ -112,9 +112,11 @@ interface StopSourcesViewProps {
   provenance: StopProvenance;
   /** When true, the component renders in scholarly mode (expanded by default) */
   scholarlyMode?: boolean;
+  /** Data staleness — shows a yellow warning badge when "stale" */
+  staleness?: "fresh" | "aging" | "stale";
 }
 
-export function StopSourcesView({ provenance, scholarlyMode = false }: StopSourcesViewProps) {
+export function StopSourcesView({ provenance, scholarlyMode = false, staleness }: StopSourcesViewProps) {
   const { language } = useI18n();
   const l = L[language] ?? L.en;
   const [expanded, setExpanded] = useState(scholarlyMode);
@@ -160,6 +162,16 @@ export function StopSourcesView({ provenance, scholarlyMode = false }: StopSourc
                   <Info className="w-3 h-3" />
                   <span>{tierLabel}</span>
                 </div>
+
+                {/* Stale data warning */}
+                {staleness === "stale" && (
+                  <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-yellow-100 dark:bg-yellow-900/20 border border-yellow-300 dark:border-yellow-700">
+                    <AlertTriangle className="w-3 h-3 text-yellow-600 dark:text-yellow-400" />
+                    <span className="text-yellow-700 dark:text-yellow-400 font-medium text-[10px]">
+                      {language === "es" ? "Datos antiguos" : language === "he" ? "נתונים ישנים" : "Stale data"}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Sources list */}

@@ -406,6 +406,10 @@ export interface NarrativeTour {
   spine: NarrativeSpine;
   /** Ordered stops following the narrative arc */
   stops: NarrativeStop[];
+  /** 2-3 recurring thematic threads woven across the tour */
+  threads: StoryThread[];
+  /** Spoken closing text that weaves all threads together */
+  threadClosing: string;
   /** The opening narration (before first stop) */
   opening: {
     hook: string;
@@ -428,6 +432,13 @@ export interface NarrativeTour {
   journeyClosing: JourneyClosing;
   /** Total estimated duration in minutes */
   estimatedDurationMin: number;
+  /**
+   * How complete the narrative arc is:
+   *   1.0 = full arc (5+ stops: orientation → rising → climax → reflection)
+   *   0.6 = shortened arc (4 stops: orientation → rising → climax → reflection compressed)
+   *   0.3 = minimal arc (3 stops: orientation → climax → reflection)
+   */
+  narrativeCompleteness: number;
 }
 
 // =============================================================================
@@ -614,6 +625,137 @@ export const NARRATIVE_THEMES: TourTheme[] = [
     },
   },
 ];
+
+// =============================================================================
+// THEMATIC THREAD LIBRARY
+// =============================================================================
+// Recurring threads that weave through a tour like motifs in a symphony.
+// Each theme gets 2-3 threads selected based on keyword affinity with stops.
+
+import type { StoryThread } from "@/types/tour";
+
+const THREAD_LIBRARY: StoryThread[] = [
+  { id: "light", label: "Light & Shadow", description: "How artists used light to reveal truth, hide secrets, or shape mood.", keywords: ["light", "shadow", "glow", "illuminat", "dark", "bright", "contrast", "chiaroscuro", "luminous", "radiant"] },
+  { id: "power", label: "Power & Authority", description: "Who holds power, who commissions art, who is erased.", keywords: ["king", "queen", "ruler", "empire", "throne", "crown", "authority", "wealth", "patron", "commision", "status"] },
+  { id: "fragility", label: "Human Fragility", description: "The vulnerability of the human body, life, and memory.", keywords: ["fragile", "mortal", "death", "decay", "loss", "vanitas", "skull", "grief", "aging", "transient", "ephemeral", "wound"] },
+  { id: "identity", label: "Identity & Self", description: "How people see themselves and present themselves to the world.", keywords: ["portrait", "self", "identity", "face", "mirror", "mask", "persona", "gaze", "reflect", "who"] },
+  { id: "nature", label: "Nature & the Sacred", description: "The natural world as source of beauty, danger, and spiritual meaning.", keywords: ["landscape", "garden", "flower", "animal", "tree", "mountain", "water", "sky", "nature", "sacred", "divine"] },
+  { id: "time", label: "Time & Memory", description: "How art captures, freezes, and distorts time.", keywords: ["ancient", "century", "memory", "remember", "forget", "eternal", "moment", "past", "future", "history", "ruin", "preserved"] },
+  { id: "body", label: "The Human Body", description: "The body as subject, symbol, and site of meaning.", keywords: ["body", "figure", "nude", "gesture", "hand", "face", "muscle", "skin", "posture", "movement", "dance"] },
+  { id: "craft", label: "Material & Craft", description: "What things are made of and how making shapes meaning.", keywords: ["bronze", "marble", "canvas", "clay", "gold", "stone", "wood", "technique", "carve", "cast", "weave", "forge"] },
+];
+
+/**
+ * Select 2-3 threads that best match a set of exhibits and theme.
+ */
+function selectThreadsForTour(
+  exhibits: ExhibitCandidate[],
+  theme: TourTheme,
+): StoryThread[] {
+  const corpus = exhibits
+    .map(e => `${e.title} ${e.description} ${(e.tags || []).join(" ")} ${e.period || ""} ${e.culture || ""} ${e.medium || ""}`)
+    .join(" ")
+    .toLowerCase();
+
+  const scored = THREAD_LIBRARY.map(thread => {
+    let hits = 0;
+    for (const kw of thread.keywords) {
+      const re = new RegExp(kw, "gi");
+      const matches = corpus.match(re);
+      if (matches) hits += matches.length;
+    }
+    // Bonus for threads whose keywords overlap with the theme
+    const themeOverlap = thread.keywords.filter(kw =>
+      theme.keywords.some(tk => tk.includes(kw) || kw.includes(tk))
+    ).length;
+    return { thread, score: hits + themeOverlap * 3 };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, 3).filter(s => s.score > 0).map(s => s.thread);
+}
+
+/**
+ * For each stop, determine which threads it touches and create links.
+ * First occurrence of a thread = "introduction", later ones = "callback".
+ */
+function assignThreadsToStops(
+  stops: NarrativeStop[],
+  threads: StoryThread[],
+): void {
+  const introduced = new Map<string, { stopOrder: number; title: string }>();
+
+  for (const stop of stops) {
+    const text = `${stop.exhibit.title} ${stop.exhibit.description} ${(stop.exhibit.tags || []).join(" ")} ${stop.exhibit.medium || ""}`.toLowerCase();
+    stop.storyThreadLinks = [];
+
+    for (const thread of threads) {
+      const matches = thread.keywords.filter(kw => text.includes(kw)).length;
+      if (matches === 0) continue;
+
+      const intro = introduced.get(thread.id);
+      if (!intro) {
+        introduced.set(thread.id, { stopOrder: stop.order, title: stop.exhibit.title });
+        stop.storyThreadLinks.push({
+          threadId: thread.id,
+          type: "introduction",
+        });
+      } else {
+        stop.storyThreadLinks.push({
+          threadId: thread.id,
+          type: "callback",
+          callbackText: `Remember when we talked about ${thread.label.toLowerCase()} at "${intro.title}"? Here it takes a different form.`,
+          callbackToStopOrder: intro.stopOrder,
+        });
+      }
+    }
+
+    // Every stop should reference at least one thread.
+    // If none matched naturally, link to the most common thread.
+    if (stop.storyThreadLinks.length === 0 && threads.length > 0) {
+      const fallback = threads[0];
+      const intro = introduced.get(fallback.id);
+      if (intro) {
+        stop.storyThreadLinks.push({
+          threadId: fallback.id,
+          type: "callback",
+          callbackText: `This connects back to our thread of ${fallback.label.toLowerCase()}.`,
+          callbackToStopOrder: intro.stopOrder,
+        });
+      } else {
+        introduced.set(fallback.id, { stopOrder: stop.order, title: stop.exhibit.title });
+        stop.storyThreadLinks.push({
+          threadId: fallback.id,
+          type: "introduction",
+        });
+      }
+    }
+  }
+}
+
+/**
+ * Generate a closing paragraph that weaves ALL active threads together.
+ */
+function generateThreadClosing(
+  threads: StoryThread[],
+  stops: NarrativeStop[],
+): string {
+  if (threads.length === 0) return "";
+
+  const threadMentions = threads.map(t => {
+    const introStop = stops.find(s =>
+      s.storyThreadLinks.some(l => l.threadId === t.id && l.type === "introduction")
+    );
+    return `${t.label.toLowerCase()} (which we first explored at "${introStop?.exhibit.title || "the start"}")`;
+  });
+
+  if (threadMentions.length === 1) {
+    return `Throughout this tour, one thread kept appearing: ${threadMentions[0]}. It wasn't a coincidence — it's the pulse beneath everything we've seen.`;
+  }
+
+  const last = threadMentions.pop()!;
+  return `Throughout this tour, several threads kept weaving together: ${threadMentions.join(", ")}, and ${last}. They aren't separate ideas — they're facets of the same human story.`;
+}
 
 // =============================================================================
 // SPINE GENERATOR
@@ -1350,6 +1492,83 @@ export function buildNarrativeFirstTour(
     allSectionNames?: string[];
   }
 ): NarrativeTour {
+  try {
+    return _buildNarrativeFirstTourInner(exhibits, options);
+  } catch (err) {
+    console.warn(`[NarrativeFirst] Internal error, building degraded tour: ${err}`);
+    return _buildDegradedTour(exhibits, options);
+  }
+}
+
+function _buildDegradedTour(
+  exhibits: ExhibitCandidate[],
+  options: {
+    language: Language;
+    targetStops?: number;
+    durationMinutes?: number;
+    museumName?: string;
+  },
+): NarrativeTour {
+  const { language, targetStops = 8, durationMinutes = 60, museumName = "the museum" } = options;
+  const theme = NARRATIVE_THEMES[0];
+  const spine = generateSpine(theme, language);
+  const usable = exhibits.slice(0, Math.min(exhibits.length, targetStops));
+  const stops: NarrativeStop[] = usable.map((exhibit, index) => ({
+    exhibit,
+    phase: determineNarrativePhase(index, usable.length),
+    order: index + 1,
+    narrativeRole: assignNarrativeRoleFromPhase(determineNarrativePhase(index, usable.length), index, usable.length),
+    narrativeRoleExplanation: "Degraded tour — narrative builder encountered an error.",
+    emotionalTone: "warm" as EmotionalTone,
+    storyThreadLinks: [],
+  }));
+
+  const completeness = stops.length >= 5 ? 1.0 : stops.length >= 4 ? 0.6 : stops.length >= 3 ? 0.3 : 0.1;
+  console.warn(`[NarrativeFirst] Degraded tour: ${stops.length} stops, completeness=${completeness}`);
+
+  return {
+    theme,
+    spine,
+    stops,
+    threads: [],
+    threadClosing: "",
+    opening: {
+      hook: theme.openingHook[language],
+      promise: `We'll visit ${stops.length} stops together.`,
+      themeIntroduction: theme.centralQuestion[language],
+    },
+    closing: {
+      reflection: theme.closingReflection[language],
+      presentDayConnection: theme.relevance[language],
+      humanThankYou: generateThankYou(language),
+      endingInsight: spine.endingInsight[language],
+    },
+    journeyClosing: generateJourneyClosing({
+      theme, spine,
+      firstStopTitle: stops[0]?.exhibit.title || "the first piece",
+      climaxStopTitle: stops[Math.floor(stops.length * 0.6)]?.exhibit.title || "the highlight",
+      lastStopTitle: stops[stops.length - 1]?.exhibit.title || "the final piece",
+      totalStops: stops.length, hadMasterpieceClimax: false,
+      warmUpTitles: [], museumName, durationMinutes,
+      unvisitedSections: [], language,
+    }),
+    estimatedDurationMin: durationMinutes,
+    narrativeCompleteness: completeness,
+  };
+}
+
+function _buildNarrativeFirstTourInner(
+  exhibits: ExhibitCandidate[],
+  options: {
+    language: Language;
+    targetStops?: number;
+    preferredThemeId?: string;
+    durationMinutes?: number;
+    visitorProfile?: VisitorPathProfile;
+    museumName?: string;
+    allSectionNames?: string[];
+  }
+): NarrativeTour {
   const { 
     language, 
     targetStops: rawTargetStops = 8, 
@@ -1613,8 +1832,14 @@ export function buildNarrativeFirstTour(
     walkingPath = compressPathForTimeBudget(walkingPath, visitorProfile);
   }
 
-  // Trim to target (belt-and-suspenders after compression)
-  const selected = walkingPath.slice(0, targetStops);
+  // Use all candidates if fewer than target — build the best arc with what we have
+  const effectiveTarget = Math.min(targetStops, walkingPath.length);
+  if (walkingPath.length < targetStops) {
+    console.log(
+      `[NarrativeFirst] Only ${walkingPath.length} candidates available (target: ${targetStops}) — using ALL of them`,
+    );
+  }
+  const selected = walkingPath.slice(0, effectiveTarget);
 
   // Build a set of warm-up exhibit IDs for easy lookup in STEP 6
   const warmUpExhibitIds = new Set(warmUpPicks.map(w => w.exhibit.id));
@@ -1845,6 +2070,60 @@ export function buildNarrativeFirstTour(
   }
 
   // =========================================================================
+  // STEP 7.95 — THREAD TRACKING (2-3 thematic threads across the tour)
+  // =========================================================================
+  // Select threads that best match the exhibits and theme, then assign
+  // each stop to at least one thread. Closing weaves all threads together.
+  const tourThreads = selectThreadsForTour(
+    selected.map(e => e.exhibit),
+    theme,
+  );
+  assignThreadsToStops(stops, tourThreads);
+
+  if (tourThreads.length > 0) {
+    console.log(
+      `[ThreadTracking] ${tourThreads.length} threads selected:`,
+      tourThreads.map(t => `"${t.label}"`).join(", "),
+    );
+    for (const t of tourThreads) {
+      const mentions = stops.filter(s => s.storyThreadLinks.some(l => l.threadId === t.id));
+      console.log(`  • ${t.label}: ${mentions.length} stops`);
+    }
+  }
+
+  const threadClosingText = generateThreadClosing(tourThreads, stops);
+
+  // =========================================================================
+  // STEP 7.97 — SILENCE PLACEMENT at EMOTIONAL PEAK
+  // =========================================================================
+  // The silence moment should be at the climax stop (or the most emotionally
+  // loaded stop), not placed randomly. After the most powerful narration,
+  // the guide says "I'm going to be quiet now. Just... be here with it."
+  {
+    // Find the climax stop (the emotional peak)
+    let peakIdx = stops.findIndex(s => s.phase === "climax");
+    if (peakIdx < 0) {
+      // Fallback: the stop at ~60% of the tour is usually the peak
+      peakIdx = Math.floor(stops.length * 0.6);
+    }
+    // If there's a masterpiece climax, prefer it
+    const masterpieceIdx = stops.findIndex(s => s.isMasterpieceClimax);
+    if (masterpieceIdx >= 0) peakIdx = masterpieceIdx;
+
+    const peakStop = stops[peakIdx];
+    if (peakStop && !peakStop.silenceMoment) {
+      peakStop.silenceMoment = {
+        placement: "after-narration",
+        durationSec: 8,
+        prompt: "I'm going to be quiet now. Just... be here with it.",
+      };
+      console.log(
+        `[SilencePlacement] Silence at emotional peak: stop #${peakIdx + 1} "${peakStop.exhibit.title}" (${peakStop.phase})`,
+      );
+    }
+  }
+
+  // =========================================================================
   // STEP 8 — Log personalization summary
   // =========================================================================
   if (visitorProfile) {
@@ -1907,23 +2186,36 @@ export function buildNarrativeFirstTour(
     `\n  wander: "${journeyClosing.wanderSuggestion.slice(0, 80)}…"`,
   );
   
+  // Compute narrative completeness based on stop count
+  const narrativeCompleteness = stops.length >= 5 ? 1.0 : stops.length >= 4 ? 0.6 : stops.length >= 3 ? 0.3 : 0.1;
+  if (narrativeCompleteness < 1.0) {
+    const arcLabel = narrativeCompleteness >= 0.6 ? "shortened" : narrativeCompleteness >= 0.3 ? "minimal" : "stub";
+    console.warn(
+      `[NarrativeFirst] ${arcLabel} arc: ${stops.length} stops (completeness=${narrativeCompleteness}). ` +
+      `A ${stops.length}-stop narrative tour is still better than a flat list.`,
+    );
+  }
+
   return {
     theme,
     spine,
     stops,
+    threads: tourThreads,
+    threadClosing: threadClosingText,
     opening: {
       hook: theme.openingHook[language],
       promise: generatePromise(theme, stops.length, language),
       themeIntroduction: theme.centralQuestion[language],
     },
     closing: {
-      reflection: theme.closingReflection[language],
+      reflection: `${theme.closingReflection[language]}${threadClosingText ? ` ${threadClosingText}` : ""}`,
       presentDayConnection: theme.relevance[language],
       humanThankYou: generateThankYou(language),
       endingInsight: spine.endingInsight[language],
     },
     journeyClosing,
     estimatedDurationMin,
+    narrativeCompleteness,
   };
 }
 

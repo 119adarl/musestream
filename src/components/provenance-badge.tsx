@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, ExternalLink, Shield, Globe, BookOpen } from "lucide-react";
+import { X, ExternalLink, Shield, Globe, BookOpen, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ProvenanceInfo, DataProvenance } from "@/types/tour";
 import {
@@ -19,6 +19,8 @@ interface ProvenanceBadgeProps {
   showConfidence?: boolean;
   /** Custom class name */
   className?: string;
+  /** Data staleness — shows a yellow warning badge when "stale" */
+  staleness?: "fresh" | "aging" | "stale";
 }
 
 const PROVENANCE_ICONS: Record<DataProvenance, typeof Shield> = {
@@ -36,6 +38,7 @@ export function ProvenanceBadge({
   size = "sm",
   showConfidence = false,
   className = "",
+  staleness,
 }: ProvenanceBadgeProps) {
   const [isOpen, setIsOpen] = useState(false);
   
@@ -44,6 +47,7 @@ export function ProvenanceBadge({
   const Icon = PROVENANCE_ICONS[provenance];
   const label = PROVENANCE_LABELS[provenance];
   const isLowConfidence = confidence < LOW_CONFIDENCE_THRESHOLD;
+  const isStaleData = staleness === "stale";
   
   const sizeClasses = {
     sm: "text-xs px-2 py-0.5 gap-1",
@@ -52,24 +56,35 @@ export function ProvenanceBadge({
 
   return (
     <>
-      <button
-        onClick={() => setIsOpen(true)}
-        className={`
-          inline-flex items-center rounded-full border transition-colors
-          ${colors.bg} ${colors.text} ${colors.border}
-          ${sizeClasses[size]}
-          hover:opacity-80 active:scale-95
-          ${className}
-        `}
-      >
-        <Icon className={size === "sm" ? "w-3 h-3" : "w-4 h-4"} />
-        <span className="font-medium">{label}</span>
-        {showConfidence && (
-          <span className={`opacity-70 ${isLowConfidence ? "text-amber-600" : ""}`}>
-            {Math.round(confidence * 100)}%
+      <div className="inline-flex items-center gap-1">
+        <button
+          onClick={() => setIsOpen(true)}
+          className={`
+            inline-flex items-center rounded-full border transition-colors
+            ${colors.bg} ${colors.text} ${colors.border}
+            ${sizeClasses[size]}
+            hover:opacity-80 active:scale-95
+            ${className}
+          `}
+        >
+          <Icon className={size === "sm" ? "w-3 h-3" : "w-4 h-4"} />
+          <span className="font-medium">{label}</span>
+          {showConfidence && (
+            <span className={`opacity-70 ${isLowConfidence ? "text-amber-600" : ""}`}>
+              {Math.round(confidence * 100)}%
+            </span>
+          )}
+        </button>
+        {isStaleData && (
+          <span
+            className="inline-flex items-center gap-0.5 rounded-full bg-yellow-100 dark:bg-yellow-900/20 border border-yellow-300 dark:border-yellow-700 text-yellow-700 dark:text-yellow-400 px-1.5 py-0.5 text-[10px] font-medium"
+            title="Data is more than 7 days old and may be outdated"
+          >
+            <AlertTriangle className="w-2.5 h-2.5" />
+            Stale
           </span>
         )}
-      </button>
+      </div>
 
       {/* Sources Modal */}
       <AnimatePresence>
@@ -229,10 +244,12 @@ export function ProvenanceIndicator({
   provenance,
   confidence,
   className = "",
+  staleness,
 }: {
   provenance: DataProvenance;
   confidence: number;
   className?: string;
+  staleness?: "fresh" | "aging" | "stale";
 }) {
   const colors = PROVENANCE_COLORS[provenance];
   const Icon = PROVENANCE_ICONS[provenance];
@@ -241,10 +258,13 @@ export function ProvenanceIndicator({
   return (
     <span
       className={`inline-flex items-center gap-1 ${colors.text} ${className}`}
-      title={`${PROVENANCE_LABELS[provenance]} (${Math.round(confidence * 100)}% confidence)`}
+      title={`${PROVENANCE_LABELS[provenance]} (${Math.round(confidence * 100)}% confidence)${staleness === "stale" ? " — data may be outdated" : ""}`}
     >
       <Icon className="w-3 h-3" />
       {isLowConfidence && <span className="text-amber-500">⚠</span>}
+      {staleness === "stale" && (
+        <AlertTriangle className="w-3 h-3 text-yellow-500" />
+      )}
     </span>
   );
 }

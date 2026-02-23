@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-02-12T10:16:04.906Z",
+  "generatedAt": "2026-02-23T16:53:47.221Z",
   "summary": {
-    "totalRoutes": 55,
+    "totalRoutes": 75,
     "totalFindings": 8,
     "bySeverity": {
       "CRITICAL": 0,
@@ -73,6 +73,32 @@
       ]
     },
     {
+      "urlPattern": "/api/admin/data-quality",
+      "methods": [
+        "GET"
+      ],
+      "middlewareProtection": "admin",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "admin",
+        "requires-admin"
+      ]
+    },
+    {
+      "urlPattern": "/api/admin/data-quality/simulate",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "admin",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "admin",
+        "requires-admin"
+      ]
+    },
+    {
       "urlPattern": "/api/admin/floor-plan-ocr",
       "methods": [
         "POST",
@@ -100,6 +126,19 @@
       ]
     },
     {
+      "urlPattern": "/api/admin/onboard/[id]/approve",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "admin",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "admin",
+        "requires-admin"
+      ]
+    },
+    {
       "urlPattern": "/api/admin/onboarding",
       "methods": [
         "GET",
@@ -124,6 +163,34 @@
       "tags": [
         "admin",
         "requires-admin"
+      ]
+    },
+    {
+      "urlPattern": "/api/after-dark",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/audio-description",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
       ]
     },
     {
@@ -246,11 +313,36 @@
         "GET",
         "POST"
       ],
-      "middlewareProtection": "default",
+      "middlewareProtection": "protected",
       "hasHandlerAuth": true,
       "hasRateLimit": false,
       "tags": [
         "billing"
+      ]
+    },
+    {
+      "urlPattern": "/api/creator",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "curator",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "requires-curator"
+      ]
+    },
+    {
+      "urlPattern": "/api/cron/data-freshness",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "super_admin",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "cron",
+        "requires-super-admin"
       ]
     },
     {
@@ -295,15 +387,86 @@
       ]
     },
     {
+      "urlPattern": "/api/exhibitions",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/express",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/fieldtrip",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/gallery/status",
+      "methods": [
+        "GET",
+        "PUT"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/gallery/status/reroute",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
       "urlPattern": "/api/group",
       "methods": [
         "POST"
       ],
-      "middlewareProtection": "default",
+      "middlewareProtection": "public",
       "hasHandlerAuth": false,
       "hasRateLimit": false,
       "tags": [
-        "group"
+        "group",
+        "public",
+        "unguarded"
       ]
     },
     {
@@ -313,11 +476,13 @@
         "PUT",
         "DELETE"
       ],
-      "middlewareProtection": "default",
+      "middlewareProtection": "public",
       "hasHandlerAuth": false,
       "hasRateLimit": false,
       "tags": [
-        "group"
+        "group",
+        "public",
+        "unguarded"
       ]
     },
     {
@@ -326,11 +491,13 @@
         "GET",
         "POST"
       ],
-      "middlewareProtection": "default",
+      "middlewareProtection": "public",
       "hasHandlerAuth": false,
       "hasRateLimit": false,
       "tags": [
-        "group"
+        "group",
+        "public",
+        "unguarded"
       ]
     },
     {
@@ -339,11 +506,13 @@
         "GET",
         "POST"
       ],
-      "middlewareProtection": "default",
+      "middlewareProtection": "public",
       "hasHandlerAuth": false,
       "hasRateLimit": false,
       "tags": [
-        "group"
+        "group",
+        "public",
+        "unguarded"
       ]
     },
     {
@@ -380,11 +549,12 @@
         "GET",
         "POST"
       ],
-      "middlewareProtection": "default",
+      "middlewareProtection": "curator",
       "hasHandlerAuth": true,
       "hasRateLimit": false,
       "tags": [
-        "moderation"
+        "moderation",
+        "requires-curator"
       ]
     },
     {
@@ -393,11 +563,39 @@
         "GET",
         "POST"
       ],
-      "middlewareProtection": "default",
+      "middlewareProtection": "curator",
       "hasHandlerAuth": true,
       "hasRateLimit": false,
       "tags": [
-        "moderation"
+        "moderation",
+        "requires-curator"
+      ]
+    },
+    {
+      "urlPattern": "/api/multilingual",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/museum/[id]/refresh-exhibitions",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
       ]
     },
     {
@@ -449,6 +647,19 @@
       "methods": [
         "GET",
         "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/museum/onboard/[id]",
+      "methods": [
+        "GET"
       ],
       "middlewareProtection": "public",
       "hasHandlerAuth": false,
@@ -520,10 +731,25 @@
       "methods": [
         "GET"
       ],
-      "middlewareProtection": "default",
+      "middlewareProtection": "admin",
       "hasHandlerAuth": true,
       "hasRateLimit": false,
-      "tags": []
+      "tags": [
+        "requires-admin"
+      ]
+    },
+    {
+      "urlPattern": "/api/partner/floor",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "admin",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "requires-admin"
+      ]
     },
     {
       "urlPattern": "/api/ping",
@@ -531,10 +757,13 @@
         "GET",
         "HEAD"
       ],
-      "middlewareProtection": "default",
+      "middlewareProtection": "public",
       "hasHandlerAuth": false,
       "hasRateLimit": false,
-      "tags": []
+      "tags": [
+        "public",
+        "unguarded"
+      ]
     },
     {
       "urlPattern": "/api/preferences",
@@ -571,11 +800,41 @@
       "methods": [
         "POST"
       ],
-      "middlewareProtection": "default",
+      "middlewareProtection": "public",
       "hasHandlerAuth": false,
       "hasRateLimit": true,
       "tags": [
-        "rate-limited"
+        "public",
+        "rate-limited",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/scan/recognize",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": true,
+      "tags": [
+        "public",
+        "rate-limited",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/scholarly",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
       ]
     },
     {
@@ -599,21 +858,26 @@
       "methods": [
         "GET"
       ],
-      "middlewareProtection": "default",
+      "middlewareProtection": "public",
       "hasHandlerAuth": false,
       "hasRateLimit": false,
-      "tags": []
+      "tags": [
+        "public",
+        "unguarded"
+      ]
     },
     {
       "urlPattern": "/api/tour-engine/generate",
       "methods": [
         "POST"
       ],
-      "middlewareProtection": "default",
+      "middlewareProtection": "public",
       "hasHandlerAuth": false,
       "hasRateLimit": true,
       "tags": [
-        "rate-limited"
+        "public",
+        "rate-limited",
+        "unguarded"
       ]
     },
     {
@@ -621,11 +885,13 @@
       "methods": [
         "POST"
       ],
-      "middlewareProtection": "default",
+      "middlewareProtection": "public",
       "hasHandlerAuth": false,
       "hasRateLimit": true,
       "tags": [
-        "rate-limited"
+        "public",
+        "rate-limited",
+        "unguarded"
       ]
     },
     {
@@ -633,20 +899,26 @@
       "methods": [
         "GET"
       ],
-      "middlewareProtection": "default",
+      "middlewareProtection": "public",
       "hasHandlerAuth": false,
       "hasRateLimit": false,
-      "tags": []
+      "tags": [
+        "public",
+        "unguarded"
+      ]
     },
     {
       "urlPattern": "/api/tour-engine/validate",
       "methods": [
         "POST"
       ],
-      "middlewareProtection": "default",
+      "middlewareProtection": "public",
       "hasHandlerAuth": false,
       "hasRateLimit": false,
-      "tags": []
+      "tags": [
+        "public",
+        "unguarded"
+      ]
     },
     {
       "urlPattern": "/api/tour/generate",
@@ -675,10 +947,33 @@
       ]
     },
     {
+      "urlPattern": "/api/translate",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": []
+    },
+    {
       "urlPattern": "/api/voice/compare",
       "methods": [
         "GET",
         "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/voice/health",
+      "methods": [
+        "GET"
       ],
       "middlewareProtection": "public",
       "hasHandlerAuth": false,

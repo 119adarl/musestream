@@ -240,6 +240,8 @@ interface NavigationCardProps {
   compact?: boolean;
   /** Walking progress 0–1 for visual indicator */
   walkingProgress?: number;
+  /** Opens the full TourMapSheet centered on the destination */
+  onShowOnMap?: () => void;
   className?: string;
 }
 
@@ -250,6 +252,7 @@ export function NavigationCard({
   isSpeaking = false,
   compact = false,
   walkingProgress = 0,
+  onShowOnMap,
   className,
 }: NavigationCardProps) {
   const { t, language } = useI18n();
@@ -276,6 +279,14 @@ export function NavigationCard({
   const walkingTimeLabel = sequence.totalSeconds < 60
     ? `~${sequence.totalSeconds}s`
     : `~${Math.ceil(sequence.totalSeconds / 60)} ${t.visit.minutes}`;
+
+  // Estimate time remaining from active step onward
+  const timeRemainingSeconds = sequence.steps
+    .slice(activeStep)
+    .reduce((sum, s) => sum + (s.estimatedSeconds || 10), 0);
+  const timeRemainingLabel = timeRemainingSeconds < 60
+    ? `${timeRemainingSeconds}s`
+    : `${Math.ceil(timeRemainingSeconds / 60)} min`;
 
   // Decide what to show
   const visibleSteps = showAllSteps
@@ -332,6 +343,23 @@ export function NavigationCard({
           <p className="text-sm text-muted-foreground mt-0.5">
             {sequence.toSection}
           </p>
+        )}
+
+        {/* Step progress indicator */}
+        {sequence.steps.length > 1 && (
+          <div className="flex items-center justify-between mt-2.5">
+            <span className="text-xs font-medium text-[var(--terracotta)]">
+              {language === "he"
+                ? `שלב ${activeStep + 1} מתוך ${sequence.steps.length}`
+                : language === "es"
+                ? `Paso ${activeStep + 1} de ${sequence.steps.length}`
+                : `Step ${activeStep + 1} of ${sequence.steps.length}`}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              ~{timeRemainingLabel}{" "}
+              {language === "he" ? "נותרו" : language === "es" ? "restante" : "remaining"}
+            </span>
+          </div>
         )}
       </div>
 
@@ -390,11 +418,21 @@ export function NavigationCard({
         </div>
       )}
 
-      {/* Arrive button — large touch target for walking visitors */}
-      <div className="px-4 pb-4">
+      {/* Action buttons */}
+      <div className="px-4 pb-4 flex gap-2">
+        {onShowOnMap && (
+          <Button
+            onClick={onShowOnMap}
+            variant="outline"
+            className="h-14 px-4 rounded-xl border-[var(--terracotta)]/30 text-[var(--terracotta)] hover:bg-[var(--terracotta)]/5 font-medium active:scale-[0.98] transition-transform"
+          >
+            <MapPin className="w-5 h-5 mr-1.5" />
+            {language === "he" ? "מפה" : language === "es" ? "Mapa" : "Map"}
+          </Button>
+        )}
         <Button
           onClick={onArrive}
-          className="w-full h-14 text-lg rounded-xl bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white font-medium active:scale-[0.98] transition-transform"
+          className="flex-1 h-14 text-lg rounded-xl bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white font-medium active:scale-[0.98] transition-transform"
         >
           <Check className="w-5 h-5 mr-2" />
           {language === "he" ? "הגעתי" : language === "es" ? "Ya llegué" : "I'm there"}

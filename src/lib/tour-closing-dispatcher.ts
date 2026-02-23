@@ -364,7 +364,7 @@ const REFLECTION_TEMPLATES: Record<Language, string[]> = {
 
 const PRESENT_DAY_TEMPLATES: Record<Language, string[]> = {
   en: [
-    "These artists wrestled with questions that are still open — who am I, where do I belong, what do I owe to others. The medium changes. The questions don't seem to.",
+    "These artists wrestled with questions that are still open — who am I, where do I belong, what do I owe to others. This matters today because the medium changes, but the questions don't seem to.",
     "This matters today because the attention required to make these works — years of looking, failing, starting over — is exactly the kind of attention our world is designed to prevent. These objects are evidence that slow, sustained focus produces things that last.",
     "This matters today because the tension between tradition and rebellion, between power and resistance — that's not something that ended when these works were finished. It's still playing out in your city, your institutions, your own decisions.",
     "This matters today because the conflicts we saw — who owns culture, who gets to tell the story, what counts as truth — those are the arguments shaping policy, education, and public life right now. These aren't historical questions. They're live ones.",

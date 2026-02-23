@@ -148,11 +148,15 @@ registerRoute(
 // =============================================================================
 // FLOOR PLAN SVGs — CacheFirst (static, pre-downloaded)
 // =============================================================================
+// Floorplans are pre-cached during tour download and served cache-first.
+// This covers both admin-uploaded images and auto-generated SVG data URIs
+// that are stored under /floorplans/{museumId}/{floor}.svg synthetic paths.
 
 registerRoute(
-  ({ url }) =>
+  ({ url, request }) =>
     url.pathname.startsWith("/floorplans/") ||
-    (url.pathname.endsWith(".svg") && url.origin === self.location.origin),
+    (url.pathname.endsWith(".svg") && url.origin === self.location.origin) ||
+    (request.destination === "image" && url.pathname.includes("floorplan")),
   new CacheFirst({
     cacheName: SVG_CACHE,
     plugins: [

@@ -156,6 +156,11 @@ import { StopFeedback } from "@/components/stop-feedback";
 import { OfflineBanner } from "@/components/offline-banner";
 import { useOfflineTour } from "@/hooks/use-offline-tour";
 import { TourMapSheet } from "@/components/tour-map-sheet";
+import { MiniMap } from "@/components/visit/mini-map";
+import { useLocationTracking } from "@/hooks/use-location-tracking";
+import { LocationPrompt } from "@/components/visit/location-prompt";
+import { checkArrivalProximity } from "@/components/visit/arrival-toast";
+import type { FloorCalibration } from "@/lib/map/geo-transform";
 import { VisitSummaryCard } from "@/components/visit-summary-card";
 import { generateVisitSummary, saveVisitToHistory, type VisitSummaryData } from "@/lib/visit-summary";
 import { ShareableCard } from "@/components/shareable-card";
@@ -190,6 +195,7 @@ import {
   PostTourSummaryOverlay,
   type PrimaryAction,
 } from "@/components/visit";
+import { AutoplayRecoveryOverlay } from "@/components/visit/autoplay-recovery-overlay";
 
 // ── Error state (delegates to FriendlyError) ────────────────────────────────
 
@@ -764,6 +770,8 @@ function VisitContent() {
     stopSpeaking,
     rateLimitInfo,
     setPacing: setTourPacing,
+    autoplayBlocked,
+    retryAutoplay,
   } = useTour({
     initialPlan,
     initialStopIndex,
@@ -847,9 +855,38 @@ function VisitContent() {
   const [hasUserStarted, setHasUserStarted] = useState(autoplay);
   const [showHelp, setShowHelp] = useState(false);
   const [showMap, setShowMap] = useState(false);
+  const [showMiniMap, setShowMiniMap] = useState(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("musestream_hide_minimap") !== "true";
+    }
+    return true;
+  });
+  // ── Location tracking (opt-in) ─────────────────────────────────────────
+  const [locationCalibrations] = useState<FloorCalibration[]>([]);
+  const currentFloor = visitPlan?.stops?.[currentStopIndex]?.pinFloor ?? "1";
+  const locationTracking = useLocationTracking(locationCalibrations, currentFloor);
+  const [locationDismissed, setLocationDismissed] = useState(false);
+  const [arrivalToast, setArrivalToast] = useState<{ stopName: string; stopIndex: number } | null>(null);
+  const arrivalDismissedRef = useRef<Set<number>>(new Set());
+
+  // Check arrival proximity when position updates
+  useEffect(() => {
+    if (!locationTracking.floorplanPosition || !visitPlan) return;
+    const arrival = checkArrivalProximity(
+      locationTracking.floorplanPosition,
+      visitPlan.stops,
+      currentStopIndex,
+    );
+    if (arrival && !arrivalDismissedRef.current.has(arrival.stopIndex)) {
+      setArrivalToast(arrival);
+    }
+  }, [locationTracking.floorplanPosition, visitPlan, currentStopIndex]);
+
   const [silenceMomentActive, setSilenceMomentActive] = useState(false);
   const [walkingTransition, setWalkingTransition] = useState<string | null>(null);
   const [navContext, setNavContext] = useState<NavContextType | null>(null);
+  const [walkingFromIdx, setWalkingFromIdx] = useState<number | undefined>(undefined);
+  const [walkingToIdx, setWalkingToIdx] = useState<number | undefined>(undefined);
   const [showCelebration, setShowCelebration] = useState(false);
   const [showPostTourSummary, setShowPostTourSummary] = useState(false);
   const [postTourSummary, setPostTourSummary] = useState<VisitSummaryData | null>(null);
@@ -902,16 +939,29 @@ function VisitContent() {
   const tourStartedAtRef = useRef<number>(Date.now());
   const [scanOpen, setScanOpen] = useState(false);
 
-  // ── Reading Guide mode detection ────────────────────────────────────────
-  // Activates when:
-  //   1. No premium TTS available (auto-detect), OR
-  //   2. User explicitly enables "Reading Guide" in accessibility settings
-  // This is NOT a fallback — for deaf/HoH visitors, this IS the product.
-  // Rich structured narration with sections, detail pointers, rhythm markers,
-  // ASL video integration, and visual rhythm indicators.
+  // ── Autoplay recovery: forced reading mode after repeated failures ──────
+  const [forcedReadingMode, setForcedReadingMode] = useState(false);
+  const handleReadingModeFallback = useCallback(() => {
+    setForcedReadingMode(true);
+  }, []);
+
+  // ── Reading Guide / text-only mode detection ────────────────────────────
+  // True ONLY when:
+  //   (a) User explicitly chose reading guide mode, OR
+  //   (b) TTS provider is "none" (no audio synthesised at all), OR
+  //   (c) User chose reading mode after autoplay recovery failed 3 times
+  // NOT true for non-premium neural providers — they still produce real audio.
   const isTextOnlyMode = a11ySettings.readingGuide ||
-    ttsProviderInfo?.provider === "browser" || 
-    (ttsProviderInfo !== null && !ttsProviderInfo.isPremium);
+    ttsProviderInfo?.provider === "none" ||
+    forcedReadingMode;
+
+  // Non-premium neural providers still produce audio, but at lower quality.
+  // Show a subtle badge instead of hiding audio controls entirely.
+  const isReducedQualityAudio =
+    ttsProviderInfo !== null &&
+    ttsProviderInfo.provider !== "none" &&
+    ttsProviderInfo.isNeural &&
+    !ttsProviderInfo.isPremium;
 
   // ── Last QA answer (for text-only display) ──────────────────────────────
   const lastQAAnswer = conversationHistory
@@ -1506,6 +1556,22 @@ function VisitContent() {
 
   const handleBack = () => router.push("/");
 
+  const handleToggleMiniMap = useCallback((show: boolean) => {
+    setShowMiniMap(show);
+    try { localStorage.setItem("musestream_hide_minimap", show ? "false" : "true"); } catch {}
+  }, []);
+
+  const [walkingCommentaryEnabled, setWalkingCommentaryEnabled] = useState(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("musestream_walking_commentary") !== "false";
+    }
+    return true;
+  });
+  const handleToggleWalkingCommentary = useCallback((enabled: boolean) => {
+    setWalkingCommentaryEnabled(enabled);
+    try { localStorage.setItem("musestream_walking_commentary", enabled ? "true" : "false"); } catch {}
+  }, []);
+
   // ── Finish tour — speak unified closing + record success + show celebration ──
   // ARCH-01: Uses the unified tour-closing-dispatcher for all closings.
   // Personalizes based on what the visitor actually did (lingered, loved, asked).
@@ -1765,6 +1831,8 @@ function VisitContent() {
     // Set navigation state
     setNavContext(nav);
     setWalkingTransition(spokenDirection);
+    setWalkingFromIdx(currentStopIndex);
+    setWalkingToIdx(currentStopIndex + 1);
 
     // Eyes-free: haptic direction hint + screen reader announcement
     if (spokenDirection) {
@@ -1782,9 +1850,9 @@ function VisitContent() {
     // Human guides fill walks with anticipation ("You're going to love
     // what's next"). Audio guides: silence. We do both.
     const transitionTease = currentStop.transitionSpoken || "";
-    const walkingCommentary = (nextStopData as any)?.walkingCommentaryPlainText
-      || (nextStopData as any)?.narrative?.walkingCommentaryPlainText
-      || "";
+    const walkingCommentary = walkingCommentaryEnabled
+      ? (nextStopData?.walkingCommentaryText || "")
+      : "";
     const walkParts = [
       nav.sequence.spokenSummary,
       transitionTease,
@@ -1819,6 +1887,8 @@ function VisitContent() {
       setWalkingProgress(0);
       setWalkingTransition(null);
       setNavContext(null);
+      setWalkingFromIdx(undefined);
+      setWalkingToIdx(undefined);
       // Haptic feedback on arrival
       if (typeof navigator !== "undefined" && "vibrate" in navigator) {
         navigator.vibrate([50, 100, 50]);
@@ -1837,6 +1907,8 @@ function VisitContent() {
     setWalkingProgress(0);
     setWalkingTransition(null);
     setNavContext(null);
+    setWalkingFromIdx(undefined);
+    setWalkingToIdx(undefined);
     // Haptic tap to confirm "arrived"
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
       navigator.vibrate(50);
@@ -2123,6 +2195,33 @@ function VisitContent() {
         />
       )}
 
+      {/* ── Stale data warning banner ── */}
+      {hasUserStarted && visitPlan?.freshness?.staleness && visitPlan.freshness.staleness !== "fresh" && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className={`px-4 py-2 border-b ${
+            visitPlan.freshness.staleness === "stale"
+              ? "bg-yellow-50/80 dark:bg-yellow-900/10 border-yellow-200/40 dark:border-yellow-700/30"
+              : "bg-amber-50/50 dark:bg-amber-900/5 border-amber-200/30 dark:border-amber-700/20"
+          }`}
+        >
+          <div className="flex items-center justify-center gap-2">
+            <AlertTriangle className={`w-3.5 h-3.5 ${
+              visitPlan.freshness.staleness === "stale" ? "text-yellow-600" : "text-amber-500"
+            }`} />
+            <p className={`text-xs font-medium ${
+              visitPlan.freshness.staleness === "stale" ? "text-yellow-700 dark:text-yellow-400" : "text-amber-600 dark:text-amber-400"
+            }`}>
+              {visitPlan.freshness.staleDataWarning ||
+                (language === "es" ? "Los datos pueden no reflejar el diseño actual" :
+                 language === "he" ? "הנתונים עשויים שלא לשקף את הפריסה של היום" :
+                 "Data may not reflect today's layout")}
+            </p>
+          </div>
+        </motion.div>
+      )}
+
       {/* ── Rate-limit banner with live countdown + no-blame copy ── */}
       <RateLimitBanner
         active={rateLimitInfo.isRateLimited}
@@ -2244,6 +2343,10 @@ function VisitContent() {
                 "assertive",
               );
             }}
+            showMiniMap={showMiniMap}
+            onToggleMiniMap={handleToggleMiniMap}
+            walkingCommentary={walkingCommentaryEnabled}
+            onToggleWalkingCommentary={handleToggleWalkingCommentary}
           />
         </div>
       </header>
@@ -2258,6 +2361,8 @@ function VisitContent() {
         isPlaying={isPlaying}
         isInterrupted={isInterrupted}
         isTextOnlyMode={isTextOnlyMode}
+        isReducedQualityAudio={isReducedQualityAudio}
+        dataStaleness={visitPlan?.freshness?.staleness}
         isFirstTimerMode={isFirstTimerMode}
         isScholarlyMode={isScholarlyMode}
         isCreatorMode={isCreatorMode}
@@ -2273,6 +2378,7 @@ function VisitContent() {
         navContext={navContext}
         walkingProgress={walkingProgress}
         onSkipWalking={skipWalkingTransition}
+        onShowOnMap={() => setShowMap(true)}
         nextStopData={nextStopData}
         hasReroute={hasReroute}
         galleryReroutePlan={galleryReroutePlan as any}
@@ -2536,6 +2642,18 @@ function VisitContent() {
         wasSpeaking={wasSpeakingOnSerendipity}
       />
 
+      {/* ── Floating mini-map (hidden in pocket mode) ──────────────────── */}
+      {visitPlan && !isPocketMode && (
+        <MiniMap
+          stops={visitPlan.stops}
+          currentStopIndex={currentStopIndex}
+          museumId={museumId}
+          onTap={() => setShowMap(true)}
+          hidden={!showMiniMap}
+          userPosition={locationTracking.floorplanPosition}
+        />
+      )}
+
       {/* ── Tour map sheet ────────────────────────────────────────────────── */}
       <TourMapSheet
         isOpen={showMap}
@@ -2548,7 +2666,69 @@ function VisitContent() {
           setShowMap(false);
         }}
         language={language}
+        walkingFromIndex={walkingFromIdx}
+        walkingToIndex={walkingToIdx}
+        walkingProgress={walkingProgress}
+        userPosition={locationTracking.floorplanPosition}
+        breadcrumbs={locationTracking.breadcrumbs}
+        isDeadReckoning={locationTracking.isDeadReckoning}
       />
+
+      {/* ── Location tracking opt-in + arrival toast ──────────────────────── */}
+      {hasUserStarted && !locationDismissed && (
+        <LocationPrompt
+          permissionState={locationTracking.permissionState}
+          isTracking={locationTracking.isTracking}
+          denialMessageShown={locationTracking.denialMessageShown}
+          onEnable={() => locationTracking.requestTracking()}
+          onDismiss={() => setLocationDismissed(true)}
+          language={language}
+        />
+      )}
+
+      {/* ── Arrival proximity toast ────────────────────────────────────────── */}
+      {arrivalToast && (
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 30 }}
+          className="fixed bottom-36 left-4 right-4 z-40 max-w-md mx-auto"
+        >
+          <div className="bg-card/95 backdrop-blur-sm border border-border rounded-2xl shadow-xl p-4">
+            <p className="text-sm font-medium text-foreground">
+              {language === "es"
+                ? `Parece que llegaste a "${arrivalToast.stopName}". ¿Listo para continuar?`
+                : language === "he"
+                  ? `נראה שהגעת ל"${arrivalToast.stopName}". מוכן להמשיך?`
+                  : `Looks like you've arrived at "${arrivalToast.stopName}". Ready to continue?`}
+            </p>
+            <div className="flex items-center gap-2 mt-3">
+              <Button
+                size="sm"
+                className="bg-[var(--terracotta)] hover:bg-[var(--terracotta-dark)] text-white text-xs"
+                onClick={() => {
+                  jumpToStop(arrivalToast.stopIndex);
+                  arrivalDismissedRef.current.add(arrivalToast.stopIndex);
+                  setArrivalToast(null);
+                }}
+              >
+                {language === "es" ? "Continuar" : language === "he" ? "המשך" : "Continue"}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-xs text-muted-foreground"
+                onClick={() => {
+                  arrivalDismissedRef.current.add(arrivalToast.stopIndex);
+                  setArrivalToast(null);
+                }}
+              >
+                {language === "es" ? "Ahora no" : language === "he" ? "לא עכשיו" : "Not yet"}
+              </Button>
+            </div>
+          </div>
+        </motion.div>
+      )}
 
       {/* ── Our Evening souvenir card (couple mode end-of-tour) ───────────── */}
       <AnimatePresence>
@@ -2579,6 +2759,14 @@ function VisitContent() {
           />
         )}
       </AnimatePresence>
+
+      {/* ── Autoplay recovery overlay ── */}
+      <AutoplayRecoveryOverlay
+        visible={autoplayBlocked && hasUserStarted && !forcedReadingMode}
+        onRetry={retryAutoplay}
+        onReadingMode={handleReadingModeFallback}
+        language={language}
+      />
     </main>
   );
 }

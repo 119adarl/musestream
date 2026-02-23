@@ -16,3 +16,5 @@ export { FamilyKidsControls } from "./family-kids-controls";
 export { FieldTripControls } from "./field-trip-controls";
 export { CoupleControls } from "./couple-controls";
 export { PostTourSummaryOverlay } from "./post-tour-summary-overlay";
+export { LocationPrompt } from "./location-prompt";
+export { checkArrivalProximity } from "./arrival-toast";

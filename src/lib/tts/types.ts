@@ -95,7 +95,7 @@ export interface VoiceProfile {
  * FORBIDDEN (legacy, for migration only):
  *   - browser: Web Speech API - FORBIDDEN for production use
  */
-export type TTSProviderType = "elevenlabs" | "browser" | "google" | "azure" | "openai" | "amazon" | "huggingface";
+export type TTSProviderType = "elevenlabs" | "browser" | "google" | "azure" | "openai" | "amazon" | "huggingface" | "edge" | "none";
 
 /**
  * Approved neural TTS providers only.
@@ -110,6 +110,7 @@ export type ApprovedTTSProviderType = Exclude<TTSProviderType, "browser">;
 export const APPROVED_TTS_PROVIDERS: ApprovedTTSProviderType[] = [
   "elevenlabs",
   "huggingface",
+  "edge",
   "google", 
   "azure",
   "openai",

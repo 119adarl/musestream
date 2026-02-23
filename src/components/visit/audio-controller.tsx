@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   RefreshCw,
   Check,
+  MapPin,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
@@ -37,6 +38,10 @@ export interface AudioControllerProps {
   isPlaying: boolean;
   isInterrupted: boolean;
   isTextOnlyMode: boolean;
+  /** Non-premium neural TTS — audio plays but at lower quality */
+  isReducedQualityAudio?: boolean;
+  /** Data staleness for the current tour */
+  dataStaleness?: "fresh" | "aging" | "stale";
   isFirstTimerMode: boolean;
   isScholarlyMode: boolean;
   isCreatorMode: boolean;
@@ -58,6 +63,7 @@ export interface AudioControllerProps {
   navContext: NavContextType | null;
   walkingProgress: number;
   onSkipWalking: () => void;
+  onShowOnMap?: () => void;
   nextStopData: VisitPlanStop | null;
 
   // ── Gallery reroute ──
@@ -89,6 +95,8 @@ export function AudioController({
   isPlaying,
   isInterrupted,
   isTextOnlyMode,
+  isReducedQualityAudio,
+  dataStaleness,
   isFirstTimerMode,
   isScholarlyMode,
   isCreatorMode,
@@ -104,6 +112,7 @@ export function AudioController({
   navContext,
   walkingProgress,
   onSkipWalking,
+  onShowOnMap,
   nextStopData,
   hasReroute,
   galleryReroutePlan,
@@ -166,6 +175,13 @@ export function AudioController({
             : ""}
         </span>
       </AnimatePresence>
+
+      {/* ── Reduced quality audio badge ── */}
+      {isReducedQualityAudio && !isTextOnlyMode && (
+        <p className="mt-1 text-[11px] text-muted-foreground/60 tracking-wide">
+          Free voice quality
+        </p>
+      )}
 
       {/* ── Gallery reroute notification banner ── */}
       <AnimatePresence>
@@ -275,40 +291,69 @@ export function AudioController({
             nav={navContext}
             passBy={undefined}
             onArrive={onSkipWalking}
+            onShowOnMap={onShowOnMap}
             isSpeaking={isPlaying}
             compact={false}
             walkingProgress={walkingProgress}
             className="mt-5"
           />
         ) : walkingTransition ? (
-          /* Fallback: simple text card when navContext isn't built */
+          /* Fallback: "Walk to next stop" card when navContext isn't built */
           <motion.div
             key="walking-simple"
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
-            className="mt-5 w-full max-w-xs"
+            className="mt-5 w-full max-w-sm"
             role="status"
             aria-live="assertive"
             data-focus="walking-direction"
             tabIndex={-1}
           >
-            <div className="bg-[var(--sage)]/10 border border-[var(--sage)]/20 rounded-2xl p-5">
-              <div className="flex items-start gap-3">
-                <Footprints
-                  className="w-6 h-6 text-[var(--sage)] shrink-0 mt-0.5"
-                  aria-hidden="true"
-                />
+            <div className="bg-background border border-border rounded-2xl shadow-lg overflow-hidden">
+              {/* Header */}
+              <div className="px-4 pt-4 pb-3 border-b border-border/50">
+                <div className="flex items-center gap-2">
+                  <Footprints className="w-5 h-5 text-[var(--sage)]" />
+                  <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    Walk to next stop
+                  </span>
+                </div>
+              </div>
+
+              {/* Walking instruction */}
+              <div className="px-4 py-4">
                 <p className="text-base text-foreground leading-relaxed">
                   {walkingTransition}
                 </p>
+
+                {/* Walking progress bar */}
+                <div className="mt-3 h-1 rounded-full bg-[var(--sage)]/10 overflow-hidden">
+                  <div
+                    className="h-full bg-[var(--sage)]/60 rounded-full transition-all duration-200"
+                    style={{ width: `${walkingProgress * 100}%` }}
+                  />
+                </div>
               </div>
-              {/* Walking progress bar */}
-              <div className="mt-3 h-1 rounded-full bg-[var(--sage)]/10 overflow-hidden">
-                <div
-                  className="h-full bg-[var(--sage)]/60 rounded-full transition-all duration-200"
-                  style={{ width: `${walkingProgress * 100}%` }}
-                />
+
+              {/* Action buttons */}
+              <div className="px-4 pb-4 flex gap-2">
+                {onShowOnMap && (
+                  <button
+                    onClick={onShowOnMap}
+                    className="h-12 px-4 rounded-xl border border-[var(--terracotta)]/30 text-[var(--terracotta)] text-sm font-medium hover:bg-[var(--terracotta)]/5 active:scale-[0.98] transition-all flex items-center gap-1.5"
+                  >
+                    <MapPin className="w-4 h-4" />
+                    Map
+                  </button>
+                )}
+                <button
+                  onClick={onSkipWalking}
+                  className="flex-1 h-12 rounded-xl bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white text-base font-medium active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+                >
+                  <Check className="w-5 h-5" />
+                  I&apos;m there
+                </button>
               </div>
             </div>
           </motion.div>
@@ -360,6 +405,7 @@ export function AudioController({
                     <StopSourcesView
                       provenance={(currentStop as any).provenance}
                       scholarlyMode={isScholarlyMode}
+                      staleness={dataStaleness}
                     />
                     <StopIssueReport
                       stopId={currentStop.id}
@@ -427,6 +473,7 @@ export function AudioController({
                       <StopSourcesView
                         provenance={(currentStop as any).provenance}
                         scholarlyMode={isScholarlyMode}
+                        staleness={dataStaleness}
                       />
                       <StopIssueReport
                         stopId={currentStop.id}

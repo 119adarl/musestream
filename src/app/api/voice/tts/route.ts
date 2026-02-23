@@ -79,6 +79,8 @@ interface ExtendedTTSResponse extends TTSResponse {
   costUSD?: number;
   /** Cost tracking: user tier that handled this request */
   userTier?: string;
+  /** User-facing reason when audio could not be generated */
+  audioUnavailableReason?: string;
 }
 
 /**
@@ -402,9 +404,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
     }
 
     // ══════════════════════════════════════════════════════════════════════
-    // ALL PROVIDERS EXHAUSTED — text-only fallback
+    // ALL PROVIDERS EXHAUSTED — text-only fallback with clear reason
     // ══════════════════════════════════════════════════════════════════════
-    console.log(`[TTS] All providers exhausted (tier=${userTier}) — text-only mode`);
+    const audioUnavailableReason = tierResult.audioUnavailableReason ||
+      "All voice providers are temporarily unavailable. Your tour continues in reading mode.";
+    console.log(`[TTS] All providers exhausted (tier=${userTier}) — text-only mode: ${audioUnavailableReason}`);
 
     const textChunks = chunkText(finalText, pacing as VoicePacing);
     const chunks = textChunks.map((chunkText, index) => ({
@@ -426,6 +430,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
       chunkingMode: "short",
       costUSD: 0,
       userTier,
+      audioUnavailableReason,
     });
   } catch (error) {
     console.error("[TTS] Error:", error);

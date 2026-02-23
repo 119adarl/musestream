@@ -64,6 +64,16 @@ export {
   buildDimensionObservation, scriptReferencesArtworkMetadata,
 } from "./artwork-details";
 
+// ── Tour Sections (walking, gallery navigation) ─────────────────────────────
+export { generateWalkingCommentaryScript } from "./tour-sections";
+
+// ── Walking Commentary (pass-by narration + ambient content) ─────────────────
+export {
+  generateWalkingCommentary,
+  type WalkingSegmentContext,
+  type GeneratedWalkingCommentary,
+} from "./walking-commentary";
+
 // ── Validation ───────────────────────────────────────────────────────────────
 export {
   validateStopScript, validateTourScripts,

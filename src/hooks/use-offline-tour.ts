@@ -42,6 +42,10 @@ import {
   getQueueMessage,
   replayQueuedQuestions,
 } from "@/lib/offline/question-queue";
+import {
+  cacheFloorPlan,
+  getMuseumFloorPlans,
+} from "@/lib/offline/floor-plan-store";
 
 // =============================================================================
 // TYPES
@@ -75,6 +79,8 @@ export interface UseOfflineTourResult {
   getCachedAudio: (stopId: string) => Promise<string | null>;
   /** Cache the current tour (called after generation) */
   cacheCurrentTour: (plan: VisitPlan) => Promise<void>;
+  /** Manually cache all floorplan images for a tour (for "Download map" button) */
+  cacheFloorplansManual: (plan: VisitPlan) => Promise<number>;
   /** Queue a question for when connectivity returns */
   queueQuestion: (stopId: string, stopTitle: string, question: string) => Promise<string>;
   /** Number of pending unanswered questions */
@@ -205,6 +211,9 @@ export function useOfflineTour(options: UseOfflineTourOptions = {}): UseOfflineT
         await cacheVisitPlan(plan);
         setHasCachedTour(true);
         setCachedPlan(plan);
+
+        // Also cache floorplan images for offline map access
+        await cacheFloorplansForTour(plan);
       } catch (err) {
         console.warn("[useOfflineTour] Failed to cache tour:", err);
       }
@@ -224,6 +233,13 @@ export function useOfflineTour(options: UseOfflineTourOptions = {}): UseOfflineT
     [tourId, language]
   );
 
+  const cacheFloorplansManual = useCallback(
+    async (plan: VisitPlan): Promise<number> => {
+      return cacheFloorplansForTour(plan);
+    },
+    []
+  );
+
   return {
     effectivePlan,
     isUsingCache,
@@ -232,7 +248,70 @@ export function useOfflineTour(options: UseOfflineTourOptions = {}): UseOfflineT
     cachedAudioAhead,
     getCachedAudio,
     cacheCurrentTour,
+    cacheFloorplansManual,
     queueQuestion,
     pendingQuestionCount,
   };
+}
+
+// =============================================================================
+// FLOORPLAN CACHING HELPER
+// =============================================================================
+
+/**
+ * Download and cache all floorplan images for a tour.
+ * Uses floorplanUrls from the VisitPlan if available,
+ * otherwise fetches from the floorplan API.
+ * Returns the number of successfully cached floorplans.
+ */
+async function cacheFloorplansForTour(plan: VisitPlan): Promise<number> {
+  const entries = plan.floorplanUrls;
+  if (!entries || entries.length === 0) return 0;
+
+  let cached = 0;
+
+  await Promise.allSettled(
+    entries.map(async (entry) => {
+      try {
+        let svgData: string;
+
+        if (entry.imageUrl.startsWith("data:")) {
+          // Data URI — decode inline
+          const base64Match = entry.imageUrl.match(/^data:[^;]+;base64,(.+)$/);
+          if (base64Match) {
+            svgData = atob(base64Match[1]);
+          } else {
+            svgData = decodeURIComponent(entry.imageUrl.split(",")[1] || "");
+          }
+        } else {
+          const res = await fetch(entry.imageUrl);
+          if (!res.ok) return;
+          svgData = await res.text();
+        }
+
+        await cacheFloorPlan(plan.museumId, entry.floor, svgData, entry.imageUrl);
+
+        // Also push to SW cache so URL-based requests are intercepted
+        if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+          navigator.serviceWorker.controller.postMessage({
+            type: "CACHE_FLOORPLAN",
+            url: entry.imageUrl.startsWith("data:")
+              ? `/floorplans/${plan.museumId}/${entry.floor}.svg`
+              : entry.imageUrl,
+            svgData,
+          });
+        }
+
+        cached++;
+      } catch {
+        // Individual floorplan failed — others continue
+      }
+    })
+  );
+
+  if (cached > 0) {
+    console.log(`[useOfflineTour] Cached ${cached}/${entries.length} floorplans for ${plan.museumId}`);
+  }
+
+  return cached;
 }

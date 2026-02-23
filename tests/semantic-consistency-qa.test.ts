@@ -1127,33 +1127,24 @@ function generateBeforeAfterExcerpts(results: CycleResult[]): string {
 }
 
 // =============================================================================
-// MAIN
+// VITEST WRAPPER
 // =============================================================================
 
-console.log("Starting QA Agent N4: Semantic Consistency & Session Memory Agent...\n");
-
-// Reset phrase counter for reproducibility
+import { describe, test, expect } from "vitest";
 import { resetPhraseCounter } from "../src/lib/tour-memory";
-resetPhraseCounter(42);
 
-const results = run30Cycles();
-const { passed, failures, summary } = runAssertions(results);
+describe("QA Agent N4: Semantic Consistency & Session Memory", () => {
+  test("all 30 cycles pass semantic consistency checks", () => {
+    resetPhraseCounter(42);
 
-console.log(summary);
+    const results = run30Cycles();
+    const { passed: allPassed, failures, summary } = runAssertions(results);
 
-// Generate before/after excerpts
-console.log("");
-console.log(generateBeforeAfterExcerpts(results));
+    console.log(summary);
+    console.log("");
+    console.log(generateBeforeAfterExcerpts(results));
 
-if (!passed) {
-  console.error("\n\u274c QA AGENT N4 FAILED:");
-  for (const f of failures) console.error(`  - ${f}`);
-  process.exit(1);
-} else {
-  console.log("\n\u2705 QA AGENT N4 PASSED: All 30 cycles completed successfully.");
-  console.log("   - 0 contradictory factual framings (Hard Fail check clean)");
-  console.log("   - Session memory tracking verified across all stops");
-  console.log("   - Deterministic phrase selection for reproducibility");
-  console.log("   - Topic coherence verified across all tours");
-  process.exit(0);
-}
+    expect(failures).toEqual([]);
+    expect(allPassed).toBe(true);
+  });
+});

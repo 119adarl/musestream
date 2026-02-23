@@ -30,7 +30,7 @@ import {
   type PanInfo,
 } from "framer-motion";
 import { X, Map as MapIcon, GripHorizontal } from "lucide-react";
-import { TourMap, type FloorplanData } from "./tour-map";
+import { TourMap, type FloorplanData, type UserMapPosition } from "./tour-map";
 import type { VisitPlanStop } from "@/types/tour";
 
 // =============================================================================
@@ -54,6 +54,18 @@ export interface TourMapSheetProps {
   floorplans?: FloorplanData[];
   /** Language for labels */
   language?: string;
+  /** Walking animation: from-stop index */
+  walkingFromIndex?: number;
+  /** Walking animation: to-stop index */
+  walkingToIndex?: number;
+  /** Walking animation: progress 0–1 */
+  walkingProgress?: number;
+  /** User's real-time position on the floorplan */
+  userPosition?: UserMapPosition | null;
+  /** Walking breadcrumb trail */
+  breadcrumbs?: UserMapPosition[];
+  /** Whether position is from dead reckoning */
+  isDeadReckoning?: boolean;
 }
 
 // =============================================================================
@@ -84,6 +96,12 @@ export function TourMapSheet({
   onStopTap,
   floorplans,
   language = "en",
+  walkingFromIndex,
+  walkingToIndex,
+  walkingProgress,
+  userPosition,
+  breadcrumbs,
+  isDeadReckoning,
 }: TourMapSheetProps) {
   const dragControls = useDragControls();
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -187,6 +205,12 @@ export function TourMapSheet({
                 onStopTap={handleStopTap}
                 floorplans={floorplans}
                 compact
+                walkingFromIndex={walkingFromIndex}
+                walkingToIndex={walkingToIndex}
+                walkingProgress={walkingProgress}
+                userPosition={userPosition}
+                breadcrumbs={breadcrumbs}
+                isDeadReckoning={isDeadReckoning}
               />
             </div>
 

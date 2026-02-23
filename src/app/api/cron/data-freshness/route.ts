@@ -23,31 +23,15 @@ import {
   type HealthLevel,
   type DataFreshnessAlert,
 } from "@/lib/data-quality/health";
-
-// =============================================================================
-// AUTH — Cron secret or super_admin
-// =============================================================================
-
-function isAuthorized(request: NextRequest): boolean {
-  // Cron secret (set in Vercel cron config)
-  const cronSecret = request.headers.get("authorization")?.replace("Bearer ", "");
-  if (cronSecret && cronSecret === process.env.CRON_SECRET) return true;
-
-  // Admin header
-  const adminRole = request.headers.get("x-admin-role");
-  if (adminRole === "super_admin") return true;
-
-  // Dev mode
-  if (process.env.NODE_ENV === "development") return true;
-
-  return false;
-}
+import { requireCron, isGuardError } from "@/lib/auth/route-guards";
 
 // =============================================================================
 // POST HANDLER
 // =============================================================================
 
 export async function POST(request: NextRequest) {
+  const guard = await requireCron(request);
+  if (isGuardError(guard)) return guard;
   if (!isAuthorized(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

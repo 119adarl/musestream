@@ -281,6 +281,24 @@ export type {
   TierSynthesisResult,
 } from "./tier-router";
 
+// Provider Health Checks
+export {
+  runProviderHealthChecks,
+  ensureHealthChecked,
+  isProviderHealthy,
+  getAllProviderHealth,
+  isAnyProviderHealthy,
+  getHealthSummary,
+} from "./provider-health";
+
+export type {
+  ProviderName,
+  ProviderHealthStatus,
+} from "./provider-health";
+
+// Edge TTS Raw HTTP Fallback
+export { synthesizeEdgeRawHTTP } from "./edge-raw-fallback";
+
 // Usage Tracker
 export {
   trackTTSUsage,

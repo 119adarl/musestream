@@ -13,8 +13,8 @@ import type { CognitiveLoadProfile } from "@/types/tour";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const MAX_SENTENCE_WORDS = 18;
-const HARD_SENTENCE_CAP = 25;
+const MAX_SENTENCE_WORDS = 15;
+const HARD_SENTENCE_CAP = 15;
 
 // ─── Colloquial Openers ──────────────────────────────────────────────────────
 

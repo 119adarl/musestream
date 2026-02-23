@@ -131,6 +131,9 @@ export interface RefreshResult {
   refreshDurationMs: number;
 }
 
+/** Staleness classification */
+export type DataStaleness = "fresh" | "aging" | "stale";
+
 /** Stamped into every tour to prove data freshness */
 export interface FreshnessCertificate {
   /** ISO timestamp of the data fetch */
@@ -145,6 +148,10 @@ export interface FreshnessCertificate {
   label: string;
   /** Age of the oldest data source (ms) */
   oldestSourceAgeMs: number;
+  /** Staleness classification: "fresh" (<24h), "aging" (24h-7d), "stale" (>7d) */
+  staleness: DataStaleness;
+  /** Warning shown to user when data is aging or stale */
+  staleDataWarning?: string;
 }
 
 // =============================================================================
@@ -290,6 +297,14 @@ function sourceAgeMs(lastUpdated: string | undefined): number {
 /**
  * Build a freshness certificate from the snapshot.
  */
+function computeStaleness(ageMs: number): DataStaleness {
+  const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
+  const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
+  if (!isFinite(ageMs) || ageMs > SEVEN_DAYS) return "stale";
+  if (ageMs > TWENTY_FOUR_HOURS) return "aging";
+  return "fresh";
+}
+
 function buildFreshnessCertificate(
   snapshot: LiveMuseumSnapshot,
   wasRefreshed: boolean,
@@ -298,6 +313,7 @@ function buildFreshnessCertificate(
   const ages = snapshot.dataSources.map(s => sourceAgeMs(s.lastUpdated));
   const oldestAgeMs = ages.length > 0 ? Math.max(...ages.filter(a => isFinite(a))) : Infinity;
   const hasStaleData = snapshot.isStale || oldestAgeMs > 24 * 60 * 60 * 1000;
+  const staleness = computeStaleness(oldestAgeMs);
 
   let label: string;
   if (wasRefreshed) {
@@ -309,6 +325,12 @@ function buildFreshnessCertificate(
     label = `Data current as of ${snapshot.dataFreshnessTimestamp}.`;
   }
 
+  const staleDataWarning = staleness === "stale"
+    ? "Data may not reflect today's layout. Some galleries or artworks may have moved."
+    : staleness === "aging"
+      ? "Data was last updated more than 24 hours ago. Minor changes are possible."
+      : undefined;
+
   return {
     fetchedAt: snapshot.dataFreshnessTimestamp,
     sources,
@@ -316,6 +338,8 @@ function buildFreshnessCertificate(
     hasStaleData,
     label,
     oldestSourceAgeMs: isFinite(oldestAgeMs) ? oldestAgeMs : -1,
+    staleness,
+    staleDataWarning,
   };
 }
 
@@ -379,6 +403,8 @@ export async function refreshMuseumData(
   }
 
   // ── 3. Build live snapshot from all sources ──────────────────────────
+  // fetchLiveMuseumData reads from ALL sources (DB, static, synced).
+  // If this fails, it's a true infrastructure failure, not just a stale refresh.
   let snapshot: LiveMuseumSnapshot;
   try {
     snapshot = await fetchLiveMuseumData(museumId);
@@ -398,6 +424,8 @@ export async function refreshMuseumData(
         hasStaleData: true,
         label: "Data unavailable.",
         oldestSourceAgeMs: -1,
+        staleness: "stale",
+        staleDataWarning: "No data available for this museum.",
       },
       warnings,
       refreshDurationMs: Date.now() - startTime,
@@ -499,45 +527,62 @@ export async function refreshMuseumData(
   // ── 6. Validate data age against hard reject ─────────────────────────
   const certificate = buildFreshnessCertificate(snapshot, wasRefreshed);
 
-  // Check if the oldest source exceeds hard reject
-  if (
-    certificate.oldestSourceAgeMs > cfg.maxAgeMsHardReject &&
-    !cfg.allowStaleWithWarning
-  ) {
-    return {
-      canProceed: false,
-      rejectReason:
-        `Museum data is too old (${Math.round(certificate.oldestSourceAgeMs / 3_600_000)}h). ` +
-        `Refresh threshold is ${Math.round(cfg.maxAgeMsHardReject / 3_600_000)}h.`,
-      tourReadyData,
-      snapshot,
-      exhibitions,
-      closures,
-      freshnessCertificate: certificate,
-      warnings,
-      refreshDurationMs: Date.now() - startTime,
-    };
+  // When data exceeds the hard-reject threshold, we still proceed if cached
+  // data exists — the tour is degraded but better than nothing. Only block
+  // when there is truly no usable data.
+  if (certificate.oldestSourceAgeMs > cfg.maxAgeMsHardReject) {
+    const hoursOld = Math.round(certificate.oldestSourceAgeMs / 3_600_000);
+    if (tourReadyData && tourReadyData.availableExhibitCount > 0) {
+      warnings.push(
+        `Museum data is ${hoursOld}h old (threshold: ${Math.round(cfg.maxAgeMsHardReject / 3_600_000)}h). ` +
+        `Tour generated from cached data — layout may have changed.`,
+      );
+      certificate.staleDataWarning =
+        certificate.staleDataWarning || "Data may not reflect today's layout.";
+    } else if (!cfg.allowStaleWithWarning) {
+      return {
+        canProceed: false,
+        rejectReason:
+          `Museum data is too old (${hoursOld}h) and no usable cached exhibits exist.`,
+        tourReadyData,
+        snapshot,
+        exhibitions,
+        closures,
+        freshnessCertificate: certificate,
+        warnings,
+        refreshDurationMs: Date.now() - startTime,
+      };
+    }
   }
 
-  // If stale but allowed with warning
-  if (certificate.hasStaleData && cfg.allowStaleWithWarning) {
+  // If stale but still usable, note it
+  if (certificate.hasStaleData) {
     warnings.push(certificate.label);
   }
 
   // ── 7. Validate sufficiency ──────────────────────────────────────────
+  // If live data is insufficient but we have cached/existing data,
+  // proceed with a warning rather than blocking the tour entirely.
   const sufficiency = isSnapshotSufficient(tourReadyData, cfg.minExhibitsForTour);
   if (!sufficiency.sufficient) {
-    return {
-      canProceed: false,
-      rejectReason: sufficiency.reason,
-      tourReadyData,
-      snapshot,
-      exhibitions,
-      closures,
-      freshnessCertificate: certificate,
-      warnings,
-      refreshDurationMs: Date.now() - startTime,
-    };
+    const hasCachedData = existing !== null && existing !== undefined;
+    if (!hasCachedData) {
+      return {
+        canProceed: false,
+        rejectReason: sufficiency.reason,
+        tourReadyData,
+        snapshot,
+        exhibitions,
+        closures,
+        freshnessCertificate: certificate,
+        warnings,
+        refreshDurationMs: Date.now() - startTime,
+      };
+    }
+    warnings.push(
+      `Live data is insufficient (${sufficiency.reason}), but cached data exists. ` +
+      `Tour generated from cached data.`,
+    );
   }
 
   // ── 8. All checks passed ─────────────────────────────────────────────

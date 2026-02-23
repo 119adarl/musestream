@@ -26,12 +26,15 @@ import {
   type SocialPlatform,
 } from "@/lib/creator-mode-engine";
 import type { VisitPlanStop } from "@/types/tour";
+import { requireCurator, isGuardError } from "@/lib/auth/route-guards";
 
 // =============================================================================
 // POST — All creator actions (stop data in body)
 // =============================================================================
 
 export async function POST(request: NextRequest) {
+  const guard = await requireCurator();
+  if (isGuardError(guard)) return guard;
   let body: Record<string, unknown>;
   try {
     body = await request.json();

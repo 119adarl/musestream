@@ -19,31 +19,15 @@ import {
   type MuseumHealthRecord,
   type IngestionJobSummary,
 } from "@/lib/data-quality/health";
-
-// =============================================================================
-// ROLE CHECK (simplified for local dev — uses header or session)
-// =============================================================================
-
-function isAuthorized(request: NextRequest): boolean {
-  // In production: check session JWT for role === "super_admin"
-  // For local dev: accept x-admin-role header or pass-through
-  const adminRole = request.headers.get("x-admin-role");
-  if (adminRole === "super_admin") return true;
-
-  // Allow in development mode
-  if (process.env.NODE_ENV === "development") return true;
-
-  return false;
-}
+import { requireAdmin, isGuardError } from "@/lib/auth/route-guards";
 
 // =============================================================================
 // GET HANDLER
 // =============================================================================
 
 export async function GET(request: NextRequest) {
-  if (!isAuthorized(request)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const guard = await requireAdmin();
+  if (isGuardError(guard)) return guard;
 
   try {
     // Fetch all museums with counts

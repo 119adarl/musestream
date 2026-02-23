@@ -671,6 +671,17 @@ export async function assessMuseumCoverage(museumId: string): Promise<MuseumCove
     };
   }
 
+  // Synced/cached API data without a static profile — still usable
+  if (syncedData) {
+    return {
+      tier: "partial",
+      canGenerateTour: true,
+      userMessage: `This museum has cached API data. We can generate a tour, but real-time availability is unconfirmed. The guide will note when it's uncertain.`,
+      availableSources,
+      missingSources,
+    };
+  }
+
   // Check if it's in the world directory (recognized but unsupported)
   const { WORLD_MUSEUMS } = require("./providers/world-museums");
   const worldEntry = (WORLD_MUSEUMS as Array<{ id: string; name: string }>).find(

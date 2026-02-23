@@ -36,6 +36,13 @@ export default defineConfig({
       "tests/exhibition-scraper.test.ts",
       "tests/resilient-fetch.test.ts",
       "tests/data-quality.test.ts",
+      "tests/pin-resolver.test.ts",
+      "tests/natural-script.test.ts",
+      "tests/reliability.test.ts",
+      "tests/security-audit.test.ts",
+      "tests/semantic-consistency-qa.test.ts",
+      "tests/ssml-prosody.test.ts",
+      "tests/e2e-tour-generation.test.ts",
       // E2E tests require database/API access — run separately:
       //   npm run test:e2e
       // "tests/e2e/tour-quality.test.ts",

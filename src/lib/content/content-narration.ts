@@ -1354,7 +1354,7 @@ function generateHumanStory(input: ContentGenerationInput): string {
   }
   
   const defaultStories = [
-    `We don't always know the full story behind ${objectName || "a piece like this"}. But someone made it, others preserved it, and curators placed it here. That chain of choices is part of its meaning.`,
+    `We don't know exactly what drove the creation of ${objectName || "a piece like this"}. But someone made it, others preserved it, and people placed it here. That chain of choices is part of its meaning.`,
     `There were hands on this — human hands, with calluses and intentions. The person who made ${objectName || "this"} probably never imagined you'd be here, but here you are.`,
     `Whatever drove the creation of ${objectName || "this piece"}, the impulse was deeply human: to leave a mark, to be remembered, to say "I was here."`,
     `Imagine the room where ${objectName || "this"} was first shown. Different century, different world. The only thing that hasn't changed is the human need to make something that matters.`,
@@ -3040,7 +3040,7 @@ export function generateRichTourContent(input: ContentGenerationInput): Generate
     }
     if (!input.whyItIsHere || input.whyItIsHere.trim().length < 10) {
       const hereFallbacks = [
-        `${name} is in this museum because a curator believed it belonged in the story this collection tells.`,
+        `${name} is in this museum because someone decided it belonged in the story this collection tells.`,
         `This museum chose ${name}. Out of everything they could display, they picked this. That choice matters.`,
         `${name} didn't arrive by accident. Its path here involved deliberate decisions by people who knew its value.`,
         `A museum is an argument about what matters. ${name} is part of that argument.`,

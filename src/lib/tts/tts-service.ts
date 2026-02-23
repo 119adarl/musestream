@@ -472,10 +472,37 @@ class TTSService {
       }
     }
 
+    // ══════════════════════════════════════════════════════════════════════
+    // EDGE TTS GUARANTEED FALLBACK — last resort before text-only
+    // ══════════════════════════════════════════════════════════════════════
+    try {
+      const { synthesizeWithEdge, isEdgeTTSAvailable } = await import("./edge-provider");
+      if (isEdgeTTSAvailable()) {
+        console.log("[TTS] Attempting Edge TTS guaranteed fallback...");
+        const edgeResult = await synthesizeWithEdge(textToSynthesize, request.language);
+        if (edgeResult.audioBuffer && edgeResult.audioBuffer.length > 0) {
+          console.log("[TTS] ✓ Edge TTS fallback succeeded");
+          const response: TTSSynthesisResponse = {
+            success: true,
+            audio: edgeResult.audioBuffer.toString("base64"),
+            format: "mp3",
+            isUrl: false,
+            durationSec: edgeResult.durationSec,
+            provider: "edge" as TTSSynthesisResponse["provider"],
+            voiceId: edgeResult.voiceId,
+          };
+          storeInCache(cacheKey, response);
+          return { ...response, humanityCheck: humanityResult, textEnhanced };
+        }
+      }
+    } catch (edgeErr) {
+      console.warn("[TTS] Edge TTS fallback failed:", edgeErr instanceof Error ? edgeErr.message : edgeErr);
+    }
+
     // NO SILENT FALLBACK TO BROWSER TTS
     return {
       success: false,
-      provider: this.primaryProvider?.id || "browser",
+      provider: this.primaryProvider?.id || "none",
       error: "TTS_SYNTHESIS_FAILED: All neural TTS providers failed. " +
              "Please try again or use text-only mode. " +
              "Browser TTS fallback is disabled.",

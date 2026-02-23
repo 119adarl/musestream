@@ -15,6 +15,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { handleDbError } from "@/lib/db-errors";
+import { generateAutoFloorplans, type GalleryInfo } from "@/lib/map/auto-floorplan";
 
 // =============================================================================
 // TYPES
@@ -106,6 +107,78 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       });
     }
     
+    // If admin-uploaded floorplans exist, return them directly
+    if (museum.floorplans.length > 0) {
+      return NextResponse.json({
+        success: true,
+        museum: {
+          id: museum.id,
+          externalId: museum.externalId,
+          name: museum.name,
+        },
+        floorplans: museum.floorplans.map((fp) => ({
+          id: fp.id,
+          floor: fp.floor,
+          floorLabel: fp.floorLabel,
+          floorOrder: fp.floorOrder,
+          imageUrl: fp.imageUrl,
+          imageWidth: fp.imageWidth,
+          imageHeight: fp.imageHeight,
+          wingName: fp.wingName,
+          description: fp.description,
+        })),
+        source: "admin-uploaded",
+        objectsWithPins: includeObjects ? objectsWithPins : undefined,
+      });
+    }
+
+    // No uploaded floorplans — auto-generate from gallery data
+    const galleries = await prisma.gallery.findMany({
+      where: { museumId: museum.id },
+      select: {
+        id: true,
+        name: true,
+        floor: true,
+        galleryNumber: true,
+        _count: { select: { objects: true } },
+      },
+      orderBy: { name: "asc" },
+    });
+
+    if (galleries.length > 0) {
+      const galleryInfos: GalleryInfo[] = galleries.map((g) => ({
+        id: g.id,
+        name: g.name,
+        floor: g.floor,
+        galleryNumber: g.galleryNumber,
+        objectCount: g._count.objects,
+      }));
+
+      const autoResult = generateAutoFloorplans(
+        museum.externalId || museum.id,
+        galleryInfos,
+      );
+
+      if (autoResult.floorplans.length > 0) {
+        console.log(
+          `[Floorplan API] Auto-generated ${autoResult.floorplans.length} floor(s) for "${museum.name}" from ${galleries.length} galleries`,
+        );
+
+        return NextResponse.json({
+          success: true,
+          museum: {
+            id: museum.id,
+            externalId: museum.externalId,
+            name: museum.name,
+          },
+          floorplans: autoResult.floorplans,
+          source: "auto-generated",
+          objectsWithPins: includeObjects ? objectsWithPins : undefined,
+        });
+      }
+    }
+
+    // No galleries either — empty response
     return NextResponse.json({
       success: true,
       museum: {
@@ -113,17 +186,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         externalId: museum.externalId,
         name: museum.name,
       },
-      floorplans: museum.floorplans.map((fp) => ({
-        id: fp.id,
-        floor: fp.floor,
-        floorLabel: fp.floorLabel,
-        floorOrder: fp.floorOrder,
-        imageUrl: fp.imageUrl,
-        imageWidth: fp.imageWidth,
-        imageHeight: fp.imageHeight,
-        wingName: fp.wingName,
-        description: fp.description,
-      })),
+      floorplans: [],
+      source: "none",
       objectsWithPins: includeObjects ? objectsWithPins : undefined,
     });
     
@@ -177,7 +241,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
     
-    // Upsert floorplan
+    // Upsert floorplan — this admin upload replaces any auto-generated floorplan
+    // for this floor since auto-generated ones are not stored in the DB.
+    console.log(`[Floorplan API] Admin upload for "${museum.name}" floor "${floorplan.floor}" — overrides auto-generated`);
     const result = await prisma.floorplanImage.upsert({
       where: {
         museumId_floor: {

@@ -1,4 +1,3 @@
-#!/usr/bin/env tsx
 /**
  * =============================================================================
  * NATURAL STORYTELLER SCRIPT TEST
@@ -10,52 +9,14 @@
  *   3. Daily language, not academic
  *   4. Colloquial phrasing present
  *   5. Textbook definitions detected and rejected
- *
- * Run: npx tsx tests/natural-script.test.ts
- * Exit: 0 = pass, 1 = fail (blocks CI)
  */
 
+import { describe, test, expect } from "vitest";
 import { naturalizeText, detectTextbookStyle, validateStopScript } from "../src/lib/tour-scriptwriter";
 
 // =============================================================================
-// ANSI COLORS
+// TEST DATA
 // =============================================================================
-
-const C = {
-  reset: "\x1b[0m",
-  red: "\x1b[31m",
-  green: "\x1b[32m",
-  yellow: "\x1b[33m",
-  cyan: "\x1b[36m",
-  bold: "\x1b[1m",
-  dim: "\x1b[2m",
-};
-
-function log(msg: string, color: keyof typeof C = "reset") {
-  console.log(`${C[color]}${msg}${C.reset}`);
-}
-
-let totalPassed = 0;
-let totalFailed = 0;
-
-function assert(label: string, condition: boolean, detail?: string) {
-  if (condition) {
-    log(`  ✅ ${label}`, "green");
-    totalPassed++;
-  } else {
-    log(`  ❌ ${label}`, "red");
-    if (detail) log(`     ${detail}`, "yellow");
-    totalFailed++;
-  }
-}
-
-// =============================================================================
-// TEST 1: Academic text gets de-academicized
-// =============================================================================
-
-log("\n" + "═".repeat(64), "bold");
-log("  TEST 1: De-academicize textbook language", "bold");
-log("═".repeat(64) + "\n", "bold");
 
 const TEXTBOOK_INPUTS: [string, string][] = [
   [
@@ -76,25 +37,6 @@ const TEXTBOOK_INPUTS: [string, string][] = [
   ],
 ];
 
-for (const [input, label] of TEXTBOOK_INPUTS) {
-  const output = naturalizeText(input, "en");
-  // The output should NOT contain the textbook phrases
-  const textbookCheck = detectTextbookStyle(output);
-  assert(
-    `${label}`,
-    !textbookCheck.isTextbook,
-    `Score ${textbookCheck.score}: [${textbookCheck.signals.join(", ")}] → "${output.slice(0, 80)}…"`,
-  );
-}
-
-// =============================================================================
-// TEST 2: Long sentences get shortened
-// =============================================================================
-
-log("\n" + "═".repeat(64), "bold");
-log("  TEST 2: Sentence shortening", "bold");
-log("═".repeat(64) + "\n", "bold");
-
 const LONG_SENTENCE_INPUTS: [string, string][] = [
   [
     "This extraordinary painting that was created during a period of great upheaval in the region depicts a scene of remarkable beauty and emotional depth that continues to move viewers to this day.",
@@ -110,25 +52,6 @@ const LONG_SENTENCE_INPUTS: [string, string][] = [
   ],
 ];
 
-for (const [input, label] of LONG_SENTENCE_INPUTS) {
-  const output = naturalizeText(input, "en");
-  const sentences = output.split(/[.!?]+/).filter(s => s.trim().length > 0);
-  const maxWords = Math.max(...sentences.map(s => s.trim().split(/\s+/).length));
-  assert(
-    `${label} (max ${maxWords} words/sentence)`,
-    maxWords <= 15,
-    `Output: "${output.slice(0, 120)}…"`,
-  );
-}
-
-// =============================================================================
-// TEST 3: Context before name enforcement
-// =============================================================================
-
-log("\n" + "═".repeat(64), "bold");
-log("  TEST 3: Context before name", "bold");
-log("═".repeat(64) + "\n", "bold");
-
 const NAME_FIRST_INPUTS: [string, string][] = [
   [
     "Botticelli's Primavera depicts a mythological spring scene in a lush garden.",
@@ -143,26 +66,6 @@ const NAME_FIRST_INPUTS: [string, string][] = [
     "Already context-first — no change needed",
   ],
 ];
-
-for (const [input, label] of NAME_FIRST_INPUTS) {
-  const output = naturalizeText(input, "en");
-  // The output should not start with the artwork name (first 5 words)
-  const firstWords = output.split(/\s+/).slice(0, 3).join(" ").toLowerCase();
-  const startsWithName = firstWords.includes("botticelli") || firstWords.includes("the birth of venus");
-  assert(
-    `${label}`,
-    !startsWithName,
-    `Output starts with: "${output.slice(0, 80)}…"`,
-  );
-}
-
-// =============================================================================
-// TEST 4: Textbook detection catches bad scripts
-// =============================================================================
-
-log("\n" + "═".repeat(64), "bold");
-log("  TEST 4: Textbook detection rejects academic style", "bold");
-log("═".repeat(64) + "\n", "bold");
 
 const TEXTBOOK_SAMPLES: [string, boolean, string][] = [
   [
@@ -187,71 +90,67 @@ const TEXTBOOK_SAMPLES: [string, boolean, string][] = [
   ],
 ];
 
-for (const [text, shouldBeTextbook, label] of TEXTBOOK_SAMPLES) {
-  const detection = detectTextbookStyle(text);
-  if (shouldBeTextbook) {
-    assert(
-      `REJECT: ${label} (score ${detection.score})`,
-      detection.isTextbook,
-      `Signals: ${detection.signals.join(", ")}`,
-    );
-  } else {
-    assert(
-      `PASS: ${label} (score ${detection.score})`,
-      !detection.isTextbook,
-      detection.signals.length > 0
-        ? `Signals found: ${detection.signals.join(", ")}`
-        : undefined,
-    );
-  }
-}
-
-// =============================================================================
-// TEST 5: validateStopScript rejects textbook scripts
-// =============================================================================
-
-log("\n" + "═".repeat(64), "bold");
-log("  TEST 5: Full script validation with textbook detection", "bold");
-log("═".repeat(64) + "\n", "bold");
-
 const GOOD_SCRIPT = `Imagine standing here 600 years ago. The air smells of wet plaster. A young apprentice made a choice. He painted his face into the crowd. Notice this. See the hidden self-portrait? That defiant look is still here. Someone poured their life into this.`;
 
 const BAD_SCRIPT = `This painting, created circa 1485, exemplifies the Florentine School. It is noteworthy that scholars have debated its attribution. The composition is characterized by exquisite craftsmanship and was commissioned by the Medici family. Critical analysis reveals the profound influence of earlier masters.`;
 
-const goodResult = validateStopScript(GOOD_SCRIPT, "en", "Self-Portrait");
-const badResult = validateStopScript(BAD_SCRIPT, "en", "Madonna and Child");
-
-assert(
-  `Good script passes validation`,
-  goodResult.isValid,
-  goodResult.issues.length > 0 ? `Issues: ${goodResult.issues.join("; ")}` : undefined,
-);
-assert(
-  `Good script is natural (textbook score: ${goodResult.textbookScore})`,
-  goodResult.isNatural,
-);
-assert(
-  `Bad script fails validation`,
-  !badResult.isValid,
-  `Issues: ${badResult.issues.join("; ")}`,
-);
-assert(
-  `Bad script detected as textbook (score: ${badResult.textbookScore})`,
-  !badResult.isNatural,
-);
-
 // =============================================================================
-// SUMMARY
+// VITEST TEST SUITE
 // =============================================================================
 
-log("\n" + "═".repeat(64), "bold");
-log(`  RESULTS: ${totalPassed} passed, ${totalFailed} failed`, "bold");
-log("═".repeat(64), "bold");
+describe("Natural Script", () => {
+  describe("De-academicize textbook language", () => {
+    for (const [input, label] of TEXTBOOK_INPUTS) {
+      test(label, () => {
+        const output = naturalizeText(input, "en");
+        const textbookCheck = detectTextbookStyle(output);
+        expect(textbookCheck.isTextbook).toBe(false);
+      });
+    }
+  });
 
-if (totalFailed > 0) {
-  log(`\n❌ Natural script test FAILED (${totalFailed} failures)\n`, "red");
-  process.exit(1);
-} else {
-  log(`\n✅ All natural script tests pass.\n`, "green");
-  process.exit(0);
-}
+  describe("Sentence shortening", () => {
+    for (const [input, label] of LONG_SENTENCE_INPUTS) {
+      test(label, () => {
+        const output = naturalizeText(input, "en");
+        const sentences = output.split(/[.!?]+/).filter(s => s.trim().length > 0);
+        const maxWords = Math.max(...sentences.map(s => s.trim().split(/\s+/).length));
+        expect(maxWords).toBeLessThanOrEqual(15);
+      });
+    }
+  });
+
+  describe("Context before name", () => {
+    for (const [input, label] of NAME_FIRST_INPUTS) {
+      test(label, () => {
+        const output = naturalizeText(input, "en");
+        const firstWords = output.split(/\s+/).slice(0, 3).join(" ").toLowerCase();
+        const startsWithName = firstWords.includes("botticelli") || firstWords.includes("the birth of venus");
+        expect(startsWithName).toBe(false);
+      });
+    }
+  });
+
+  describe("Textbook detection", () => {
+    for (const [text, shouldBeTextbook, label] of TEXTBOOK_SAMPLES) {
+      test(label, () => {
+        const detection = detectTextbookStyle(text);
+        expect(detection.isTextbook).toBe(shouldBeTextbook);
+      });
+    }
+  });
+
+  describe("Full script validation", () => {
+    test("Good script passes validation", () => {
+      const goodResult = validateStopScript(GOOD_SCRIPT, "en", "Self-Portrait");
+      expect(goodResult.isValid).toBe(true);
+      expect(goodResult.isNatural).toBe(true);
+    });
+
+    test("Bad script fails validation", () => {
+      const badResult = validateStopScript(BAD_SCRIPT, "en", "Madonna and Child");
+      expect(badResult.isValid).toBe(false);
+      expect(badResult.isNatural).toBe(false);
+    });
+  });
+});

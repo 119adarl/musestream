@@ -18,26 +18,15 @@ import { NextResponse, type NextRequest } from "next/server";
 import { prismaRead, prisma } from "@/lib/db";
 import { checkDataSufficiency } from "@/lib/content-ingestion/sufficiency-check";
 import type { TourSimulationResult, QualityGateCheck } from "@/lib/data-quality/health";
-
-// =============================================================================
-// ROLE CHECK
-// =============================================================================
-
-function isAuthorized(request: NextRequest): boolean {
-  const adminRole = request.headers.get("x-admin-role");
-  if (adminRole === "super_admin") return true;
-  if (process.env.NODE_ENV === "development") return true;
-  return false;
-}
+import { requireAdmin, isGuardError } from "@/lib/auth/route-guards";
 
 // =============================================================================
 // POST HANDLER
 // =============================================================================
 
 export async function POST(request: NextRequest) {
-  if (!isAuthorized(request)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const guard = await requireAdmin();
+  if (isGuardError(guard)) return guard;
 
   let body: { museumId?: string };
   try {

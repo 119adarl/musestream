@@ -159,6 +159,10 @@ interface UseTourReturn {
   setStopIndex: (index: number) => void;
   /** Jump to a specific stop with auto-speak (used by location-aware progression) */
   jumpToStop: (index: number) => void;
+  /** True when the browser blocked audio autoplay (user gesture required) */
+  autoplayBlocked: boolean;
+  /** Retry audio playback after a user gesture unlocks the audio context */
+  retryAutoplay: () => Promise<boolean>;
 }
 
 export function useTour(options: UseTourOptions = {}): UseTourReturn {
@@ -176,6 +180,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   const [totalChunks, setTotalChunks] = useState(0);
   const [conversationHistory, setConversationHistory] = useState<ConversationMessage[]>([]);
   const [isInterrupted, setIsInterrupted] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   
   // Guide character for TTS voice selection (loaded from session storage)
   const [guideCharacter, setGuideCharacter] = useState<GuideCharacterType | null>(null);
@@ -353,13 +358,12 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         // Wait for enough data before playing
         const attemptPlay = () => {
           audio.play().catch((playErr) => {
-            // NotAllowedError means user hasn't interacted yet — not a decode failure
             if (playErr.name === "NotAllowedError") {
               console.warn("[Audio] Autoplay blocked — waiting for user gesture");
+              setAutoplayBlocked(true);
             } else {
               console.warn("[Audio] play() failed:", playErr.message, "— continuing in text-only mode");
             }
-            // Always resolve — audio failure never blocks the tour
             resolve();
           });
         };
@@ -1438,6 +1442,30 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     setVoiceStyleState(newStyle);
   }, []);
 
+  /**
+   * Retry autoplay after user gesture unlocks the audio context.
+   * Returns true if audio started successfully.
+   */
+  const retryAutoplay = useCallback(async (): Promise<boolean> => {
+    try {
+      if (audioPlayerRef.current && audioPlayerRef.current.src) {
+        await audioPlayerRef.current.play();
+        setAutoplayBlocked(false);
+        setState("speaking");
+        return true;
+      }
+      // No audio element ready — try speaking the current stop
+      if (currentStop) {
+        setAutoplayBlocked(false);
+        speakCurrentStop();
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }, [currentStop, speakCurrentStop]);
+
   return {
     state,
     visitPlan,
@@ -1469,5 +1497,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     stopSpeaking,
     setStopIndex,
     jumpToStop,
+    autoplayBlocked,
+    retryAutoplay,
   };
 }

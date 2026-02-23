@@ -19,12 +19,15 @@ import {
   type FloorEvent,
   type FloorEventType,
 } from "@/lib/partner-sdk/live-floor-engine";
+import { requireAdmin, isGuardError } from "@/lib/auth/route-guards";
 
 // =============================================================================
 // GET — Live floor snapshot
 // =============================================================================
 
 export async function GET(request: NextRequest) {
+  const guard = await requireAdmin();
+  if (isGuardError(guard)) return guard;
   const { searchParams } = new URL(request.url);
   const museumId = searchParams.get("museumId");
 
@@ -70,6 +73,9 @@ const VALID_EVENT_TYPES: FloorEventType[] = [
 ];
 
 export async function POST(request: NextRequest) {
+  const postGuard = await requireAdmin();
+  if (isGuardError(postGuard)) return postGuard;
+
   let body: Record<string, unknown>;
   try {
     body = await request.json();

@@ -56,6 +56,9 @@ export {
   buildDimensionObservation,
   scriptReferencesArtworkMetadata,
 
+  // Tour sections (walking commentary, gallery navigation)
+  generateWalkingCommentaryScript,
+
   // Validation
   validateStopScript,
   validateTourScripts,

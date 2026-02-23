@@ -4258,6 +4258,10 @@ export interface VisitPlanStop {
   
   /** Walking instruction to reach this stop */
   walkingInstruction: string;
+  /** Walking commentary — brief pass-by narration spoken while walking to this stop */
+  walkingCommentaryText?: string;
+  /** What kind of walking commentary was generated */
+  walkingCommentaryKind?: "thematic-transition" | "ambient-atmosphere" | "nearby-object" | "generic";
   /** Transition to next stop - spatial movement */
   transitionSpoken?: string;
   
@@ -4572,6 +4576,21 @@ export interface VisitPlan {
    * continuity action.
    */
   unresolvedThread?: UnresolvedThread;
+
+  /**
+   * Floorplan image URLs for offline caching.
+   * Each entry maps a floor identifier to its image URL (or data URI).
+   * Included in the tour response so the client can pre-cache maps.
+   */
+  floorplanUrls?: FloorplanUrlEntry[];
+}
+
+export interface FloorplanUrlEntry {
+  floor: string;
+  floorLabel: string;
+  imageUrl: string;
+  imageWidth: number;
+  imageHeight: number;
 }
 
 // =============================================================================
@@ -5104,6 +5123,10 @@ export interface GenerateTourResponse {
     hasStaleData: boolean;
     label: string;
     oldestSourceAgeMs: number;
+    /** Staleness classification: "fresh" (<24h), "aging" (24h-7d), "stale" (>7d) */
+    staleness?: "fresh" | "aging" | "stale";
+    /** Warning shown when data is stale */
+    staleDataWarning?: string;
   };
   /** Currently active exhibitions at the museum */
   exhibitions?: {

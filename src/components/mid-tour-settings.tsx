@@ -38,6 +38,8 @@ import {
   ScrollText,
   Check,
   X,
+  Map as MapIcon,
+  Footprints,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/context";
@@ -54,11 +56,23 @@ import { cn } from "@/lib/utils";
 interface MidTourSettingsPanelProps {
   /** Called when language changes mid-tour (for re-narration or announcement) */
   onLanguageChange?: (newLang: UILanguage) => void;
+  /** Whether the floating mini-map is visible */
+  showMiniMap?: boolean;
+  /** Toggle mini-map visibility */
+  onToggleMiniMap?: (show: boolean) => void;
+  /** Whether walking commentary (pass-by narration) is enabled */
+  walkingCommentary?: boolean;
+  /** Toggle walking commentary */
+  onToggleWalkingCommentary?: (enabled: boolean) => void;
   className?: string;
 }
 
 export function MidTourSettingsPanel({
   onLanguageChange,
+  showMiniMap = true,
+  onToggleMiniMap,
+  walkingCommentary = true,
+  onToggleWalkingCommentary,
   className,
 }: MidTourSettingsPanelProps) {
   const { language, setLanguage, t } = useI18n();
@@ -265,6 +279,40 @@ export function MidTourSettingsPanel({
                     />
                   </div>
                 </section>
+
+                {/* ── DISPLAY PREFERENCES ── */}
+                {onToggleMiniMap && (
+                  <section>
+                    <div className="flex items-center gap-2 mb-3">
+                      <MapIcon className="w-4 h-4 text-[var(--terracotta)]" />
+                      <h3 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
+                        Display
+                      </h3>
+                    </div>
+                    <div className="space-y-2">
+                      <ToggleRow
+                        icon={<MapIcon className="w-5 h-5" />}
+                        label="Floating Mini Map"
+                        checked={showMiniMap}
+                        onChange={(v) => {
+                          onToggleMiniMap(v);
+                          announce(`Mini map: ${v ? "on" : "off"}`, "polite");
+                        }}
+                      />
+                      {onToggleWalkingCommentary && (
+                        <ToggleRow
+                          icon={<Footprints className="w-5 h-5" />}
+                          label="Walking Commentary"
+                          checked={walkingCommentary}
+                          onChange={(v) => {
+                            onToggleWalkingCommentary(v);
+                            announce(`Walking commentary: ${v ? "on" : "off"}`, "polite");
+                          }}
+                        />
+                      )}
+                    </div>
+                  </section>
+                )}
               </div>
             </motion.div>
           </>

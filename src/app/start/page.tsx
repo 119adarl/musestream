@@ -57,6 +57,7 @@ import { useResilientFetch } from "@/hooks/use-resilient-fetch";
 import { ReconnectingIndicator } from "@/components/reconnecting-indicator";
 import { RateLimitBanner } from "@/components/rate-limit-banner";
 import { useOffline } from "@/hooks/use-offline";
+import { cacheFloorPlan } from "@/lib/offline/floor-plan-store";
 import { useReturnVisitor } from "@/hooks/use-return-visitor";
 import type { ReturnVisitMode } from "@/lib/return-visit-digest";
 import { LanguagePicker } from "@/components/multilingual-picker";
@@ -287,6 +288,8 @@ interface TourLaunchOverlayProps {
   onDismissError: () => void;
   /** Clear the rate-limit countdown — must be called from the parent where setBuildState is in scope */
   onRateLimitExpired: () => void;
+  /** Pre-cache floorplan images for offline map access */
+  onDownloadMap?: () => Promise<number>;
 }
 
 function TourLaunchOverlay({
@@ -297,6 +300,7 @@ function TourLaunchOverlay({
   onNavigate,
   onDismissError,
   onRateLimitExpired,
+  onDownloadMap,
 }: TourLaunchOverlayProps) {
   type Phase = "greeting" | "building" | "reveal" | "error";
   const [phase, setPhase] = useState<Phase>("greeting");
@@ -305,6 +309,9 @@ function TourLaunchOverlay({
   const hasSpokenConfirmation = useRef(false);
   const onNavigateRef = useRef(onNavigate);
   onNavigateRef.current = onNavigate;
+
+  // Download map state
+  const [mapDownloadState, setMapDownloadState] = useState<"idle" | "downloading" | "done" | "error">("idle");
 
   // Offline detection — for calming WiFi error copy in the overlay
   const { isOffline, isDegraded } = useOffline();
@@ -623,6 +630,56 @@ function TourLaunchOverlay({
               />
             ))}
           </motion.div>
+
+          {/* Download map for offline use */}
+          {phase === "building" && onDownloadMap && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 1.5 }}
+              className="mt-6"
+            >
+              <button
+                onClick={async () => {
+                  if (mapDownloadState !== "idle") return;
+                  setMapDownloadState("downloading");
+                  try {
+                    const cached = await onDownloadMap();
+                    setMapDownloadState(cached > 0 ? "done" : "error");
+                  } catch {
+                    setMapDownloadState("error");
+                  }
+                }}
+                disabled={mapDownloadState !== "idle"}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 disabled:opacity-60"
+              >
+                {mapDownloadState === "idle" && (
+                  <>
+                    <MapPin className="w-4 h-4" />
+                    {language === "es" ? "Descargar mapa" : language === "he" ? "הורד מפה" : "Download map"}
+                  </>
+                )}
+                {mapDownloadState === "downloading" && (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    {language === "es" ? "Descargando…" : language === "he" ? "…מוריד" : "Downloading…"}
+                  </>
+                )}
+                {mapDownloadState === "done" && (
+                  <>
+                    <Check className="w-4 h-4 text-green-600 dark:text-green-400" />
+                    {language === "es" ? "Mapa guardado" : language === "he" ? "המפה נשמרה" : "Map saved"}
+                  </>
+                )}
+                {mapDownloadState === "error" && (
+                  <>
+                    <AlertCircle className="w-4 h-4 text-amber-600" />
+                    {language === "es" ? "No disponible" : language === "he" ? "לא זמין" : "Not available"}
+                  </>
+                )}
+              </button>
+            </motion.div>
+          )}
         </>
       )}
     </motion.div>
@@ -992,6 +1049,47 @@ export default function StartPage() {
     setBuildState({ step: "idle", message: "" });
   }, []);
 
+  const handleDownloadMap = useCallback(async (): Promise<number> => {
+    if (!selectedMuseum) return 0;
+    try {
+      const res = await fetch(`/api/museum/floorplan?museumId=${encodeURIComponent(selectedMuseum.id)}`);
+      if (!res.ok) return 0;
+      const data = await res.json();
+      if (!data.success || !data.floorplans?.length) return 0;
+
+      let cached = 0;
+      for (const fp of data.floorplans) {
+        try {
+          let svgData: string;
+          if (fp.imageUrl.startsWith("data:")) {
+            const b64 = fp.imageUrl.match(/^data:[^;]+;base64,(.+)$/);
+            svgData = b64 ? atob(b64[1]) : decodeURIComponent(fp.imageUrl.split(",")[1] || "");
+          } else {
+            const imgRes = await fetch(fp.imageUrl);
+            if (!imgRes.ok) continue;
+            svgData = await imgRes.text();
+          }
+          await cacheFloorPlan(selectedMuseum.id, fp.floor, svgData, fp.imageUrl);
+          if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+            navigator.serviceWorker.controller.postMessage({
+              type: "CACHE_FLOORPLAN",
+              url: fp.imageUrl.startsWith("data:")
+                ? `/floorplans/${selectedMuseum.id}/${fp.floor}.svg`
+                : fp.imageUrl,
+              svgData,
+            });
+          }
+          cached++;
+        } catch {
+          // Individual floorplan failed
+        }
+      }
+      return cached;
+    } catch {
+      return 0;
+    }
+  }, [selectedMuseum]);
+
   const handleStartTour = async () => {
     if (!selectedMuseum || !preflightReady) return;
 
@@ -1130,6 +1228,7 @@ export default function StartPage() {
             onCancel={handleCancelBuild}
             onDismissError={() => setBuildState({ step: "idle", message: "" })}
             onRateLimitExpired={() => setBuildState((prev) => ({ ...prev, rateLimitRetryAfterSec: 0 }))}
+            onDownloadMap={handleDownloadMap}
           />
         )}
       </AnimatePresence>

@@ -5,6 +5,10 @@
   "scripts": {
     "test": "vitest run",
     "test:ci": "vitest run --reporter=default --reporter=junit --outputFile=./test-results/junit.xml",
+    "test:ci:coverage": "vitest run --coverage --reporter=default --reporter=junit --outputFile=./test-results/junit.xml",
+    "test:tourgen": "vitest run tests/e2e-tour-generation.test.ts",
+    "test:tourgen:ci": "vitest run tests/e2e-tour-generation.test.ts --reporter=default --reporter=junit --outputFile=./test-results/tourgen-junit.xml",
+    "test:e2e:ci": "vitest run tests/e2e-tour-generation.test.ts --reporter=default --reporter=junit --outputFile=./test-results/e2e-junit.xml",
     "test:watch": "vitest",
     "dev": "next dev",
     "build": "npm run tts:quality-gate && next build",

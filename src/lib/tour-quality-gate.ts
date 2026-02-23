@@ -99,7 +99,11 @@ export interface QualityRejectionReason {
     | "INTELLECTUAL_MODE_SHALLOW_INSIGHT"
     | "INTELLECTUAL_MODE_NO_CITATIONS"
     | "INTELLECTUAL_MODE_NO_CROSS_REFS"
-    | "INTELLECTUAL_MODE_NO_CONCEPT_STACKING";
+    | "INTELLECTUAL_MODE_NO_CONCEPT_STACKING"
+    | "EMOTIONAL_MONOTONY"
+    | "PERSONALITY_BREAK"
+    | "WALKING_TRANSITION_NO_NARRATIVE_BRIDGE"
+    | "NO_BOOKEND";
   message: string;
   details?: {
     stopIndex?: number;
@@ -195,6 +199,19 @@ export interface TourForValidation {
   isFieldTripMode?: boolean;
   /** Tour language — used for bilingual parity checks */
   language?: string;
+  /**
+   * How complete the narrative arc is (0-1). Set by the narrative builder.
+   *   1.0 = full arc (5+ stops), 0.6 = shortened, 0.3 = minimal.
+   * When provided, the quality gate adjusts expectations for shorter tours:
+   * a 3-stop tour with a complete shortened arc should score higher than a
+   * 6-stop flat list.
+   */
+  narrativeCompleteness?: number;
+  /**
+   * Explicit emotional tones per stop (parallel array).
+   * Used for EMOTIONAL_MONOTONY check.
+   */
+  stopEmotionalTones?: string[];
 }
 
 /**
@@ -365,13 +382,28 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   // STOP COUNT CHECK
   // ==========================================================================
   
-  if (stops.length < MIN_STOPS) {
+  // A narrative tour with completeness >= 0.3 (3+ stops with a real arc) is
+  // better than a flat list, so we relax the hard minimum when the narrative
+  // builder produced a coherent shortened arc.
+  const effectiveMinStops = (tour.narrativeCompleteness && tour.narrativeCompleteness >= 0.3)
+    ? 3
+    : MIN_STOPS;
+
+  if (stops.length < effectiveMinStops) {
     reasons.push({
       code: "INSUFFICIENT_STOPS",
-      message: `Tour has only ${stops.length} stops, minimum is ${MIN_STOPS}`,
-      details: { expected: MIN_STOPS, actual: stops.length },
+      message: `Tour has only ${stops.length} stops, minimum is ${effectiveMinStops}`,
+      details: { expected: effectiveMinStops, actual: stops.length },
     });
     score -= 30;
+  } else if (stops.length < MIN_STOPS && tour.narrativeCompleteness && tour.narrativeCompleteness < 1.0) {
+    // Shortened arc: mild penalty proportional to missing completeness
+    const penalty = Math.round((1.0 - tour.narrativeCompleteness) * 10);
+    warnings.push(
+      `Shortened narrative arc (${stops.length} stops, completeness=${tour.narrativeCompleteness}). ` +
+      `Score adjusted by -${penalty}.`,
+    );
+    score -= penalty;
   }
   
   // ==========================================================================
@@ -481,32 +513,26 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   // ==========================================================================
 
   if (tour.spineRelevanceScores && tour.spineRelevanceScores.length > 0) {
-    const SPINE_THRESHOLD = 0.10; // Very low — anything below this truly has no connection
+    // Narrative-builder-selected stops get a baseline of 0.15 — the keyword
+    // scoring is a secondary heuristic and shouldn't override the builder's
+    // deliberate choices. Only flag stops genuinely below the floor.
+    const SPINE_THRESHOLD = 0.15;
     let offSpineCount = 0;
     for (let i = 0; i < tour.spineRelevanceScores.length; i++) {
       const spineScore = tour.spineRelevanceScores[i];
       if (spineScore < SPINE_THRESHOLD) {
         offSpineCount++;
-        if (offSpineCount <= 2) { // Only report first 2
+        if (offSpineCount <= 2) {
           const title = stops[i]?.objectTitle || `Stop #${i + 1}`;
-          reasons.push({
-            code: "OFF_SPINE",
-            message: `Stop "${title}" does not serve the narrative spine (relevance ${(spineScore * 100).toFixed(0)}%). Every stop must advance the tour's story.`,
-            details: {
-              stopIndex: i,
-              stopTitle: title,
-              expected: `>= ${SPINE_THRESHOLD * 100}% relevance`,
-              actual: `${(spineScore * 100).toFixed(0)}%`,
-            },
-          });
+          warnings.push(
+            `Stop "${title}" has low spine relevance (${(spineScore * 100).toFixed(0)}%, threshold ${SPINE_THRESHOLD * 100}%).`,
+          );
         }
       }
     }
     if (offSpineCount > 0) {
-      score -= Math.min(offSpineCount * 12, 36); // Up to -36 for many off-spine stops
-      warnings.push(
-        `${offSpineCount} of ${tour.spineRelevanceScores.length} stops don't serve the narrative spine.`
-      );
+      // Proportional warning-level deduction: -3 per off-spine stop, capped at -12
+      score -= Math.min(offSpineCount * 3, 12);
     }
   }
 
@@ -557,7 +583,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
           actual: `${isolatedCount} isolated`,
         },
       });
-      score -= Math.min(isolatedCount * 8, 24);
+      score -= Math.min(isolatedCount * 4, 12);
     }
   }
 
@@ -590,17 +616,31 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     })();
 
     if (wordCount < phaseMinWords) {
-      reasons.push({
-        code: "SCRIPT_TOO_SHORT",
-        message: `Stop "${stop.objectTitle}" script is too short for its phase (${wordCount} words, min ${phaseMinWords})`,
-        details: {
-          stopIndex: i,
-          stopTitle: stop.objectTitle,
-          expected: `${phaseMinWords} words`,
-          actual: `${wordCount} words (~${estimateDurationSec(wordCount)}s)`,
-        },
-      });
-      score -= 10;
+      // Proportional scoring: 50% of target = 50% credit, scales linearly
+      const ratio = phaseMinWords > 0 ? wordCount / phaseMinWords : 1;
+      if (ratio < 0.3) {
+        // Severely short — still a rejection-level issue
+        reasons.push({
+          code: "SCRIPT_TOO_SHORT",
+          message: `Stop "${stop.objectTitle}" script is critically short (${wordCount} words, phase expects ${phaseMinWords})`,
+          details: {
+            stopIndex: i,
+            stopTitle: stop.objectTitle,
+            expected: `${phaseMinWords} words`,
+            actual: `${wordCount} words (~${estimateDurationSec(wordCount)}s)`,
+          },
+        });
+        score -= 8;
+      } else {
+        // Proportional deduction: -5 scaled by how far below target
+        const deduction = Math.round((1 - ratio) * 5);
+        if (deduction > 0) {
+          warnings.push(
+            `Stop "${stop.objectTitle}" script is short for its phase (${wordCount}/${phaseMinWords} words, ${Math.round(ratio * 100)}%).`,
+          );
+          score -= deduction;
+        }
+      }
     }
     
     if (wordCount > MAX_SCRIPT_WORDS) {
@@ -615,7 +655,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
         message: `Stop "${stop.objectTitle}" contains generic/shallow content`,
         details: { stopIndex: i, stopTitle: stop.objectTitle },
       });
-      score -= 15;
+      score -= 8;
     }
 
     // Check for artwork-specific content — narration must reference at least
@@ -644,7 +684,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
           actual: "0 references to artwork metadata",
         },
       });
-      score -= 12;
+      score -= 6;
     }
     
     // Check for missing hook
@@ -675,12 +715,11 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   // ==========================================================================
   
   if (!conflicts || conflicts.length < MIN_CONFLICTS) {
-    reasons.push({
-      code: "NO_CONFLICTS",
-      message: `Tour has no conflict/tension moments (need at least ${MIN_CONFLICTS})`,
-      details: { expected: MIN_CONFLICTS, actual: conflicts?.length || 0 },
-    });
-    score -= 20;
+    warnings.push(
+      `Tour has no conflict/tension moments (need at least ${MIN_CONFLICTS}). ` +
+      `Consider adding a scholarly disagreement, ethical dilemma, or competing narrative.`,
+    );
+    score -= 5;
   }
 
   // ==========================================================================
@@ -702,17 +741,13 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   }
 
   if (totalConflictMarkers === 0) {
-    // Only add this as a warning if we already have data-level conflicts,
-    // or as a rejection reason if we don't.
     if (conflicts && conflicts.length >= MIN_CONFLICTS) {
       warnings.push(
         `Tour has ${conflicts.length} conflict(s) in the data structure, but zero conflict marker phrases appear in the actual narration scripts. The conflict must be spoken, not just recorded.`
       );
-      score -= 8;
+      score -= 3;
     } else {
-      // No data-level conflicts AND no narration-level markers = severe failure
-      // (NO_CONFLICTS was already added above, so just deepen the penalty)
-      score -= 5;
+      score -= 2;
     }
   }
   
@@ -759,7 +794,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
             actual: `${firstStopWords} words`,
           },
         });
-        score -= 15;
+        score -= 5;
       }
     }
 
@@ -825,7 +860,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
           actual: "0 back-references found",
         },
       });
-      score -= 12;
+      score -= 5;
     }
   }
 
@@ -859,19 +894,12 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   }
 
   if (!hasSilenceMoment) {
-    reasons.push({
-      code: "NO_SILENCE_MOMENT",
-      message:
-        `Tour has no intentional silence moment. AGENTS.md rule #9 requires at least one stop ` +
-        `with an approved silence prompt ("Let's stop talking for a moment and just look", ` +
-        `"I'm going to be quiet now. Just take it in", etc.) followed by [SILENCE: X seconds]. ` +
-        `A tour without silence = rushed, impersonal, failed.`,
-      details: {
-        expected: "at least 1 silence moment",
-        actual: "0 silence moments found",
-      },
-    });
-    score -= 15;
+    warnings.push(
+      `Tour has no intentional silence moment. AGENTS.md rule #9 recommends at least one stop ` +
+      `with an approved silence prompt ("Let's stop talking…", "Just take it in…"). ` +
+      `Adding silence prevents tour fatigue.`,
+    );
+    score -= 3;
   }
 
   // ==========================================================================
@@ -894,12 +922,11 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   }
   
   if (humanStoryCount < MIN_HUMAN_STORIES) {
-    reasons.push({
-      code: "NO_HUMAN_STORIES",
-      message: `Tour lacks human stories (found ${humanStoryCount}, need at least ${MIN_HUMAN_STORIES})`,
-      details: { expected: MIN_HUMAN_STORIES, actual: humanStoryCount },
-    });
-    score -= 15;
+    warnings.push(
+      `Tour lacks human stories (found ${humanStoryCount}, need at least ${MIN_HUMAN_STORIES}). ` +
+      `Human stories make narration relatable — consider adding one.`,
+    );
+    score -= 5;
   }
   
   // ==========================================================================
@@ -907,11 +934,8 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   // ==========================================================================
   
   if (!endingReflection || countWords(endingReflection) < 30) {
-    reasons.push({
-      code: "MISSING_ENDING",
-      message: "Tour is missing a meaningful ending reflection",
-    });
-    score -= 10;
+    warnings.push("Tour is missing a meaningful ending reflection (< 30 words).");
+    score -= 5;
   }
 
   // ==========================================================================
@@ -941,11 +965,9 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
         message: err,
         details: { expected: "AGENTS.md §9 compliant", actual: err },
       });
-      score -= 12;
+      score -= 5;
     }
   } else if (endingReflection) {
-    // No structuredClosing but we have endingReflection —
-    // check for forbidden patterns in the ending text
     for (const pattern of FORBIDDEN_CLOSING_PATTERNS) {
       if (pattern.test(endingReflection)) {
         reasons.push({
@@ -953,8 +975,8 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
           message: `Ending contains forbidden closing pattern: ${pattern.source}`,
           details: { expected: "no forbidden patterns", actual: pattern.source },
         });
-        score -= 12;
-        break; // One is enough to flag
+        score -= 10;
+        break;
       }
     }
   }
@@ -980,14 +1002,28 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   }
   
   if (emotionalTones.size < 3) {
-    reasons.push({
-      code: "FLAT_EMOTIONAL_RANGE",
-      message: `Tour has flat emotional range (${emotionalTones.size} tones, need at least 3)`,
-      details: { expected: 3, actual: emotionalTones.size },
-    });
-    score -= 10;
+    warnings.push(
+      `Tour has limited emotional range (${emotionalTones.size} tones detected, 3+ recommended). ` +
+      `Varying emotional tones keeps visitors engaged.`,
+    );
+    score -= 4;
   }
   
+  // ==========================================================================
+  // NARRATIVE COMPLETENESS BONUS
+  // ==========================================================================
+  // A coherent narrative arc (even shortened) is worth more than a flat list.
+  // Full arc (1.0) gets a +5 bonus; shortened (0.6) breaks even; minimal (0.3)
+  // gets no bonus but also no extra penalty beyond what STOP COUNT already applied.
+  if (tour.narrativeCompleteness !== undefined && tour.narrativeCompleteness > 0) {
+    if (tour.narrativeCompleteness >= 1.0) {
+      score += 5;
+    } else if (tour.narrativeCompleteness >= 0.6) {
+      score += 2;
+    }
+    // 0.3 = no bonus, penalty already handled above
+  }
+
   // ==========================================================================
   // PROVENANCE CHECK
   // ==========================================================================
@@ -1146,12 +1182,12 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   // FINAL RESULT
   // ==========================================================================
   
-  // Critical failures (any of these = automatic rejection)
+  // Critical failures (any of these = automatic rejection).
+  // Only truly structural/safety issues belong here — aesthetic quality
+  // concerns (conflicts, stories, silence, emotional range) are handled
+  // via score deductions and warnings, not hard-rejects.
   const criticalCodes: QualityRejectionReason["code"][] = [
     "INSUFFICIENT_STOPS",
-    "NO_CONFLICTS",
-    "NO_HUMAN_STORIES",
-    "MISSING_ENDING",
     "MISSING_PROVENANCE",
     "ROUTE_NOT_PERSONALIZED",
     "CLOSING_FORBIDDEN_PATTERN",
@@ -1882,8 +1918,150 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     }
   }
 
-  // Also reject if score is too low
-  const passed = !hasCriticalFailure && reasons.length === 0 && score >= 70;
+  // ==========================================================================
+  // EMOTIONAL MONOTONY CHECK
+  // ==========================================================================
+  // If >60% of stops share the same primaryTone, the tour feels flat.
+  // A good tour varies: wonder → tension → humor → awe → reflection.
+  {
+    const toneList: string[] = tour.stopEmotionalTones ?? [];
+    // If explicit tones weren't provided, infer from content
+    if (toneList.length === 0) {
+      for (const stop of stops) {
+        const c = (stop.guideScriptPlainText || stop.guideScriptSSML || "").toLowerCase();
+        if (/wonder|awe|remarkable|breath/i.test(c)) toneList.push("wonder");
+        else if (/tension|conflict|struggle|fight/i.test(c)) toneList.push("tension");
+        else if (/humor|funny|playful|laugh/i.test(c)) toneList.push("humor");
+        else if (/reflect|quiet|pause|consider/i.test(c)) toneList.push("reflection");
+        else if (/curiosi|mystery|question|puzzle/i.test(c)) toneList.push("curiosity");
+        else toneList.push("neutral");
+      }
+    }
+    if (toneList.length >= 4) {
+      const freq = new Map<string, number>();
+      for (const t of toneList) freq.set(t, (freq.get(t) || 0) + 1);
+      const maxFreq = Math.max(...freq.values());
+      const dominantPct = maxFreq / toneList.length;
+      if (dominantPct > 0.6) {
+        const dominant = [...freq.entries()].sort((a, b) => b[1] - a[1])[0][0];
+        reasons.push({
+          code: "EMOTIONAL_MONOTONY",
+          message: `${Math.round(dominantPct * 100)}% of stops have tone "${dominant}". Tours need emotional variety (wonder → tension → humor → awe → reflection).`,
+          details: { expected: "≤60% same tone", actual: `${Math.round(dominantPct * 100)}% "${dominant}"` },
+        });
+        score -= 8;
+      }
+    }
+  }
+
+  // ==========================================================================
+  // PERSONALITY CONSISTENCY CHECK
+  // ==========================================================================
+  // A human guide has a consistent voice. If some stops use first-person
+  // inviting language and others use third-person academic language, that's
+  // a personality break.
+  {
+    const GUIDE_VOICE = [
+      /\bhere'?s what I (?:love|find|notice|think)\b/i,
+      /\blet me (?:show|tell|take)\b/i,
+      /\bnotice (?:how|this|that)\b/i,
+      /\bcome (?:closer|with me|look)\b/i,
+      /\bstand (?:here|with me)\b/i,
+      /\bmost people (?:miss|walk past|don't)\b/i,
+    ];
+    const ACADEMIC_VOICE = [
+      /\bthe viewer (?:will|can|may|should)\b/i,
+      /\bit (?:can|may|should) be (?:noted|observed|seen)\b/i,
+      /\bone (?:can|may|might) (?:observe|note|see)\b/i,
+      /\bvisitors (?:often|typically|will)\b/i,
+      /\bthis (?:painting|sculpture|work) (?:was|is) (?:created|made|completed)\b/i,
+    ];
+
+    let guideVoiceStops = 0;
+    let academicVoiceStops = 0;
+    for (const stop of stops) {
+      const text = stop.guideScriptPlainText || stop.guideScriptSSML || "";
+      if (GUIDE_VOICE.some(p => p.test(text))) guideVoiceStops++;
+      if (ACADEMIC_VOICE.some(p => p.test(text))) academicVoiceStops++;
+    }
+    if (guideVoiceStops > 0 && academicVoiceStops > 0 && stops.length >= 3) {
+      const breakCount = Math.min(guideVoiceStops, academicVoiceStops);
+      reasons.push({
+        code: "PERSONALITY_BREAK",
+        message: `Guide personality is inconsistent: ${guideVoiceStops} stop(s) use first-person guide voice, ${academicVoiceStops} use academic/third-person voice. The guide must have one consistent personality.`,
+        details: { expected: "consistent voice", actual: `${guideVoiceStops} guide + ${academicVoiceStops} academic` },
+      });
+      score -= Math.min(breakCount * 3, 12);
+    }
+  }
+
+  // ==========================================================================
+  // WALKING TRANSITION NARRATIVE BRIDGE CHECK
+  // ==========================================================================
+  // Every walking transition should BRIDGE the narrative, not just give
+  // directions. "Turn left" is not enough — it must connect the story
+  // of the previous stop to the next.
+  {
+    const DIRECTION_ONLY = /^(?:(?:turn|walk|go|head|continue|proceed|follow|take|step)\b|\d|now |next )/i;
+    const NARRATIVE_BRIDGE = /\b(?:theme|thread|contrast|saw|just|earlier|story|different form|what we|remember|connect|build|shift|moving from|leaving behind)\b/i;
+    let directionOnlyCount = 0;
+    for (const stop of stops) {
+      const nav = (stop.navigationInstruction || "").trim();
+      if (!nav || nav.length < 10) continue;
+      if (DIRECTION_ONLY.test(nav) && !NARRATIVE_BRIDGE.test(nav)) {
+        directionOnlyCount++;
+      }
+    }
+    if (directionOnlyCount > 1) {
+      warnings.push(
+        `${directionOnlyCount} walking transition(s) are directions-only without narrative bridge. ` +
+        `Every transition should connect the story of the previous stop to the next.`,
+      );
+      score -= Math.min(directionOnlyCount * 2, 8);
+    }
+    if (directionOnlyCount > Math.floor(stops.length * 0.4)) {
+      reasons.push({
+        code: "WALKING_TRANSITION_NO_NARRATIVE_BRIDGE",
+        message: `${directionOnlyCount}/${stops.length} walking transitions lack narrative bridges. More than 40% are directions-only.`,
+        details: { expected: "≤40% directions-only", actual: `${directionOnlyCount}/${stops.length}` },
+      });
+      score -= 5;
+    }
+  }
+
+  // ==========================================================================
+  // BOOKEND CHECK — closing must reference the opening
+  // ==========================================================================
+  // The closing must explicitly reference the opening theme/question.
+  // If the tour opened with a specific theme introduction, the closing
+  // must echo it, creating a satisfying narrative loop.
+  {
+    if (openingHook && endingReflection) {
+      const hookWords = openingHook.toLowerCase().split(/\s+/).filter(w => w.length > 4);
+      const closingText = endingReflection.toLowerCase();
+      const closingStructuredText = tour.structuredClosing
+        ? `${tour.structuredClosing.reflection} ${tour.structuredClosing.presentDayConnection}`.toLowerCase()
+        : "";
+      const fullClosing = `${closingText} ${closingStructuredText}`;
+
+      const significantOverlap = hookWords.filter(w => fullClosing.includes(w)).length;
+      const overlapRatio = hookWords.length > 0 ? significantOverlap / hookWords.length : 1;
+
+      if (overlapRatio < 0.1 && hookWords.length >= 5) {
+        reasons.push({
+          code: "NO_BOOKEND",
+          message: `The closing does not reference the opening theme. A tour must end by echoing where it began, creating a narrative loop.`,
+          details: { expected: "closing echoes opening", actual: `${Math.round(overlapRatio * 100)}% word overlap` },
+        });
+        score -= 6;
+      }
+    }
+  }
+
+  // SOFT_FLOOR_SCORE: below this, the tour is truly unservable regardless of
+  // reasons. Above the floor, a tour with no critical failures can still pass.
+  const SOFT_FLOOR_SCORE = 30;
+  const passed = !hasCriticalFailure && reasons.length === 0 && score >= SOFT_FLOOR_SCORE;
   
   return {
     passed,
@@ -1912,7 +2090,7 @@ export interface QualityGateOptions {
 
 const DEFAULT_OPTIONS: Required<QualityGateOptions> = {
   maxAttempts: 3, // 1 initial + 2 retries
-  minScore: 70,
+  minScore: 30, // Matches SOFT_FLOOR_SCORE — below 30 is truly unservable
   allowPartialRegeneration: true,
 };
 

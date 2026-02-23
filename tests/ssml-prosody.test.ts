@@ -16,6 +16,7 @@
  * Output: a quality report showing SSML and audio quality results.
  */
 
+import { describe, test, expect } from "vitest";
 import { validateSSML } from "../src/lib/tts/ssml-builder";
 
 // =============================================================================
@@ -179,52 +180,18 @@ const samples: [string, string][] = [
   ["Minimal (should warn)", SAMPLE_MINIMAL],
 ];
 
-console.log("═══════════════════════════════════════════════════════════════");
-console.log("  SSML PROSODY QUALITY TEST");
-console.log("═══════════════════════════════════════════════════════════════\n");
+describe("SSML Prosody Quality", () => {
+  const productionSamples = samples.filter(([name]) => !name.includes("should warn"));
 
-let totalPassed = 0;
-let totalFailed = 0;
-
-for (const [name, ssml] of samples) {
-  const result = testSSML(name, ssml);
-
-  const status = result.passed ? "✅ PASS" : "❌ FAIL";
-  console.log(`${status}  ${result.name}`);
-  console.log(`  breaks: ${result.metrics.breakCount}  emphasis: ${result.metrics.emphasisCount}  prosody: ${result.metrics.prosodyCount}`);
-  console.log(`  words: ${result.metrics.totalWords}  longest unbroken run: ${result.metrics.longestUnbrokenRun}`);
-
-  if (result.errors.length > 0) {
-    for (const e of result.errors) {
-      console.log(`  ⛔ ${e}`);
-    }
+  for (const [name, ssml] of productionSamples) {
+    test(`${name} passes SSML quality checks`, () => {
+      const result = testSSML(name, ssml);
+      expect(result.errors).toEqual([]);
+    });
   }
-  if (result.warnings.length > 0) {
-    for (const w of result.warnings) {
-      console.log(`  ⚠️  ${w}`);
-    }
-  }
-  console.log();
 
-  if (result.passed) totalPassed++;
-  else totalFailed++;
-}
-
-console.log("═══════════════════════════════════════════════════════════════");
-console.log(`  RESULTS: ${totalPassed} passed, ${totalFailed} failed, ${samples.length} total`);
-console.log("═══════════════════════════════════════════════════════════════");
-
-// The "Minimal (should warn)" sample is expected to fail — so exclude it from
-// the hard assertion. All other samples must pass.
-const productionResults = samples
-  .filter(([name]) => !name.includes("should warn"))
-  .map(([name, ssml]) => testSSML(name, ssml));
-
-const productionFailed = productionResults.filter((r) => !r.passed);
-if (productionFailed.length > 0) {
-  console.error(`\n❌ ${productionFailed.length} production sample(s) failed SSML quality checks.`);
-  process.exit(1);
-} else {
-  console.log("\n✅ All production SSML samples pass quality checks.");
-  process.exit(0);
-}
+  test("minimal sample (no prosody) fails quality checks", () => {
+    const result = testSSML("Minimal", SAMPLE_MINIMAL);
+    expect(result.passed).toBe(false);
+  });
+});

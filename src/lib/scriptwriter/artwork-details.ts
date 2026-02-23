@@ -5,6 +5,19 @@
 
 import type { ExhibitData } from "../two-stage-tour";
 
+const VISUAL_DETAIL_PATTERNS: RegExp[] = [
+  /\b(color|colour|hue|tone|shade|tint|palette|pigment|chromatic)\b/i,
+  /\b(red|blue|green|yellow|gold|silver|white|black|brown|grey|gray|crimson|azure|emerald|ochre|sienna|umber|vermilion|cerulean|indigo|scarlet|ivory|amber|turquoise|cobalt|viridian|ultramarine)\b/i,
+  /\b(texture|rough|smooth|matte|glossy|polished|weathered|cracked|patina|grain|surface)\b/i,
+  /\b(brushstroke|impasto|stipple|cross-hatch|wash|layer|glaze|blend|daub|stroke)\b/i,
+  /\b(light|shadow|contrast|luminous|dark|bright|dim|glow|radiant|chiaroscuro|highlight|reflection)\b/i,
+  /\b(carved|sculpted|cast|molded|hammered|chiseled|engraved|etched|forged|wrought)\b/i,
+  /\b(marble|bronze|stone|wood|clay|ceramic|porcelain|glass|ivory|jade|granite|limestone|alabaster|basalt|terracotta)\b/i,
+  /\b(oil|watercolor|watercolour|acrylic|tempera|fresco|pastel|charcoal|ink|gouache|encaustic)\b/i,
+  /\b(perspective|depth|foreground|background|composition|symmetry|proportion|scale|detail|figure|form|shape|line|contour)\b/i,
+  /\b(woven|embroidered|stitched|dyed|printed|lacquered|gilded|inlaid|mosaic)\b/i,
+];
+
 export function extractVisualDetails(exhibit: ExhibitData): string[] {
   const candidates: string[] = [];
   const texts = [exhibit.visualDetails, exhibit.description, exhibit.shortDescription]

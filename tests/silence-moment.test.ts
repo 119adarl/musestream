@@ -184,29 +184,30 @@ describe("FULL_SILENCE_DURATION_SEC", () => {
 });
 
 // =============================================================================
-// 4) QUALITY GATE: NO_SILENCE_MOMENT REJECTION
+// 4) QUALITY GATE: NO_SILENCE_MOMENT WARNING
 // =============================================================================
 
 describe("Quality gate: NO_SILENCE_MOMENT", () => {
-  it("rejects tour with no silence moment in any stop", () => {
+  it("warns when tour has no silence moment in any stop", () => {
     const tour = buildTour({ silenceStopIndex: -1 }); // no silence
 
     const result = validateTourQuality(tour);
-    const silenceReasons = result.rejectionReasons.filter(
-      r => r.code === "NO_SILENCE_MOMENT",
+    // NO_SILENCE_MOMENT is now a warning-level deduction, not a rejection reason
+    const silenceWarnings = result.warnings.filter(
+      w => w.includes("silence moment"),
     );
-    expect(silenceReasons.length).toBe(1);
-    expect(silenceReasons[0].message).toContain("AGENTS.md rule #9");
+    expect(silenceWarnings.length).toBe(1);
+    expect(silenceWarnings[0]).toContain("AGENTS.md rule #9");
   });
 
-  it("passes tour with a silence moment", () => {
+  it("has no silence warning when tour includes a silence moment", () => {
     const tour = buildTour({ silenceStopIndex: 3 }); // stop 4 has silence
 
     const result = validateTourQuality(tour);
-    const silenceReasons = result.rejectionReasons.filter(
-      r => r.code === "NO_SILENCE_MOMENT",
+    const silenceWarnings = result.warnings.filter(
+      w => w.includes("silence moment"),
     );
-    expect(silenceReasons.length).toBe(0);
+    expect(silenceWarnings.length).toBe(0);
   });
 
   it("detects 'just take it in' as a silence marker", () => {

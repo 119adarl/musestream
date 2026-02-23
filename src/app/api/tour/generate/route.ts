@@ -39,6 +39,7 @@ import { getMuseum, isFamousArtwork, findSectionForHighlight, getWalkingDirectio
 import { getSyncedMuseum } from "@/lib/providers";
 import { prisma } from "@/lib/db";
 import { generateSpokenContent, generateFallbackPassBy, type SpokenStopContent } from "@/lib/spoken-script";
+import { generateWalkingCommentary } from "@/lib/scriptwriter/walking-commentary";
 import {
   fetchLiveMuseumData,
   applyAvailabilityFilter,
@@ -78,7 +79,7 @@ import {
   type ReturnVisitMode,
 } from "@/lib/return-visit-digest";
 import { transformGalleryTitle } from "@/lib/tour-content-generator";
-import type { VisitPlan, VisitPlanStop, GenerateTourResponse, DataProvenance, ProvenanceInfo, TourConflict } from "@/types/tour";
+import type { VisitPlan, VisitPlanStop, GenerateTourResponse, DataProvenance, ProvenanceInfo, TourConflict, FloorplanUrlEntry } from "@/types/tour";
 import type { RichTourStop } from "@/types/tour-stop";
 import type { Language } from "@/lib/i18n/languages";
 import {
@@ -136,6 +137,8 @@ import {
   type ExhibitData,
   type MuseumContext,
 } from "@/lib/two-stage-tour";
+import { generateAutoFloorplans, type GalleryInfo } from "@/lib/map/auto-floorplan";
+
 import {
   buildVisitorPathProfile,
   inferEngagementStyle,
@@ -148,6 +151,55 @@ import {
   type VisitorPathProfile,
   type PersonalizedOpening,
 } from "@/lib/path-personalization";
+
+/**
+ * Collect floorplan URLs for embedding in the tour response.
+ * Tries admin-uploaded floorplans first, falls back to auto-generated SVGs.
+ */
+async function collectFloorplanUrls(museumId: string): Promise<FloorplanUrlEntry[]> {
+  try {
+    const museum = await prisma.museum.findFirst({
+      where: { OR: [{ id: museumId }, { externalId: museumId }] },
+      include: { floorplans: { orderBy: { floorOrder: "asc" } } },
+    });
+
+    if (museum?.floorplans && museum.floorplans.length > 0) {
+      return museum.floorplans.map((fp) => ({
+        floor: fp.floor,
+        floorLabel: fp.floorLabel || `Floor ${fp.floor}`,
+        imageUrl: fp.imageUrl,
+        imageWidth: fp.imageWidth,
+        imageHeight: fp.imageHeight,
+      }));
+    }
+
+    if (museum) {
+      const galleries = await prisma.gallery.findMany({
+        where: { museumId: museum.id },
+        select: { id: true, name: true, floor: true, galleryNumber: true, _count: { select: { objects: true } } },
+        orderBy: { name: "asc" },
+      });
+
+      if (galleries.length > 0) {
+        const infos: GalleryInfo[] = galleries.map((g) => ({
+          id: g.id, name: g.name, floor: g.floor,
+          galleryNumber: g.galleryNumber, objectCount: g._count.objects,
+        }));
+        const auto = generateAutoFloorplans(museum.externalId || museum.id, infos);
+        return auto.floorplans.map((fp) => ({
+          floor: fp.floor,
+          floorLabel: fp.floorLabel || fp.floor,
+          imageUrl: fp.imageUrl,
+          imageWidth: fp.imageWidth,
+          imageHeight: fp.imageHeight,
+        }));
+      }
+    }
+  } catch (err) {
+    console.warn("[TourGen] Failed to collect floorplan URLs:", err instanceof Error ? err.message : err);
+  }
+  return [];
+}
 
 /**
  * POST /api/tour/generate
@@ -738,6 +790,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           },
         });
         
+        // Collect floorplan URLs for offline caching
+        const floorplanUrls = await collectFloorplanUrls(museumId);
+
         // Build response
         const visitPlan: VisitPlan = {
           id: dbVisitPlan.id,
@@ -751,6 +806,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             label: liveSnapshot.freshnessLabel,
             sources: liveSnapshot.dataSources.map(s => s.type),
           },
+          floorplanUrls: floorplanUrls.length > 0 ? floorplanUrls : undefined,
           stops: dbVisitPlan.stops.map((s): VisitPlanStop => ({
             id: s.id,
             order: s.order,
@@ -1011,8 +1067,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       console.log(`[NarrativeFirst] Built tour with theme: "${narrativeTour.theme.name[tourLanguage]}"`);
       console.log(`[NarrativeFirst] Narrative arc: ${narrativeTour.stops.map(s => s.phase).join(" → ")}`);
       console.log(`[NarrativeFirst] Spine ending insight: "${narrativeTour.spine.endingInsight[tourLanguage].slice(0, 80)}…"`);
+      console.log(`[NarrativeFirst] Narrative completeness: ${narrativeTour.narrativeCompleteness}`);
     } catch (err) {
-      console.warn(`[NarrativeFirst] Could not build narrative tour, falling back: ${err}`);
+      console.warn(`[NarrativeFirst] Outer safety catch — narrative builder should have handled this internally: ${err}`);
     }
     
     // Build the visit plan from narrative tour
@@ -1074,7 +1131,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         }
       : undefined;
 
-    if (narrativeTour && narrativeTour.stops.length >= 5) {
+    if (narrativeTour && narrativeTour.stops.length >= 3) {
       for (const narrativeStop of narrativeTour.stops) {
         const exhibit = narrativeStop.exhibit;
         const isLastStop = stopOrder === narrativeTour.stops.length;
@@ -1180,6 +1237,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           // 1. Try to get real walking direction from museum data
           let walking = "";
           let passBy = "";
+          let walkingCommentaryKind: "thematic-transition" | "ambient-atmosphere" | "nearby-object" | "generic" | undefined;
           if (stopOrder > 1 && exhibit.sectionId) {
             const prevExhibit = narrativeTour.stops[stopOrder - 2]?.exhibit;
             const prevSectionId = prevExhibit?.sectionId;
@@ -1197,6 +1255,31 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
                   passBy = generateFallbackPassBy(prevSection.name, currSection.name, tourLanguage);
                 }
               }
+            }
+
+            // 2b. Universal walking commentary — works for ALL museums
+            // If we still have no pass-by narration, auto-generate from context
+            if (!passBy && stopOrder > 1) {
+              const prevNarrStop = narrativeTour.stops[stopOrder - 2];
+              const prevSection = staticMuseum?.sections.find(s => s.id === prevSectionId);
+              const currSection = staticMuseum?.sections.find(s => s.id === exhibit.sectionId);
+
+              const commentary = generateWalkingCommentary({
+                prevStopTitle: prevNarrStop?.exhibit?.title || "",
+                nextStopTitle: exhibit.title,
+                fromSectionName: prevSection?.name,
+                toSectionName: currSection?.name,
+                toSectionTheme: currSection?.description,
+                nearbyObjects: (currSection?.highlights || [])
+                  .filter(h => h.title !== exhibit.title)
+                  .slice(0, 3)
+                  .map(h => ({ title: h.title, artist: h.artist, period: h.period })),
+                stopOrder,
+                totalStops: narrativeTour.stops.length,
+                language: tourLanguage,
+              });
+              passBy = commentary.text;
+              walkingCommentaryKind = commentary.kind;
             }
           }
 
@@ -1341,6 +1424,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           },
           shortSpokenText: spokenContent.shortSpoken,
           walkingInstruction: transitionText,
+          walkingCommentaryText: passBy || undefined,
+          walkingCommentaryKind,
           arrivalSpoken: arrivalText,
           lookAtSpoken: spokenContent.lookAtSpoken,
           contextSpoken: spokenContent.contextSpoken,
@@ -1624,9 +1709,30 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             const walkingDir = prevStaticSectionId
               ? getWalkingDirection(museumId, prevStaticSectionId, section.id) || ""
               : "";
-            const staticPassBy = prevStaticSectionId
+            let staticPassBy = prevStaticSectionId
               ? getPassByNarration(museumId, prevStaticSectionId, section.id) || ""
               : "";
+            let staticWalkingKind: "thematic-transition" | "ambient-atmosphere" | "nearby-object" | "generic" | undefined;
+
+            // Universal walking commentary for static path
+            if (!staticPassBy && stopOrder > 1) {
+              const prevSection = staticMuseum?.sections.find(s => s.id === prevStaticSectionId);
+              const commentary = generateWalkingCommentary({
+                prevStopTitle: stops[stops.length - 1]?.title || "",
+                nextStopTitle: highlight.title,
+                fromSectionName: prevSection?.name,
+                toSectionName: section.name,
+                nearbyObjects: section.highlights
+                  .filter(h => h.title !== highlight.title)
+                  .slice(0, 3)
+                  .map(h => ({ title: h.title })),
+                stopOrder,
+                totalStops: targetStops,
+                language: tourLanguage,
+              });
+              staticPassBy = commentary.text;
+              staticWalkingKind = commentary.kind;
+            }
 
             // Generate embodied spoken content with rich tour guide narration
             const isLastStop = stops.length === targetStops - 1;
@@ -1669,6 +1775,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               guideConfidence: { confidenceLevel: "measured" as const, toneMarker: "thoughtful pacing, slight pauses", calibrationReason: "Default measured confidence — balanced authority." },
               shortSpokenText: spokenContent.shortSpoken,
               walkingInstruction: actualWalking,
+              walkingCommentaryText: staticPassBy || undefined,
+              walkingCommentaryKind: staticWalkingKind,
               arrivalSpoken: spokenContent.arrivalSpoken,
               lookAtSpoken: spokenContent.lookAtSpoken,
               contextSpoken: spokenContent.contextSpoken,
@@ -1971,6 +2079,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             declaredInterests: resolvedInterests,
           }
         : undefined,
+      // Narrative arc completeness — lets the quality gate adjust expectations
+      narrativeCompleteness: narrativeTour?.narrativeCompleteness,
     };
     
     // Run quality gate validation
@@ -2092,6 +2202,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       stops[0].arrivalSpoken = `${greeting} ${stops[0].arrivalSpoken || stops[0].shortSpokenText}`;
     }
 
+    // Collect floorplan URLs for offline caching
+    const floorplanUrls = await collectFloorplanUrls(museumId);
+
     // Build visit plan from in-memory data (works with or without DB)
     const visitPlan: VisitPlan = {
       id: planId,
@@ -2105,6 +2218,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         label: liveSnapshot.freshnessLabel,
         sources: liveSnapshot.dataSources.map(s => s.type),
       },
+      floorplanUrls: floorplanUrls.length > 0 ? floorplanUrls : undefined,
       stops: stops.map((stop): VisitPlanStop => ({
         id: stop.id || `stop_${stop.order}`,
         order: stop.order,
@@ -2135,6 +2249,39 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         narrativeConnection: "Invites the visitor to let the tour's narrative settle naturally.",
       },
     };
+
+    // ══════════════════════════════════════════════════════════════════════
+    // PRE-GENERATE TTS for the first 3 stops (fire-and-forget)
+    // Ensures the tour STARTS with audio even if TTS becomes unavailable.
+    // This runs in the background — we don't await it before returning.
+    // ══════════════════════════════════════════════════════════════════════
+    const pregenStops = visitPlan.stops.slice(0, 3);
+    if (pregenStops.length > 0) {
+      const pregenTexts = pregenStops
+        .map(s => s.shortSpokenText || s.narrative?.spokenNarration || "")
+        .filter(t => t.length > 10);
+
+      if (pregenTexts.length > 0) {
+        console.log(`[TourGen] Pre-generating TTS for first ${pregenTexts.length} stops`);
+        import("@/lib/tts/tier-router").then(({ synthesizeWithTier }) => {
+          Promise.allSettled(
+            pregenTexts.map(text =>
+              synthesizeWithTier({
+                text,
+                language: tourLanguage as Language,
+                pacing: "normal",
+                userTier: "free",
+              }),
+            ),
+          ).then(results => {
+            const succeeded = results.filter(r => r.status === "fulfilled" && r.value.success).length;
+            console.log(`[TourGen] TTS pre-gen: ${succeeded}/${pregenTexts.length} stops cached`);
+          });
+        }).catch(err => {
+          console.warn("[TourGen] TTS pre-gen import failed:", err instanceof Error ? err.message : err);
+        });
+      }
+    }
 
     commitRateLimitTicket(rateLimitTicket);
     return NextResponse.json({

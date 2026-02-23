@@ -330,7 +330,25 @@ export async function synthesizeWithEdge(
   }
 
   if (audioBuffers.length === 0) {
-    throw new Error("Edge TTS: all segments failed to synthesize");
+    // All msedge-tts segments failed — try raw HTTP fallback
+    console.warn("[Edge TTS] All segments failed via msedge-tts module, attempting raw HTTP fallback");
+    try {
+      const { synthesizeEdgeRawHTTP } = await import("./edge-raw-fallback");
+      const rawBuffer = await synthesizeEdgeRawHTTP(cleanedText, language);
+      if (rawBuffer && rawBuffer.length > 0) {
+        console.log("[Edge TTS] Raw HTTP fallback succeeded");
+        return {
+          audioBuffer: rawBuffer,
+          format: "mp3",
+          durationSec: rawBuffer.length / 12000,
+          voiceId: voice.id,
+          voiceName: voice.name,
+        };
+      }
+    } catch (rawErr) {
+      console.warn("[Edge TTS] Raw HTTP fallback also failed:", rawErr instanceof Error ? rawErr.message : rawErr);
+    }
+    throw new Error("Edge TTS: all segments and raw HTTP fallback failed to synthesize");
   }
 
   const audioBuffer = Buffer.concat(audioBuffers);
