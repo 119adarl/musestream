@@ -13,7 +13,7 @@ export interface MuseumProfile {
   id: string;
   name: string;
   shortName?: string;
-  /** Hero image URL (Unsplash or public domain) */
+  /** Hero image URL (verified Unsplash CDN — each photo manually confirmed to depict this museum) */
   imageUrl: string;
   /** Thumbnail/avatar image */
   thumbnailUrl: string;
@@ -57,8 +57,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "met",
     name: "The Metropolitan Museum of Art",
     shortName: "The Met",
-    imageUrl: "https://images.unsplash.com/photo-1575505586569-646b2ca898fc?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1575505586569-646b2ca898fc?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1665399319491-e3f198e8e60a?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1665399319491-e3f198e8e60a?w=200&q=80",
     location: {
       city: "New York",
       country: "USA",
@@ -90,8 +90,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "louvre",
     name: "Musée du Louvre",
     shortName: "The Louvre",
-    imageUrl: "https://images.unsplash.com/photo-1499856871958-5b9627545d1a?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1499856871958-5b9627545d1a?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1756307947631-40d920500fa5?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1756307947631-40d920500fa5?w=200&q=80",
     location: {
       city: "Paris",
       country: "France",
@@ -123,8 +123,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "british-museum",
     name: "The British Museum",
     shortName: "British Museum",
-    imageUrl: "https://images.unsplash.com/photo-1584128668266-6a38898fe8a8?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1584128668266-6a38898fe8a8?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1660898405611-0be730707aa3?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1660898405611-0be730707aa3?w=200&q=80",
     location: {
       city: "London",
       country: "United Kingdom",
@@ -156,8 +156,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "aic",
     name: "Art Institute of Chicago",
     shortName: "Art Institute",
-    imageUrl: "https://images.unsplash.com/photo-1580060839134-75a5edca2e99?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1580060839134-75a5edca2e99?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1724626730905-9641f903f942?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1724626730905-9641f903f942?w=200&q=80",
     location: {
       city: "Chicago",
       country: "USA",
@@ -189,8 +189,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "moma",
     name: "Museum of Modern Art",
     shortName: "MoMA",
-    imageUrl: "https://images.unsplash.com/photo-1565060299509-d6c9664e59c0?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1565060299509-d6c9664e59c0?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1576531946810-5b358dc8d545?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1576531946810-5b358dc8d545?w=200&q=80",
     location: {
       city: "New York",
       country: "USA",
@@ -222,8 +222,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "uffizi",
     name: "Galleria degli Uffizi",
     shortName: "Uffizi Gallery",
-    imageUrl: "https://images.unsplash.com/photo-1539037116277-4db20889f2d4?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1539037116277-4db20889f2d4?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1704658863645-809b68ac62cd?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1704658863645-809b68ac62cd?w=200&q=80",
     location: {
       city: "Florence",
       country: "Italy",
@@ -255,8 +255,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "rijksmuseum",
     name: "Rijksmuseum",
     shortName: "Rijksmuseum",
-    imageUrl: "https://images.unsplash.com/photo-1583037189850-1921ae7c6c22?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1583037189850-1921ae7c6c22?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1664563363995-5309a73e63c2?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1664563363995-5309a73e63c2?w=200&q=80",
     location: {
       city: "Amsterdam",
       country: "Netherlands",
@@ -290,8 +290,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "prado",
     name: "Museo Nacional del Prado",
     shortName: "Museo del Prado",
-    imageUrl: "https://images.unsplash.com/photo-1558642452-9d2a7deb7f62?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1558642452-9d2a7deb7f62?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1766083685964-9c2781f6d658?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1766083685964-9c2781f6d658?w=200&q=80",
     location: {
       city: "Madrid",
       country: "Spain",
@@ -323,8 +323,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "hermitage",
     name: "State Hermitage Museum",
     shortName: "The Hermitage",
-    imageUrl: "https://images.unsplash.com/photo-1548834925-e48f8a27ae70?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1548834925-e48f8a27ae70?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1747404810265-77a54c59f2d1?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1747404810265-77a54c59f2d1?w=200&q=80",
     location: {
       city: "St. Petersburg",
       country: "Russia",
@@ -356,8 +356,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "vatican-museums",
     name: "Vatican Museums",
     shortName: "Vatican Museums",
-    imageUrl: "https://images.unsplash.com/photo-1531572753322-ad063cecc140?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1531572753322-ad063cecc140?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1764507484379-927133f619b9?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1764507484379-927133f619b9?w=200&q=80",
     location: {
       city: "Vatican City",
       country: "Vatican City",
@@ -389,8 +389,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "smithsonian",
     name: "Smithsonian American Art Museum",
     shortName: "Smithsonian",
-    imageUrl: "https://images.unsplash.com/photo-1568515387631-8b650bbcdb90?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1568515387631-8b650bbcdb90?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1520525003249-2b9cdda513bc?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1520525003249-2b9cdda513bc?w=200&q=80",
     location: {
       city: "Washington D.C.",
       country: "USA",
@@ -422,8 +422,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "amnh",
     name: "American Museum of Natural History",
     shortName: "Natural History",
-    imageUrl: "https://images.unsplash.com/photo-1569930784237-ea65a2f40a83?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1569930784237-ea65a2f40a83?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1539233406165-4a1007febe4b?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1539233406165-4a1007febe4b?w=200&q=80",
     location: {
       city: "New York",
       country: "USA",
@@ -455,8 +455,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "getty",
     name: "The Getty Center",
     shortName: "The Getty",
-    imageUrl: "https://images.unsplash.com/photo-1568515387631-8b650bbcdb90?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1568515387631-8b650bbcdb90?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1508965068988-c880392f61d4?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1508965068988-c880392f61d4?w=200&q=80",
     location: {
       city: "Los Angeles",
       country: "USA",
@@ -489,8 +489,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "tate-modern",
     name: "Tate Modern",
     shortName: "Tate Modern",
-    imageUrl: "https://images.unsplash.com/photo-1543906965-f9520aa2ed8a?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1543906965-f9520aa2ed8a?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1740598161630-881a4722b5c9?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1740598161630-881a4722b5c9?w=200&q=80",
     location: {
       city: "London",
       country: "United Kingdom",
@@ -522,8 +522,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "musee-d-orsay",
     name: "Musée d'Orsay",
     shortName: "Orsay",
-    imageUrl: "https://images.unsplash.com/photo-1499856871958-5b9627545d1a?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1499856871958-5b9627545d1a?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1683347435150-bd0fc72987c3?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1683347435150-bd0fc72987c3?w=200&q=80",
     location: {
       city: "Paris",
       country: "France",
@@ -555,8 +555,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "national-gallery-london",
     name: "The National Gallery",
     shortName: "National Gallery",
-    imageUrl: "https://images.unsplash.com/photo-1584128668266-6a38898fe8a8?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1584128668266-6a38898fe8a8?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1680823896520-be2e18ca94b2?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1680823896520-be2e18ca94b2?w=200&q=80",
     location: {
       city: "London",
       country: "United Kingdom",
@@ -588,8 +588,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "tokyo-national-museum",
     name: "Tokyo National Museum",
     shortName: "Tokyo National",
-    imageUrl: "https://images.unsplash.com/photo-1480796927426-f609979314bd?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1480796927426-f609979314bd?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1682588383933-4298c4878037?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1682588383933-4298c4878037?w=200&q=80",
     location: {
       city: "Tokyo",
       country: "Japan",
@@ -621,8 +621,8 @@ export const MUSEUM_PROFILES: Record<string, MuseumProfile> = {
     id: "israel-museum",
     name: "Israel Museum",
     shortName: "Israel Museum",
-    imageUrl: "https://images.unsplash.com/photo-1544967082-d9d25d867d66?w=800&q=80",
-    thumbnailUrl: "https://images.unsplash.com/photo-1544967082-d9d25d867d66?w=200&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1658510981473-74f9920add0c?w=800&q=80",
+    thumbnailUrl: "https://images.unsplash.com/photo-1658510981473-74f9920add0c?w=200&q=80",
     location: {
       city: "Jerusalem",
       country: "Israel",

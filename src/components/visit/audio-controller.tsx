@@ -131,7 +131,7 @@ export function AudioController({
   return (
     <div
       className={`flex-1 flex flex-col items-center px-6 overflow-y-auto ${
-        isTextOnlyMode ? "justify-start pt-6" : "justify-center -mt-8"
+        isTextOnlyMode ? "justify-start pt-6" : "pt-[12vh]"
       }`}
     >
       {/* Giant guide avatar */}
@@ -363,24 +363,48 @@ export function AudioController({
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
-            className="mt-5 text-center"
+            className="mt-6 w-full max-w-sm mx-auto"
           >
-            {/* Stop counter — subtle progress hint */}
-            {visitPlan && (
-              <p className="text-[11px] uppercase tracking-widest text-muted-foreground/60 mb-2">
-                {currentStopIndex + 1} / {visitPlan.stops.length}
-              </p>
-            )}
+            {/* Stop card — fills the space with clear structure */}
+            <div className="bg-card/50 border border-border/40 rounded-2xl p-5">
+              {/* Stop counter + section */}
+              <div className="flex items-center justify-between mb-3">
+                {visitPlan && (
+                  <span className="text-[11px] uppercase tracking-widest text-muted-foreground/70 font-medium">
+                    {t.visit.stop} {currentStopIndex + 1} {t.visit.of} {visitPlan.stops.length}
+                  </span>
+                )}
+                {currentStop?.sectionHint && (
+                  <span className="text-xs text-muted-foreground bg-muted/40 px-2 py-0.5 rounded-full truncate max-w-[45%]">
+                    {currentStop.sectionHint}
+                  </span>
+                )}
+              </div>
 
-            {/* Stop title — secondary, calm */}
-            <h1 className="font-serif text-2xl text-foreground leading-tight max-w-xs">
-              {currentStop?.title ?? "Loading\u2026"}
-            </h1>
-            {currentStop?.sectionHint && (
-              <p className="mt-1 text-sm text-muted-foreground">
-                {currentStop.sectionHint}
-              </p>
-            )}
+              {/* Stop title — large, serif, prominent */}
+              <h1 className="font-serif text-2xl text-foreground leading-tight">
+                {currentStop?.title ?? "Loading\u2026"}
+              </h1>
+
+              {/* Emotional hook or narration teaser */}
+              {currentStop?.narrative?.emotionalHook && !showNarrationText && (
+                <p className="mt-3 text-sm text-muted-foreground/80 italic leading-relaxed line-clamp-2">
+                  &ldquo;{currentStop.narrative.emotionalHook}&rdquo;
+                </p>
+              )}
+
+              {/* Walking instruction preview when guide is ready */}
+              {guideStateLabel === labels.stReady &&
+                hasNextStop &&
+                nextStopData?.walkingInstruction && (
+                  <div className="mt-4 pt-3 border-t border-border/30 flex items-start gap-2 text-sm text-muted-foreground">
+                    <Footprints className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span className="line-clamp-2 leading-relaxed">
+                      {nextStopData.walkingInstruction}
+                    </span>
+                  </div>
+                )}
+            </div>
 
             {/* ── Narration panel ── */}
             {isTextOnlyMode && currentStop ? (
@@ -523,22 +547,6 @@ export function AudioController({
                 </motion.button>
               )}
 
-            {/* Subtle next-direction hint when guide is ready */}
-            {guideStateLabel === labels.stReady &&
-              hasNextStop &&
-              nextStopData?.walkingInstruction && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 0.5 }}
-                  className="mt-4 flex items-center justify-center gap-2 text-sm text-muted-foreground"
-                >
-                  <Footprints className="w-4 h-4 shrink-0" />
-                  <span className="line-clamp-1">
-                    {nextStopData.walkingInstruction}
-                  </span>
-                </motion.div>
-              )}
           </motion.div>
         )}
       </AnimatePresence>

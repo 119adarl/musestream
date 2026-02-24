@@ -1728,7 +1728,7 @@ export default function StartPage() {
                       sessionStorage.setItem("tour_language", lang);
                       sessionStorage.setItem("tour_language_mode", readiness.level);
                     }
-                    setLanguage(lang as Parameters<typeof setLanguage>[0]);
+                    setLanguage(lang as UILanguage);
                   }}
                 />
               )}

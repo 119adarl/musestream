@@ -1227,6 +1227,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         
         // Build walking + pass-by + transition text
         // WALKING PATH: Physical directions → pass-by narration → narrative thread
+        let passBy = "";
+        let walkingCommentaryKind: "thematic-transition" | "ambient-atmosphere" | "nearby-object" | "generic" | undefined;
         const transitionText = (() => {
           // LAST STOP: the "transition" is the journey-aware closing —
           // the guide reflects on the whole tour, not a walking direction.
@@ -1236,8 +1238,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
 
           // 1. Try to get real walking direction from museum data
           let walking = "";
-          let passBy = "";
-          let walkingCommentaryKind: "thematic-transition" | "ambient-atmosphere" | "nearby-object" | "generic" | undefined;
           if (stopOrder > 1 && exhibit.sectionId) {
             const prevExhibit = narrativeTour.stops[stopOrder - 2]?.exhibit;
             const prevSectionId = prevExhibit?.sectionId;
