@@ -90,8 +90,8 @@ export interface ThemeSuggestion {
 }
 
 export interface TimeBasedRoute {
-  /** Duration bucket */
-  minutes: 30 | 60 | 90 | 120;
+  /** Duration bucket — must match TourDuration in start page */
+  minutes: 30 | 60 | 120;
   /** Label in each language */
   label: Record<Language, string>;
   /** Sections included (in walking order) */
@@ -532,10 +532,9 @@ function buildTimeRoutes(museumId: string): TimeBasedRoute[] {
     sectionTimes.push({ section, cumMinutes: cumulative });
   }
 
-  const budgets: { minutes: 30 | 60 | 90 | 120; label: Record<Language, string> }[] = [
+  const budgets: { minutes: 30 | 60 | 120; label: Record<Language, string> }[] = [
     { minutes: 30, label: { en: "Quick Visit (30 min)", es: "Visita Rápida (30 min)", he: "ביקור מהיר (30 דק')" } },
     { minutes: 60, label: { en: "Standard Tour (1 hour)", es: "Tour Estándar (1 hora)", he: "סיור סטנדרטי (שעה)" } },
-    { minutes: 90, label: { en: "Extended Tour (1.5 hours)", es: "Tour Extendido (1.5 horas)", he: "סיור מורחב (שעה וחצי)" } },
     { minutes: 120, label: { en: "Deep Dive (2 hours)", es: "Inmersión Profunda (2 horas)", he: "צלילה עמוקה (שעתיים)" } },
   ];
 
@@ -556,7 +555,7 @@ function buildTimeRoutes(museumId: string): TimeBasedRoute[] {
       minutes: budget.minutes,
       label: budget.label,
       sectionIds,
-      stopCount: Math.min(stopCount, budget.minutes === 30 ? 5 : budget.minutes === 60 ? 8 : budget.minutes === 90 ? 12 : 15),
+      stopCount: Math.min(stopCount, budget.minutes === 30 ? 5 : budget.minutes === 60 ? 8 : 15),
       preview: {
         en: `You'll see ${topNames.slice(0, 3).join(", ")} and more`,
         es: `Verás ${topNames.slice(0, 3).join(", ")} y más`,

@@ -346,9 +346,15 @@ function PortaledOverlay({
 
   if (!mounted) return null;
 
+  // Portal into the phone-frame scroll container when it exists so the
+  // overlay stays within the device preview. Falls back to document.body
+  // in production where there is no phone frame.
+  const container =
+    document.querySelector<HTMLElement>(".mobile-frame-scroll") || document.body;
+
   return createPortal(
     <AnimatePresence>{isOpen && children}</AnimatePresence>,
-    document.body,
+    container,
   );
 }
 
@@ -696,7 +702,7 @@ function PlannerPanel({
         animate={{ y: 0 }}
         exit={{ y: "100%" }}
         transition={{ type: "spring", damping: 25, stiffness: 300 }}
-        className="w-full max-w-lg bg-background rounded-t-3xl max-h-[85vh] flex flex-col"
+        className="w-full max-w-lg bg-background rounded-t-3xl max-h-[85%] flex flex-col"
       >
         {/* Handle + Header */}
         <div className="px-5 pt-3 pb-2 border-b border-border/50 shrink-0">
