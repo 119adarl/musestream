@@ -287,3 +287,128 @@ describe("resolveMuseums extended search", () => {
     expect(all.length).toBe(WORLD_MUSEUMS.length);
   });
 });
+
+// =============================================================================
+// MEXICO MUSEUM SEARCH — accent handling, city aliases, Spanish queries
+// =============================================================================
+
+describe("Mexico museum search", () => {
+  let searchWorldMuseums: typeof import("../src/lib/providers/world-museums").searchWorldMuseums;
+
+  beforeEach(async () => {
+    ({ searchWorldMuseums } = await import("../src/lib/providers/world-museums"));
+  });
+
+  it("finds Mexican museums by country name", () => {
+    const results = searchWorldMuseums("Mexico");
+    expect(results.length).toBeGreaterThanOrEqual(10);
+    expect(results.every((m) => m.country === "Mexico")).toBe(true);
+  });
+
+  it("finds museums with accented query 'México'", () => {
+    const results = searchWorldMuseums("México");
+    expect(results.length).toBeGreaterThanOrEqual(10);
+  });
+
+  it("finds Museo Frida Kahlo by name", () => {
+    const results = searchWorldMuseums("Frida Kahlo");
+    expect(results.length).toBeGreaterThanOrEqual(1);
+    expect(results[0].name).toContain("Frida Kahlo");
+  });
+
+  it("finds Museo Nacional de Antropología with accents", () => {
+    const results = searchWorldMuseums("Antropología");
+    expect(results.length).toBeGreaterThanOrEqual(1);
+    expect(results[0].name).toContain("Antropología");
+  });
+
+  it("finds Museo Nacional de Antropología without accents", () => {
+    const results = searchWorldMuseums("Antropologia");
+    expect(results.length).toBeGreaterThanOrEqual(1);
+    expect(results[0].name).toContain("Antropología");
+  });
+
+  it("finds Mexico City museums via CDMX alias", () => {
+    const results = searchWorldMuseums("CDMX");
+    expect(results.length).toBeGreaterThanOrEqual(5);
+    expect(results.every((m) => m.city === "Mexico City")).toBe(true);
+  });
+
+  it("finds Mexico City museums via 'Ciudad de México'", () => {
+    const results = searchWorldMuseums("Ciudad de México");
+    expect(results.length).toBeGreaterThanOrEqual(5);
+    expect(results.every((m) => m.city === "Mexico City")).toBe(true);
+  });
+
+  it("finds Mexico City museums via 'Ciudad de Mexico' (no accent)", () => {
+    const results = searchWorldMuseums("Ciudad de Mexico");
+    expect(results.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("finds Guadalajara museums", () => {
+    const results = searchWorldMuseums("Guadalajara");
+    expect(results.length).toBeGreaterThanOrEqual(1);
+    expect(results.every((m) => m.city === "Guadalajara")).toBe(true);
+  });
+
+  it("finds Monterrey museums", () => {
+    const results = searchWorldMuseums("Monterrey");
+    expect(results.length).toBeGreaterThanOrEqual(1);
+    expect(results.every((m) => m.city === "Monterrey")).toBe(true);
+  });
+
+  it("finds Oaxaca museums", () => {
+    const results = searchWorldMuseums("Oaxaca");
+    expect(results.length).toBeGreaterThanOrEqual(1);
+    expect(results.every((m) => m.city === "Oaxaca")).toBe(true);
+  });
+
+  it("finds Puebla museums", () => {
+    const results = searchWorldMuseums("Puebla");
+    expect(results.length).toBeGreaterThanOrEqual(1);
+    expect(results.every((m) => m.city === "Puebla")).toBe(true);
+  });
+
+  it("finds MARCO in Monterrey", () => {
+    const results = searchWorldMuseums("MARCO Monterrey");
+    expect(results.length).toBeGreaterThanOrEqual(1);
+    expect(results[0].name).toContain("MARCO");
+  });
+
+  it("finds Museo Soumaya", () => {
+    const results = searchWorldMuseums("Soumaya");
+    expect(results.length).toBe(1);
+    expect(results[0].name).toContain("Soumaya");
+  });
+
+  it("finds Museo Tamayo", () => {
+    const results = searchWorldMuseums("Tamayo");
+    expect(results.length).toBe(1);
+    expect(results[0].name).toContain("Tamayo");
+  });
+
+  it("finds Museo Amparo in Puebla", () => {
+    const results = searchWorldMuseums("Amparo");
+    expect(results.length).toBe(1);
+    expect(results[0].city).toBe("Puebla");
+  });
+
+  it("finds Templo Mayor", () => {
+    const results = searchWorldMuseums("Templo Mayor");
+    expect(results.length).toBe(1);
+    expect(results[0].name).toContain("Templo Mayor");
+  });
+
+  it("finds Museo Jumex", () => {
+    const results = searchWorldMuseums("Jumex");
+    expect(results.length).toBe(1);
+    expect(results[0].name).toContain("Jumex");
+  });
+
+  it("handles 'museos en' city prefix via extractCityQuery", () => {
+    expect(extractCityQuery("museos en Monterrey")).toBe("Monterrey");
+    expect(extractCityQuery("museos en Guadalajara")).toBe("Guadalajara");
+    expect(extractCityQuery("museos de Oaxaca")).toBe("Oaxaca");
+    expect(extractCityQuery("museos cerca de Puebla")).toBe("Puebla");
+  });
+});

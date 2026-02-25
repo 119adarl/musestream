@@ -15,6 +15,7 @@ import { NarrationOptimization } from './pages/NarrationOptimization';
 import { VoiceProfileEditor } from './pages/VoiceProfileEditor';
 import { ContentApproval } from './pages/ContentApproval';
 import { MuseumConfig } from './pages/MuseumConfig';
+import { PartnershipContract } from './pages/PartnershipContract';
 import type { User, Role } from './types';
 
 // ─── Route Definitions ──────────────────────────────────────────────────────
@@ -28,6 +29,7 @@ const ROUTES: Record<string, { component: React.FC; title: string; permission: s
   '/voice-profile': { component: VoiceProfileEditor, title: 'Voice Profile Editor', permission: 'edit:voice_profile' },
   '/content': { component: ContentApproval, title: 'Content Approval', permission: 'approve:content' },
   '/config': { component: MuseumConfig, title: 'Museum Configuration', permission: 'edit:museum_config' },
+  '/contract': { component: PartnershipContract, title: 'Partnership Contract', permission: 'manage:contract' },
 };
 
 // ─── Demo Users ─────────────────────────────────────────────────────────────

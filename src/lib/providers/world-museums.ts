@@ -919,12 +919,14 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
   },
 
   // === MEXICO ===
+  // Mexico City (CDMX / Ciudad de México)
   {
     id: "museo-nacional-antropologia",
     name: "Museo Nacional de Antropología",
     city: "Mexico City",
     country: "Mexico",
     address: "Av. Paseo de la Reforma, Chapultepec Polanco, CDMX",
+    website: "https://www.mna.inah.gob.mx",
     provenance: "general-context",
     hasLocalData: false,
   },
@@ -934,6 +936,7 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Mexico City",
     country: "Mexico",
     address: "Av. Juárez, Centro Histórico, CDMX",
+    website: "https://museopalaciodebellasartes.gob.mx",
     provenance: "general-context",
     hasLocalData: false,
   },
@@ -943,6 +946,202 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
     city: "Mexico City",
     country: "Mexico",
     address: "Londres 247, Del Carmen, Coyoacán, CDMX",
+    website: "https://www.museofridakahlo.org.mx",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  {
+    id: "museo-tamayo",
+    name: "Museo Tamayo Arte Contemporáneo",
+    city: "Mexico City",
+    country: "Mexico",
+    address: "Paseo de la Reforma 51, Bosque de Chapultepec, CDMX",
+    website: "https://www.museotamayo.org",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  {
+    id: "museo-soumaya",
+    name: "Museo Soumaya",
+    city: "Mexico City",
+    country: "Mexico",
+    address: "Blvd. Miguel de Cervantes Saavedra, Granada, CDMX",
+    website: "https://www.museosoumaya.org",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  {
+    id: "munal",
+    name: "Museo Nacional de Arte (MUNAL)",
+    city: "Mexico City",
+    country: "Mexico",
+    address: "Tacuba 8, Centro Histórico, CDMX",
+    website: "https://www.munal.mx",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  {
+    id: "museo-arte-moderno",
+    name: "Museo de Arte Moderno",
+    city: "Mexico City",
+    country: "Mexico",
+    address: "Paseo de la Reforma, Bosque de Chapultepec, CDMX",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  {
+    id: "museo-jumex",
+    name: "Museo Jumex",
+    city: "Mexico City",
+    country: "Mexico",
+    address: "Blvd. Miguel de Cervantes Saavedra 303, Granada, CDMX",
+    website: "https://www.fundacionjumex.org/en/museo-jumex",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  {
+    id: "museo-templo-mayor",
+    name: "Museo del Templo Mayor",
+    city: "Mexico City",
+    country: "Mexico",
+    address: "Seminario 8, Centro Histórico, CDMX",
+    website: "https://www.templomayor.inah.gob.mx",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  {
+    id: "museo-diego-rivera",
+    name: "Museo Anahuacalli (Diego Rivera)",
+    city: "Mexico City",
+    country: "Mexico",
+    address: "Museo 150, San Pablo Tepetlapa, Coyoacán, CDMX",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  {
+    id: "museo-memoria-tolerancia",
+    name: "Museo Memoria y Tolerancia",
+    city: "Mexico City",
+    country: "Mexico",
+    address: "Plaza Juárez, Centro Histórico, CDMX",
+    website: "https://www.myt.org.mx",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  {
+    id: "castillo-chapultepec",
+    name: "Museo Nacional de Historia (Castillo de Chapultepec)",
+    city: "Mexico City",
+    country: "Mexico",
+    address: "Bosque de Chapultepec I Sección, CDMX",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  // Guadalajara
+  {
+    id: "instituto-cabanas",
+    name: "Instituto Cultural Cabañas",
+    city: "Guadalajara",
+    country: "Mexico",
+    address: "Calle Cabañas 8, Las Fresas, Guadalajara, Jalisco",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  {
+    id: "mao-guadalajara",
+    name: "Museo de las Artes de la Universidad de Guadalajara (MUSA)",
+    city: "Guadalajara",
+    country: "Mexico",
+    address: "Av. Juárez 975, Centro, Guadalajara, Jalisco",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  // Monterrey
+  {
+    id: "marco-monterrey",
+    name: "MARCO (Museo de Arte Contemporáneo de Monterrey)",
+    city: "Monterrey",
+    country: "Mexico",
+    address: "Zuazua y Jardón, Centro, Monterrey, Nuevo León",
+    website: "https://www.marco.org.mx",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  {
+    id: "museo-historia-mexicana",
+    name: "Museo de Historia Mexicana",
+    city: "Monterrey",
+    country: "Mexico",
+    address: "Dr. José María Coss 445, Centro, Monterrey, Nuevo León",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  // Oaxaca
+  {
+    id: "museo-culturas-oaxaca",
+    name: "Museo de las Culturas de Oaxaca (Santo Domingo)",
+    city: "Oaxaca",
+    country: "Mexico",
+    address: "Macedonio Alcalá s/n, Centro, Oaxaca de Juárez",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  {
+    id: "museo-arte-contemporaneo-oaxaca",
+    name: "Museo de Arte Contemporáneo de Oaxaca (MACO)",
+    city: "Oaxaca",
+    country: "Mexico",
+    address: "Macedonio Alcalá 202, Centro, Oaxaca de Juárez",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  // Puebla
+  {
+    id: "museo-amparo",
+    name: "Museo Amparo",
+    city: "Puebla",
+    country: "Mexico",
+    address: "2 Sur 708, Centro, Puebla",
+    website: "https://museoamparo.com",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  {
+    id: "museo-barroco",
+    name: "Museo Internacional del Barroco",
+    city: "Puebla",
+    country: "Mexico",
+    address: "Vía Atlixcáyotl 2501, Reserva Territorial Atlixcáyotl, Puebla",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  // Mérida
+  {
+    id: "gran-museo-mundo-maya",
+    name: "Gran Museo del Mundo Maya de Mérida",
+    city: "Mérida",
+    country: "Mexico",
+    address: "Calle 60 Norte 299 E, Yucatán",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  // San Miguel de Allende
+  {
+    id: "fabrica-aurora",
+    name: "Fábrica La Aurora (Art & Design Center)",
+    city: "San Miguel de Allende",
+    country: "Mexico",
+    address: "Calzada de la Aurora s/n, San Miguel de Allende, Guanajuato",
+    provenance: "general-context",
+    hasLocalData: false,
+  },
+  // León
+  {
+    id: "museo-arte-historia-guanajuato",
+    name: "Museo de Arte e Historia de Guanajuato (FORUM Cultural)",
+    city: "León",
+    country: "Mexico",
+    address: "Blvd. López Mateos, León, Guanajuato",
     provenance: "general-context",
     hasLocalData: false,
   },
@@ -989,20 +1188,81 @@ export const WORLD_MUSEUMS: MuseumSearchResult[] = [
 ];
 
 /**
- * Search museums by query
+ * Strip accents/diacritics for fuzzy matching.
+ * "México" → "mexico", "Müller" → "muller", "São Paulo" → "sao paulo"
+ */
+function stripDiacritics(text: string): string {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+/**
+ * City name aliases — maps alternate names to the canonical city name
+ * used in WORLD_MUSEUMS entries. Enables searches like "CDMX",
+ * "Ciudad de México", "Nueva York", etc.
+ */
+const CITY_ALIASES: Record<string, string[]> = {
+  "mexico city": ["cdmx", "ciudad de mexico", "ciudad de méxico", "df", "distrito federal"],
+  "new york": ["nueva york", "nyc"],
+  "london": ["londres"],
+  "paris": ["parís"],
+  "rome": ["roma"],
+  "florence": ["firenze", "florencia"],
+  "venice": ["venezia", "venecia"],
+  "vienna": ["wien", "viena"],
+  "munich": ["münchen", "múnich"],
+  "berlin": ["berlín"],
+  "moscow": ["moscú", "москва"],
+  "saint petersburg": ["san petersburgo"],
+  "tokyo": ["tokio"],
+  "beijing": ["pekín", "pekin"],
+  "cairo": ["el cairo"],
+  "são paulo": ["sao paulo"],
+  "buenos aires": ["buenos aires"],
+  "the hague": ["la haya", "den haag"],
+  "amsterdam": ["ámsterdam"],
+  "guadalajara": ["gdl"],
+  "monterrey": ["mty"],
+  "oaxaca": ["oaxaca de juárez", "oaxaca de juarez"],
+  "mérida": ["merida"],
+  "puebla": ["puebla de zaragoza"],
+  "cape town": ["ciudad del cabo"],
+  "jerusalem": ["jerusalén"],
+};
+
+function expandQueryWithAliases(query: string): string {
+  const normalized = stripDiacritics(query.toLowerCase());
+
+  for (const [canonical, aliases] of Object.entries(CITY_ALIASES)) {
+    const canonicalNorm = stripDiacritics(canonical);
+    for (const alias of aliases) {
+      const aliasNorm = stripDiacritics(alias);
+      if (normalized.includes(aliasNorm)) {
+        return normalized.replace(aliasNorm, canonicalNorm);
+      }
+    }
+  }
+  return normalized;
+}
+
+/**
+ * Search museums by query — supports accented characters, Spanish city names,
+ * city aliases (CDMX, Ciudad de México), and partial matching.
  */
 export function searchWorldMuseums(query: string): MuseumSearchResult[] {
-  const normalizedQuery = query.toLowerCase().trim();
+  const normalizedQuery = stripDiacritics(query.toLowerCase().trim());
   
   if (!normalizedQuery) {
     return WORLD_MUSEUMS;
   }
   
+  const expandedQuery = expandQueryWithAliases(query);
+  const queryWords = expandedQuery.split(/\s+/).filter(w => w.length >= 2);
+  
   return WORLD_MUSEUMS.filter(museum => {
-    const searchText = `${museum.name} ${museum.city} ${museum.country || ""} ${museum.address}`.toLowerCase();
+    const searchText = stripDiacritics(
+      `${museum.name} ${museum.city} ${museum.country || ""} ${museum.address || ""}`.toLowerCase()
+    );
     
-    // Split query into words for better matching
-    const queryWords = normalizedQuery.split(/\s+/);
     return queryWords.every(word => searchText.includes(word));
   });
 }

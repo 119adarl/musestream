@@ -93,12 +93,21 @@ export function getAvailabilityLabel(avail: DataAvailability): string {
 
 const CITY_PREFIXES = [
   "museums in ",
+  "museums near ",
+  "museum in ",
   "museos en ",
+  "museos de ",
+  "museos cerca de ",
+  "museo en ",
   "musées à ",
+  "musées de ",
   "museen in ",
   "musei a ",
+  "musei di ",
   "muzea w ",
-  "museums near ",
+  "muzea v ",
+  "博物馆在",
+  "美術館 ",
 ];
 
 /**

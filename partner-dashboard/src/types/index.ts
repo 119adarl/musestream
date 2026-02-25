@@ -28,6 +28,7 @@ export type Permission =
   | 'reject:content'
   | 'edit:museum_config'
   | 'manage:users'
+  | 'manage:contract'
   | 'export:data';
 
 // ─── Museum ──────────────────────────────────────────────────────────────────

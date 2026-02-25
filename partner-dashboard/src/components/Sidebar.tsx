@@ -20,6 +20,7 @@ const ICON_MAP: Record<string, string> = {
   'mic': '🎤',
   'check-circle': '✅',
   'settings': '⚙️',
+  'file-text': '📄',
 };
 
 export function Sidebar({ currentPath, onNavigate }: SidebarProps) {

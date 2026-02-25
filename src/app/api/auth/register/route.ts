@@ -8,6 +8,7 @@
  *   - name: string
  *   - email: string
  *   - password: string
+ *   - acceptedTerms: boolean (must be true)
  *   - anonymousId?: string (localStorage visitorId for migration)
  */
 
@@ -17,14 +18,21 @@ import { hashPassword, validatePasswordStrength } from "@/lib/auth/password";
 import { createEmailVerificationToken } from "@/lib/auth/tokens";
 import { migrateAnonymousData } from "@/lib/auth/migration";
 import { sendVerificationEmail } from "@/lib/email/send";
+import { TOS_VERSION } from "@/lib/legal/terms-of-service";
 import type { EmailLocale } from "@/lib/email/templates";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const body = await request.json();
-    const { name, email, password, anonymousId, locale } = body;
+    const { name, email, password, acceptedTerms, anonymousId, locale } = body;
 
-    // Validate input
+    if (!acceptedTerms) {
+      return NextResponse.json(
+        { error: "You must accept the Terms of Service to create an account" },
+        { status: 400 }
+      );
+    }
+
     if (!email || !password) {
       return NextResponse.json(
         { error: "Email and password are required" },
@@ -69,7 +77,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // Hash password with Argon2id
     const passwordHash = await hashPassword(password);
 
-    // Create user
     const user = await prisma.user.create({
       data: {
         name: name?.trim() || null,
@@ -77,6 +84,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         passwordHash,
         role: "visitor",
         anonymousId: anonymousId || null,
+        tosAcceptedVersion: TOS_VERSION,
+        tosAcceptedAt: new Date(),
       },
     });
 

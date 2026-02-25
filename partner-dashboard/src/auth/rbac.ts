@@ -19,6 +19,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'reject:content',
     'edit:museum_config',
     'manage:users',
+    'manage:contract',
     'export:data',
   ],
   curator: [
@@ -142,6 +143,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/voice-profile', label: 'Voice Profile', icon: 'mic', requiredPermission: 'edit:voice_profile' },
   { path: '/content', label: 'Content Approval', icon: 'check-circle', requiredPermission: 'approve:content' },
   { path: '/config', label: 'Museum Config', icon: 'settings', requiredPermission: 'edit:museum_config' },
+  { path: '/contract', label: 'Partnership Contract', icon: 'file-text', requiredPermission: 'manage:contract' },
 ];
 
 export function getVisibleNavItems(user: User | null): NavItem[] {

@@ -54,6 +54,10 @@ model User {
   // Anonymous migration
   anonymousId       String?   @unique  // Former localStorage visitorId
 
+  // Terms of Service acceptance
+  tosAcceptedVersion  String?
+  tosAcceptedAt       DateTime? @db.Timestamptz
+
   // GDPR
   deletionRequestedAt DateTime? @db.Timestamptz
   deletionScheduledAt DateTime? @db.Timestamptz
