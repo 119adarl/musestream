@@ -4,7 +4,8 @@
  * Provides gentle prompts and clear explanations of changes
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 
 /**
  * Time adjustment types
@@ -58,7 +59,7 @@ function randomFrom<T>(arr: T[]): T {
 /**
  * Gentle prompts for time check-ins
  */
-const TIME_CHECK_PROMPTS: Record<Language, string[]> = {
+const TIME_CHECK_PROMPTS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "How are we doing on time?",
     "Still feeling good about our pace?",
@@ -78,12 +79,12 @@ const TIME_CHECK_PROMPTS: Record<Language, string[]> = {
     "רוצים להמשיך או להתחיל לסיים?",
     "אנחנו יכולים לקחת את הזמן שלנו או להאיץ. הבחירה שלכם.",
   ],
-};
+});
 
 /**
  * Time options prompts
  */
-const TIME_OPTIONS: Record<Language, { wrapUp: string; keepGoing: string; moreTime: string }> = {
+const TIME_OPTIONS: FullLanguageRecord<{ wrapUp: string; keepGoing: string; moreTime: string }> = langRecord({
   en: {
     wrapUp: "Let's wrap it up in about 10 minutes.",
     keepGoing: "I've got time. Let's keep going.",
@@ -99,13 +100,13 @@ const TIME_OPTIONS: Record<Language, { wrapUp: string; keepGoing: string; moreTi
     keepGoing: "יש לי זמן. בואו נמשיך.",
     moreTime: "בעצם, יש לי יותר זמן ממה שחשבתי.",
   },
-};
+});
 
 /**
  * Explanation templates for adjustments
  */
-const ADJUSTMENT_EXPLANATIONS: Record<TimeAdjustmentType, Record<Language, string[]>> = {
-  extend: {
+const ADJUSTMENT_EXPLANATIONS: Record<TimeAdjustmentType, FullLanguageRecord<string[]>> = langRecordMap({
+  extend: langRecord({
     en: [
       "Great! Since we have more time, I can show you a few extra pieces.",
       "Wonderful! Let me add some stops that are well worth seeing.",
@@ -119,8 +120,8 @@ const ADJUSTMENT_EXPLANATIONS: Record<TimeAdjustmentType, Record<Language, strin
       "מעולה! כיוון שיש לנו יותר זמן, אני יכול להראות לך כמה יצירות נוספות.",
       "נפלא! תן לי להוסיף כמה תחנות שאני חושב שתאהב.",
     ],
-  },
-  reduce: {
+  }),
+  reduce: langRecord({
     en: [
       "No problem. Let's focus on the highlights from here.",
       "Got it. I'll take us to the best of what's left.",
@@ -134,7 +135,7 @@ const ADJUSTMENT_EXPLANATIONS: Record<TimeAdjustmentType, Record<Language, strin
       "אין בעיה. בואו נתמקד בעיקרים מכאן.",
       "הבנתי. אקח אותך לדברים הכי טובים שנותרו.",
     ],
-  },
+  }),
   "wrap-up": {
     en: [
       "Okay, let's head toward a nice ending.",
@@ -165,17 +166,17 @@ const ADJUSTMENT_EXPLANATIONS: Record<TimeAdjustmentType, Record<Language, strin
       "קדימה אנחנו הולכים.",
     ],
   },
-};
+});
 
 /**
  * Summary templates for what will change
  */
-const SUMMARY_TEMPLATES: Record<Language, {
+const SUMMARY_TEMPLATES: FullLanguageRecord<{
   skipping: string;
   adding: string;
   focusing: string;
   including: string;
-}> = {
+}> = langRecord({
   en: {
     skipping: "We'll skip {count} stops to save time.",
     adding: "I'm adding {count} extra stops you'll enjoy.",
@@ -194,7 +195,7 @@ const SUMMARY_TEMPLATES: Record<Language, {
     focusing: "מתמקדים ב-{count} החובה.",
     including: "עכשיו כולל {count} יצירות בונוס.",
   },
-};
+});
 
 /**
  * Get a time check-in prompt
@@ -324,11 +325,11 @@ export function describeAdjustment(
   }
   
   // Add time estimate
-  const timeEstimates: Record<Language, string> = {
+  const timeEstimates: FullLanguageRecord<string> = langRecord({
     en: `About ${adjustment.newTimeEstimate} minutes left from here.`,
     es: `Unos ${adjustment.newTimeEstimate} minutos desde aquí.`,
     he: `כ-${adjustment.newTimeEstimate} דקות מכאן.`,
-  };
+  });
   
   if (adjustment.newTimeEstimate > 0) {
     parts.push(timeEstimates[language]);
@@ -344,8 +345,8 @@ export function getAdjustmentConfirmation(
   adjustment: TimeAdjustment,
   language: Language
 ): string {
-  const confirmations: Record<TimeAdjustmentType, Record<Language, string[]>> = {
-    extend: {
+  const confirmations: Record<TimeAdjustmentType, FullLanguageRecord<string[]>> = langRecordMap({
+    extend: langRecord({
       en: [
         "Great, we've got more to explore now.",
         "I've added a few more stops. You'll like these.",
@@ -358,8 +359,8 @@ export function getAdjustmentConfirmation(
         "מעולה, יש לנו עוד מה לחקור עכשיו.",
         "הוספתי עוד כמה תחנות. תאהב אותן.",
       ],
-    },
-    reduce: {
+    }),
+    reduce: langRecord({
       en: [
         "All set. We'll hit the highlights from here.",
         "Done. I've streamlined the rest of our tour.",
@@ -372,7 +373,7 @@ export function getAdjustmentConfirmation(
         "מסודר. נעבור על העיקרים מכאן.",
         "בוצע. פישטתי את שאר הסיור.",
       ],
-    },
+    }),
     "wrap-up": {
       en: [
         "Let's finish strong with one more special piece.",
@@ -401,7 +402,7 @@ export function getAdjustmentConfirmation(
         "מושלם, אנחנו בכיוון.",
       ],
     },
-  };
+  });
 
   return randomFrom(confirmations[adjustment.type][language]);
 }
@@ -447,7 +448,7 @@ export function getTimeRemainingMessage(
   estimatedMinutes: number,
   language: Language
 ): string {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `About ${stopsRemaining} more stops, roughly ${estimatedMinutes} minutes.`,
       `We have ${stopsRemaining} stops left, maybe ${estimatedMinutes} more minutes.`,
@@ -461,7 +462,7 @@ export function getTimeRemainingMessage(
       `עוד כ-${stopsRemaining} תחנות, בערך ${estimatedMinutes} דקות.`,
       `נשארו לנו ${stopsRemaining} תחנות, אולי עוד ${estimatedMinutes} דקות.`,
     ],
-  };
+  });
 
   return randomFrom(templates[language]);
 }
@@ -473,7 +474,7 @@ export function getTimeWarning(
   minutesRemaining: number,
   language: Language
 ): string {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `Just a heads up — we're at about ${minutesRemaining} minutes. Want to keep going or wrap up?`,
       `We've been at this for a while. Still feeling good, or should we start wrapping up?`,
@@ -487,7 +488,7 @@ export function getTimeWarning(
       `רק עדכון — אנחנו בערך ב-${minutesRemaining} דקות. רוצים להמשיך או לסיים?`,
       `אנחנו בזה כבר זמן מה. עדיין מרגישים טוב או נתחיל לסיים?`,
     ],
-  };
+  });
 
   return randomFrom(templates[language]);
 }

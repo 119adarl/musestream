@@ -17,6 +17,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { env } from "@/lib/env";
 import { getAnalyticsDashboard, getTopStopsForPreGeneration } from "@/lib/tts/usage-tracker";
 import { redisTTSCache } from "@/lib/tts/redis-cache";
 import { audioCDN } from "@/lib/tts/audio-cdn";
@@ -28,7 +29,7 @@ import { requireAdmin, isGuardError, unauthorized } from "@/lib/auth/route-guard
 // =============================================================================
 
 function hasApiKey(request: NextRequest): boolean {
-  const adminKey = process.env.ADMIN_API_KEY;
+  const adminKey = env.ADMIN_API_KEY;
   if (!adminKey) return false;
 
   const authHeader = request.headers.get("authorization");

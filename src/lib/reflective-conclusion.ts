@@ -37,7 +37,8 @@
  * =============================================================================
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -105,7 +106,7 @@ export interface ReflectiveConclusion {
 // Placeholders: {question}, {first}, {climax}, {last}, {totalStops},
 //               {arcStart}, {arcPeak}, {arcResolution}, {theme}
 
-const ARC_RECAP: Record<Language, string[]> = {
+const ARC_RECAP: FullLanguageRecord<string[]> = langRecord({
   en: [
     `Now that we've walked through {theme} here… remember where we started? At {first}, {arcStart} Then came {climax} — {arcPeak} And now, standing at {last}, I think the answer to our question — "{question}" — is clearer than it was {totalStops} stops ago.`,
     `We began this tour asking: "{question}" At {first}, we had no idea where it would lead. Through {totalStops} stops, the answer took shape — quietly at first, then unmistakably at {climax}. Now, at {last}, the arc is complete. {arcResolution}`,
@@ -122,14 +123,14 @@ const ARC_RECAP: Record<Language, string[]> = {
     `התחלנו את הסיור בשאלה: "{question}" ב{first}, לא ידענו לאן זה יוביל. דרך {totalStops} תחנות, התשובה קיבלה צורה — בשקט בהתחלה, ואז באופן חד-משמעי ב{climax}. עכשיו, ב{last}, הקשת שלמה. {arcResolution}`,
     `תחשוב על המסע שעכשיו עשינו. פתחנו עם {first} — {arcStart} תחנה אחר תחנה, משהו השתנה. עד שהגענו ל{climax}, {arcPeak} וכאן ב{last}, השאלה שהתחלנו איתה — "{question}" — מרגישה אחרת עכשיו.`,
   ],
-};
+});
 
 // =============================================================================
 // 2. HUMAN CONNECTION — Tie the theme to today
 // =============================================================================
 // Keyed by themeId. Falls back to generic.
 
-const HUMAN_CONNECTION_BY_THEME: Record<string, Record<Language, string[]>> = {
+const HUMAN_CONNECTION_BY_THEME: Record<string, FullLanguageRecord<string[]>> = langRecordMap({
   "human-condition": {
     en: [
       "The people who made these works are gone. But the questions they asked — about love, about loss, about what it means to be alive — those are your questions too. Right now, today.",
@@ -186,9 +187,9 @@ const HUMAN_CONNECTION_BY_THEME: Record<string, Record<Language, string[]>> = {
       "יופי הוא לא דקורטיבי. הוא טיעון שתשומת לב חשובה.",
     ],
   },
-};
+});
 
-const GENERIC_HUMAN_CONNECTION: Record<Language, string[]> = {
+const GENERIC_HUMAN_CONNECTION: FullLanguageRecord<string[]> = langRecord({
   en: [
     "The themes we explored today aren't trapped in this building. They walk out the door with you. These aren't just old objects — they're conversations that started centuries ago and never stopped.",
     "What these artists cared about — meaning, truth, connection — you care about too. The medium changes. The questions don't.",
@@ -202,14 +203,14 @@ const GENERIC_HUMAN_CONNECTION: Record<Language, string[]> = {
     "הנושאים שחקרנו היום לא כלואים בבניין הזה. הם יוצאים איתך מהדלת. אלה לא רק חפצים ישנים — אלה שיחות שהתחילו לפני מאות שנים ומעולם לא הפסיקו.",
     "מה שהיה חשוב לאמנים האלה — משמעות, אמת, חיבור — חשוב גם לך. המדיום משתנה. השאלות לא.",
   ],
-};
+});
 
 // =============================================================================
 // 3. EXHIBIT TEASERS — Suggest future shows / related galleries
 // =============================================================================
 // Placeholders: {museum}, {sections}, {theme}
 
-const EXHIBIT_TEASER_WITH_SECTIONS: Record<Language, string[]> = {
+const EXHIBIT_TEASER_WITH_SECTIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     `If today's journey sparked something, there's more to find. {sections} connects directly to what we explored — and you'll see it with new eyes now.`,
     `Before you leave: {sections} is worth a visit. We didn't get there today, but after what you've seen, the connections will be obvious.`,
@@ -223,9 +224,9 @@ const EXHIBIT_TEASER_WITH_SECTIONS: Record<Language, string[]> = {
     `אם המסע של היום הצית משהו, יש עוד מה למצוא. {sections} מתחבר ישירות למה שחקרנו — ותראה את זה בעיניים חדשות.`,
     `לפני שאתה עוזב: שווה לבקר ב{sections}. לא הגענו לשם היום, אבל אחרי מה שראית, החיבורים יהיו ברורים.`,
   ],
-};
+});
 
-const EXHIBIT_TEASER_RETURN: Record<Language, string[]> = {
+const EXHIBIT_TEASER_RETURN: FullLanguageRecord<string[]> = langRecord({
   en: [
     `Next time you visit {museum}, start where we ended. Walk the tour backwards. You'll be surprised how different the same art feels when the story runs in reverse.`,
     `{museum} changes every time you do. Come back in six months. The same pieces will tell you a different story — because you'll be a different person.`,
@@ -239,9 +240,9 @@ const EXHIBIT_TEASER_RETURN: Record<Language, string[]> = {
     `בפעם הבאה שתבקר ב{museum}, תתחיל איפה שסיימנו. תלך את הסיור לאחור. תופתע כמה שונה מרגישה אותה אמנות כשהסיפור רץ הפוך.`,
     `{museum} משתנה כל פעם שאתה משתנה. תחזור עוד חצי שנה. אותן יצירות יספרו לך סיפור אחר.`,
   ],
-};
+});
 
-const EXHIBIT_TEASER_NO_SECTIONS: Record<Language, string[]> = {
+const EXHIBIT_TEASER_NO_SECTIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     `If today spoke to you, keep the conversation going. Read about one artist we saw. Look up one painting online tonight. Let the thread pull you forward.`,
     `You don't need a museum to keep seeing. Train yourself to notice — light, shadow, composition — on the walk home. That's what these artists taught you today.`,
@@ -254,13 +255,13 @@ const EXHIBIT_TEASER_NO_SECTIONS: Record<Language, string[]> = {
     `אם היום דיבר אליך, תמשיך את השיחה. תקרא על אמן אחד שראינו. תחפש ציור אחד באינטרנט הלילה.`,
     `לא צריך מוזיאון כדי להמשיך לראות. תאמן את העין לשים לב — אור, צל, קומפוזיציה — בדרך הביתה.`,
   ],
-};
+});
 
 // =============================================================================
 // 4. PERSONAL REFLECTION — Invite the visitor inward
 // =============================================================================
 
-const PERSONAL_REFLECTION: Record<Language, string[]> = {
+const PERSONAL_REFLECTION: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Before you go, take a breath. One quiet moment. What will you carry out of here today? Not a fact. Not a date. A feeling. Hold onto that.",
     "Here's my last question for you — and it's not a quiz. What moved you today? Don't answer out loud. Just let it sit.",
@@ -280,13 +281,13 @@ const PERSONAL_REFLECTION: Record<Language, string[]> = {
     "דלתות המוזיאון ייסגרו הלילה. האמנות נשארת. אבל משהו עבר אליך היום. תחושה, תמונה, מחשבה שעדיין לא יכול לתת לה שם. זה שלך עכשיו.",
     "אני לא הולך להגיד לך מה לחשוב. אבל אשאל אותך: למה היית חוזר? מה משך אותך? המשיכה הזו — תעקוב אחריה. זה הסיור הבא שלך.",
   ],
-};
+});
 
 // =============================================================================
 // PERSONALIZATION — Lingered / Loved stops
 // =============================================================================
 
-const LINGERED_ACK: Record<Language, string[]> = {
+const LINGERED_ACK: FullLanguageRecord<string[]> = langRecord({
   en: [
     "I noticed you paused at {stop}. That moment of stillness? That's what museums are for.",
     "Something about {stop} held you. Trust that instinct.",
@@ -300,9 +301,9 @@ const LINGERED_ACK: Record<Language, string[]> = {
     "שמתי לב שעצרת ב{stop}. הרגע הזה של שקט? לזה מיועדים מוזיאונים.",
     "משהו ב{stop} החזיק אותך. סמוך על האינסטינקט הזה.",
   ],
-};
+});
 
-const LOVED_ACK: Record<Language, string[]> = {
+const LOVED_ACK: FullLanguageRecord<string[]> = langRecord({
   en: [
     "You loved {stop}. I could tell. Good taste.",
     "{stop} clearly resonated with you. That's not an accident.",
@@ -315,7 +316,7 @@ const LOVED_ACK: Record<Language, string[]> = {
     "אהבת את {stop}. ראיתי. טעם טוב.",
     "{stop} בבירור הדהד אצלך. זה לא מקרה.",
   ],
-};
+});
 
 // =============================================================================
 // MAIN GENERATOR
@@ -424,7 +425,7 @@ export function generateShortReflectiveConclusion(
   const lang = ctx.language;
 
   // Condensed arc recap
-  const shortRecaps: Record<Language, string[]> = {
+  const shortRecaps: FullLanguageRecord<string[]> = langRecord({
     en: [
       `Now that we've walked through {theme} here — from {first} to {last} — the question we started with, "{question}", has a shape now. {arcResolution}`,
       `We started at {first}, asking "{question}". {totalStops} stops later, the answer isn't a fact. It's a feeling. {arcResolution}`,
@@ -435,7 +436,7 @@ export function generateShortReflectiveConclusion(
     he: [
       `עכשיו שהלכנו דרך {theme} כאן — מ{first} ל{last} — לשאלה שהתחלנו איתה, "{question}", יש צורה. {arcResolution}`,
     ],
-  };
+  });
 
   const arcRecap = fill(pickRandom(shortRecaps[lang] || shortRecaps.en), ctx);
 
@@ -446,7 +447,7 @@ export function generateShortReflectiveConclusion(
   const exhibitTeaser = "";
 
   // Short personal reflection
-  const shortReflections: Record<Language, string[]> = {
+  const shortReflections: FullLanguageRecord<string[]> = langRecord({
     en: [
       "What will you carry with you? Don't answer. Just feel it.",
       "One piece, one feeling. Hold onto it.",
@@ -457,7 +458,7 @@ export function generateShortReflectiveConclusion(
     he: [
       "מה תיקח איתך? אל תענה. פשוט תרגיש.",
     ],
-  };
+  });
   const personalReflection = pickRandom(shortReflections[lang] || shortReflections.en);
 
   const fullConclusion = [arcRecap, humanConnection, personalReflection].join("\n\n");

@@ -4,7 +4,8 @@
  * Removes intimidation, explains basics, avoids jargon
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 /**
  * First-timer mode configuration
@@ -33,7 +34,7 @@ export const DEFAULT_FIRST_TIMER_CONFIG: FirstTimerConfig = {
 /**
  * Reassurance messages for the onboarding screen
  */
-export const REASSURANCE_MESSAGES: Record<Language, string[]> = {
+export const REASSURANCE_MESSAGES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "You don't need to know anything beforehand. Really.",
     "There's no right or wrong way to experience art.",
@@ -58,26 +59,26 @@ export const REASSURANCE_MESSAGES: Record<Language, string[]> = {
     "זה בסדר אם אתם לא 'מבינים' הכל. גם המומחים לא!",
     "הכלל היחיד? תהנו.",
   ],
-};
+});
 
 /**
  * Welcome introduction for first-timers
  */
-export const FIRST_TIMER_WELCOME: Record<Language, string> = {
+export const FIRST_TIMER_WELCOME: FullLanguageRecord<string> = langRecord({
   en: `Welcome! I'm so glad you're here. Whether this is your first time in a museum or you just want a more relaxed experience, I've got you covered. I'll explain things simply, point out what's interesting, and we'll take it at your pace. No pressure, no quiz at the end — just a fun time exploring together.`,
   
   es: `¡Bienvenido! Me alegra mucho que estés aquí. Ya sea tu primera vez en un museo o simplemente quieres una experiencia más relajada, estoy aquí para ayudarte. Explicaré las cosas de manera simple, señalaré lo que es interesante, y lo haremos a tu ritmo. Sin presión, sin examen al final — solo un buen rato explorando juntos.`,
   
   he: `ברוכים הבאים! אני שמח מאוד שאתם כאן. בין אם זו הפעם הראשונה שלכם במוזיאון או שאתם פשוט רוצים חוויה רגועה יותר, אני כאן בשבילכם. אסביר דברים בפשטות, אצביע על מה שמעניין, ונתקדם בקצב שלכם. בלי לחץ, בלי מבחן בסוף — רק זמן כיף לחקור יחד.`,
-};
+});
 
 /**
  * Museum etiquette tips - friendly and non-preachy
  */
-export const MUSEUM_ETIQUETTE: Record<Language, {
+export const MUSEUM_ETIQUETTE: FullLanguageRecord<{
   title: string;
   tips: Array<{ icon: string; tip: string; reason?: string }>;
-}> = {
+}> = langRecord({
   en: {
     title: "Quick tips for a great visit",
     tips: [
@@ -183,12 +184,12 @@ export const MUSEUM_ETIQUETTE: Record<Language, {
       },
     ],
   },
-};
+});
 
 /**
  * Jargon replacements - maps art jargon to simple explanations
  */
-export const JARGON_REPLACEMENTS: Record<Language, Record<string, string>> = {
+export const JARGON_REPLACEMENTS: Record<string, Record<string, string>> = langRecord({
   en: {
     // Technique terms
     "chiaroscuro": "dramatic light and shadow",
@@ -274,12 +275,12 @@ export const JARGON_REPLACEMENTS: Record<Language, Record<string, string>> = {
     "פרסקו": "ציור ישירות על טיח רטוב",
     "טריפטיך": "ציור בשלושה לוחות",
   },
-};
+});
 
 /**
  * Encouraging mid-tour messages
  */
-export const ENCOURAGEMENT_MESSAGES: Record<Language, string[]> = {
+export const ENCOURAGEMENT_MESSAGES: FullLanguageRecord<string[]> = langRecord({
   en: [
     // Behavior-validating (references what the visitor has done)
     "You've been really looking — not just glancing. That's what good museum visits look like.",
@@ -310,12 +311,12 @@ export const ENCOURAGEMENT_MESSAGES: Record<Language, string[]> = {
     "אין פה הרגשה 'נכונה'. מה שהרגשתם זה בסדר.",
     "אף אחד לא קולט הכל בביקור הראשון. אף אחד. אפילו לא המדריכים.",
   ],
-};
+});
 
 /**
  * Simple explanations for common art questions
  */
-export const SIMPLE_EXPLANATIONS: Record<Language, Record<string, string>> = {
+export const SIMPLE_EXPLANATIONS: Record<string, Record<string, string>> = langRecord({
   en: {
     // Identity / confidence questions
     "why is this famous": "Great question! Fame in art often comes from being first to do something, having a cool story, or just... being in the right museum. Sometimes a painting is famous because it changed how people thought about art.",
@@ -351,7 +352,7 @@ export const SIMPLE_EXPLANATIONS: Record<Language, Record<string, string>> = {
     "למה הכל מאחורי זכוכית": "זכוכית מגינה על דברים שבירים מפני לחות, אבק ונגיעות. שמנים מהעור שלנו יכולים לפגוע במשטחים ישנים.",
     "מה זה התקנה": "התקנה היא אמנות שממלאה חדר שלם — לא רק משהו על הקיר. הולכים בתוכה או מסביבה. זו אמנות שחווים עם כל הגוף.",
   },
-};
+});
 
 /**
  * Get a random reassurance message
@@ -430,13 +431,13 @@ export function getSimpleExplanation(question: string, language: Language): stri
  * compatibility and returns a simpler single-paragraph version.
  */
 export function generateFirstTimerOpening(museumName: string, language: Language): string {
-  const openings: Record<Language, string> = {
+  const openings: FullLanguageRecord<string> = langRecord({
     en: `Hey there! Welcome to ${museumName}. I'm your guide, and I'm genuinely excited to share this place with you. Quick heads up: you don't need to be an art expert to enjoy this. I'll explain things in plain language, and if something doesn't click — that's totally fine. Let's just have fun exploring together. Ready?`,
     
     es: `¡Hola! Bienvenido a ${museumName}. Soy tu guía, y estoy genuinamente emocionado de compartir este lugar contigo. Aviso rápido: no necesitas ser un experto en arte para disfrutar esto. Explicaré las cosas de manera simple, y si algo no te resuena — está totalmente bien. Simplemente divirtámonos explorando juntos. ¿Listo?`,
     
     he: `היי! ברוכים הבאים ל${museumName}. אני המדריך שלכם, ואני באמת נרגש לחלוק איתכם את המקום הזה. הערה מהירה: אתם לא צריכים להיות מומחי אמנות כדי ליהנות מזה. אסביר דברים בפשטות, ואם משהו לא מדבר אליכם — זה בסדר גמור. בואו פשוט ניהנה לחקור יחד. מוכנים?`,
-  };
+  });
   
   return openings[language];
 }
@@ -487,7 +488,7 @@ export function getFirstTimerTransition(stopNumber: number, totalStops: number, 
   }
 
   // Build transition phrase
-  const transitions: Record<Language, string[]> = {
+  const transitions: FullLanguageRecord<string[]> = langRecord({
     en: [
       "Let's see what's next.",
       "Ready for the next one? No rush.",
@@ -506,7 +507,7 @@ export function getFirstTimerTransition(stopNumber: number, totalStops: number, 
       "קחו נשימה אם צריך.",
       "כשתהיו מוכנים.",
     ],
-  };
+  });
 
   const transitionList = transitions[language];
   let transition = `${progress} ${transitionList[stopNumber % transitionList.length]}`;
@@ -522,13 +523,13 @@ export function getFirstTimerTransition(stopNumber: number, totalStops: number, 
  * Generate etiquette reminder (spoken naturally, not preachy)
  */
 export function generateEtiquetteReminder(language: Language): string {
-  const reminders: Record<Language, string> = {
+  const reminders: FullLanguageRecord<string> = langRecord({
     en: "Quick thing — phones on silent, no touching the art, and no flash photography. That's it. Let's go.",
     
     es: "Cosa rápida — teléfonos en silencio, no toques el arte, y sin flash en las fotos. Eso es todo. Vamos.",
     
     he: "דבר מהיר — טלפונים על שקט, אל תיגעו באמנות, ובלי פלאש בצילום. זה הכל. יאללה.",
-  };
+  });
   
   return reminders[language];
 }

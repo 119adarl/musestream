@@ -55,7 +55,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -971,29 +972,29 @@ export function simulatePartnershipTour(
 ): SimulatedTour {
   const museum = SIM_MUSEUMS[cycleIndex % SIM_MUSEUMS.length];
 
-  const narrationTemplates: Record<Language, (ex: typeof SIM_EXHIBITS[0]) => string> = {
+  const narrationTemplates: FullLanguageRecord<(ex: typeof SIM_EXHIBITS[0]) => string> = langRecord({
     en: (ex) => `Look at "${ex.title}" by ${ex.artist}. Created in ${ex.date} using ${ex.medium}. What I notice every time is how the surface tells its own story. This is widely considered one of the most important works of its period. The composition draws your eye naturally — can you see where the artist wants you to look first?`,
     es: (ex) => `Mira "${ex.title}" de ${ex.artist}. Creado en ${ex.date} con ${ex.medium}. Lo que noto cada vez es cómo la superficie cuenta su propia historia. Se considera ampliamente una de las obras más importantes de su período.`,
     he: (ex) => `הסתכלו על "${ex.title}" מאת ${ex.artist}. נוצר ב-${ex.date} באמצעות ${ex.medium}. מה שאני שם לב אליו כל פעם הוא איך המשטח מספר סיפור משלו. זו נחשבת לאחת היצירות החשובות ביותר של התקופה.`,
-  };
+  });
 
-  const orientationTemplates: Record<Language, string> = {
+  const orientationTemplates: FullLanguageRecord<string> = langRecord({
     en: `Welcome to ${museum.name} in ${museum.city}. Today we're going to explore 6 remarkable works that all wrestle with the same question: what does it mean to see?`,
     es: `Bienvenidos al ${museum.name} en ${museum.city}. Hoy vamos a explorar 6 obras notables que luchan con la misma pregunta: ¿qué significa ver?`,
     he: `ברוכים הבאים ל${museum.name} ב${museum.city}. היום נחקור 6 יצירות מדהימות שכולן מתמודדות עם אותה שאלה: מה זה אומר לראות?`,
-  };
+  });
 
-  const openingTemplates: Record<Language, string> = {
+  const openingTemplates: FullLanguageRecord<string> = langRecord({
     en: `Our theme today is the human gaze — how artists across centuries have tried to capture not just what we see, but how we see it.`,
     es: `Nuestro tema hoy es la mirada humana — cómo los artistas a lo largo de los siglos han intentado capturar no solo lo que vemos, sino cómo lo vemos.`,
     he: `הנושא שלנו היום הוא המבט האנושי — איך אמנים לאורך המאות ניסו ללכוד לא רק את מה שאנחנו רואים, אלא איך אנחנו רואים את זה.`,
-  };
+  });
 
-  const closingTemplates: Record<Language, string> = {
+  const closingTemplates: FullLanguageRecord<string> = langRecord({
     en: `We asked what it means to see. Every piece we visited offered a different answer. Take that question with you as you leave — it's yours now.`,
     es: `Preguntamos qué significa ver. Cada pieza que visitamos ofreció una respuesta diferente. Llévate esa pregunta contigo — ahora es tuya.`,
     he: `שאלנו מה זה אומר לראות. כל יצירה שביקרנו הציעה תשובה אחרת. קחו את השאלה הזו איתכם — היא שלכם עכשיו.`,
-  };
+  });
 
   const stops: SimulatedStop[] = SIM_EXHIBITS.map((ex, i) => ({
     exhibitId: ex.id,

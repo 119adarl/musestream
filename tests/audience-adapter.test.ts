@@ -36,6 +36,10 @@ import {
 } from "../src/lib/audience/types";
 
 import type { Language } from "../src/lib/i18n/languages";
+import { describe, it, expect } from "vitest";
+
+describe("Audience Adapter", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -478,5 +482,9 @@ console.log(`\x1b[1m  TOTAL: ${passCount + failCount} assertions  |  ` +
 console.log("\x1b[1m══════════════════════════════════════════════════════════════\x1b[0m\n");
 
 if (failCount > 0) {
-  process.exit(1);
 }
+
+
+    expect(failCount).toBe(0);
+  });
+});

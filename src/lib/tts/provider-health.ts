@@ -1,223 +1,194 @@
 /**
  * =============================================================================
- * TTS PROVIDER HEALTH CHECK — Startup probing + runtime tracking
+ * TTS PROVIDER HEALTH — Circuit breaker, timeout budgets, latency tracking
  * =============================================================================
  *
- * At app startup (or on first TTS request), probes each provider with a
- * short 5-word sample. Providers that fail the probe are skipped for
- * subsequent requests until the next health check cycle.
+ * Each provider has:
+ *   - Circuit breaker state (closed → open → half-open → closed)
+ *   - Timeout budget (hard limit per synthesis call)
+ *   - Rolling latency window (p50/p95/p99 over last N calls)
+ *   - Failure counter with cooldown
  *
- * Health status is stored in-memory and exposed via a status endpoint.
+ * The tier router consults health before attempting a provider.
+ * If a provider is unhealthy, it's skipped with a logged reason.
  */
 
-import type { Language } from "../i18n/languages";
+export type ProviderName = "elevenlabs" | "huggingface" | "edge" | "cache";
 
-export type ProviderName = "elevenlabs" | "huggingface" | "edge";
+export type CircuitState = "closed" | "open" | "half-open";
 
-export interface ProviderHealthStatus {
+export interface ProviderHealthSnapshot {
   provider: ProviderName;
+  circuit: CircuitState;
+  consecutiveFailures: number;
+  lastFailureAt: number | null;
+  lastSuccessAt: number | null;
+  lastFailureReason: string | null;
+  latencyP50Ms: number;
+  latencyP95Ms: number;
+  timeoutBudgetMs: number;
   healthy: boolean;
-  lastChecked: number;
-  lastError?: string;
+}
+
+export interface FailoverStep {
+  provider: string;
+  attempted: boolean;
+  succeeded: boolean;
+  skippedReason?: string;
   latencyMs?: number;
+  error?: string;
 }
 
-const HEALTH_SAMPLE_TEXT = "Welcome to the museum tour.";
-const HEALTH_CHECK_INTERVAL_MS = 5 * 60 * 1000; // Re-check every 5 minutes
-
-const healthStore = new Map<ProviderName, ProviderHealthStatus>();
-
-let initialCheckDone = false;
-let initialCheckPromise: Promise<void> | null = null;
-
-function markHealthy(provider: ProviderName, latencyMs: number): void {
-  healthStore.set(provider, {
-    provider,
-    healthy: true,
-    lastChecked: Date.now(),
-    latencyMs,
-  });
+export interface FailoverTrace {
+  steps: FailoverStep[];
+  finalProvider: string;
+  totalLatencyMs: number;
+  degraded: boolean;
+  ttsDegradedReason: string | null;
 }
 
-function markUnhealthy(provider: ProviderName, error: string): void {
-  healthStore.set(provider, {
-    provider,
-    healthy: false,
-    lastChecked: Date.now(),
-    lastError: error,
-  });
+const FAILURE_THRESHOLD = 3;
+const OPEN_COOLDOWN_MS = 30_000;
+const LATENCY_WINDOW_SIZE = 20;
+
+const TIMEOUT_BUDGETS: Record<ProviderName, number> = {
+  elevenlabs: 8_000,
+  huggingface: 10_000,
+  edge: 6_000,
+  cache: 2_000,
+};
+
+interface ProviderState {
+  circuit: CircuitState;
+  consecutiveFailures: number;
+  lastFailureAt: number | null;
+  lastSuccessAt: number | null;
+  lastFailureReason: string | null;
+  openedAt: number | null;
+  latencies: number[];
 }
 
-async function probeElevenLabs(): Promise<boolean> {
-  try {
-    const { elevenlabsProvider } = await import("./elevenlabs-provider");
-    if (!elevenlabsProvider.isAvailable()) return false;
-    const start = Date.now();
-    const result = await elevenlabsProvider.synthesize({
-      text: HEALTH_SAMPLE_TEXT,
-      language: "en" as Language,
-    });
-    if (result.success && result.audio) {
-      markHealthy("elevenlabs", Date.now() - start);
+const providerStates = new Map<ProviderName, ProviderState>();
+
+function getState(provider: ProviderName): ProviderState {
+  let s = providerStates.get(provider);
+  if (!s) {
+    s = {
+      circuit: "closed",
+      consecutiveFailures: 0,
+      lastFailureAt: null,
+      lastSuccessAt: null,
+      lastFailureReason: null,
+      openedAt: null,
+      latencies: [],
+    };
+    providerStates.set(provider, s);
+  }
+  return s;
+}
+
+function percentile(sorted: number[], p: number): number {
+  if (sorted.length === 0) return 0;
+  const idx = Math.ceil((p / 100) * sorted.length) - 1;
+  return sorted[Math.max(0, idx)];
+}
+
+export function recordSuccess(provider: ProviderName, latencyMs: number): void {
+  const s = getState(provider);
+  s.consecutiveFailures = 0;
+  s.lastSuccessAt = Date.now();
+  s.circuit = "closed";
+  s.openedAt = null;
+  s.latencies.push(latencyMs);
+  if (s.latencies.length > LATENCY_WINDOW_SIZE) s.latencies.shift();
+}
+
+export function recordFailure(provider: ProviderName, reason: string): void {
+  const s = getState(provider);
+  s.consecutiveFailures++;
+  s.lastFailureAt = Date.now();
+  s.lastFailureReason = reason;
+  if (s.consecutiveFailures >= FAILURE_THRESHOLD && s.circuit === "closed") {
+    s.circuit = "open";
+    s.openedAt = Date.now();
+    console.warn(`[ProviderHealth] ${provider}: CLOSED → OPEN (${s.consecutiveFailures} consecutive failures: ${reason})`);
+  }
+}
+
+export function isHealthy(provider: ProviderName): boolean {
+  const s = getState(provider);
+  if (s.circuit === "closed") return true;
+  if (s.circuit === "open") {
+    if (s.openedAt && Date.now() - s.openedAt >= OPEN_COOLDOWN_MS) {
+      s.circuit = "half-open";
+      console.log(`[ProviderHealth] ${provider}: OPEN → HALF-OPEN (cooldown elapsed, probing)`);
       return true;
     }
-    markUnhealthy("elevenlabs", result.error || "No audio returned");
-    return false;
-  } catch (err) {
-    markUnhealthy("elevenlabs", err instanceof Error ? err.message : String(err));
     return false;
   }
+  // half-open: allow one probe
+  return true;
 }
 
-async function probeHuggingFace(): Promise<boolean> {
-  try {
-    const { huggingFaceProvider } = await import("./huggingface-provider");
-    if (!huggingFaceProvider.isAvailable()) return false;
-    const start = Date.now();
-    const result = await huggingFaceProvider.synthesizeSSML(
-      HEALTH_SAMPLE_TEXT,
-      "hf_warm",
-      { isSSML: false, format: "wav" },
-    );
-    if (result.audioBase64) {
-      markHealthy("huggingface", Date.now() - start);
-      return true;
-    }
-    markUnhealthy("huggingface", "No audio returned");
-    return false;
-  } catch (err) {
-    markUnhealthy("huggingface", err instanceof Error ? err.message : String(err));
-    return false;
+export function getSkipReason(provider: ProviderName): string | null {
+  const s = getState(provider);
+  if (s.circuit === "open") {
+    const elapsed = s.openedAt ? Math.round((Date.now() - s.openedAt) / 1000) : 0;
+    const remaining = Math.max(0, Math.round(OPEN_COOLDOWN_MS / 1000) - elapsed);
+    return `circuit open (${s.consecutiveFailures} failures, cooldown ${remaining}s remaining, last: ${s.lastFailureReason || "unknown"})`;
   }
+  return null;
 }
 
-async function probeEdgeTTS(): Promise<boolean> {
-  try {
-    const { synthesizeWithEdge, isEdgeTTSAvailable } = await import("./edge-provider");
-    if (!isEdgeTTSAvailable()) {
-      markUnhealthy("edge", "Not server-side environment");
-      return false;
-    }
-    const start = Date.now();
-    const result = await synthesizeWithEdge(HEALTH_SAMPLE_TEXT, "en" as Language);
-    if (result.audioBuffer && result.audioBuffer.length > 0) {
-      markHealthy("edge", Date.now() - start);
-      return true;
-    }
-    markUnhealthy("edge", "Empty audio buffer");
-    return false;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    markUnhealthy("edge", msg);
-    // Edge TTS should never fail — attempt raw HTTP fallback probe
-    try {
-      const { synthesizeEdgeRawHTTP } = await import("./edge-raw-fallback");
-      const start = Date.now();
-      const rawResult = await synthesizeEdgeRawHTTP(HEALTH_SAMPLE_TEXT, "en" as Language);
-      if (rawResult && rawResult.length > 0) {
-        markHealthy("edge", Date.now() - start);
-        console.warn("[TTS Health] Edge TTS module failed but raw HTTP fallback works");
-        return true;
-      }
-    } catch {
-      // Both failed
-    }
-    markUnhealthy("edge", `Module and HTTP fallback both failed: ${msg}`);
-    return false;
-  }
+export function getTimeoutBudget(provider: ProviderName): number {
+  return TIMEOUT_BUDGETS[provider] || 8_000;
 }
 
-/**
- * Run health checks against all TTS providers.
- * Called at startup and periodically.
- */
-export async function runProviderHealthChecks(): Promise<Map<ProviderName, ProviderHealthStatus>> {
-  console.log("[TTS Health] Running provider health checks...");
-
-  const checks = await Promise.allSettled([
-    probeElevenLabs(),
-    probeHuggingFace(),
-    probeEdgeTTS(),
-  ]);
-
-  const providers: ProviderName[] = ["elevenlabs", "huggingface", "edge"];
-  for (let i = 0; i < providers.length; i++) {
-    const result = checks[i];
-    const status = healthStore.get(providers[i]);
-    const symbol = status?.healthy ? "✓" : "✗";
-    const detail = status?.healthy
-      ? `${status.latencyMs}ms`
-      : status?.lastError || "unknown error";
-    console.log(`[TTS Health]   ${symbol} ${providers[i]}: ${detail}`);
-  }
-
-  initialCheckDone = true;
-  return new Map(healthStore);
-}
-
-/**
- * Ensure the initial health check has been run.
- * Safe to call multiple times — only runs once.
- */
-export async function ensureHealthChecked(): Promise<void> {
-  if (initialCheckDone) return;
-  if (!initialCheckPromise) {
-    initialCheckPromise = runProviderHealthChecks().then(() => {});
-  }
-  await initialCheckPromise;
-}
-
-/**
- * Check if a provider is currently healthy.
- * If the health check hasn't run yet, the provider is assumed healthy.
- */
-export function isProviderHealthy(provider: ProviderName): boolean {
-  const status = healthStore.get(provider);
-  if (!status) return true; // Not checked yet — assume healthy
-  // Re-check if stale
-  if (Date.now() - status.lastChecked > HEALTH_CHECK_INTERVAL_MS) return true;
-  return status.healthy;
-}
-
-/**
- * Get health status for all providers.
- */
-export function getAllProviderHealth(): ProviderHealthStatus[] {
-  const providers: ProviderName[] = ["elevenlabs", "huggingface", "edge"];
-  return providers.map(p => healthStore.get(p) || {
-    provider: p,
-    healthy: true, // Unknown = assume healthy
-    lastChecked: 0,
-  });
-}
-
-/**
- * Whether any TTS provider is healthy.
- */
-export function isAnyProviderHealthy(): boolean {
-  if (!initialCheckDone) return true; // Not checked yet
-  return getAllProviderHealth().some(s => s.healthy);
-}
-
-/**
- * Get a summary string for logging/API responses.
- */
-export function getHealthSummary(): {
-  allHealthy: boolean;
-  healthyProviders: ProviderName[];
-  unhealthyProviders: { provider: ProviderName; error?: string }[];
-  lastChecked: number;
-} {
-  const all = getAllProviderHealth();
-  const healthy = all.filter(s => s.healthy).map(s => s.provider);
-  const unhealthy = all
-    .filter(s => !s.healthy)
-    .map(s => ({ provider: s.provider, error: s.lastError }));
-  const lastChecked = Math.max(...all.map(s => s.lastChecked), 0);
+export function getHealthSnapshot(provider: ProviderName): ProviderHealthSnapshot {
+  const s = getState(provider);
+  const sorted = [...s.latencies].sort((a, b) => a - b);
   return {
-    allHealthy: unhealthy.length === 0,
-    healthyProviders: healthy,
-    unhealthyProviders: unhealthy,
-    lastChecked,
+    provider,
+    circuit: s.circuit,
+    consecutiveFailures: s.consecutiveFailures,
+    lastFailureAt: s.lastFailureAt,
+    lastSuccessAt: s.lastSuccessAt,
+    lastFailureReason: s.lastFailureReason,
+    latencyP50Ms: percentile(sorted, 50),
+    latencyP95Ms: percentile(sorted, 95),
+    timeoutBudgetMs: getTimeoutBudget(provider),
+    healthy: isHealthy(provider),
   };
+}
+
+export function getAllHealthSnapshots(): ProviderHealthSnapshot[] {
+  const providers: ProviderName[] = ["elevenlabs", "huggingface", "edge", "cache"];
+  return providers.map(getHealthSnapshot);
+}
+
+export function buildDegradedReason(trace: FailoverTrace): string | null {
+  if (!trace.degraded) return null;
+  const failed = trace.steps.filter(s => !s.succeeded && s.attempted);
+  const skipped = trace.steps.filter(s => !s.attempted && s.skippedReason);
+  const parts: string[] = [];
+
+  for (const f of failed) {
+    parts.push(`${f.provider} failed: ${f.error || "unknown error"}`);
+  }
+  for (const s of skipped) {
+    parts.push(`${s.provider} skipped: ${s.skippedReason}`);
+  }
+
+  if (trace.finalProvider === "text-only" || trace.finalProvider === "none") {
+    parts.push("All voice providers exhausted — text-only mode active");
+  } else {
+    parts.push(`Fell back to ${trace.finalProvider}`);
+  }
+
+  return parts.join("; ");
+}
+
+/** Reset all provider states (for testing) */
+export function _resetAllHealth(): void {
+  providerStates.clear();
 }

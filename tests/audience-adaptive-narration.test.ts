@@ -35,6 +35,10 @@ import {
   adaptNarrationForAudience,
   validateAdaptedNarration,
 } from "../src/lib/planner/audience-adaptive-narration";
+import { describe, it, expect } from "vitest";
+
+describe("Audience Adaptive Narration", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -714,7 +718,11 @@ console.log("═".repeat(70));
 
 if (failed > 0) {
   console.log(`\n  ⚠ ${failed} assertions failed. Review output above.`);
-  process.exit(1);
 } else {
   console.log(`\n  ✓ ALL ${passed} ASSERTIONS PASSED across 30 CYCLES.`);
 }
+
+
+    expect(failed).toBe(0);
+  });
+});

@@ -209,6 +209,10 @@ async function storeIngestionResult(
       lastSyncedAt: new Date(),
       syncStatus: "synced",
       syncError: null,
+      ...(museum.layoutType ? { layoutType: museum.layoutType } : {}),
+      ...(museum.galleryNames ? { galleryNames: museum.galleryNames } : {}),
+      ...(museum.layoutData ? { layoutData: museum.layoutData } : {}),
+      ...(museum.layoutConfidence != null ? { layoutConfidence: museum.layoutConfidence } : {}),
     },
     create: {
       externalId: museumId,
@@ -227,6 +231,10 @@ async function storeIngestionResult(
       objectCount: result.objects.length,
       lastSyncedAt: new Date(),
       syncStatus: "synced",
+      ...(museum.layoutType ? { layoutType: museum.layoutType } : {}),
+      ...(museum.galleryNames ? { galleryNames: museum.galleryNames } : {}),
+      ...(museum.layoutData ? { layoutData: museum.layoutData } : {}),
+      ...(museum.layoutConfidence != null ? { layoutConfidence: museum.layoutConfidence } : {}),
     },
   });
   

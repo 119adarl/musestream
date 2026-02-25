@@ -4,7 +4,8 @@
  * Detects user emotions and responds naturally
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 
 /**
  * Detectable emotional states
@@ -60,8 +61,8 @@ export interface EmotionalResponse {
 /**
  * Emotional acknowledgments by state
  */
-const EMOTIONAL_ACKNOWLEDGMENTS: Record<EmotionalState, Record<Language, string[]>> = {
-  energized: {
+const EMOTIONAL_ACKNOWLEDGMENTS: Record<EmotionalState, FullLanguageRecord<string[]>> = langRecordMap({
+  energized: langRecord({
     en: [
       "I can feel your energy! Love it.",
       "You're really into this. I like that.",
@@ -79,8 +80,8 @@ const EMOTIONAL_ACKNOWLEDGMENTS: Record<EmotionalState, Record<Language, string[
       "אתה באמת בעניין. אני אוהב את זה.",
       "ההתלהבות שלך מדבקת.",
     ],
-  },
-  curious: {
+  }),
+  curious: langRecord({
     en: [
       "I love that you're asking questions.",
       "Your curiosity is wonderful.",
@@ -98,8 +99,8 @@ const EMOTIONAL_ACKNOWLEDGMENTS: Record<EmotionalState, Record<Language, string[
       "הסקרנות שלך נפלאה.",
       "אלו שאלות מעולות. תמשיך לשאול.",
     ],
-  },
-  fatigued: {
+  }),
+  fatigued: langRecord({
     en: [
       "Let's slow down for a bit.",
       "I sense you might need a moment.",
@@ -120,8 +121,8 @@ const EMOTIONAL_ACKNOWLEDGMENTS: Record<EmotionalState, Record<Language, string[
       "כיסינו הרבה. אין צורך למהר.",
       "זה בסדר לקחת את זה בקלות.",
     ],
-  },
-  overwhelmed: {
+  }),
+  overwhelmed: langRecord({
     en: [
       "There's a lot here. Let's focus on just a few things.",
       "We don't have to see everything.",
@@ -139,8 +140,8 @@ const EMOTIONAL_ACKNOWLEDGMENTS: Record<EmotionalState, Record<Language, string[
       "אנחנו לא חייבים לראות הכל.",
       "איכות על פני כמות. בואו נאט.",
     ],
-  },
-  moved: {
+  }),
+  moved: langRecord({
     en: [
       "This one touched you, didn't it?",
       "Take your time. Some things need a moment.",
@@ -158,8 +159,8 @@ const EMOTIONAL_ACKNOWLEDGMENTS: Record<EmotionalState, Record<Language, string[
       "קח את הזמן שלך. יש דברים שצריכים רגע.",
       "אני מבין. אמנות יכולה לעשות את זה.",
     ],
-  },
-  excited: {
+  }),
+  excited: langRecord({
     en: [
       "This seems to be sparking something—let's stay here.",
       "I can tell this one's hitting different.",
@@ -177,8 +178,8 @@ const EMOTIONAL_ACKNOWLEDGMENTS: Record<EmotionalState, Record<Language, string[
       "אני רואה שזה פוגע אחרת.",
       "אתה באמת מתחבר לזה. אני אוהב לראות את זה.",
     ],
-  },
-  contemplative: {
+  }),
+  contemplative: langRecord({
     en: [
       "I'll give you a moment with your thoughts.",
       "Take all the time you need.",
@@ -196,8 +197,8 @@ const EMOTIONAL_ACKNOWLEDGMENTS: Record<EmotionalState, Record<Language, string[
       "קח את כל הזמן שאתה צריך.",
       "לפעמים השקט אומר יותר.",
     ],
-  },
-  neutral: {
+  }),
+  neutral: langRecord({
     en: [
       "Let's keep going.",
       "Ready for the next one?",
@@ -211,14 +212,14 @@ const EMOTIONAL_ACKNOWLEDGMENTS: Record<EmotionalState, Record<Language, string[
       "בואו נמשיך.",
       "מוכן לבא?",
     ],
-  },
-};
+  }),
+});
 
 /**
  * Suggestions based on emotional state
  */
-const EMOTIONAL_SUGGESTIONS: Record<EmotionalState, Record<Language, string[]>> = {
-  energized: {
+const EMOTIONAL_SUGGESTIONS: Record<EmotionalState, FullLanguageRecord<string[]>> = langRecordMap({
+  energized: langRecord({
     en: [
       "Want to keep this pace?",
       "There's more great stuff ahead.",
@@ -232,8 +233,8 @@ const EMOTIONAL_SUGGESTIONS: Record<EmotionalState, Record<Language, string[]>> 
       "רוצה לשמור על הקצב הזה?",
       "יש עוד דברים מעולים קדימה.",
     ],
-  },
-  curious: {
+  }),
+  curious: langRecord({
     en: [
       "Should I go deeper on this?",
       "Want me to tell you more?",
@@ -247,8 +248,8 @@ const EMOTIONAL_SUGGESTIONS: Record<EmotionalState, Record<Language, string[]>> 
       "רוצה שאעמיק בזה?",
       "רוצה שאספר לך עוד?",
     ],
-  },
-  fatigued: {
+  }),
+  fatigued: langRecord({
     en: [
       "Want to find a place to sit?",
       "Should we take a short break?",
@@ -263,8 +264,8 @@ const EMOTIONAL_SUGGESTIONS: Record<EmotionalState, Record<Language, string[]>> 
       "רוצה למצוא מקום לשבת?",
       "נלקח הפסקה קצרה?",
     ],
-  },
-  overwhelmed: {
+  }),
+  overwhelmed: langRecord({
     en: [
       "Want me to pick the highlights from here?",
       "I can simplify the rest of our tour.",
@@ -278,8 +279,8 @@ const EMOTIONAL_SUGGESTIONS: Record<EmotionalState, Record<Language, string[]>> 
       "רוצה שאבחר את הדברים הכי טובים מכאן?",
       "אני יכול לפשט את שאר הסיור.",
     ],
-  },
-  moved: {
+  }),
+  moved: langRecord({
     en: [
       "We can stay here as long as you like.",
       "There's no hurry to move on.",
@@ -293,8 +294,8 @@ const EMOTIONAL_SUGGESTIONS: Record<EmotionalState, Record<Language, string[]>> 
       "אנחנו יכולים להישאר כאן כמה שתרצה.",
       "אין מהירות להמשיך.",
     ],
-  },
-  excited: {
+  }),
+  excited: langRecord({
     en: [
       "Want to spend more time here?",
       "Should I tell you the full story?",
@@ -308,8 +309,8 @@ const EMOTIONAL_SUGGESTIONS: Record<EmotionalState, Record<Language, string[]>> 
       "רוצה לבלות עוד זמן כאן?",
       "רוצה שאספר לך את כל הסיפור?",
     ],
-  },
-  contemplative: {
+  }),
+  contemplative: langRecord({
     en: [
       "Let me know when you're ready.",
       "I'm here whenever.",
@@ -323,8 +324,8 @@ const EMOTIONAL_SUGGESTIONS: Record<EmotionalState, Record<Language, string[]>> 
       "תגיד לי כשאתה מוכן.",
       "אני כאן מתי שתרצה.",
     ],
-  },
-  neutral: {
+  }),
+  neutral: langRecord({
     en: [
       "",
     ],
@@ -334,13 +335,13 @@ const EMOTIONAL_SUGGESTIONS: Record<EmotionalState, Record<Language, string[]>> 
     he: [
       "",
     ],
-  },
-};
+  }),
+});
 
 /**
  * Gentle check-in phrases
  */
-const CHECK_IN_PHRASES: Record<Language, string[]> = {
+const CHECK_IN_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "How are you feeling so far?",
     "Doing okay?",
@@ -369,12 +370,12 @@ const CHECK_IN_PHRASES: Record<Language, string[]> = {
     "צריך משהו?",
     "נהנה?",
   ],
-};
+});
 
 /**
  * Break offer phrases
  */
-const BREAK_OFFERS: Record<Language, string[]> = {
+const BREAK_OFFERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "There's a nice spot to sit just ahead.",
     "The café here is pretty good, just saying.",
@@ -393,12 +394,12 @@ const BREAK_OFFERS: Record<Language, string[]> = {
     "הקפה כאן די טוב, רק אומר.",
     "למוזיאונים יש ספסלים מסיבה. תשתמש בהם.",
   ],
-};
+});
 
 /**
  * Energy boost phrases (when user seems to be picking up)
  */
-const ENERGY_BOOST: Record<Language, string[]> = {
+const ENERGY_BOOST: FullLanguageRecord<string[]> = langRecord({
   en: [
     "That's the spirit!",
     "Now we're talking!",
@@ -416,7 +417,7 @@ const ENERGY_BOOST: Record<Language, string[]> = {
     "עכשיו אנחנו מדברים!",
     "אני אוהב לאן זה הולך.",
   ],
-};
+});
 
 /**
  * Get random item from array
@@ -562,19 +563,19 @@ export function generateContextualCheckIn(
   // Different check-ins based on context
   if (progress < 0.3) {
     // Early in tour
-    const early: Record<Language, string[]> = {
+    const early: FullLanguageRecord<string[]> = langRecord({
       en: ["Getting the hang of it?", "How's the tour feeling so far?", "Settling in okay?"],
       es: ["¿Le estás agarrando el truco?", "¿Cómo se siente el tour hasta ahora?"],
       he: ["נכנס לעניינים?", "איך מרגיש הסיור עד עכשיו?"],
-    };
+    });
     return randomFrom(early[language]);
   } else if (progress > 0.7) {
     // Near end
-    const late: Record<Language, string[]> = {
+    const late: FullLanguageRecord<string[]> = langRecord({
       en: ["Still going strong?", "Almost there! How are you doing?", "Holding up okay?"],
       es: ["¿Todavía con fuerza?", "¡Casi llegamos! ¿Cómo vas?"],
       he: ["עדיין חזק?", "כמעט שם! איך אתה?"],
-    };
+    });
     return randomFrom(late[language]);
   }
   
@@ -597,7 +598,7 @@ export function generateEmotionalTransition(
 ): string {
   // If moving to highlight and user is energized/excited
   if (isToHighlight && (state === "energized" || state === "excited")) {
-    const excitedTransitions: Record<Language, string[]> = {
+    const excitedTransitions: FullLanguageRecord<string[]> = langRecord({
       en: [
         "Okay, you're going to love this next one.",
         "Ready for something really special?",
@@ -611,13 +612,13 @@ export function generateEmotionalTransition(
         "אוקיי, אתה הולך לאהוב את הבא.",
         "מוכן למשהו באמת מיוחד?",
       ],
-    };
+    });
     return randomFrom(excitedTransitions[language]);
   }
   
   // If fatigued, gentle transition
   if (state === "fatigued") {
-    const gentleTransitions: Record<Language, string[]> = {
+    const gentleTransitions: FullLanguageRecord<string[]> = langRecord({
       en: [
         "When you're ready, there's just one more I want to show you.",
         "Take your time. The next one is worth it.",
@@ -631,7 +632,7 @@ export function generateEmotionalTransition(
         "כשתהיה מוכן, יש עוד אחד שאני רוצה להראות לך.",
         "קח את הזמן שלך. הבא שווה את זה.",
       ],
-    };
+    });
     return randomFrom(gentleTransitions[language]);
   }
   
@@ -660,21 +661,21 @@ export function respondToMoodShift(
   // Negative shifts - acknowledge gently
   if ((previousState === "energized" || previousState === "excited") && 
       (currentState === "fatigued" || currentState === "overwhelmed")) {
-    const gentleAcknowledge: Record<Language, string[]> = {
+    const gentleAcknowledge: FullLanguageRecord<string[]> = langRecord({
       en: ["I noticed we're slowing down. That's totally fine.", "Let's take it easier from here."],
       es: ["Noté que estamos más lentos. Está bien.", "Vamos más tranquilos de aquí."],
       he: ["שמתי לב שאנחנו מאטים. זה בסדר גמור.", "בואו ניקח את זה יותר בקלות מכאן."],
-    };
+    });
     return randomFrom(gentleAcknowledge[language]);
   }
   
   // Shift to moved/contemplative - give space
   if (currentState === "moved" || currentState === "contemplative") {
-    const giveSpace: Record<Language, string[]> = {
+    const giveSpace: FullLanguageRecord<string[]> = langRecord({
       en: ["I'll give you a moment.", "Take all the time you need."],
       es: ["Te daré un momento.", "Toma todo el tiempo que necesites."],
       he: ["אתן לך רגע.", "קח את כל הזמן שאתה צריך."],
-    };
+    });
     return randomFrom(giveSpace[language]);
   }
   

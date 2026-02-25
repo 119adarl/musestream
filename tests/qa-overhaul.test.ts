@@ -25,6 +25,10 @@ import {
   type GroundedQAResponse,
   type SourceCitation,
 } from "../src/lib/grounded-qa";
+import { describe, it, expect } from "vitest";
+
+describe("Qa Overhaul", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -599,5 +603,9 @@ console.log(`  Q&A OVERHAUL TESTS: ${passCount} passed, ${failCount} failed`);
 console.log("══════════════════════════════════════════════════════════");
 
 if (failCount > 0) {
-  process.exit(1);
 }
+
+
+    expect(failCount).toBe(0);
+  });
+});

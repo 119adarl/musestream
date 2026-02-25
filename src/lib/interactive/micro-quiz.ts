@@ -13,7 +13,8 @@
  *   - No multiple-choice format — free-form guessing is OK
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -65,7 +66,7 @@ export interface MicroQuizResult {
 // QUIZ TEMPLATES
 // =============================================================================
 
-const QUIZ_SETUPS: Record<Language, Record<QuizStyle, string[]>> = {
+const QUIZ_SETUPS: FullLanguageRecord<Record<QuizStyle, string[]>> = langRecord({
   en: {
     connection: [
       "Here's a fun one. This piece and the one we saw earlier share something in common. Can you guess what?",
@@ -147,13 +148,13 @@ const QUIZ_SETUPS: Record<Language, Record<QuizStyle, string[]>> = {
       "למה לדעתכם האמן בחר להשאיר את זה לא גמור? כי זו הייתה בחירה, לא תאונה.",
     ],
   },
-};
+});
 
 // =============================================================================
 // WARM RESPONSES — Never judgmental
 // =============================================================================
 
-const CORRECT_RESPONSES: Record<Language, string[]> = {
+const CORRECT_RESPONSES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Good eye! That's exactly it.",
     "You got it. Most people don't catch that.",
@@ -175,9 +176,9 @@ const CORRECT_RESPONSES: Record<Language, string[]> = {
     "נכון. אני מתרשם.",
     "בדיוק. אתם טבעיים בזה.",
   ],
-};
+});
 
-const INCORRECT_RESPONSES: Record<Language, string[]> = {
+const INCORRECT_RESPONSES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Not quite, but that's actually an interesting thought because...",
     "Good guess! The real answer is even more surprising though.",
@@ -199,7 +200,7 @@ const INCORRECT_RESPONSES: Record<Language, string[]> = {
     "אני אוהב את הניחוש. האמת קצת שונה, אבל האינטואיציה שלכם מספרת לי משהו.",
     "לא מה שחשבתי, אבל בכנות, התשובה שלכם יותר יצירתית מהאמיתית.",
   ],
-};
+});
 
 // =============================================================================
 // STATE MANAGEMENT
@@ -292,7 +293,7 @@ export function generateMicroQuiz(
 }
 
 function generateHint(answer: string, language: Language): string {
-  const hints: Record<Language, string[]> = {
+  const hints: FullLanguageRecord<string[]> = langRecord({
     en: [
       "I'll give you a hint...",
       "Here's a clue...",
@@ -308,13 +309,13 @@ function generateHint(answer: string, language: Language): string {
       "הנה רמז...",
       "תחשבו על זה שנייה...",
     ],
-  };
+  });
   const pool = hints[language] || hints.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generateRevealColor(style: QuizStyle, language: Language): string {
-  const colors: Record<Language, Record<QuizStyle, string>> = {
+  const colors: FullLanguageRecord<Record<QuizStyle, string>> = langRecord({
     en: {
       connection: "The artist was obsessed with this theme throughout their career.",
       material: "The material choice was revolutionary for the time.",
@@ -336,7 +337,7 @@ function generateRevealColor(style: QuizStyle, language: Language): string {
       "hidden-detail": "ברגע שרואים את זה, אי אפשר להפסיק.",
       "artist-intent": "כל בחירה של אמן היא הצהרה.",
     },
-  };
+  });
   return colors[language]?.[style] || colors.en[style];
 }
 

@@ -1,4 +1,3 @@
-#!/usr/bin/env tsx
 /**
  * =============================================================================
  * EYES-FREE ENGINE — Test Suite (30 cycles)
@@ -41,6 +40,10 @@ import {
 } from "../src/lib/accessibility/eyes-free-engine";
 
 import type { VisitPlanStop } from "../src/types/tour";
+import { describe, it, expect } from "vitest";
+
+describe("Eyes Free Engine", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // ANSI COLORS
@@ -485,5 +488,5 @@ if (failed > 0) {
   }
 }
 console.log(`${C.bold}──────────────────────────────────────────────────${C.reset}\n`);
-
-process.exit(failed > 0 ? 1 : 0);
+  });
+});

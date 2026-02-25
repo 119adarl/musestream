@@ -18,6 +18,12 @@ export interface SpokenLayers {
   human: boolean;
   /** If deeper was offered but not spoken yet */
   deeperOffered: boolean;
+  /** Maker's perspective layer — unlocked by tapping "tell me more" */
+  makersPerspective?: boolean;
+  makersPerspectiveOffered?: boolean;
+  /** Modern parallel layer — unlocked by tapping "tell me more" */
+  modernParallel?: boolean;
+  modernParallelOffered?: boolean;
 }
 
 /**
@@ -42,6 +48,14 @@ export interface ScriptedStop extends PlannedStop {
    */
   deeperLayerLabel?: string;
   
+  /** Maker's perspective layer script (spoken only if user asks "tell me more") */
+  makersLayerScriptSSML?: string;
+  makersLayerPlainText?: string;
+
+  /** Modern parallel layer script (spoken only if user asks "tell me more") */
+  modernParallelScriptSSML?: string;
+  modernParallelPlainText?: string;
+
   /** Interactive engagement prompt SSML (spoken at end of stop) */
   engagementPromptSSML?: string;
   engagementPromptPlainText?: string;

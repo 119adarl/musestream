@@ -3,17 +3,18 @@
  * Split from tour-scriptwriter.ts lines 1870-1977.
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 
 /**
  * Spatial language phrases for embodied guiding
  */
-const SPATIAL_PHRASES: Record<Language, {
+const SPATIAL_PHRASES: FullLanguageRecord<{
   standWithMe: string[];
   noticeThis: string[];
   lookHere: string[];
   comeCloser: string[];
-}> = {
+}> = langRecord({
   en: {
     standWithMe: [
       "Stand with me here.",
@@ -96,7 +97,7 @@ const SPATIAL_PHRASES: Record<Language, {
       "התקרב לזה.",
     ],
   },
-};
+});
 
 /**
  * Get a random spatial phrase

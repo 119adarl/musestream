@@ -67,6 +67,10 @@ import {
   advanceQBR,
   getQBRSchedule,
 } from "../src/lib/b2b-os/qbr-reports";
+import { describe, it, expect } from "vitest";
+
+describe("B2b Os", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST RUNNER
@@ -808,4 +812,8 @@ if (failures.length > 0) {
 }
 console.log("═══════════════════════════════════════════════════════════\n");
 
-process.exit(failed > 0 ? 1 : 0);
+
+
+    expect(failed).toBe(0);
+  });
+});

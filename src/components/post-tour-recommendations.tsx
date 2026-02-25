@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import type { Recommendation, MiniTour, InterestProfile } from "@/lib/recommendations";
 import { CATEGORY_LABELS, PERIOD_LABELS, MOVEMENT_LABELS } from "@/lib/recommendations";
 import type { Language } from "@/lib/i18n/languages";
+import { getLocalizedTemplate } from "@/lib/i18n/languages";
 
 interface PostTourRecommendationsProps {
   recommendations: Recommendation[];
@@ -56,13 +57,13 @@ export function PostTourRecommendations({
 
   const getCategoryLabel = (key: string): string => {
     const catLabel = CATEGORY_LABELS[key as keyof typeof CATEGORY_LABELS];
-    if (catLabel) return catLabel[language];
+    if (catLabel) return getLocalizedTemplate(catLabel as Record<string, string>, language);
     
     const periodLabel = PERIOD_LABELS[key as keyof typeof PERIOD_LABELS];
-    if (periodLabel) return periodLabel[language];
+    if (periodLabel) return getLocalizedTemplate(periodLabel as Record<string, string>, language);
     
     const movementLabel = MOVEMENT_LABELS[key as keyof typeof MOVEMENT_LABELS];
-    if (movementLabel) return movementLabel[language];
+    if (movementLabel) return getLocalizedTemplate(movementLabel as Record<string, string>, language);
     
     return key.replace(/-/g, " ").replace(/\b\w/g, l => l.toUpperCase());
   };

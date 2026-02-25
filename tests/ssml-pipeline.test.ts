@@ -33,6 +33,10 @@ import {
   performHumanityCheck,
   enhanceForHumanity,
 } from "../src/lib/tts/humanity-check";
+import { describe, it, expect } from "vitest";
+
+describe("Ssml Pipeline", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -409,5 +413,9 @@ console.log(`  SSML PIPELINE TESTS: ${passCount} passed, ${failCount} failed`);
 console.log("══════════════════════════════════════════════════════════");
 
 if (failCount > 0) {
-  process.exit(1);
 }
+
+
+    expect(failCount).toBe(0);
+  });
+});

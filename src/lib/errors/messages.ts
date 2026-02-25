@@ -15,6 +15,7 @@
  */
 
 import type { ErrorCode, AppError, FallbackContent } from "./types";
+import { langRecord } from "../i18n/languages";
 import type { SupportedLanguage } from "../narration/types";
 
 // =============================================================================
@@ -32,7 +33,7 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
   // GROUNDING NOTE: The actual minimum threshold is defined in museum-refresh.ts
   // (minExhibitsForTour = 5) and live-museum-data.ts (isSnapshotSufficient default = 5).
   // The user-facing message must NOT claim a different threshold.
-  TOUR_INSUFFICIENT_DATA: {
+  TOUR_INSUFFICIENT_DATA: langRecord({
     en: {
       userMessage: "This museum doesn't have enough verified artwork data to create a meaningful tour yet.",
       suggestedAction: "Try a different museum, or check back later as we add more content.",
@@ -73,9 +74,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "جرب متحفًا آخر، أو عد لاحقًا.",
       fallbackContent: "نحتاج إلى حد أدنى من الأعمال الفنية الموثقة مع أوصاف ومواقع. هذا المتحف ليس لديه بيانات كافية بعد.",
     },
-  },
+  }),
   
-  TOUR_GENERATION_FAILED: {
+  TOUR_GENERATION_FAILED: langRecord({
     en: {
       userMessage: "We couldn't create your tour. Our system encountered a problem.",
       suggestedAction: "Please try again. If this keeps happening, the museum data may need attention.",
@@ -116,9 +117,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "يرجى المحاولة مرة أخرى. إذا استمرت المشكلة، قد تحتاج بيانات المتحف إلى اهتمام.",
       fallbackContent: "فشل إنشاء الجولة بعد عدة محاولات. هذا خطأنا، ليس خطأك.",
     },
-  },
+  }),
   
-  TOUR_VALIDATION_FAILED: {
+  TOUR_VALIDATION_FAILED: langRecord({
     en: {
       userMessage: "The tour we generated didn't meet our quality standards.",
       suggestedAction: "We're trying again with different settings.",
@@ -159,9 +160,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "نحاول مرة أخرى بإعدادات مختلفة.",
       fallbackContent: "لدينا فحوصات جودة لضمان أن تكون جولتك ذات معنى. هذه الجولة لم تنجح.",
     },
-  },
+  }),
   
-  TOUR_THEME_UNAVAILABLE: {
+  TOUR_THEME_UNAVAILABLE: langRecord({
     en: {
       userMessage: "We couldn't find enough content for your chosen theme in this museum.",
       suggestedAction: "Try a different theme, or let us suggest one based on what's available.",
@@ -202,9 +203,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "جرب موضوعًا مختلفًا، أو دعنا نقترح واحدًا.",
       fallbackContent: "ليس كل متحف لديه محتوى لكل موضوع.",
     },
-  },
+  }),
   
-  TOUR_STOPS_BELOW_MINIMUM: {
+  TOUR_STOPS_BELOW_MINIMUM: langRecord({
     en: {
       userMessage: "We could only find a few stops that match your preferences.",
       suggestedAction: "Would you like a shorter tour, or should we broaden the criteria?",
@@ -245,10 +246,10 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "هل تريد جولة أقصر، أم نوسع المعايير؟",
       fallbackContent: "الجولة ذات المعنى تحتاج 6 محطات على الأقل.",
     },
-  },
+  }),
   
   // TTS errors
-  TTS_PROVIDER_UNAVAILABLE: {
+  TTS_PROVIDER_UNAVAILABLE: langRecord({
     en: {
       userMessage: "Our voice service is temporarily unavailable.",
       suggestedAction: "You can read the tour text on screen while we restore audio.",
@@ -289,9 +290,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "يمكنك قراءة نص الجولة على الشاشة.",
       fallbackContent: "نظام الصوت العصبي معطل. لن نستخدم بديلاً آليًا.",
     },
-  },
+  }),
   
-  TTS_SYNTHESIS_FAILED: {
+  TTS_SYNTHESIS_FAILED: langRecord({
     en: {
       userMessage: "We couldn't generate the audio for this section.",
       suggestedAction: "The text is available on screen. Tap to continue.",
@@ -332,9 +333,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "النص متاح على الشاشة. اضغط للمتابعة.",
       fallbackContent: "فشل تركيب الصوت. إليك ما أردنا قوله:",
     },
-  },
+  }),
   
-  TTS_VOICE_NOT_FOUND: {
+  TTS_VOICE_NOT_FOUND: langRecord({
     en: {
       userMessage: "Your selected voice isn't available right now.",
       suggestedAction: "We'll use a similar high-quality voice instead.",
@@ -375,9 +376,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "سنستخدم صوتًا مشابهًا عالي الجودة.",
       fallbackContent: "الصوت المحدد الذي اخترته غير متاح. نستخدم بديلاً مماثلاً.",
     },
-  },
+  }),
   
-  TTS_QUOTA_EXCEEDED: {
+  TTS_QUOTA_EXCEEDED: langRecord({
     en: {
       userMessage: "We've reached our audio limit for the moment.",
       suggestedAction: "Text is available on screen. Audio will resume shortly.",
@@ -418,10 +419,10 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "النص متاح على الشاشة. سيستأنف الصوت قريبًا.",
       fallbackContent: "خدمة الصوت لدينا لها حدود مؤقتة. هذا يحمي الجودة للجميع.",
     },
-  },
+  }),
   
   // Museum errors
-  MUSEUM_NOT_FOUND: {
+  MUSEUM_NOT_FOUND: langRecord({
     en: {
       userMessage: "We couldn't find this museum in our system.",
       suggestedAction: "Check the museum name or try searching again.",
@@ -462,9 +463,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "تحقق من اسم المتحف أو حاول البحث مرة أخرى.",
       fallbackContent: "هذا المتحف ليس في قاعدة بياناتنا بعد.",
     },
-  },
+  }),
   
-  MUSEUM_DATA_INCOMPLETE: {
+  MUSEUM_DATA_INCOMPLETE: langRecord({
     en: {
       userMessage: "This museum's data is incomplete.",
       suggestedAction: "We can create a partial tour, or you can try another museum.",
@@ -505,9 +506,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "يمكننا إنشاء جولة جزئية، أو يمكنك تجربة متحف آخر.",
       fallbackContent: "لدينا بعض المعلومات، لكنها ليست كافية لتجربة كاملة.",
     },
-  },
+  }),
   
-  MUSEUM_SYNC_FAILED: {
+  MUSEUM_SYNC_FAILED: langRecord({
     en: {
       userMessage: "We couldn't update this museum's latest information.",
       suggestedAction: "Using cached data. Some details may be outdated.",
@@ -548,9 +549,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "نستخدم البيانات المخزنة. بعض التفاصيل قد تكون قديمة.",
       fallbackContent: "فشلت المزامنة مع قاعدة بيانات المتحف. نستخدم آخر بيانات جيدة معروفة.",
     },
-  },
+  }),
   
-  MUSEUM_OBJECTS_INSUFFICIENT: {
+  MUSEUM_OBJECTS_INSUFFICIENT: langRecord({
     en: {
       userMessage: "This museum has fewer than 30 cataloged artworks in our system.",
       suggestedAction: "We can't create a quality tour yet. Check back as we add more.",
@@ -591,10 +592,10 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "لا يمكننا إنشاء جولة عالية الجودة بعد. عد لاحقًا.",
       fallbackContent: "الجولات عالية الجودة تتطلب 30 عملاً فنيًا على الأقل.",
     },
-  },
+  }),
   
   // Navigation errors
-  NAVIGATION_NO_ANCHORS: {
+  NAVIGATION_NO_ANCHORS: langRecord({
     en: {
       userMessage: "This museum hasn't set up navigation points yet.",
       suggestedAction: "Use the section hints to find your way. We can't provide turn-by-turn directions.",
@@ -635,9 +636,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "استخدم تلميحات القسم للعثور على طريقك. لا يمكننا تقديم توجيهات مفصلة.",
       fallbackContent: "بدون نقاط الملاحة، يمكننا فقط إعطاء اتجاهات عامة.",
     },
-  },
+  }),
   
-  NAVIGATION_PATH_NOT_FOUND: {
+  NAVIGATION_PATH_NOT_FOUND: langRecord({
     en: {
       userMessage: "We couldn't find a path to your next stop.",
       suggestedAction: "Head toward the section mentioned. Ask museum staff if you need help.",
@@ -678,9 +679,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "توجه نحو القسم المذكور. اسأل موظفي المتحف إذا احتجت مساعدة.",
       fallbackContent: "فشل البحث عن المسار. قد تكون المحطة في منطقة مغلقة مؤقتًا.",
     },
-  },
+  }),
   
-  NAVIGATION_DATA_MISSING: {
+  NAVIGATION_DATA_MISSING: langRecord({
     en: {
       userMessage: "Navigation information for this stop is missing.",
       suggestedAction: "The artwork is in the gallery mentioned. Look for signs or ask staff.",
@@ -721,10 +722,10 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "العمل الفني في المعرض المذكور. ابحث عن اللافتات أو اسأل الموظفين.",
       fallbackContent: "ليس لدينا بيانات موقع مفصلة لهذا العمل الفني.",
     },
-  },
+  }),
   
   // Network errors
-  NETWORK_OFFLINE: {
+  NETWORK_OFFLINE: langRecord({
     en: {
       userMessage: "You're offline.",
       suggestedAction: "Your tour is saved. Keep walking and listening to cached content.",
@@ -765,9 +766,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "جولتك محفوظة. استمر في المشي والاستماع للمحتوى المخزن.",
       fallbackContent: "لا يوجد اتصال بالإنترنت. الجولة تستمر بما تم تحميله بالفعل.",
     },
-  },
+  }),
   
-  NETWORK_TIMEOUT: {
+  NETWORK_TIMEOUT: langRecord({
     en: {
       userMessage: "The request is taking too long.",
       suggestedAction: "Trying again. This might be a slow connection.",
@@ -808,9 +809,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "نحاول مرة أخرى. قد يكون الاتصال بطيئًا.",
       fallbackContent: "انتهت مهلة الشبكة. نعيد المحاولة تلقائيًا.",
     },
-  },
+  }),
   
-  NETWORK_API_ERROR: {
+  NETWORK_API_ERROR: langRecord({
     en: {
       userMessage: "Our service encountered an error.",
       suggestedAction: "Please try again in a moment.",
@@ -851,10 +852,10 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "يرجى المحاولة مرة أخرى بعد قليل.",
       fallbackContent: "خطأ في API. لقد سجلنا هذا وسنبحث فيه.",
     },
-  },
+  }),
   
   // General errors
-  UNKNOWN_ERROR: {
+  UNKNOWN_ERROR: langRecord({
     en: {
       userMessage: "Something unexpected happened.",
       suggestedAction: "Please try again. If this keeps happening, restart the app.",
@@ -895,9 +896,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "يرجى المحاولة مرة أخرى. إذا استمرت المشكلة، أعد تشغيل التطبيق.",
       fallbackContent: "حدث خطأ غير متوقع. لقد سجلنا التفاصيل.",
     },
-  },
+  }),
   
-  VALIDATION_ERROR: {
+  VALIDATION_ERROR: langRecord({
     en: {
       userMessage: "The information provided isn't valid.",
       suggestedAction: "Please check your input and try again.",
@@ -938,9 +939,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "يرجى التحقق من إدخالك والمحاولة مرة أخرى.",
       fallbackContent: "فشل التحقق. يرجى تصحيح الحقول المميزة.",
     },
-  },
+  }),
   
-  PERMISSION_DENIED: {
+  PERMISSION_DENIED: langRecord({
     en: {
       userMessage: "You don't have permission to access this.",
       suggestedAction: "Please sign in or contact support if you believe this is an error.",
@@ -981,9 +982,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "يرجى تسجيل الدخول أو الاتصال بالدعم.",
       fallbackContent: "تم رفض الوصول. هذا المورد يتطلب أذونات مختلفة.",
     },
-  },
+  }),
   
-  CONTENT_NOT_FOUND: {
+  CONTENT_NOT_FOUND: langRecord({
     en: {
       userMessage: "The content you're looking for doesn't exist.",
       suggestedAction: "It may have been removed or moved.",
@@ -1024,9 +1025,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "ربما تم إزالته أو نقله.",
       fallbackContent: "المحتوى غير موجود. قد لا يكون هذا العنصر متاحًا بعد الآن.",
     },
-  },
+  }),
   
-  CONTENT_STALE: {
+  CONTENT_STALE: langRecord({
     en: {
       userMessage: "This information may be outdated.",
       suggestedAction: "We're showing you what we have. Some details might have changed.",
@@ -1067,9 +1068,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "نعرض لك ما لدينا. بعض التفاصيل قد تكون تغيرت.",
       fallbackContent: "لم يتم التحقق من هذا المحتوى مؤخرًا. استخدم بحذر مناسب.",
     },
-  },
+  }),
   
-  CONTENT_INVALID: {
+  CONTENT_INVALID: langRecord({
     en: {
       userMessage: "This content appears to be corrupted.",
       suggestedAction: "We're trying to reload it. Please wait.",
@@ -1110,9 +1111,9 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "نحاول إعادة تحميله. يرجى الانتظار.",
       fallbackContent: "فشل التحقق من المحتوى. نحاول الاسترداد.",
     },
-  },
+  }),
   
-  CONTENT_FETCH_FAILED: {
+  CONTENT_FETCH_FAILED: langRecord({
     en: {
       userMessage: "We couldn't load this content.",
       suggestedAction: "Check your connection and try again.",
@@ -1153,7 +1154,7 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
       suggestedAction: "تحقق من اتصالك وحاول مرة أخرى.",
       fallbackContent: "فشل جلب المحتوى. قد تكون هذه مشكلة مؤقتة.",
     },
-  },
+  }),
 };
 
 // =============================================================================

@@ -17,7 +17,8 @@
 import { useEffect, useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, ArrowRight, RotateCcw } from "lucide-react";
-import type { Language } from "@/lib/i18n/languages";
+import type { Language, FullLanguageRecord } from "@/lib/i18n/languages";
+import { langRecord, getLocalizedTemplate } from "@/lib/i18n/languages";
 
 // ─── Copy (per-language) ─────────────────────────────────────────────────────
 
@@ -33,7 +34,7 @@ interface CelebrationCopy {
   done: string;
 }
 
-const COPY: Record<Language, CelebrationCopy> = {
+const COPY: FullLanguageRecord<CelebrationCopy> = langRecord({
   en: {
     firstHeading: "You did it.",
     firstBody:
@@ -76,7 +77,7 @@ const COPY: Record<Language, CelebrationCopy> = {
     newTour: "התחל סיור נוסף",
     done: "סיום",
   },
-};
+});
 
 // ─── Props ───────────────────────────────────────────────────────────────────
 

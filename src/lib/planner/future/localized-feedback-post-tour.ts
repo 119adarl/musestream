@@ -22,8 +22,9 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
-import type { UILanguage } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
+import type { UILanguage } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -143,7 +144,7 @@ export const DEFAULT_LOCALIZATION_CONFIG: LocalizationConfig = {
 // LOCALIZED COPY — FEEDBACK STRIP
 // =============================================================================
 
-export const FEEDBACK_STRIP_COPY: Record<Language, FeedbackStripCopy> = {
+export const FEEDBACK_STRIP_COPY: FullLanguageRecord<FeedbackStripCopy> = langRecord({
   en: {
     ratePrompt: "How was this stop?",
     ratingLabels: {
@@ -219,13 +220,13 @@ export const FEEDBACK_STRIP_COPY: Record<Language, FeedbackStripCopy> = {
     },
     unavailable: "המשוב לא זמין כרגע.",
   },
-};
+});
 
 // =============================================================================
 // LOCALIZED COPY — POST-TOUR MODULES
 // =============================================================================
 
-export const POST_TOUR_COPY: Record<Language, PostTourCopy> = {
+export const POST_TOUR_COPY: FullLanguageRecord<PostTourCopy> = langRecord({
   en: {
     recommendationsTitle: "Your Recommendations",
     recommendationsSubtitle: "Based on what you explored at {museum}",
@@ -286,7 +287,7 @@ export const POST_TOUR_COPY: Record<Language, PostTourCopy> = {
     stopsVisited: "תחנות שבוקרו",
     favorites: "המועדפים שלך",
   },
-};
+});
 
 // =============================================================================
 // SESSION COPY BUNDLE FACTORY
@@ -441,16 +442,16 @@ export function buildNaiveSessionCopy(language: Language): SessionCopyBundle {
 // =============================================================================
 
 /** Tone attributes per language */
-const TONE_ATTRIBUTES: Record<Language, {
+const TONE_ATTRIBUTES: FullLanguageRecord<{
   register: string;
   formality: number; // 0 = casual → 1 = formal
   warmth: number;    // 0 = clinical → 1 = warm
   directness: number; // 0 = indirect → 1 = direct
-}> = {
+}> = langRecord({
   en: { register: "warm-professional", formality: 0.5, warmth: 0.8, directness: 0.7 },
   es: { register: "usted-formal", formality: 0.7, warmth: 0.7, directness: 0.5 },
   he: { register: "direct-warm", formality: 0.4, warmth: 0.8, directness: 0.9 },
-};
+});
 
 /**
  * Measure tone consistency between UI copy and voice narration.

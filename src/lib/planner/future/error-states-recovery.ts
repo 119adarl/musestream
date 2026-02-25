@@ -25,7 +25,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -136,7 +137,7 @@ interface LocationCopy {
  * Complete, localized error copy for every location × language.
  * Every heading and body is non-empty by construction.
  */
-const ERROR_COPY: Record<Language, Record<ErrorLocation, LocationCopy>> = {
+const ERROR_COPY: FullLanguageRecord<Record<ErrorLocation, LocationCopy>> = langRecord({
   en: {
     "start-museum-list": {
       heading: "Couldn't load museum list",
@@ -563,7 +564,7 @@ const ERROR_COPY: Record<Language, Record<ErrorLocation, LocationCopy>> = {
       emoji: "🌿",
     },
   },
-};
+});
 
 // =============================================================================
 // ERROR COMPONENT SPEC BUILDER

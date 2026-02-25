@@ -42,7 +42,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // 1. TYPES
@@ -243,7 +244,7 @@ const FAST_RATIO_THRESHOLD = 0.6;   // <60% expected = rushing
 const INTERRUPT_THRESHOLD = 2;       // 2+ pauses = interrupted
 
 // Unsafe inference patterns (we must NEVER generate these)
-const UNSAFE_INFERENCE_PATTERNS: Record<Language, RegExp[]> = {
+const UNSAFE_INFERENCE_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:you seem|you appear to be|you(?:'re| are) (?:feeling|anxious|bored|tired|confused|upset|distracted))\b/gi,
     /\b(?:based on your (?:behavior|pace|movement|reaction))\b/gi,
@@ -263,13 +264,13 @@ const UNSAFE_INFERENCE_PATTERNS: Record<Language, RegExp[]> = {
     /(?:אני (?:יכול לראות|חש|מבחין) שאתם)/gi,
     /(?:(?:הגיל|המגדר|הרקע|ההשכלה) שלכם)/gi,
   ],
-};
+});
 
 // =============================================================================
 // 3. NARRATION POOLS
 // =============================================================================
 
-const BASE_WPM: Record<Language, number> = { en: 150, es: 140, he: 130 };
+const BASE_WPM: FullLanguageRecord<number> = langRecord({ en: 150, es: 140, he: 130 });
 
 interface StopTemplate {
   phase: NarrativePhaseS42;
@@ -284,8 +285,8 @@ const PHASE_TEMPLATES: Record<NarrativePhaseS42, StopTemplate> = {
   reflection:  { phase: "reflection", complexity: 3.5, emotionalIntensity: 0.38 },
 };
 
-const NARRATION_POOLS: Record<NarrativePhaseS42, Record<Language, string[]>> = {
-  orientation: {
+const NARRATION_POOLS: Record<NarrativePhaseS42, FullLanguageRecord<string[]>> = langRecordMap({
+  orientation: langRecord({
     en: [
       "Take a breath and let your eyes settle. The first thing that finds you here is the light.",
       "Welcome to this gallery. Before we name anything, just look. Let the space introduce itself.",
@@ -301,8 +302,8 @@ const NARRATION_POOLS: Record<NarrativePhaseS42, Record<Language, string[]>> = {
       "ברוכים הבאים לגלריה. לפני שנקרא בשם לדברים, פשוט הביטו. תנו למרחב להציג את עצמו.",
       "אין לחץ בתחנה הראשונה. לחדר יש קצב משלו, ואנחנו הולכים איתו.",
     ],
-  },
-  rising: {
+  }),
+  rising: langRecord({
     en: [
       "The energy in this room shifts. Notice how the scale commands more of your attention.",
       "We are moving deeper now. The artist is asking more of you, and the composition rewards it.",
@@ -318,8 +319,8 @@ const NARRATION_POOLS: Record<NarrativePhaseS42, Record<Language, string[]>> = {
       "אנחנו מעמיקים עכשיו. האמן מבקש מכם יותר, והקומפוזיציה מתגמלת את זה.",
       "היצירה הזו בונה על מה שראינו קודם. הפלטה צמודה יותר, הצורות מכוונות יותר.",
     ],
-  },
-  climax: {
+  }),
+  climax: langRecord({
     en: [
       "This is it. Everything the tour has been building toward converges here.",
       "Stand with this one. The artist put everything into this moment, and so should you.",
@@ -335,8 +336,8 @@ const NARRATION_POOLS: Record<NarrativePhaseS42, Record<Language, string[]>> = {
       "עמדו עם זו. האמן שם הכל ברגע הזה, וגם אתם צריכים.",
       "המשקל של היצירה הזו שונה. כאן השיחה מקבלת פנייה.",
     ],
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: [
       "Let the intensity settle. What stays with you from everything we have seen?",
       "We are winding down now. Not ending, but letting the experience find its shape.",
@@ -352,11 +353,11 @@ const NARRATION_POOLS: Record<NarrativePhaseS42, Record<Language, string[]>> = {
       "אנחנו מאטים עכשיו. לא מסיימים, אלא נותנים לחוויה למצוא את צורתה.",
       "התחנה האחרונה לא עוסקת במידע חדש. היא עוסקת במה שהסיור השאיר בכם.",
     ],
-  },
-};
+  }),
+});
 
 /** Expansion sentences for lingerers */
-const EXPANSION_POOLS: Record<Language, string[]> = {
+const EXPANSION_POOLS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Take your time with the surface. There are layers here that reward a second look.",
     "If you lean in close, the brushwork tells a different story than the composition at a distance.",
@@ -372,34 +373,34 @@ const EXPANSION_POOLS: Record<Language, string[]> = {
     "אם תתקרבו, משיכות המכחול מספרות סיפור שונה מהקומפוזיציה מרחוק.",
     "שימו לב לשוליים שבהם הצורות נמסות. ההיסוס הזה מכוון.",
   ],
-};
+});
 
 /** Compression: shorter versions for fast walkers */
-const COMPRESSED_POOLS: Record<NarrativePhaseS42, Record<Language, string[]>> = {
-  orientation: {
+const COMPRESSED_POOLS: Record<NarrativePhaseS42, FullLanguageRecord<string[]>> = langRecordMap({
+  orientation: langRecord({
     en: ["Welcome. Let the light guide your first impression."],
     es: ["Bienvenidos. Dejen que la luz guíe su primera impresión."],
     he: ["ברוכים הבאים. תנו לאור להנחות את הרושם הראשוני."],
-  },
-  rising: {
+  }),
+  rising: langRecord({
     en: ["The intensity builds here. The artist demands more of your eye."],
     es: ["La intensidad aumenta aquí. El artista demanda más de su mirada."],
     he: ["העוצמה גוברת כאן. האמן דורש יותר מהמבט שלכם."],
-  },
-  climax: {
+  }),
+  climax: langRecord({
     en: ["This is the centerpiece. Everything led here."],
     es: ["Esta es la pieza central. Todo condujo aquí."],
     he: ["זו יצירת המרכז. הכל הוביל לכאן."],
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: ["What stays with you? Carry that forward."],
     es: ["Qué se queda con ustedes? Llévenlo consigo."],
     he: ["מה נשאר איתכם? קחו את זה קדימה."],
-  },
-};
+  }),
+});
 
 /** Recap sentences when stops are skipped */
-const RECAP_TEMPLATES: Record<Language, string[]> = {
+const RECAP_TEMPLATES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "We skipped a couple of stops. Here is what you would have encountered: a thread connecting {theme} across those galleries.",
     "You moved quickly past a few pieces. The key thread: {theme} was building through those stops.",
@@ -412,14 +413,14 @@ const RECAP_TEMPLATES: Record<Language, string[]> = {
     "דילגנו על כמה תחנות. מה שהייתם פוגשים: חוט שמחבר {theme} לאורך הגלריות.",
     "עברתם מהר ליד כמה יצירות. החוט המרכזי: {theme} נבנה לאורך התחנות האלה.",
   ],
-};
+});
 
 /** Reflection-reduced variants for noisy environments */
-const NOISY_REFLECTION_POOLS: Record<Language, string[]> = {
+const NOISY_REFLECTION_POOLS: FullLanguageRecord<string[]> = langRecord({
   en: ["Hold onto one image from today. That is enough."],
   es: ["Guarden una imagen de hoy. Eso es suficiente."],
   he: ["שמרו על תמונה אחת מהיום. זה מספיק."],
-};
+});
 
 const THEME_WORDS = ["light", "form", "color", "emotion", "time", "identity"];
 

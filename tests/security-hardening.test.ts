@@ -67,6 +67,10 @@ import {
   compareToBaseline,
   formatSecurityGateReport,
 } from "../src/lib/security-hardening";
+import { describe, it, expect } from "vitest";
+
+describe("Security Hardening", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST INFRASTRUCTURE
@@ -886,4 +890,8 @@ if (failures.length > 0) {
   for (const f of failures) console.log(f);
 }
 
-process.exit(failed > 0 ? 1 : 0);
+
+
+    expect(failed).toBe(0);
+  });
+});

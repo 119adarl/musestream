@@ -40,7 +40,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -179,7 +180,7 @@ interface ElementTemplates {
   predictiveQuestions: string[];
 }
 
-const ELEMENT_TEMPLATES: Record<Language, ElementTemplates> = {
+const ELEMENT_TEMPLATES: FullLanguageRecord<ElementTemplates> = langRecord({
   en: {
     microPrompts: {
       orientation: [
@@ -261,13 +262,13 @@ const ELEMENT_TEMPLATES: Record<Language, ElementTemplates> = {
       "לאור מה שלמדנו על {concept}, מה תוכלו לנחש כאן?",
     ],
   },
-};
+});
 
 // =============================================================================
 // CONCEPT CONTRASTS (for recall callbacks)
 // =============================================================================
 
-const CONCEPT_CONTRASTS: Record<Language, Record<string, string[]>> = {
+const CONCEPT_CONTRASTS: FullLanguageRecord<Record<string, string[]>> = langRecord({
   en: {
     chiaroscuro: ["inverts the contrast — here light dominates", "pushes the shadow further, almost swallowing the figure", "uses a subtler gradation, more whisper than shout"],
     composition: ["breaks the symmetry entirely", "returns to classical balance but with a modern twist", "crowds the canvas instead of leaving space"],
@@ -298,7 +299,7 @@ const CONCEPT_CONTRASTS: Record<Language, Record<string, string[]>> = {
     light: ["הופך את מקור האור לחלוטין", "מפצל את האור להשתקפויות מפוזרות", "משתמש באור כנושא העיקרי, לא רק כתאורה"],
     scale: ["מקטין את הנושא לממדים אינטימיים", "מתרחב לקנה מידה מונומנטלי, דורש תשומת לב פיזית", "משחק עם קנה המידה בצורה מטעה"],
   },
-};
+});
 
 // =============================================================================
 // TOUR CORPUS — 10-stop tour simulation

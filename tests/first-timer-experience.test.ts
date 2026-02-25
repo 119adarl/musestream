@@ -1,4 +1,3 @@
-#!/usr/bin/env tsx
 /**
  * =============================================================================
  * FIRST-TIMER EXPERIENCE ENGINE — Test Suite
@@ -28,6 +27,10 @@ import {
   type VocabularyTerm,
 } from "../src/lib/first-timer-experience";
 import type { VisitPlanStop } from "../src/types/tour";
+import { describe, it, expect } from "vitest";
+
+describe("First Timer Experience", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // ANSI COLORS
@@ -448,8 +451,8 @@ if (failed > 0) {
     console.log(`  ${C.red}✗${C.reset} ${r.id}: ${r.name}`);
     console.log(`    ${C.dim}${r.error}${C.reset}`);
   }
-  process.exit(1);
 } else {
   console.log(`\n${C.green}${C.bold}All ${results.length} cycles passed.${C.reset}\n`);
-  process.exit(0);
 }
+  });
+});

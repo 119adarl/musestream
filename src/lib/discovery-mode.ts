@@ -4,7 +4,8 @@
  * Replaces facts with observations, comparisons, and relatable analogies
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 
 /**
  * Discovery content types
@@ -22,7 +23,7 @@ export type DiscoveryType =
  * Observation starters - invite looking
  * FIRST-PERSON GUIDE VOICE: Speaking as if physically pointing things out
  */
-const OBSERVATION_STARTERS: Record<Language, string[]> = {
+const OBSERVATION_STARTERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Come look at this with me —",
     "Let me show you something here —",
@@ -59,12 +60,12 @@ const OBSERVATION_STARTERS: Record<Language, string[]> = {
     "הסתכלו על החלק הזה איתי —",
     "אני אוהב להצביע על זה —",
   ],
-};
+});
 
 /**
  * Comparison phrases
  */
-const COMPARISON_PHRASES: Record<Language, string[]> = {
+const COMPARISON_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "It's almost like",
     "Think of it as",
@@ -101,13 +102,13 @@ const COMPARISON_PHRASES: Record<Language, string[]> = {
     "קצת כמו כש",
     "דומה לאיך ש",
   ],
-};
+});
 
 /**
  * Curiosity questions that invite discovery
  * FIRST-PERSON GUIDE VOICE: Conversational, curious together
  */
-const CURIOSITY_QUESTIONS: Record<Language, string[]> = {
+const CURIOSITY_QUESTIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "I'm curious — what do you think is happening here?",
     "Tell me — what catches your eye first?",
@@ -140,13 +141,13 @@ const CURIOSITY_QUESTIONS: Record<Language, string[]> = {
     "איזה סיפור אתם רואים כאן? כל אחד רואה משהו אחר.",
     "מה המילה הראשונה שקופצת לכם לראש?",
   ],
-};
+});
 
 /**
  * Sensation descriptions - how art feels
  * FIRST-PERSON GUIDE VOICE: Sharing personal experience
  */
-const SENSATION_PHRASES: Record<Language, string[]> = {
+const SENSATION_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "I always get this feeling of",
     "Can you sense that? There's this",
@@ -175,13 +176,13 @@ const SENSATION_PHRASES: Record<Language, string[]> = {
     "הכל נותן לי את התחושה הזו של",
     "מרגישים את זה? את ה",
   ],
-};
+});
 
 /**
  * Secret/hidden detail phrases
  * FIRST-PERSON GUIDE VOICE: Sharing insider knowledge
  */
-const SECRET_PHRASES: Record<Language, string[]> = {
+const SECRET_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Okay, let me show you something most people miss:",
     "Come closer with me. If you look right here,",
@@ -208,13 +209,13 @@ const SECRET_PHRASES: Record<Language, string[]> = {
     "תנו לי לספר לכם סוד על זה:",
     "הנה הדבר שבאמת תופס אותי —",
   ],
-};
+});
 
 /**
  * Optional detail offers (for dates, names, etc.)
  * FIRST-PERSON GUIDE VOICE: Offering to share more
  */
-const OPTIONAL_DETAIL_OFFERS: Record<Language, string[]> = {
+const OPTIONAL_DETAIL_OFFERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "If you want the specifics, I can tell you —",
     "For my fellow history nerds out there —",
@@ -241,63 +242,63 @@ const OPTIONAL_DETAIL_OFFERS: Record<Language, string[]> = {
     "אם אתם אוהבים עובדות, הנה העניין:",
     "למי שרוצה לדעת עוד, הנה:",
   ],
-};
+});
 
 /**
  * Relatable modern analogies for art concepts
  */
-const MODERN_ANALOGIES: Record<string, Record<Language, string>> = {
-  impressionism: {
+const MODERN_ANALOGIES: Record<string, FullLanguageRecord<string>> = langRecordMap({
+  impressionism: langRecord({
     en: "It's like the difference between a sharp photo and one that captures the feeling of a moment — blurry, but somehow more true.",
     es: "Es como la diferencia entre una foto nítida y una que captura la sensación del momento — borrosa, pero de alguna manera más verdadera.",
     he: "זה כמו ההבדל בין תמונה חדה לכזו שתופסת את התחושה של הרגע — מטושטשת, אבל איכשהו יותר אמיתית.",
-  },
-  abstract: {
+  }),
+  abstract: langRecord({
     en: "Think of it like music — you don't need to 'understand' it to feel something.",
     es: "Piénsalo como la música — no necesitas 'entenderla' para sentir algo.",
     he: "תחשבו על זה כמו מוזיקה — אתם לא צריכים 'להבין' אותה כדי להרגיש משהו.",
-  },
-  renaissance: {
+  }),
+  renaissance: langRecord({
     en: "These artists were basically the special effects wizards of their time — people couldn't believe what they were seeing.",
     es: "Estos artistas eran básicamente los magos de efectos especiales de su época.",
     he: "האמנים האלה היו בעצם קוסמי האפקטים המיוחדים של הזמן שלהם — אנשים לא האמינו למה שהם רואים.",
-  },
-  baroque: {
+  }),
+  baroque: langRecord({
     en: "It's the IMAX of the 1600s — drama turned up to eleven.",
     es: "Es el IMAX del siglo XVII — drama al máximo.",
     he: "זה ה-IMAX של שנות ה-1600 — דרמה במקסימום.",
-  },
-  portrait: {
+  }),
+  portrait: langRecord({
     en: "This was their Instagram profile picture — except it took months and cost a fortune.",
     es: "Esta era su foto de perfil de Instagram — excepto que tomó meses y costó una fortuna.",
     he: "זו הייתה תמונת הפרופיל שלהם באינסטגרם — רק שזה לקח חודשים ועלה הון.",
-  },
-  landscape: {
+  }),
+  landscape: langRecord({
     en: "Before photography, this was how you showed people what you'd seen — you had to paint it.",
     es: "Antes de la fotografía, así es como mostrabas a la gente lo que habías visto — tenías que pintarlo.",
     he: "לפני הצילום, ככה הראית לאנשים מה ראית — היית צריך לצייר את זה.",
-  },
-  sculpture: {
+  }),
+  sculpture: langRecord({
     en: "Imagine carving this from a single block — one wrong move and you're starting over. There's no undo.",
     es: "Imagina tallar esto de un solo bloque — un movimiento en falso y empiezas de nuevo. No hay deshacer.",
     he: "תדמיינו לפסל את זה מגוש אחד — תנועה לא נכונה ואתם מתחילים מחדש. אין ביטול.",
-  },
-  modernArt: {
+  }),
+  modernArt: langRecord({
     en: "It's less about 'what is it' and more about 'what does it do to you'.",
     es: "Se trata menos de 'qué es' y más de 'qué te hace sentir'.",
     he: "זה פחות על 'מה זה' ויותר על 'מה זה עושה לכם'.",
-  },
-  religious: {
+  }),
+  religious: langRecord({
     en: "In a time when most people couldn't read, art was how you told the stories that mattered.",
     es: "En una época en que la mayoría no podía leer, el arte era cómo contabas las historias importantes.",
     he: "בתקופה שרוב האנשים לא יכלו לקרוא, אמנות הייתה הדרך לספר את הסיפורים החשובים.",
-  },
-  stillLife: {
+  }),
+  stillLife: langRecord({
     en: "Everything here means something — the wilted flower, the half-empty glass. It's all coded messages about life and time.",
     es: "Todo aquí significa algo — la flor marchita, el vaso medio vacío. Son mensajes codificados sobre la vida y el tiempo.",
     he: "הכל פה אומר משהו — הפרח הכמוש, הכוס החצי ריקה. כל זה מסרים מוצפנים על החיים והזמן.",
-  },
-};
+  }),
+});
 
 /**
  * Get a random item from an array
@@ -528,7 +529,7 @@ export function generateDiscoveryHook(
   description: string,
   language: Language
 ): string {
-  const hooks: Record<Language, string[]> = {
+  const hooks: FullLanguageRecord<string[]> = langRecord({
     en: [
       `Look at this and just... take it in for a second.`,
       `Something about this always stops people.`,
@@ -553,7 +554,7 @@ export function generateDiscoveryHook(
       `לזה יש סוד. אתם יכולים למצוא אותו?`,
       `מה הדבר הראשון שאתם שמים לב אליו?`,
     ],
-  };
+  });
   
   return randomFrom(hooks[language]);
 }
@@ -564,7 +565,7 @@ export function generateDiscoveryHook(
 export function generateVisualObservation(
   language: Language
 ): string {
-  const observations: Record<Language, string[]> = {
+  const observations: FullLanguageRecord<string[]> = langRecord({
     en: [
       "the light hits this section differently",
       "the colors seem to vibrate against each other",
@@ -591,7 +592,7 @@ export function generateVisualObservation(
       "העיניים נראות כאילו הן עוקבות אחריכם",
       "החלק הזה לא גמור בכוונה",
     ],
-  };
+  });
   
   return `${getObservationStarter(language)} ${randomFrom(observations[language])}.`;
 }

@@ -29,6 +29,18 @@ export interface MuseumArtwork {
   medium?: string;
   description?: string;
   imageUrl?: string;
+  /** AIC IIIF image identifier (used to build size-specific URLs) */
+  imageId?: string;
+  /** Met full-resolution image URL */
+  primaryImage?: string;
+  /** Met small image URL */
+  primaryImageSmall?: string;
+  /** Rijks webImage URL */
+  webImageUrl?: string;
+  /** Whether the image is in the public domain (AIC, Met) */
+  isPublicDomain?: boolean;
+  /** URL to the artwork's page on the museum website */
+  sourceUrl?: string;
   galleryTitle?: string;
   galleryId?: string;
   provenance: DataProvenance;
@@ -69,7 +81,24 @@ export interface MuseumData {
   website?: string;
   sections: MuseumSection[];
   syncMeta: MuseumSyncMeta;
+  /** Auto-detected physical layout */
+  layout?: {
+    layoutType: "linear" | "hub-spoke" | "multi-floor" | "campus";
+    floorCount: number;
+    galleryNames: string[];
+    /** Walking-optimized gallery order */
+    walkingSequence: string[];
+    confidence: number;
+  };
 }
+
+/**
+ * Data availability indicator for museum search results.
+ *   "data-available" — Has provider data, ready for premium tour
+ *   "quick-setup"    — Has web-scrapable data, short setup
+ *   "general-tour"   — Template tour only (general knowledge)
+ */
+export type DataAvailability = "data-available" | "quick-setup" | "general-tour";
 
 /**
  * Museum search result
@@ -80,9 +109,15 @@ export interface MuseumSearchResult {
   city: string;
   country?: string;
   address?: string;
+  /** Official museum website URL (used by the universal discovery provider) */
+  website?: string;
   provenance: DataProvenance;
   hasLocalData: boolean;
   syncMeta?: MuseumSyncMeta;
+  /** How much verified data is available for this museum */
+  dataAvailability?: DataAvailability;
+  /** Human-readable label for the data availability indicator */
+  dataAvailabilityLabel?: string;
 }
 
 /**

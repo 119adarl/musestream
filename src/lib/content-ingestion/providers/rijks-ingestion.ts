@@ -15,6 +15,7 @@ import type {
   GalleryIngestionData,
   ObjectIngestionData,
 } from "../types";
+import { env } from "@/lib/env";
 
 const RIJKS_BASE = "https://www.rijksmuseum.nl/api/en";
 const RIJKS_WEBSITE = "https://www.rijksmuseum.nl";
@@ -85,7 +86,7 @@ export const rijksIngestionProvider: ContentIngestionProvider = {
   async ingest(_museumId: string, _forceRefresh = false): Promise<IngestionResult> {
     const startTime = Date.now();
     const warnings: string[] = [];
-    const apiKey = process.env.RIJKS_API_KEY;
+    const apiKey = env.RIJKS_API_KEY;
 
     if (!apiKey) {
       return {

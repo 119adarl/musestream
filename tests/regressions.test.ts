@@ -380,7 +380,8 @@ describe("REG-8: No directional inference from section names", () => {
   });
 
   it("walking commentary uses safe non-directional language", () => {
-    const scriptwriter = readSrcFile("lib/tour-scriptwriter.ts");
+    // tour-scriptwriter.ts is now a thin barrel re-export; check the actual implementation
+    const scriptwriter = readSrcFile("lib/scriptwriter/write-scripts.ts");
     const SAFE = ["gallery", "section", "area", "room", "wing", "floor", "continue", "head", "walk", "move", "make your way"];
     expect(SAFE.some((phrase) => scriptwriter.includes(phrase))).toBe(true);
   });

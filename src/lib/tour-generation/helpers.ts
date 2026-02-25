@@ -3,7 +3,8 @@
  * Extracted from route.ts lines 2141-2516.
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../i18n/languages";
 import type { NarrativePhase } from "../narrative-first-builder";
 import type { ExhibitCandidate } from "../narrative-first-builder";
 import type { ProvenanceInfo } from "@/types/tour";
@@ -173,28 +174,28 @@ export function getEmotionalExpression(
   tone: "wonder" | "curiosity" | "admiration" | "reverence", 
   language: Language
 ): string {
-  const expressions: Record<typeof tone, Record<Language, string>> = {
-    wonder: {
+  const expressions: Record<typeof tone, FullLanguageRecord<string>> = langRecordMap({
+    wonder: langRecord({
       en: "There's something remarkable here...",
       es: "Hay algo extraordinario aquí...",
       he: "יש כאן משהו מדהים...",
-    },
-    curiosity: {
+    }),
+    curiosity: langRecord({
       en: "I find this fascinating...",
       es: "Esto me parece fascinante...",
       he: "אני מוצא את זה מרתק...",
-    },
-    admiration: {
+    }),
+    admiration: langRecord({
       en: "This is truly remarkable...",
       es: "Esto es verdaderamente extraordinario...",
       he: "זה באמת יוצא דופן...",
-    },
-    reverence: {
+    }),
+    reverence: langRecord({
       en: "Stand with me here for a moment...",
       es: "Quédate conmigo aquí un momento...",
       he: "עמוד איתי כאן לרגע...",
-    },
-  };
+    }),
+  });
   
   return expressions[tone][language];
 }

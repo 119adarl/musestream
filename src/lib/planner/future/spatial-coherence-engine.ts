@@ -35,7 +35,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // 1. TYPES
@@ -300,20 +301,20 @@ function getGallery(museum: SpatialMuseum, galleryId: string): GalleryNode | und
 // 4. SPATIAL LANGUAGE PATTERNS
 // =============================================================================
 
-const FLOOR_CHANGE_PHRASES: Record<Language, RegExp[]> = {
+const FLOOR_CHANGE_PHRASES: FullLanguageRecord<RegExp[]> = langRecord({
   en: [/\b(?:upstairs|downstairs|floor|level|staircase|elevator|stairs|escalator|ascend|descend|go up|go down|upper|lower)\b/gi],
   es: [/\b(?:arriba|abajo|piso|nivel|escalera|ascensor|subir|bajar|planta|superior|inferior)\b/gi],
   he: [/(?:למעלה|למטה|קומה|מדרגות|מעלית|לעלות|לרדת|עליון|תחתון)/gi],
-};
+});
 
-const DIRECTION_PHRASES: Record<Language, RegExp[]> = {
+const DIRECTION_PHRASES: FullLanguageRecord<RegExp[]> = langRecord({
   en: [/\b(?:turn\s+left|turn\s+right|go\s+straight|take\s+a\s+left|take\s+a\s+right|head\s+north|head\s+south|head\s+east|head\s+west|second\s+door|third\s+door|gallery\s+\d+|room\s+\d+|hall\s+\d+)\b/gi],
   es: [/\b(?:giren?\s+a\s+la\s+izquierda|giren?\s+a\s+la\s+derecha|sigan?\s+recto|galería\s+\d+|sala\s+\d+|habitación\s+\d+)\b/gi],
   he: [/(?:פנו\s+שמאלה|פנו\s+ימינה|המשיכו\s+ישר|גלריה\s+\d+|חדר\s+\d+|אולם\s+\d+)/gi],
-};
+});
 
 /** Spatial contradiction patterns: left then right, upstairs then same floor, etc. */
-const CONTRADICTION_INDICATORS: Record<Language, { pattern: RegExp; type: SpatialContradiction["contradictionType"] }[]> = {
+const CONTRADICTION_INDICATORS: FullLanguageRecord<{ pattern: RegExp; type: SpatialContradiction["contradictionType"] }[]> = langRecord({
   en: [
     { pattern: /\b(?:on\s+your\s+left).*\b(?:on\s+your\s+right)\b.*\bsame\s+(?:wall|side)\b/gi, type: "direction" },
     { pattern: /\b(?:upstairs|ascend|go\s+up).*\b(?:same\s+floor|this\s+level)\b/gi, type: "floor" },
@@ -327,13 +328,13 @@ const CONTRADICTION_INDICATORS: Record<Language, { pattern: RegExp; type: Spatia
     { pattern: /(?:משמאל).*(?:מימין).*(?:אותו\s+קיר|אותו\s+צד)/gi, type: "direction" },
     { pattern: /(?:למעלה|לעלות).*(?:אותה\s+קומה|קומה\s+זו)/gi, type: "floor" },
   ],
-};
+});
 
 // =============================================================================
 // 5. ENVIRONMENTAL CUE TEMPLATES
 // =============================================================================
 
-const ENV_CUE_TEMPLATES: Record<Language, Record<GalleryNode["lightQuality"], string[]>> = {
+const ENV_CUE_TEMPLATES: FullLanguageRecord<Record<GalleryNode["lightQuality"], string[]>> = langRecord({
   en: {
     "natural": [
       "Natural light pours in through the windows here, warming the surfaces.",
@@ -400,9 +401,9 @@ const ENV_CUE_TEMPLATES: Record<Language, Record<GalleryNode["lightQuality"], st
       "שימו לב כיצד האור הממוקד מבודד כל יצירה מסביבתה.",
     ],
   },
-};
+});
 
-const SCALE_CUE_TEMPLATES: Record<Language, Record<GalleryNode["scaleFeel"], string[]>> = {
+const SCALE_CUE_TEMPLATES: FullLanguageRecord<Record<GalleryNode["scaleFeel"], string[]>> = langRecord({
   en: {
     "intimate": ["This smaller room feels like a private viewing.", "The close quarters invite a different kind of attention."],
     "grand": ["The scale of this hall is part of the experience.", "Step into this vast space and let it reshape your sense of proportion."],
@@ -421,9 +422,9 @@ const SCALE_CUE_TEMPLATES: Record<Language, Record<GalleryNode["scaleFeel"], str
     "corridor": ["כשאנו נעים במסדרון הגלריה, היצירות נפרשות ברצף.", "הפריסה הלינארית כאן יוצרת קצב טבעי."],
     "open-plan": ["הגלריה הפתוחה הזו מאפשרת לכם לראות מספר יצירות בבת אחת.", "המרחב הפתוח כאן נותן לכם מקום לסגת ולספוג הכל."],
   },
-};
+});
 
-const SOUND_CUE_TEMPLATES: Record<Language, Record<GalleryNode["soundTexture"], string[]>> = {
+const SOUND_CUE_TEMPLATES: FullLanguageRecord<Record<GalleryNode["soundTexture"], string[]>> = langRecord({
   en: {
     "hushed": ["The quiet here has its own weight. Let it settle around you."],
     "echoey": ["Your footsteps echo in this space, reminding you of the scale."],
@@ -442,13 +443,13 @@ const SOUND_CUE_TEMPLATES: Record<Language, Record<GalleryNode["soundTexture"], 
     "lively": ["יש יותר אנרגיה בחדר הזה. גם מבקרים אחרים נמשכים לכאן."],
     "silent": ["השתיקה כאן כמעט פיזית. רק אתם והיצירה."],
   },
-};
+});
 
 // =============================================================================
 // 6. ANTICIPATORY FRAMING TEMPLATES
 // =============================================================================
 
-const ANTICIPATORY_TEMPLATES: Record<Language, string[]> = {
+const ANTICIPATORY_TEMPLATES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "As we walk, I want you to start thinking about contrast.",
     "On the way to our next piece, consider what we just left behind.",
@@ -476,10 +477,10 @@ const ANTICIPATORY_TEMPLATES: Record<Language, string[]> = {
     "היצירה הבאה מבקשת מאיתנו משהו שונה מאוד.",
     "השתמשו בהליכה הזו כדי לתת ליצירה הקודמת לנשום.",
   ],
-};
+});
 
 /** Walking transition commentary for museums WITHOUT floor plan */
-const GENERIC_TRANSITION_TEMPLATES: Record<Language, string[]> = {
+const GENERIC_TRANSITION_TEMPLATES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Follow the signs toward the next gallery. We will continue when you arrive.",
     "The museum map shows our next stop nearby. Take your time walking.",
@@ -501,10 +502,10 @@ const GENERIC_TRANSITION_TEMPLATES: Record<Language, string[]> = {
     "בזמן שאנחנו הולכים במוזיאון, שימו לב לאדריכלות סביבכם.",
     "קחו רגע בזמן שאנחנו עוברים בין גלריות. הבניין עצמו מספר סיפור.",
   ],
-};
+});
 
 /** Grounded walking transition templates for museums WITH floor plan */
-const GROUNDED_TRANSITION_TEMPLATES: Record<Language, (from: GalleryNode, to: GalleryNode, hops: number) => string> = {
+const GROUNDED_TRANSITION_TEMPLATES: FullLanguageRecord<(from: GalleryNode, to: GalleryNode, hops: number) => string> = langRecord({
   en: (from, to, hops) => {
     let text = "";
     if (from.floor !== to.floor) {
@@ -550,13 +551,13 @@ const GROUNDED_TRANSITION_TEMPLATES: Record<Language, (from: GalleryNode, to: Ga
     }
     return text.trim();
   },
-};
+});
 
 // =============================================================================
 // 7. ORIENTATION TEMPLATES
 // =============================================================================
 
-const ORIENTATION_TEMPLATES: Record<Language, (museum: SpatialMuseum, entryGallery: GalleryNode | undefined) => string> = {
+const ORIENTATION_TEMPLATES: FullLanguageRecord<(museum: SpatialMuseum, entryGallery: GalleryNode | undefined) => string> = langRecord({
   en: (museum, entry) => {
     if (entry) {
       return `We begin here in the ${entry.name}. ${entry.scaleFeel === "grand" ? "This is a vast space." : "This is an intimate setting."} From here, the museum opens up around us.`;
@@ -575,13 +576,13 @@ const ORIENTATION_TEMPLATES: Record<Language, (museum: SpatialMuseum, entryGalle
     }
     return `ברוכים הבאים ל${museum.name}. נתחיל את הסיור מאזור הכניסה ונתקדם דרך האוסף.`;
   },
-};
+});
 
 // =============================================================================
 // 8. NARRATION GENERATION PER STOP
 // =============================================================================
 
-const STOP_NARRATION_POOLS: Record<Language, Record<string, string[]>> = {
+const STOP_NARRATION_POOLS: FullLanguageRecord<Record<string, string[]>> = langRecord({
   en: {
     orientation: [
       "Before we start looking at specific works, take a moment to orient yourself here.",
@@ -648,7 +649,7 @@ const STOP_NARRATION_POOLS: Record<Language, Record<string, string[]>> = {
       "קחו את החוויה הזו איתכם. היצירות ימשיכו את שיחתן בלעדינו.",
     ],
   },
-};
+});
 
 // =============================================================================
 // 9. SIMULATION
@@ -1035,11 +1036,11 @@ function checkOrientationConsistency(museum: SpatialMuseum, stops: SpatialStop[]
   if (entryGallery && fullText.includes(entryGallery.name)) return true;
 
   // Check for generic orientation phrases
-  const orientPhrases: Record<Language, RegExp> = {
+  const orientPhrases: FullLanguageRecord<RegExp> = langRecord({
     en: /\b(?:welcome|begin|start|entrance|entry|our tour)\b/gi,
     es: /\b(?:bienvenidos|comenzamos|empezar|entrada|nuestro recorrido)\b/gi,
     he: /(?:ברוכים הבאים|מתחילים|כניסה|הסיור שלנו)/gi,
-  };
+  });
   const pat = orientPhrases[lang] ?? orientPhrases.en;
   pat.lastIndex = 0;
   return pat.test(fullText);

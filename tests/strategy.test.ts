@@ -70,6 +70,10 @@ import {
   monthlyMeetingLoad,
   getRequiredAttendees,
 } from "../src/lib/strategy";
+import { describe, it, expect } from "vitest";
+
+describe("Strategy", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST RUNNER
@@ -660,4 +664,8 @@ console.log(`${"═".repeat(60)}`);
 console.log(`  Total: ${passed + failed} | Passed: ${passed} | Failed: ${failed}`);
 console.log(`${"═".repeat(60)}\n`);
 
-if (failed > 0) process.exit(1);
+
+
+    expect(failed).toBe(0);
+  });
+});

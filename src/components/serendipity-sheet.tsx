@@ -22,6 +22,7 @@
  * =============================================================================
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React, { useState, useCallback, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {

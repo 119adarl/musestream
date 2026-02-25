@@ -25,7 +25,7 @@ import * as fs from "fs";
 import * as path from "path";
 
 import type { Language } from "../src/lib/i18n/languages";
-import { CONTENT_LANGUAGES } from "../src/lib/i18n/languages";
+import { CONTENT_LANGUAGES, langRecord } from "../src/lib/i18n/languages";
 
 import {
   buildSessionCopyBundle,
@@ -223,11 +223,11 @@ function runOptimizer(): void {
     hardFailCount,
     i18nKeysAdded: keysAdded,
     i18nKeysChanged: keysChanged,
-    perLanguage: {
+    perLanguage: langRecord({
       en: { cycles: perLang.en.cycles, naiveMixed: perLang.en.naiveMixed, optimizedMixed: perLang.en.optimizedMixed, avgTone: perLang.en.cycles > 0 ? perLang.en.sumTone / perLang.en.cycles : 0 },
       es: { cycles: perLang.es.cycles, naiveMixed: perLang.es.naiveMixed, optimizedMixed: perLang.es.optimizedMixed, avgTone: perLang.es.cycles > 0 ? perLang.es.sumTone / perLang.es.cycles : 0 },
       he: { cycles: perLang.he.cycles, naiveMixed: perLang.he.naiveMixed, optimizedMixed: perLang.he.optimizedMixed, avgTone: perLang.he.cycles > 0 ? perLang.he.sumTone / perLang.he.cycles : 0 },
-    },
+    }),
   };
 
   console.log();

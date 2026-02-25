@@ -173,7 +173,7 @@
  * Violation = generation failure.
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language } from "../i18n/languages";
 import type { AudienceType } from "./audience/types";
 import { getAudienceProfile } from "./audience/types";
 import {

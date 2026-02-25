@@ -24,6 +24,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { env } from "@/lib/env";
 import { runRefreshBatch } from "@/lib/content-ingestion/refresh-worker";
 import { requireCron, isGuardError } from "@/lib/auth/route-guards";
 
@@ -72,9 +73,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     schedule: "Daily at 3:00 AM UTC",
     authentication: "Bearer token via CRON_SECRET env var",
     configuration: {
-      REFRESH_STALE_HOURS: process.env.REFRESH_STALE_HOURS || "24",
-      REFRESH_BATCH_SIZE: process.env.REFRESH_BATCH_SIZE || "10",
-      REFRESH_DELAY_MS: process.env.REFRESH_DELAY_MS || "5000",
+      REFRESH_STALE_HOURS: String(env.REFRESH_STALE_HOURS),
+      REFRESH_BATCH_SIZE: String(env.REFRESH_BATCH_SIZE),
+      REFRESH_DELAY_MS: String(env.REFRESH_DELAY_MS),
     },
   });
 }

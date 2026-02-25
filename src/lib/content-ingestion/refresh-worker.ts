@@ -18,6 +18,7 @@
  */
 
 import { prisma } from "@/lib/db";
+import { env } from "@/lib/env";
 import { runIngestionPipeline, getIngestionProvider } from "./pipeline";
 import { deduplicateObjects } from "./deduplication";
 import { scoreIngestionResult, type QualityReport } from "./quality-scoring";
@@ -56,13 +57,13 @@ export interface RefreshBatchResult {
 // =============================================================================
 
 /** Hours since last sync before a museum is considered stale */
-const STALE_THRESHOLD_HOURS = parseInt(process.env.REFRESH_STALE_HOURS || "24", 10);
+const STALE_THRESHOLD_HOURS = env.REFRESH_STALE_HOURS;
 
 /** Maximum number of museums to refresh in one batch (prevents timeout) */
-const MAX_BATCH_SIZE = parseInt(process.env.REFRESH_BATCH_SIZE || "10", 10);
+const MAX_BATCH_SIZE = env.REFRESH_BATCH_SIZE;
 
 /** Delay between museum syncs in ms (respect API rate limits) */
-const INTER_SYNC_DELAY_MS = parseInt(process.env.REFRESH_DELAY_MS || "5000", 10);
+const INTER_SYNC_DELAY_MS = env.REFRESH_DELAY_MS;
 
 // =============================================================================
 // REFRESH LOGIC

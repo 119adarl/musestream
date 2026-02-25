@@ -29,7 +29,8 @@ import { useI18n } from "@/lib/i18n/context";
 import { cn } from "@/lib/utils";
 import type { Recommendation, MiniTour, InterestProfile } from "@/lib/recommendations";
 import { CATEGORY_LABELS, PERIOD_LABELS, MOVEMENT_LABELS } from "@/lib/recommendations";
-import type { Language } from "@/lib/i18n/languages";
+import type { Language, FullLanguageRecord } from "@/lib/i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "@/lib/i18n/languages";
 
 interface RecommendationsPanelProps {
   recommendations: Recommendation[];
@@ -75,25 +76,25 @@ export function RecommendationsPanel({
   };
 
   const getTypeLabel = (type: Recommendation["type"]): string => {
-    const labels: Record<Recommendation["type"], Record<Language, string>> = {
-      similar: { en: "Similar to your taste", es: "Similar a tu gusto", he: "דומה לטעם שלך" },
-      explore: { en: "Explore something new", es: "Explora algo nuevo", he: "חקור משהו חדש" },
-      nearby: { en: "Nearby", es: "Cerca", he: "בקרבת מקום" },
-      curated: { en: "Specially curated", es: "Especialmente seleccionado", he: "נבחר במיוחד" },
-      popular: { en: "Popular choice", es: "Opción popular", he: "בחירה פופולרית" },
-    };
+    const labels: Record<Recommendation["type"], FullLanguageRecord<string>> = langRecordMap({
+      similar: langRecord({ en: "Similar to your taste", es: "Similar a tu gusto", he: "דומה לטעם שלך" }),
+      explore: langRecord({ en: "Explore something new", es: "Explora algo nuevo", he: "חקור משהו חדש" }),
+      nearby: langRecord({ en: "Nearby", es: "Cerca", he: "בקרבת מקום" }),
+      curated: langRecord({ en: "Specially curated", es: "Especialmente seleccionado", he: "נבחר במיוחד" }),
+      popular: langRecord({ en: "Popular choice", es: "Opción popular", he: "בחירה פופולרית" }),
+    });
     return labels[type][language];
   };
 
   const getCategoryLabel = (key: string): string => {
     const catLabel = CATEGORY_LABELS[key as keyof typeof CATEGORY_LABELS];
-    if (catLabel) return catLabel[language];
+    if (catLabel) return getLocalizedTemplate(catLabel as Record<string, string>, language);
     
     const periodLabel = PERIOD_LABELS[key as keyof typeof PERIOD_LABELS];
-    if (periodLabel) return periodLabel[language];
+    if (periodLabel) return getLocalizedTemplate(periodLabel as Record<string, string>, language);
     
     const movementLabel = MOVEMENT_LABELS[key as keyof typeof MOVEMENT_LABELS];
-    if (movementLabel) return movementLabel[language];
+    if (movementLabel) return getLocalizedTemplate(movementLabel as Record<string, string>, language);
     
     return key.replace(/-/g, " ").replace(/\b\w/g, l => l.toUpperCase());
   };

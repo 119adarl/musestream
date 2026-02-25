@@ -1,5 +1,6 @@
 "use client";
 
+import type { Language } from "@/lib/i18n/languages";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Card, CardContent } from "@/components/ui/card";

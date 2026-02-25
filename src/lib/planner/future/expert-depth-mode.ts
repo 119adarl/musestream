@@ -27,7 +27,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -179,17 +180,17 @@ interface MovementPrinciple {
   /** Movement/period name patterns (case-insensitive match) */
   patterns: RegExp[];
   /** Core formal principles of this movement */
-  formalPrinciples: Record<Language, string[]>;
+  formalPrinciples: FullLanguageRecord<string[]>;
   /** Technique characteristics */
-  techniqueNotes: Record<Language, string[]>;
+  techniqueNotes: FullLanguageRecord<string[]>;
   /** Historical context framing */
-  contextFraming: Record<Language, string[]>;
+  contextFraming: FullLanguageRecord<string[]>;
 }
 
 const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
   {
     patterns: [/renaissance/i, /rinascimento/i],
-    formalPrinciples: {
+    formalPrinciples: langRecord({
       en: [
         "Renaissance composition often uses linear perspective to create the illusion of depth, with architectural elements or landscape receding toward a vanishing point.",
         "Balance and proportion were central concerns — Renaissance artists studied geometry and anatomy to achieve harmonious arrangements of the human figure.",
@@ -205,8 +206,8 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "איזון ופרופורציה היו דאגות מרכזיות — אמני הרנסנס למדו גיאומטריה ואנטומיה כדי להשיג סידורים הרמוניים של הגוף האנושי.",
         "השימוש בקיארוסקורו — עיצוב צורה באמצעות אור וצל — הפך לטכניקה מגדירה, שנתנה לדמויות נוכחות תלת-ממדית על משטח שטוח.",
       ],
-    },
-    techniqueNotes: {
+    }),
+    techniqueNotes: langRecord({
       en: [
         "Look for the underpainting — Renaissance painters often worked in layers: a grisaille base, then glazes of colour. The luminosity you see comes from light passing through those translucent layers and bouncing off the ground beneath.",
         "Notice the surface. Oil paint, which became dominant in this period, allowed artists to blend wet-into-wet and build up subtle gradations that earlier egg tempera could not achieve.",
@@ -219,8 +220,8 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "חפשו את שכבת הבסיס — צייריי הרנסנס עבדו לעתים קרובות בשכבות: בסיס גריזאי, ואז שכבות צבע שקופות. הזוהר שאתם רואים מגיע מאור שעובר דרך השכבות השקופות.",
         "שימו לב למשטח. צבע שמן, שהפך דומיננטי בתקופה זו, אפשר לאמנים לערבב רטוב על רטוב ולבנות דרגות עדינות.",
       ],
-    },
-    contextFraming: {
+    }),
+    contextFraming: langRecord({
       en: [
         "This was made during a period when artists were simultaneously scientists, engineers, and philosophers. The pursuit of visual truth — showing the world as the eye actually perceives it — drove technical innovation.",
         "Renaissance art existed in a network of patronage: wealthy families, the Church, and civic governments commissioned works as demonstrations of power, piety, and cultural refinement.",
@@ -233,11 +234,11 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "זה נוצר בתקופה שבה אמנים היו בו-זמנית מדענים, מהנדסים ופילוסופים. המרדף אחר אמת חזותית הניע חדשנות טכנית.",
         "אמנות הרנסנס התקיימה ברשת של חסות: משפחות עשירות, הכנסייה וממשלות עירוניות הזמינו יצירות כהפגנות של כוח, אדיקות ועידון תרבותי.",
       ],
-    },
+    }),
   },
   {
     patterns: [/dutch golden age/i, /golden age/i, /17th.century dutch/i],
-    formalPrinciples: {
+    formalPrinciples: langRecord({
       en: [
         "Dutch Golden Age painting favours naturalistic light — often from a window at the left — that defines form and creates atmosphere. The light itself becomes a subject.",
         "Composition in Dutch genre painting tends toward domestic interiors with carefully staged depth: foreground objects, a middle-ground figure, and a background that recedes through doorways or windows.",
@@ -250,8 +251,8 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "ציור תור הזהב ההולנדי מעדיף אור נטורליסטי — לעתים קרובות מחלון בצד שמאל — שמגדיר צורה ויוצר אווירה.",
         "הקומפוזיציה בציור הז'אנר ההולנדי נוטה לפנים ביתיים עם עומק מבוים בקפידה.",
       ],
-    },
-    techniqueNotes: {
+    }),
+    techniqueNotes: langRecord({
       en: [
         "Look at the paint surface with side-lighting in mind. Dutch masters built up thin, precise layers — in some areas the paint is barely thicker than a fingernail — to create the illusion of fabric, glass, metal, and skin.",
         "The ground preparation matters: a warm brown or grey base gives Dutch paintings their characteristic glow. The underpainting shows through the thinnest areas, unifying the colour temperature.",
@@ -264,8 +265,8 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "התבוננו במשטח הצבע. המאסטרים ההולנדים בנו שכבות דקות ומדויקות כדי ליצור אשליה של בד, זכוכית, מתכת ועור.",
         "ההכנה של הרקע חשובה: בסיס חם חום או אפור נותן לציורים ההולנדיים את הזוהר האופייני שלהם.",
       ],
-    },
-    contextFraming: {
+    }),
+    contextFraming: langRecord({
       en: [
         "The Dutch Republic in the 17th century was a mercantile powerhouse — art was bought by merchants, not just aristocrats. This created a market for smaller, domestic scenes: something to hang in a home, not a palace.",
         "Still life, landscape, and genre scenes — all 'low' subjects by Italian standards — became the backbone of Dutch painting. The market demanded variety and quality, driving technical excellence.",
@@ -278,11 +279,11 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "הרפובליקה ההולנדית במאה ה-17 הייתה מעצמה מסחרית — אמנות נקנתה על ידי סוחרים, לא רק אריסטוקרטים. זה יצר שוק לסצנות ביתיות קטנות יותר.",
         "טבע דומם, נוף וסצנות ז'אנר הפכו לעמוד השדרה של הציור ההולנדי. השוק דרש מגוון ואיכות.",
       ],
-    },
+    }),
   },
   {
     patterns: [/impressioni/i, /post.?impressioni/i],
-    formalPrinciples: {
+    formalPrinciples: langRecord({
       en: [
         "Impressionist composition breaks from academic convention: cropping, asymmetry, and unusual vantage points (borrowed from photography and Japanese prints) replace centred, balanced arrangements.",
         "Colour is applied in separate strokes rather than blended on the palette. Stand close and you see distinct marks; step back and they fuse optically. This is the core formal innovation.",
@@ -295,8 +296,8 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "הקומפוזיציה האימפרסיוניסטית שוברת מהמוסכמה האקדמית: חיתוך, אסימטריה ונקודות מבט חריגות מחליפים סידורים ממורכזים ומאוזנים.",
         "הצבע מונח במשיכות נפרדות במקום להתערבב על הפלטה. התקרבו ותראו סימנים נפרדים; התרחקו והם מתמזגים אופטית.",
       ],
-    },
-    techniqueNotes: {
+    }),
+    techniqueNotes: langRecord({
       en: [
         "Impressionists typically worked en plein air — outdoors, racing against changing light. The visible brushwork is not sloppiness; it is speed in service of capturing a specific moment.",
         "Look for the absence of black. Impressionists replaced dark shadows with complementary colours — blues, purples, oranges — creating shadows that vibrate with colour rather than going dead.",
@@ -309,8 +310,8 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "האימפרסיוניסטים עבדו בדרך כלל בפלאן אייר — בחוץ, מתחרים באור המשתנה. משיכות המכחול הגלויות אינן רשלנות; זו מהירות בשירות לכידת רגע ספציפי.",
         "חפשו את היעדר השחור. האימפרסיוניסטים החליפו צללים כהים בצבעים משלימים — כחולים, סגולים, כתומים.",
       ],
-    },
-    contextFraming: {
+    }),
+    contextFraming: langRecord({
       en: [
         "Impressionism emerged in 1870s Paris, partly as a rejection of the state-sponsored Salon system. These artists showed independently, priced accessibly, and painted modern life — cafés, boulevards, leisure.",
         "The movement coincided with industrialization, new pigments (cadmium, cobalt), portable paint tubes, and railway travel to the countryside. Technology enabled the aesthetic.",
@@ -323,11 +324,11 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "האימפרסיוניזם צמח בפריז של שנות ה-1870, בין השאר כדחייה של מערכת הסלון הממלכתית.",
         "התנועה חפפה עם התיעוש, פיגמנטים חדשים, שפופרות צבע ניידות ונסיעות ברכבת לכפר. הטכנולוגיה אפשרה את האסתטיקה.",
       ],
-    },
+    }),
   },
   {
     patterns: [/cubis/i, /modern/i, /avant.?garde/i],
-    formalPrinciples: {
+    formalPrinciples: langRecord({
       en: [
         "Cubism simultaneously shows multiple viewpoints of a subject — front, side, top — flattened onto a single plane. This shatters Renaissance single-point perspective.",
         "Form is broken into geometric facets. Objects are analysed into component planes, then reassembled in ways that prioritise structure over appearance.",
@@ -340,8 +341,8 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "הקוביזם מציג בו-זמנית מספר נקודות מבט של נושא — חזית, צד, מלמעלה — משוטחות על מישור אחד.",
         "הצורה נשברת לפאות גיאומטריות. אובייקטים מנותחים למישורי מרכיב ואז מורכבים מחדש.",
       ],
-    },
-    techniqueNotes: {
+    }),
+    techniqueNotes: langRecord({
       en: [
         "Look for the collage elements — Cubists were among the first to paste newspaper, fabric, and other materials directly onto the canvas. The boundary between painting and sculpture begins to dissolve.",
         "The palette is deliberately muted — browns, greys, ochres — because colour would distract from the structural experiment. When colour returns in Synthetic Cubism, it is flat and decorative.",
@@ -354,8 +355,8 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "חפשו את אלמנטי הקולאז' — הקוביסטים היו מהראשונים להדביק עיתון, בד וחומרים אחרים ישירות על הבד.",
         "הפלטה מעומעמת בכוונה — חומים, אפורים, אוקרים — כי צבע היה מסיח מהניסוי המבני.",
       ],
-    },
-    contextFraming: {
+    }),
+    contextFraming: langRecord({
       en: [
         "Cubism appeared around 1907–1912 in Paris. It was not a style of beauty but of analysis — an attempt to show what the mind knows about an object, not just what the eye sees from one spot.",
         "The movement emerged alongside Einstein's relativity, non-Euclidean geometry, and cinema. Multiple perspectives and simultaneous views were ideas in the air, across disciplines.",
@@ -368,11 +369,11 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "הקוביזם הופיע סביב 1907–1912 בפריז. זה לא היה סגנון של יופי אלא של ניתוח.",
         "התנועה צמחה לצד תורת היחסות של איינשטיין, גיאומטריה לא-אוקלידית וקולנוע. נקודות מבט מרובות היו רעיונות באוויר.",
       ],
-    },
+    }),
   },
   {
     patterns: [/surrealis/i, /dada/i],
-    formalPrinciples: {
+    formalPrinciples: langRecord({
       en: [
         "Surrealist composition deliberately juxtaposes the familiar with the impossible — realistic rendering of impossible scenes. The technical skill serves the strangeness.",
         "Scale disruption is a key formal device: objects at wrong sizes, perspectives that don't resolve, spaces that shift between interior and exterior.",
@@ -385,8 +386,8 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "הקומפוזיציה הסוריאליסטית מצמידה בכוונה את המוכר עם הבלתי אפשרי — רנדור ריאליסטי של סצנות בלתי אפשריות.",
         "שיבוש קנה המידה הוא אמצעי צורני מפתח: אובייקטים בגדלים שגויים, פרספקטיבות שלא נפתרות.",
       ],
-    },
-    techniqueNotes: {
+    }),
+    techniqueNotes: langRecord({
       en: [
         "Many Surrealists used precise, almost photographic technique — the smoother and more 'real' the surface, the more unsettling the impossible content becomes.",
         "Look for automatist marks — spontaneous, unplanned gestures that the artist used to bypass rational control. These appear as loose, almost accidental-looking passages.",
@@ -399,8 +400,8 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "סוריאליסטים רבים השתמשו בטכניקה מדויקת, כמעט צילומית — ככל שהמשטח חלק ו'אמיתי' יותר, כך התוכן הבלתי אפשרי מטריד יותר.",
         "חפשו סימנים אוטומטיסטיים — מחוות ספונטניות ובלתי מתוכננות שהאמן השתמש בהן כדי לעקוף שליטה רציונלית.",
       ],
-    },
-    contextFraming: {
+    }),
+    contextFraming: langRecord({
       en: [
         "Surrealism emerged after World War I, influenced by Freudian psychoanalysis. The movement sought to access the unconscious mind — dreams, free association, irrational juxtaposition — as a source of truth that rationality had failed to deliver.",
         "Surrealist art was political as well as psychological — many of its practitioners were committed leftists who saw the liberation of the unconscious as inseparable from social liberation.",
@@ -413,11 +414,11 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "הסוריאליזם צמח אחרי מלחמת העולם הראשונה, בהשפעת הפסיכואנליזה הפרוידיאנית.",
         "האמנות הסוריאליסטית הייתה פוליטית כמו גם פסיכולוגית — רבים ממתרגליה היו שמאלנים מחויבים.",
       ],
-    },
+    }),
   },
   {
     patterns: [/ancient|greek|roman|hellenist|classical/i, /antiquit/i],
-    formalPrinciples: {
+    formalPrinciples: langRecord({
       en: [
         "Classical sculpture follows the principle of contrapposto — weight shifted to one leg, creating an S-curve through the torso. This makes the figure appear alive and in potential motion.",
         "Proportion follows mathematical ratios. The classical canon divides the body into idealized segments — the head is typically 1/7 to 1/8 of the total height.",
@@ -430,8 +431,8 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "הפיסול הקלאסי עוקב אחר עקרון הקונטרפוסטו — משקל מועבר לרגל אחת, יוצר עקומת S דרך הפלג.",
         "הפרופורציה עוקבת אחר יחסים מתמטיים. הקנון הקלאסי מחלק את הגוף למקטעים אידיאליים.",
       ],
-    },
-    techniqueNotes: {
+    }),
+    techniqueNotes: langRecord({
       en: [
         "Marble carving is subtractive — every cut is irreversible. Look for drill marks in deep recesses (hair, drapery folds) — these reveal the tools and the process.",
         "The surface finish tells you about function: polished skin versus roughly textured hair creates a visual hierarchy that guides the eye to the face.",
@@ -444,8 +445,8 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "גילוף בשיש הוא סובטרקטיבי — כל חיתוך הוא בלתי הפיך. חפשו סימני מקדחה בשקעים עמוקים.",
         "גימור המשטח מספר על הפונקציה: עור מלוטש לעומת שיער עם מרקם גס יוצר היררכיה חזותית.",
       ],
-    },
-    contextFraming: {
+    }),
+    contextFraming: langRecord({
       en: [
         "Classical sculpture existed in public spaces — temples, agoras, baths — not museums. These objects were painted in bright colours (now lost) and served religious, civic, or commemorative functions.",
         "The idealized body in classical art was not mere aesthetics — it expressed philosophical ideals about human potential, virtue, and the relationship between physical and moral beauty.",
@@ -458,11 +459,11 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "הפיסול הקלאסי התקיים במרחבים ציבוריים — מקדשים, אגורות, מרחצאות — לא מוזיאונים. עצמים אלה היו צבועים בצבעים בהירים.",
         "הגוף האידיאלי באמנות קלאסית לא היה אסתטיקה גרידא — הוא ביטא אידיאלים פילוסופיים על הפוטנציאל האנושי.",
       ],
-    },
+    }),
   },
   {
     patterns: [/edo|ukiyo|japanese|woodblock/i],
-    formalPrinciples: {
+    formalPrinciples: langRecord({
       en: [
         "Japanese woodblock prints use flat areas of colour without modelling — there is no chiaroscuro, no shadows. Depth is suggested through overlapping planes and atmospheric perspective using colour gradations.",
         "Composition follows different rules than Western art: asymmetry is preferred, negative space is active and intentional, and the frame often crops the subject in ways that feel modern.",
@@ -475,8 +476,8 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "הדפסי עץ יפניים משתמשים באזורים שטוחים של צבע ללא מודלינג — אין קיארוסקורו, אין צללים.",
         "הקומפוזיציה עוקבת אחר כללים שונים מהאמנות המערבית: אסימטריה מועדפת, המרחב השלילי פעיל ומכוון.",
       ],
-    },
-    techniqueNotes: {
+    }),
+    techniqueNotes: langRecord({
       en: [
         "A woodblock print is a collaboration: the artist drew the design, a carver cut it into cherry wood blocks (one per colour), and a printer applied pigment and pressed paper by hand. What you see is the product of three crafts.",
         "Look at the lines — in a woodblock, every line was carved in reverse. The precision tells you about the carver's skill, not just the designer's vision.",
@@ -489,8 +490,8 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "הדפס עץ הוא שיתוף פעולה: האמן צייר את העיצוב, גילפן חתך אותו בלוחות עץ דובדבן, ומדפיס מרח פיגמנט ולחץ נייר ביד.",
         "התבוננו בקווים — בהדפס עץ, כל קו נגלף בהפוך. הדיוק מספר על מיומנות הגילפן.",
       ],
-    },
-    contextFraming: {
+    }),
+    contextFraming: langRecord({
       en: [
         "Ukiyo-e means 'pictures of the floating world' — the entertainment districts of Edo-period Japan. These prints were popular, affordable, and widely distributed — they were the posters of their era.",
         "When Japanese prints reached Europe in the 1860s, they revolutionized Western composition. The flat colour, cropped forms, and decorative lines directly influenced the Impressionists and Art Nouveau.",
@@ -503,7 +504,7 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
         "אוקייו-אה פירושו 'תמונות של העולם הצף' — רובעי הבידור של יפן בתקופת אדו.",
         "כשהדפסים יפניים הגיעו לאירופה בשנות ה-1860, הם חוללו מהפכה בקומפוזיציה המערבית.",
       ],
-    },
+    }),
   },
 ];
 
@@ -511,7 +512,7 @@ const MOVEMENT_PRINCIPLES: MovementPrinciple[] = [
 // DEEP DIVE GATE TEMPLATES
 // =============================================================================
 
-const DEEP_DIVE_GATES: Record<Language, string[]> = {
+const DEEP_DIVE_GATES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "If you'd like to go deeper, I can tell you about the technique behind what you're seeing.",
     "There's more to this if you're interested — I can walk you through the formal choices the maker made.",
@@ -530,13 +531,13 @@ const DEEP_DIVE_GATES: Record<Language, string[]> = {
     "רוצים את השכבה המומחית? הנה מה שהיסטוריון אמנות היה שם לב אליו ביצירה הזו.",
     "אוכל להציע מבט קרוב יותר על הבנייה וההקשר אם אתם סקרנים.",
   ],
-};
+});
 
 // =============================================================================
 // TECHNIQUE-FIRST OPENING TEMPLATES
 // =============================================================================
 
-const TECHNIQUE_FIRST_OPENINGS: Record<Language, string[]> = {
+const TECHNIQUE_FIRST_OPENINGS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Before I tell you anything about this piece, look at the surface. What do you notice about the material?",
     "Start with what you can see: the texture, the marks, the way light hits the surface. That's where the story begins.",
@@ -555,7 +556,7 @@ const TECHNIQUE_FIRST_OPENINGS: Record<Language, string[]> = {
     "תנו לעיניים להוביל. הטכניקה אומרת לכם דברים שהתווית לא יכולה — איך זה נעשה, כמה זמן זה לקח, אילו החלטות היו בלתי הפיכות.",
     "הסתכלו קודם, קראו אחר כך. המשטח של יצירה זו נושא מידע — סימני כלים, שכבות, ההחלטות הפיזיות של האמן.",
   ],
-};
+});
 
 // =============================================================================
 // CORE: EXPERT ANALYSIS GENERATOR

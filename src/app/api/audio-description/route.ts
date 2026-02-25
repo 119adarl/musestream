@@ -11,6 +11,7 @@
  * =============================================================================
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import { NextRequest, NextResponse } from "next/server";
 import {
   buildArtworkAudioDescription,

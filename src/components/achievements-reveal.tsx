@@ -7,7 +7,8 @@
  */
 
 import { motion, AnimatePresence } from "framer-motion";
-import type { Language } from "@/lib/i18n/languages";
+import type { Language, FullLanguageRecord } from "@/lib/i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "@/lib/i18n/languages";
 import type { EarnedAchievement } from "@/lib/subtle-achievements";
 
 interface AchievementsRevealProps {
@@ -22,28 +23,28 @@ interface AchievementsRevealProps {
 /**
  * Localized text
  */
-const TEXT: Record<string, Record<Language, string>> = {
-  header: {
+const TEXT: Record<string, FullLanguageRecord<string>> = langRecordMap({
+  header: langRecord({
     en: "A few things stood out today",
     es: "Algunas cosas destacaron hoy",
     he: "כמה דברים בלטו היום",
-  },
-  headerCompact: {
+  }),
+  headerCompact: langRecord({
     en: "Nice one",
     es: "Bien hecho",
     he: "יפה",
-  },
-  dismiss: {
+  }),
+  dismiss: langRecord({
     en: "Continue",
     es: "Continuar",
     he: "המשך",
-  },
-  footer: {
+  }),
+  footer: langRecord({
     en: "These aren't trophies. Just quiet acknowledgments.",
     es: "No son trofeos. Solo reconocimientos silenciosos.",
     he: "אלה לא גביעים. רק הכרות שקטות.",
-  },
-};
+  }),
+});
 
 export function AchievementsReveal({
   achievements,

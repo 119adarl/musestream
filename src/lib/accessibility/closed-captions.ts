@@ -28,7 +28,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -197,11 +198,11 @@ export function createNarrationTrack(params: {
     align: "center" as const,
   }));
 
-  const langLabels: Record<Language, string> = {
+  const langLabels: FullLanguageRecord<string> = langRecord({
     en: "English",
     es: "Español",
     he: "עברית",
-  };
+  });
 
   return {
     id: `track_${mediaId}_${language}`,

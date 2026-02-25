@@ -1,0 +1,51 @@
+# =============================================================================
+# D17 Kubernetes — Staging Overlay
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: museum-platform-staging
+
+resources:
+  - ../../base
+
+namePrefix: staging-
+
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: api
+      spec:
+        replicas: 2
+    target:
+      kind: Deployment
+      name: api
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: worker
+      spec:
+        replicas: 2
+    target:
+      kind: Deployment
+      name: worker
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: narration
+      spec:
+        replicas: 1
+    target:
+      kind: Deployment
+      name: narration
+
+configMapGenerator:
+  - name: museum-config
+    behavior: merge
+    literals:
+      - ENVIRONMENT=staging
+      - LOG_LEVEL=debug

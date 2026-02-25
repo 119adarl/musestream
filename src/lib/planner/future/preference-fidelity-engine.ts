@@ -44,7 +44,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // 1. TYPES
@@ -413,107 +414,107 @@ function selectExhibitsForMode(profile: ModeProfile, tourIndex: number): SimExhi
 // 5. VOCABULARY & SENTENCE POOLS PER MODE
 // =============================================================================
 
-const VOCAB_POOLS: Record<PreferenceMode, Record<Language, string[]>> = {
-  default: {
+const VOCAB_POOLS: Record<PreferenceMode, FullLanguageRecord<string[]>> = langRecordMap({
+  default: langRecord({
     en: ["Notice the composition here.", "The artist chose this approach deliberately.", "There is a quiet tension in the surface.", "Look at how light interacts with the material.", "This piece sits in conversation with its neighbors."],
     es: ["Noten la composición aquí.", "El artista eligió este enfoque deliberadamente.", "Hay una tensión tranquila en la superficie.", "Miren cómo la luz interactúa con el material.", "Esta pieza está en conversación con sus vecinas."],
     he: ["שימו לב לקומפוזיציה כאן.", "האמן בחר בגישה זו במכוון.", "יש מתח שקט במשטח.", "הביטו כיצד האור מתקשר עם החומר.", "יצירה זו נמצאת בשיחה עם שכנותיה."],
-  },
-  scholarly: {
+  }),
+  scholarly: langRecord({
     en: ["The dialectical tension between figure and ground manifests through the artist's deliberate chromatic juxtaposition.", "Consider the art-historical discourse surrounding this period's formal innovations.", "The phenomenological implications of this compositional strategy challenge conventional perspectival assumptions.", "Notice the syntactic relationship between material substrate and pictorial representation.", "The hermeneutic richness here invites sustained interpretive engagement."],
     es: ["La tensión dialéctica entre figura y fondo se manifiesta a través de la yuxtaposición cromática deliberada.", "Consideren el discurso artístico-histórico que rodea las innovaciones formales de este período.", "Las implicaciones fenomenológicas de esta estrategia compositiva desafían las suposiciones perspectivistas convencionales.", "Noten la relación sintáctica entre el sustrato material y la representación pictórica.", "La riqueza hermenéutica aquí invita a un compromiso interpretativo sostenido."],
     he: ["המתח הדיאלקטי בין דמות לרקע מתבטא דרך הנגדת הצבעים המכוונת של האמן.", "שקלו את השיח האמנותי-היסטורי סביב החידושים הפורמליים של תקופה זו.", "ההשלכות הפנומנולוגיות של אסטרטגיה קומפוזיציונית זו מאתגרות הנחות פרספקטיביות מקובלות.", "שימו לב ליחס הסינטקטי בין המצע החומרי לייצוג הציורי.", "העושר ההרמנויטי כאן מזמין מעורבות פרשנית מתמשכת."],
-  },
-  family: {
+  }),
+  family: langRecord({
     en: ["What do you see first when you look at this?", "Can you count how many colors the artist used here?", "This looks like a story. What do you think is happening?", "Point to the part that catches your eye.", "If you could step inside this picture, where would you go?"],
     es: ["Qué ven primero cuando miran esto?", "Pueden contar cuántos colores usó el artista aquí?", "Esto parece una historia. Qué creen que está pasando?", "Señalen la parte que les llama la atención.", "Si pudieran entrar en esta imagen, a dónde irían?"],
     he: ["מה אתם רואים ראשון כשאתם מסתכלים על זה?", "אתם יכולים לספור כמה צבעים האמן השתמש כאן?", "זה נראה כמו סיפור. מה אתם חושבים שקורה?", "הצביעו על החלק שתופס את העין שלכם.", "אם יכולתם להיכנס לתמונה הזו, לאן הייתם הולכים?"],
-  },
-  date: {
+  }),
+  date: langRecord({
     en: ["What does this make you feel? Tell the person beside you.", "There is something intimate about this light. Share what you notice.", "If this painting could speak to the two of you, what would it say?", "Look at this together and take a moment before speaking.", "This is a good place to slow down and just be present with each other."],
     es: ["Qué les hace sentir esto? Díganle a la persona a su lado.", "Hay algo íntimo en esta luz. Compartan lo que notan.", "Si esta pintura pudiera hablarles a los dos, qué diría?", "Miren esto juntos y tómense un momento antes de hablar.", "Este es un buen lugar para desacelerar y simplemente estar presentes el uno con el otro."],
     he: ["מה זה גורם לכם להרגיש? ספרו לאדם לצדכם.", "יש משהו אינטימי באור הזה. שתפו במה ששמתם לב.", "אם הציור הזה יכול היה לדבר אליכם השניים, מה הוא היה אומר?", "הביטו על זה יחד וקחו רגע לפני שתדברו.", "זה מקום טוב להאט ופשוט להיות נוכחים אחד עם השני."],
-  },
-  provocative: {
+  }),
+  provocative: langRecord({
     en: ["Why does this make you uncomfortable? That discomfort is the point.", "The artist wanted to break something. Did they succeed?", "Is this art or is this a provocation? Does it matter?", "Challenge your first reaction. What if you are wrong about this?", "This piece asks whether beauty is necessary for meaning."],
     es: ["Por qué esto les incomoda? Esa incomodidad es el punto.", "El artista quería romper algo. Lo logró?", "Es esto arte o es una provocación? Importa?", "Desafíen su primera reacción. Y si están equivocados?", "Esta pieza pregunta si la belleza es necesaria para el significado."],
     he: ["למה זה גורם לכם לאי נוחות? אי הנוחות הזו היא הנקודה.", "האמן רצה לשבור משהו. האם הוא הצליח?", "האם זה אמנות או פרובוקציה? האם זה משנה?", "אתגרו את התגובה הראשונה שלכם. מה אם אתם טועים לגבי זה?", "יצירה זו שואלת האם יופי הכרחי למשמעות."],
-  },
-  accessibility: {
+  }),
+  accessibility: langRecord({
     en: ["This is a large painting, about two meters tall. The colors are warm, mostly golds and reds.", "The surface has a thick, raised texture you might notice from where you stand.", "Take your time here. There is no rush. The painting will wait.", "The main figure is in the center, facing toward the right side of the canvas.", "If you move closer, the brushstrokes become visible, like ridges in sand."],
     es: ["Esta es una pintura grande, de unos dos metros de alto. Los colores son cálidos, principalmente dorados y rojos.", "La superficie tiene una textura gruesa y elevada que podrían notar desde donde están.", "Tómense su tiempo aquí. No hay prisa. La pintura esperará.", "La figura principal está en el centro, mirando hacia el lado derecho del lienzo.", "Si se acercan, las pinceladas se hacen visibles, como surcos en la arena."],
     he: ["זוהי ציור גדול, בגובה כשני מטרים. הצבעים חמים, בעיקר זהובים ואדומים.", "למשטח יש מרקם עבה ובולט שאולי תבחינו בו מהמקום בו אתם עומדים.", "קחו את הזמן כאן. אין לחץ. הציור יחכה.", "הדמות המרכזית נמצאת במרכז, פונה לצד ימין של הבד.", "אם תתקרבו, משיכות המכחול נהיות נראות, כמו תלמים בחול."],
-  },
-};
+  }),
+});
 
 /** Reflection sentence pools per mode */
-const REFLECTION_POOLS: Record<PreferenceMode, Record<Language, string[]>> = {
-  default: {
+const REFLECTION_POOLS: Record<PreferenceMode, FullLanguageRecord<string[]>> = langRecordMap({
+  default: langRecord({
     en: ["What stays with you from this piece?", "Take a moment to let that settle."],
     es: ["Qué se queda con ustedes de esta pieza?", "Tómense un momento para dejar que eso se asiente."],
     he: ["מה נשאר איתכם מהיצירה הזו?", "קחו רגע לתת לזה לשקוע."],
-  },
-  scholarly: {
+  }),
+  scholarly: langRecord({
     en: ["Consider the implications this has for the broader critical discourse.", "How does this shift your understanding of the period's aesthetic agenda?", "The interpretive burden here falls on the viewer as much as the artist."],
     es: ["Consideren las implicaciones que esto tiene para el discurso crítico más amplio.", "Cómo cambia esto su comprensión de la agenda estética del período?", "La carga interpretativa aquí recae tanto en el espectador como en el artista."],
     he: ["שקלו את ההשלכות שיש לכך על השיח הביקורתי הרחב.", "כיצד זה משנה את הבנתכם של האג'נדה האסתטית של התקופה?", "הנטל הפרשני כאן נופל על הצופה לא פחות מאשר על האמן."],
-  },
-  family: {
+  }),
+  family: langRecord({
     en: ["Which part did you like best? Tell everyone!", "Would you want to make something like this?"],
     es: ["Cuál parte les gustó más? Cuéntennos!", "Les gustaría hacer algo como esto?"],
     he: ["איזה חלק הכי אהבתם? ספרו לכולם!", "הייתם רוצים ליצור משהו כזה?"],
-  },
-  date: {
+  }),
+  date: langRecord({
     en: ["Share one word that describes how this makes you feel.", "What would you both want to remember from this moment?", "Turn to each other before we move on."],
     es: ["Compartan una palabra que describa cómo los hace sentir esto.", "Qué querrían ambos recordar de este momento?", "Mírense antes de seguir adelante."],
     he: ["שתפו מילה אחת שמתארת איך זה גורם לכם להרגיש.", "מה שניכם הייתם רוצים לזכור מהרגע הזה?", "פנו אחד לשני לפני שנמשיך."],
-  },
-  provocative: {
+  }),
+  provocative: langRecord({
     en: ["Sit with the dissonance for a moment.", "If you dismiss this, what are you protecting?", "The most honest reaction is probably the one you are not saying out loud."],
     es: ["Quédense con la disonancia por un momento.", "Si descartan esto, qué están protegiendo?", "La reacción más honesta es probablemente la que no están diciendo en voz alta."],
     he: ["שבו עם הדיסוננס לרגע.", "אם אתם דוחים את זה, מה אתם מגנים עליו?", "התגובה הכנה ביותר היא כנראה זו שאתם לא אומרים בקול."],
-  },
-  accessibility: {
+  }),
+  accessibility: langRecord({
     en: ["Take all the time you need. There is no schedule pressing.", "If something caught your attention, stay with it."],
     es: ["Tómense todo el tiempo que necesiten. No hay horario que apure.", "Si algo captó su atención, quédense con ello."],
     he: ["קחו את כל הזמן שאתם צריכים. אין לוח זמנים לוחץ.", "אם משהו תפס את תשומת הלב שלכם, הישארו איתו."],
-  },
-};
+  }),
+});
 
 /** Abstract speculation patterns to detect */
-const ABSTRACT_SPECULATION_PATTERNS: Record<Language, RegExp[]> = {
+const ABSTRACT_SPECULATION_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [/\b(?:perhaps the artist felt|one might argue|it could be said|the philosophical implications|the existential question|in the abstract sense|dialectical|phenomenological|hermeneutic|epistemological)\b/gi],
   es: [/\b(?:quizás el artista sentía|se podría argumentar|podría decirse|las implicaciones filosóficas|la cuestión existencial|en sentido abstracto|dialéctic[oa]|fenomenológic[oa]|hermenéutic[oa])\b/gi],
   he: [/(?:אולי האמן הרגיש|ניתן לטעון|אפשר לומר|ההשלכות הפילוסופיות|השאלה הקיומית|במובן המופשט|דיאלקטי|פנומנולוגי|הרמנויטי)/gi],
-};
+});
 
 /** Shared reflection patterns (date mode) */
-const SHARED_REFLECTION_PATTERNS: Record<Language, RegExp[]> = {
+const SHARED_REFLECTION_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [/\b(?:together|each other|share|between you|both of you|turn to|tell the person|your partner|side by side)\b/gi],
   es: [/\b(?:juntos|el uno al otro|compartir|entre ustedes|ambos|mírense|díganle a la persona|su compañero|lado a lado)\b/gi],
   he: [/(?:יחד|אחד לשני|לשתף|ביניכם|שניכם|פנו אל|ספרו לאדם|בן הזוג|זה לצד זה)/gi],
-};
+});
 
 /** Provocation patterns */
-const PROVOCATION_PATTERNS: Record<Language, RegExp[]> = {
+const PROVOCATION_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [/\b(?:uncomfortable|discomfort|challenge|provocation|break|dismiss|confront|disturb|subvert|radical|transgress)\b/gi],
   es: [/\b(?:incómodo|incomodidad|desafí[oa]r|provocación|romper|descartar|confrontar|perturbar|subvertir|radical|transgredir)\b/gi],
   he: [/(?:אי נוחות|לאתגר|פרובוקציה|לשבור|לדחות|לעמת|להפריע|לחתור|רדיקלי)/gi],
-};
+});
 
 /** Playfulness / humor patterns */
-const PLAYFULNESS_PATTERNS: Record<Language, RegExp[]> = {
+const PLAYFULNESS_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [/\b(?:fun|playful|imagine|silly|game|guess|surprise|wonder|magic|pretend|what if|would you)\b/gi],
   es: [/\b(?:divertido|juguetón|imaginen|tonto|juego|adivinen|sorpresa|maravilla|magia|imaginar|qué tal si|les gustaría)\b/gi],
   he: [/(?:כיף|משחקי|דמיינו|מטופש|משחק|נחשו|הפתעה|פלא|קסם|העמידו פנים|מה אם|הייתם רוצים|יכולתם|לספור|סיפור|קורה|הצביעו|להיכנס|לתמונה|לאן)/gi],
-};
+});
 
 /** Invitation patterns */
-const INVITATION_PATTERNS: Record<Language, RegExp[]> = {
+const INVITATION_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [/\b(?:look at|notice|see how|what do you|can you|point to|tell me|share|try|step closer|take a moment|consider)\b/gi],
   es: [/\b(?:miren|noten|vean cómo|qué ven|pueden|señalen|díganme|compartan|intenten|acérquense|tómense|consideren)\b/gi],
   he: [/(?:הביטו|שימו לב|ראו כיצד|מה אתם|אתם יכולים|הצביעו|ספרו לי|שתפו|נסו|התקרבו|קחו רגע|שקלו)/gi],
-};
+});
 
 // =============================================================================
 // 6. NARRATION GENERATION PER MODE

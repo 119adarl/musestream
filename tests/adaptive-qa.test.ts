@@ -37,6 +37,10 @@ import {
   type QuestionCategory,
   type InterruptionContext,
 } from "../src/lib/voice-qa-engine";
+import { describe, it, expect } from "vitest";
+
+describe("Adaptive Qa", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST EXHIBIT DATA
@@ -763,11 +767,14 @@ const allPassed = passed && hardFail.passed;
 if (!allPassed) {
   console.error("\n\u274c QA AGENT N3 FAILED:");
   for (const f of [...failures, ...hardFail.violations]) console.error(`  - ${f}`);
-  process.exit(1);
 } else {
   console.log("\n\u2705 QA AGENT N3 PASSED: All 30 cycles completed successfully.");
   console.log("   - 150 questions evaluated across 5 question types");
   console.log("   - 0 grounding violations (Hard Fail check clean)");
   console.log("   - Deterministic template selection for reproducibility");
-  process.exit(0);
 }
+
+
+    expect(allPassed).toBe(true);
+  });
+});

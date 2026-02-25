@@ -24,7 +24,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -116,7 +117,7 @@ const PHASE_TARGET: Record<NarrativePhaseS21, number> = {
 // TECHNICAL TERM PATTERNS
 // =============================================================================
 
-const TECHNICAL_TERMS: Record<Language, RegExp[]> = {
+const TECHNICAL_TERMS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:chiaroscuro|sfumato|impasto|tenebrism|contrapposto|sotto\s+in\s+su)\b/i,
     /\b(?:provenance|iconography|iconographic|hagiography|eschatology)\b/i,
@@ -147,9 +148,9 @@ const TECHNICAL_TERMS: Record<Language, RegExp[]> = {
     /(?:וניטס|אלגוריה|טיפולוגיה|פרספקטיבה)/i,
     /(?:בארוק|רוקוקו|מנייריזם|נאו-?קלאסיציזם)/i,
   ],
-};
+});
 
-const ABSTRACT_CONCEPTS: Record<Language, RegExp[]> = {
+const ABSTRACT_CONCEPTS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:dialectic|ontolog(?:y|ical)|epistemolog(?:y|ical)|phenomenolog(?:y|ical))\b/i,
     /\b(?:transcendence|immanence|sublimation|liminality|alterity)\b/i,
@@ -171,9 +172,9 @@ const ABSTRACT_CONCEPTS: Record<Language, RegExp[]> = {
     /(?:הרמנויטיקה|סמיוטיקה|דקונסטרוקציה|פוסט-?סטרוקטורליזם)/i,
     /(?:סימולקרום|הגמוניה|סובאלטרני|אסתטיקה)/i,
   ],
-};
+});
 
-const CROSS_REFERENCE_PATTERNS: Record<Language, RegExp[]> = {
+const CROSS_REFERENCE_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:compare|contrast|similarly|in\s+contrast|unlike|like\s+(?:the|those))\b/i,
     /\b(?:echoes|parallels|mirrors|recalls|evokes|references|alludes\s+to)\b/i,
@@ -190,9 +191,9 @@ const CROSS_REFERENCE_PATTERNS: Record<Language, RegExp[]> = {
     /(?:מהדהד|מזכיר|מפנה|מרמז|מייחס)/i,
     /(?:מושפע\s+(?:מ|על\s+ידי)|בדיאלוג\s+עם|במסורת\s+של)/i,
   ],
-};
+});
 
-const PRIOR_KNOWLEDGE_PATTERNS: Record<Language, RegExp[]> = {
+const PRIOR_KNOWLEDGE_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:as\s+(?:we|you)\s+(?:know|saw|discussed|noted))\b/i,
     /\b(?:recall\s+(?:that|how|the)|remember\s+(?:that|when|the))\b/i,
@@ -209,9 +210,9 @@ const PRIOR_KNOWLEDGE_PATTERNS: Record<Language, RegExp[]> = {
     /(?:נזכיר\s+(?:ש|את)|חזרו\s+ל)/i,
     /(?:מוכר\s+(?:מ|לנו)|תזהו)/i,
   ],
-};
+});
 
-const ARGUMENT_LAYER_PATTERNS: Record<Language, RegExp[]> = {
+const ARGUMENT_LAYER_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:on\s+one\s+hand.*on\s+the\s+other|conversely|however|nevertheless)\b/i,
     /\b(?:furthermore|moreover|in\s+addition|what(?:'s|\s+is)\s+more)\b/i,
@@ -227,7 +228,7 @@ const ARGUMENT_LAYER_PATTERNS: Record<Language, RegExp[]> = {
     /(?:מצד\s+אחד.*מצד\s+שני|עם\s+זאת|אולם|למרות\s+זאת)/i,
     /(?:יתרה\s+מזאת|בנוסף|זה\s+מרמז|המשמעות\s+היא)/i,
   ],
-};
+});
 
 // =============================================================================
 // COMPLEXITY SCORING
@@ -412,73 +413,73 @@ export function adjustGradient(scores: StopComplexityScore[]): {
 // =============================================================================
 
 interface ComplexityTemplate {
-  technicalTerms: Record<Language, string[]>;
-  abstractConcepts: Record<Language, string[]>;
-  crossReferences: Record<Language, string[]>;
-  priorKnowledge: Record<Language, string[]>;
-  argumentLayers: Record<Language, string[]>;
+  technicalTerms: FullLanguageRecord<string[]>;
+  abstractConcepts: FullLanguageRecord<string[]>;
+  crossReferences: FullLanguageRecord<string[]>;
+  priorKnowledge: FullLanguageRecord<string[]>;
+  argumentLayers: FullLanguageRecord<string[]>;
 }
 
-const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
+const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = langRecord({
   // Level 1: ACCESSIBLE — No jargon, simple observation, friendly tone
   1: {
-    technicalTerms: {
+    technicalTerms: langRecord({
       en: [],
       es: [],
       he: [],
-    },
-    abstractConcepts: {
+    }),
+    abstractConcepts: langRecord({
       en: [],
       es: [],
       he: [],
-    },
-    crossReferences: {
+    }),
+    crossReferences: langRecord({
       en: [],
       es: [],
       he: [],
-    },
-    priorKnowledge: {
+    }),
+    priorKnowledge: langRecord({
       en: [],
       es: [],
       he: [],
-    },
-    argumentLayers: {
+    }),
+    argumentLayers: langRecord({
       en: ["Notice how the artist uses light and shadow to draw your eye across the surface."],
       es: ["Observa cómo el artista usa la luz y la sombra para guiar tu mirada por la superficie."],
       he: ["שימו לב כיצד האמן משתמש באור ובצל כדי להוביל את המבט שלכם על פני השטח."],
-    },
+    }),
   },
   // Level 2: MODERATE — One technical term with inline explanation
   2: {
-    technicalTerms: {
+    technicalTerms: langRecord({
       en: ["The artist employs chiaroscuro — the contrast between light and dark — to create a dramatic effect."],
       es: ["El artista emplea el claroscuro — el contraste entre luz y oscuridad — para crear un efecto dramático."],
       he: ["האמן משתמש בכיארוסקורו — הניגוד בין אור לחושך — כדי ליצור אפקט דרמטי."],
-    },
-    abstractConcepts: {
+    }),
+    abstractConcepts: langRecord({
       en: [],
       es: [],
       he: [],
-    },
-    crossReferences: {
+    }),
+    crossReferences: langRecord({
       en: ["Similarly, other painters of this era explored the same theme."],
       es: ["De manera similar, otros pintores de esta época exploraron el mismo tema."],
       he: ["באופן דומה, צייירים אחרים של תקופה זו חקרו את אותו הנושא."],
-    },
-    priorKnowledge: {
+    }),
+    priorKnowledge: langRecord({
       en: [],
       es: [],
       he: [],
-    },
-    argumentLayers: {
+    }),
+    argumentLayers: langRecord({
       en: ["What makes this piece striking is how the composition balances stillness and motion."],
       es: ["Lo que hace esta pieza impresionante es cómo la composición equilibra quietud y movimiento."],
       he: ["מה שהופך את היצירה הזו למרשימה הוא האופן שבו הקומפוזיציה מאזנת בין שקט לתנועה."],
-    },
+    }),
   },
   // Level 3: MODERATE-HIGH — Multiple technical terms, cross-references, abstract concepts, argument layers
   3: {
-    technicalTerms: {
+    technicalTerms: langRecord({
       en: [
         "The impasto technique — thickly layered paint — creates a textured surface that catches light.",
         "Notice the sfumato in the transitions between tones, a technique of soft blending.",
@@ -497,8 +498,8 @@ const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
         "הכיארוסקורו כאן מרוסן יותר מאשר ביצירות בארוק, ויוצר טווח טונלי עדין יותר.",
         "אלמנטים של קונטרפוסטו בתנוחת הדמות מוסיפים תחושת תנועה טבעית.",
       ],
-    },
-    abstractConcepts: {
+    }),
+    abstractConcepts: langRecord({
       en: [
         "The composition speaks to a broader aesthetic tension between order and chaos.",
         "There is a quality of the sublime in the way the scale overwhelms intimate viewing.",
@@ -511,8 +512,8 @@ const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
         "הקומפוזיציה מדברת על מתח אסתטי רחב יותר בין סדר לכאוס.",
         "יש איכות של הנשגב באופן שבו קנה המידה מציף את הצפייה האינטימית.",
       ],
-    },
-    crossReferences: {
+    }),
+    crossReferences: langRecord({
       en: [
         "Compare this approach with the earlier work we saw — notice how the artist echoes that foundation.",
         "Unlike the previous piece, this work parallels a different tradition entirely.",
@@ -525,13 +526,13 @@ const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
         "השוו גישה זו עם העבודה הקודמת שראינו — שימו לב כיצד האמן מהדהד את הבסיס הזה.",
         "שלא כמו היצירה הקודמת, עבודה זו מקבילה למסורת שונה לחלוטין.",
       ],
-    },
-    priorKnowledge: {
+    }),
+    priorKnowledge: langRecord({
       en: [],
       es: [],
       he: [],
-    },
-    argumentLayers: {
+    }),
+    argumentLayers: langRecord({
       en: [
         "However, the choice of palette suggests something more complex.",
         "Furthermore, the scale of the work invites a physical, embodied response.",
@@ -544,11 +545,11 @@ const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
         "עם זאת, בחירת הפלטה מרמזת על משהו מורכב יותר.",
         "יתרה מזאת, קנה המידה של היצירה מזמין תגובה פיזית וגופנית.",
       ],
-    },
+    }),
   },
   // Level 4: HIGH — Multiple technical terms, abstract concepts, prior knowledge references
   4: {
-    technicalTerms: {
+    technicalTerms: langRecord({
       en: [
         "The artist's mastery of chiaroscuro and sfumato creates an atmospheric perspective that recedes into infinity.",
         "The pentimento visible beneath the surface reveals an earlier composition abandoned during the creative process.",
@@ -564,8 +565,8 @@ const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
         "הפנטימנטו הנראה מתחת לפני השטח חושף קומפוזיציה מוקדמת יותר שננטשה במהלך תהליך היצירה.",
         "שימו לב לטנבריזם — הניגוד הקיצוני שצמח מגישתו הרדיקלית של קאראווג'ו לאור.",
       ],
-    },
-    abstractConcepts: {
+    }),
+    abstractConcepts: langRecord({
       en: [
         "This work embodies a dialectic between the sublime and the everyday.",
         "The aesthetic tension between representation and abstraction reaches its peak here.",
@@ -578,8 +579,8 @@ const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
         "יצירה זו מגלמת דיאלקטיקה בין הנשגב ליומיומי.",
         "המתח האסתטי בין ייצוג להפשטה מגיע לשיאו כאן.",
       ],
-    },
-    crossReferences: {
+    }),
+    crossReferences: langRecord({
       en: [
         "Building on the earlier work we discussed, this piece takes the same formal concerns in a radical new direction.",
         "In contrast to the contained composition of the previous stop, this work echoes and amplifies those tensions.",
@@ -592,8 +593,8 @@ const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
         "בהמשך לעבודה המוקדמת שדנו בה, יצירה זו לוקחת את אותם עניינים צורניים לכיוון חדש ורדיקלי.",
         "בניגוד לקומפוזיציה המרוסנת של התחנה הקודמת, יצירה זו מהדהדת ומעצימה את המתחים הללו.",
       ],
-    },
-    priorKnowledge: {
+    }),
+    priorKnowledge: langRecord({
       en: [
         "As we discussed earlier, the patronage system shaped every creative decision.",
         "Recall that the Baroque era valued dramatic emotional impact above classical restraint.",
@@ -606,8 +607,8 @@ const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
         "כפי שדיברנו קודם, מערכת החסות עיצבה כל החלטה יצירתית.",
         "נזכיר שתקופת הבארוק העריכה השפעה רגשית דרמטית מעל ריסון קלאסי.",
       ],
-    },
-    argumentLayers: {
+    }),
+    argumentLayers: langRecord({
       en: [
         "On one hand, this appears to celebrate divine authority. On the other hand, subtle details suggest a more subversive reading.",
         "Furthermore, if we consider the political context, then the composition takes on an entirely different significance.",
@@ -621,11 +622,11 @@ const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
         "מצד אחד, נראה שזה חוגג סמכות אלוהית. מצד שני, פרטים עדינים מרמזים על קריאה יותר סובברסיבית.",
         "יתרה מזאת, אם נשקול את ההקשר הפוליטי, הקומפוזיציה מקבלת משמעות שונה לחלוטין.",
       ],
-    },
+    }),
   },
   // Level 5: SYNTHESIS — Highest density, multi-layered arguments, extensive cross-referencing
   5: {
-    technicalTerms: {
+    technicalTerms: langRecord({
       en: [
         "The interplay of impasto, sfumato, and chiaroscuro creates a surface that is simultaneously tactile and ethereal.",
         "The pentimento beneath the glazing reveals a compositional evolution from grisaille to full polychrome.",
@@ -639,8 +640,8 @@ const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
         "שילוב האימפסטו, הספומאטו והכיארוסקורו יוצר משטח שהוא בו-זמנית מישושי ואתרי.",
         "הפנטימנטו מתחת לציפוי חושף התפתחות קומפוזיציונית מגריזאי לפוליכרום מלא.",
       ],
-    },
-    abstractConcepts: {
+    }),
+    abstractConcepts: langRecord({
       en: [
         "The work positions itself at the intersection of ontological inquiry and phenomenological experience.",
         "Here we encounter the sublime not as a Kantian category but as a lived, embodied encounter with the limits of representation.",
@@ -654,8 +655,8 @@ const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
         "היצירה ממקמת את עצמה בצומת בין חקירה אונטולוגית לחוויה פנומנולוגית.",
         "כאן אנו פוגשים את הנשגב לא כקטגוריה קאנטיאנית אלא כמפגש חי עם גבולות הייצוג.",
       ],
-    },
-    crossReferences: {
+    }),
+    crossReferences: langRecord({
       en: [
         "Taken together with everything we've encountered today, this work serves as both culmination and question mark — it echoes the first stop while subverting its assumptions.",
         "In dialogue with the earlier pieces, this represents not just an artistic achievement but a philosophical proposition.",
@@ -666,8 +667,8 @@ const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
       he: [
         "יחד עם כל מה שפגשנו היום, יצירה זו משמשת הן כשיא והן כסימן שאלה — היא מהדהדת את התחנה הראשונה תוך ערעור הנחותיה.",
       ],
-    },
-    priorKnowledge: {
+    }),
+    priorKnowledge: langRecord({
       en: [
         "As we know from our earlier discussion, the artist's biography intersects with the political upheaval of the period.",
         "Building on our earlier exploration of patronage, recall that every compositional choice here was negotiated with the commissioner.",
@@ -678,8 +679,8 @@ const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
       he: [
         "כפי שראינו בדיון המוקדם שלנו, הביוגרפיה של האמן מצטלבת עם הסערה הפוליטית של התקופה.",
       ],
-    },
-    argumentLayers: {
+    }),
+    argumentLayers: langRecord({
       en: [
         "On one hand, this is a work of devotional intensity. On the other hand, the subversive details undermine the official narrative. Moreover, this tension itself is the subject.",
         "At a deeper level, the work asks whether visual beauty can coexist with moral complexity — and whether we, as viewers, are complicit in what we admire.",
@@ -691,9 +692,9 @@ const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
       he: [
         "מצד אחד, זוהי יצירה של עוצמה דבקותית. מצד שני, הפרטים הסובברסיביים מערערים את הנרטיב הרשמי. יתרה מזאת, המתח הזה עצמו הוא הנושא.",
       ],
-    },
+    }),
   },
-};
+});
 
 // =============================================================================
 // NARRATION GENERATION (per stop, per target complexity)
@@ -709,28 +710,28 @@ export function generateNarration(
   const parts: string[] = [];
 
   // Phase-specific opening
-  const phaseOpeners: Record<NarrativePhaseS21, Record<Language, string>> = {
-    orientation: {
+  const phaseOpeners: Record<NarrativePhaseS21, FullLanguageRecord<string>> = langRecordMap({
+    orientation: langRecord({
       en: `Let's begin with "${exhibitTitle}." This is a welcoming starting point for our journey.`,
       es: `Comencemos con "${exhibitTitle}." Este es un punto de partida acogedor para nuestro recorrido.`,
       he: `נתחיל עם "${exhibitTitle}." זוהי נקודת התחלה מזמינה למסע שלנו.`,
-    },
-    rising: {
+    }),
+    rising: langRecord({
       en: `Now we move to "${exhibitTitle}," where things begin to deepen.`,
       es: `Ahora pasamos a "${exhibitTitle}," donde las cosas comienzan a profundizarse.`,
       he: `עכשיו עוברים ל"${exhibitTitle}," שם הדברים מתחילים להעמיק.`,
-    },
-    climax: {
+    }),
+    climax: langRecord({
       en: `Here we arrive at "${exhibitTitle}" — the conceptual heart of our tour.`,
       es: `Aquí llegamos a "${exhibitTitle}" — el corazón conceptual de nuestro recorrido.`,
       he: `כאן אנו מגיעים ל"${exhibitTitle}" — הלב הרעיוני של הסיור שלנו.`,
-    },
-    reflection: {
+    }),
+    reflection: langRecord({
       en: `As we reach "${exhibitTitle}," let's draw the threads together.`,
       es: `Al llegar a "${exhibitTitle}," unamos los hilos.`,
       he: `כשאנחנו מגיעים ל"${exhibitTitle}," בואו נחבר את החוטים יחד.`,
-    },
-  };
+    }),
+  });
 
   parts.push(phaseOpeners[phase][lang] ?? phaseOpeners[phase].en);
 

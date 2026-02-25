@@ -1,0 +1,30 @@
+# =============================================================================
+# D17 Dockerfile — Partner Dashboard (D15 Curator Dashboard)
+# Nginx-served static React build
+# =============================================================================
+
+# ── Stage 1: Build React app ───────────────────────────────────────────────
+FROM node:20-alpine AS builder
+
+WORKDIR /build
+COPY partner-dashboard/package.json partner-dashboard/package-lock.json* ./
+RUN npm ci --silent
+COPY partner-dashboard/ .
+RUN npm run build
+
+# ── Stage 2: Serve with nginx ──────────────────────────────────────────────
+FROM nginx:1.27-alpine AS production
+
+LABEL maintainer="museum-platform-team"
+LABEL service="dashboard"
+
+# Custom nginx config for SPA routing
+COPY infra/docker/nginx-dashboard.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /build/dist /usr/share/nginx/html
+
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD wget -qO- http://localhost:80/health || exit 1
+
+EXPOSE 80
+
+CMD ["nginx", "-g", "daemon off;"]

@@ -12,6 +12,7 @@
  *   - Avoid graphic/violent content
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React from "react";
 import { Baby, Accessibility, ShieldCheck, Languages } from "lucide-react";
 import { useI18n } from "@/lib/i18n/context";

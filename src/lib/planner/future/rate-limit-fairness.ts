@@ -24,7 +24,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -206,7 +207,7 @@ interface CooldownCopy {
   stillWorks: string;
 }
 
-const COOLDOWN_COPY: Record<Language, Record<RateLimitedEndpoint, CooldownCopy>> = {
+const COOLDOWN_COPY: FullLanguageRecord<Record<RateLimitedEndpoint, CooldownCopy>> = langRecord({
   en: {
     "tour-gen": {
       retryLabel: "Create new tour",
@@ -375,7 +376,7 @@ const COOLDOWN_COPY: Record<Language, Record<RateLimitedEndpoint, CooldownCopy>>
       stillWorks: "הסיור וכל תוכן הטקסט נשארים זמינים.",
     },
   },
-};
+});
 
 // =============================================================================
 // FAIRNESS ENGINE

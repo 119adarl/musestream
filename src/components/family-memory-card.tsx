@@ -14,6 +14,7 @@
  * Design: warm, fun, slightly scrapbook-y — something families save.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React, { useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Award, Download, Copy, Check, Star, MessageCircle, Sparkles } from "lucide-react";

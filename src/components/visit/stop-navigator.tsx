@@ -6,6 +6,7 @@
  * previous/next stop buttons, secondary controls row (repeat, scan, describe, help).
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React from "react";
 import type { LucideIcon } from "lucide-react";
 import {

@@ -60,19 +60,18 @@ export { getRelatableTimeAnchor } from "./story-hooks";
 
 // ── Artwork Details ──────────────────────────────────────────────────────────
 export {
+  VISUAL_DETAIL_PATTERNS,
   extractVisualDetails, generateMediumStory,
   buildDimensionObservation, scriptReferencesArtworkMetadata,
+  checkStopGrounding,
+  type GroundingAttribute, type GroundingResult,
 } from "./artwork-details";
 
-// ── Tour Sections (walking, gallery navigation) ─────────────────────────────
-export { generateWalkingCommentaryScript } from "./tour-sections";
-
-// ── Walking Commentary (pass-by narration + ambient content) ─────────────────
+// ── Narration Compliance ─────────────────────────────────────────────────────
 export {
-  generateWalkingCommentary,
-  type WalkingSegmentContext,
-  type GeneratedWalkingCommentary,
-} from "./walking-commentary";
+  ensureSilenceInNarration, ensureConflictInNarration,
+  type ComplianceResult,
+} from "./narration-compliance";
 
 // ── Validation ───────────────────────────────────────────────────────────────
 export {

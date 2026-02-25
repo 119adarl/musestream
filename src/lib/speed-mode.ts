@@ -15,7 +15,8 @@
  * 7. If a sentence doesn't add value, cut it
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 // =============================================================================
 // TEXT COMPRESSION
@@ -149,20 +150,20 @@ export function buildSpeedWelcome(
   stopCount: number,
   language: Language,
 ): string {
-  const welcomes: Record<Language, string> = {
+  const welcomes: FullLanguageRecord<string> = langRecord({
     en: `${museumName}. ${stopCount} stops, best hits only. Let's go.`,
     es: `${museumName}. ${stopCount} paradas, solo lo mejor. Vamos.`,
     he: `${museumName}. ${stopCount} תחנות, רק הדברים הכי טובים. יאללה.`,
-  };
+  });
   return welcomes[language];
 }
 
 export function buildSpeedClosing(language: Language): string {
-  const closings: Record<Language, string> = {
+  const closings: FullLanguageRecord<string> = langRecord({
     en: "That's the tour. You just saw the best this museum has. Thanks for walking with me.",
     es: "Eso es el recorrido. Acabas de ver lo mejor de este museo. Gracias por caminar conmigo.",
     he: "זה הסיור. ראית את הדברים הכי טובים כאן. תודה שהלכת איתי.",
-  };
+  });
   return closings[language];
 }
 
@@ -170,7 +171,7 @@ export function buildSpeedClosing(language: Language): string {
 // SPEED TRANSITIONS (directions only, no narrative)
 // =============================================================================
 
-export const SPEED_TRANSITIONS: Record<Language, string[]> = {
+export const SPEED_TRANSITIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Next one's this way.",
     "Keep moving. Just ahead.",
@@ -197,7 +198,7 @@ export const SPEED_TRANSITIONS: Record<Language, string[]> = {
     "אחריי. שלושים שניות.",
     "ממש מעבר לפינה.",
   ],
-};
+});
 
 export function selectSpeedTransition(language: Language, index: number): string {
   const pool = SPEED_TRANSITIONS[language];
@@ -208,7 +209,7 @@ export function selectSpeedTransition(language: Language, index: number): string
 // SPEED SKIP SUGGESTION
 // =============================================================================
 
-export const SPEED_SKIP_OFFERS: Record<Language, string[]> = {
+export const SPEED_SKIP_OFFERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Want to skip this one? Say 'next.'",
     "Not feeling this one? Just say 'skip.'",
@@ -225,7 +226,7 @@ export const SPEED_SKIP_OFFERS: Record<Language, string[]> = {
     "לא מרגיש את זה? תגיד 'דלג.'",
     "תדלג מתי שבא לך. בלי בעיה.",
   ],
-};
+});
 
 export function selectSkipOffer(language: Language): string {
   const pool = SPEED_SKIP_OFFERS[language];
@@ -236,7 +237,7 @@ export function selectSkipOffer(language: Language): string {
 // SPEED Q&A — short, direct, no bridge
 // =============================================================================
 
-export const SPEED_QA_ACKS: Record<Language, string[]> = {
+export const SPEED_QA_ACKS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Quick answer:",
     "Short version:",
@@ -253,9 +254,9 @@ export const SPEED_QA_ACKS: Record<Language, string[]> = {
     "בקצרה:",
     "בגדול:",
   ],
-};
+});
 
-export const SPEED_NARRATIVE_RETURNS: Record<Language, string[]> = {
+export const SPEED_NARRATIVE_RETURNS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Moving on.",
     "Next.",
@@ -272,7 +273,7 @@ export const SPEED_NARRATIVE_RETURNS: Record<Language, string[]> = {
     "הלאה.",
     "יאללה.",
   ],
-};
+});
 
 export function selectSpeedQAAck(language: Language): string {
   const pool = SPEED_QA_ACKS[language];

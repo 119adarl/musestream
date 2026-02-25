@@ -17,11 +17,13 @@
  * Tone: Quietly confident. No hype. No apology. A guide introducing itself.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Bot, Headphones, MessageCircle, ShieldCheck, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { UILanguage } from "@/lib/i18n/languages";
+import type { UILanguage, FullLanguageRecord } from "@/lib/i18n/languages";
+import { langRecord, getLocalizedTemplate } from "@/lib/i18n/languages";
 
 // ── localStorage key ─────────────────────────────────────────────────────────
 const ONBOARDING_KEY = "musestream_onboarding_complete";
@@ -39,7 +41,7 @@ interface OnboardingCopy {
 
 // Tone: A confident, friendly guide introducing itself. Not a legal disclaimer.
 // The visitor should think "this is cool" not "this is a robot".
-const COPY: Record<UILanguage, OnboardingCopy> = {
+const COPY: FullLanguageRecord<OnboardingCopy> = langRecord({
   en: {
     badge: "AI Guide",
     headline: "Hi \u2014 I\u2019m your guide today.",
@@ -132,7 +134,7 @@ const COPY: Record<UILanguage, OnboardingCopy> = {
       "Je ne peux pas confirmer si une \u0153uvre sp\u00e9cifique est visible aujourd\u2019hui. Certaines pi\u00e8ces voyagent. En cas de doute, fiez-vous \u00e0 vos yeux \u2014 et demandez au personnel.",
     cta: "C\u2019est parti",
   },
-};
+});
 
 // ── Capability icon ──────────────────────────────────────────────────────────
 

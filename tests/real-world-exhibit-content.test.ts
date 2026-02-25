@@ -32,6 +32,10 @@ import {
   getLowConfidenceFacts,
   validateKnowledgeBase,
 } from "../src/lib/planner/real-world-exhibit-content";
+import { describe, it, expect } from "vitest";
+
+describe("Real World Exhibit Content", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -647,7 +651,11 @@ console.log("═".repeat(70));
 
 if (failed > 0) {
   console.log(`\n  ⚠ ${failed} assertions failed. Review output above.`);
-  process.exit(1);
 } else {
   console.log(`\n  ✓ ALL ${passed} ASSERTIONS PASSED across 30 CYCLES.`);
 }
+
+
+    expect(failed).toBe(0);
+  });
+});

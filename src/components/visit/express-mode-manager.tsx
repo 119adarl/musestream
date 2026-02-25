@@ -5,6 +5,7 @@
  * Handles time-limited tour UI: closing banner, express offer, overlay, and shortlist.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Zap } from "lucide-react";
@@ -23,7 +24,7 @@ export interface ExpressModeManagerProps {
   /** Whether the user has started the tour */
   hasUserStarted: boolean;
   /** Current language */
-  language: "en" | "es" | "he";
+  language: Language;
 
   /** Closing time info (null if not checked yet) */
   closingInfo: ClosingTimeInfo | null;

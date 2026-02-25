@@ -19,7 +19,8 @@
  *   ✗ No pressure to perform ("tell each other what you feel")
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 // =============================================================================
 // SHARED REFLECTION PROMPTS
@@ -34,7 +35,7 @@ import type { Language } from "./i18n/languages";
  * 2. Reveal something personal (what you notice says something about you)
  * 3. Create a moment between the two people
  */
-export const SHARED_REFLECTION_PROMPTS: Record<Language, string[]> = {
+export const SHARED_REFLECTION_PROMPTS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Here's something worth trying — both of you look at this for a few seconds without saying anything. Then tell each other what you noticed first.",
     "I'm curious — do you two see the same thing here? Or something completely different?",
@@ -83,7 +84,7 @@ export const SHARED_REFLECTION_PROMPTS: Record<Language, string[]> = {
     "סקר מהיר — מה המועדפת שלכם עד עכשיו? אותו דבר? אני מהמר שלא.",
     "לפני שממשיכים — אם הייתם חוזרים לעמוד מול דבר אחד שכבר ראינו, איזה?",
   ],
-};
+});
 
 // =============================================================================
 // WHISPERED ASIDES — Intimate observations from the guide
@@ -94,7 +95,7 @@ export const SHARED_REFLECTION_PROMPTS: Record<Language, string[]> = {
  * These feel like the guide is sharing something personal and close,
  * creating a warm pocket of intimacy in the gallery.
  */
-export const WHISPERED_ASIDES: Record<Language, string[]> = {
+export const WHISPERED_ASIDES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Here's something easy to miss. Most people walk right past this — take a closer look.",
     "There's a detail here most visitors don't notice. Look at the bottom left corner.",
@@ -131,7 +132,7 @@ export const WHISPERED_ASIDES: Record<Language, string[]> = {
     "יש פרט מתועד כאן שמשנה את הקריאה של כל העבודה.",
     "זו יצירה שמתגמלת מבט שני. קחו רגע איתה.",
   ],
-};
+});
 
 // =============================================================================
 // CONNECTION-BUILDING MOMENTS — Prompts that build the couple's bond
@@ -143,7 +144,7 @@ export const WHISPERED_ASIDES: Record<Language, string[]> = {
  *
  * NOT every stop. These are special moments — maybe 2-3 per tour.
  */
-export const CONNECTION_MOMENTS: Record<Language, string[]> = {
+export const CONNECTION_MOMENTS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Here's a thought experiment. If you could own one piece from this room — not for money, just to live with — which one? Don't say it yet. Both think first.",
     "Many of these works were made in solitude. There's something about encountering them with someone else that shifts the experience. Think about that for a second.",
@@ -174,7 +175,7 @@ export const CONNECTION_MOMENTS: Record<Language, string[]> = {
     "לאמנות לא אכפת מי מסתכל עליה. אבל עם מי אתה משנה את מה שרואים. מה אתם רואים שלא הייתם רואים לבד?",
     "מוזיאונים נוטים להאט אנשים. האם אתם שמים לב לדברים אחרת כאן מאשר בחוץ?",
   ],
-};
+});
 
 // =============================================================================
 // DATE-MODE TRANSITIONS — Walking segments designed for couple conversation
@@ -184,7 +185,7 @@ export const CONNECTION_MOMENTS: Record<Language, string[]> = {
  * Walking transitions that give the couple breathing room to talk
  * and gently bridge between stops.
  */
-export const DATE_TRANSITIONS: Record<Language, string[]> = {
+export const DATE_TRANSITIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Take your time walking over. No rush — talk about what you just saw if you want.",
     "The next one's just around the corner. On the way, think about whether you agreed on that last piece.",
@@ -215,7 +216,7 @@ export const DATE_TRANSITIONS: Record<Language, string[]> = {
     "בזמן שאנחנו הולכים — מישהו מכם שינה דעה על הקודמת? לפעמים זה לוקח כמה צעדים.",
     "בואו לכאן. אני רוצה להראות לכם משהו שאולי יפתיע אחד מכם יותר מהשני.",
   ],
-};
+});
 
 // =============================================================================
 // DATE-MODE SILENCE — Quiet moments designed for two people
@@ -224,7 +225,7 @@ export const DATE_TRANSITIONS: Record<Language, string[]> = {
 /**
  * Silence prompts for couples — framed as shared, not solitary.
  */
-export const DATE_SILENCE_PROMPTS: Record<Language, string[]> = {
+export const DATE_SILENCE_PROMPTS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "I'm going to stop talking now. Just stand here together and look. You don't need words for this one.",
     "Sometimes the best thing I can do is get out of the way. Take a minute. Just the two of you and this.",
@@ -243,7 +244,7 @@ export const DATE_SILENCE_PROMPTS: Record<Language, string[]> = {
     "בלי הסברים על זו. פשוט... תהיו פה איתה. ביחד.",
     "אני אשתוק. תסתכלו על זה. אם אחד מכם רוצה להגיד משהו, תגידו. אם לא, זה גם מושלם.",
   ],
-};
+});
 
 // =============================================================================
 // DATE-MODE OPENING — Welcome that sets the couple's tone
@@ -260,11 +261,11 @@ export function buildDateWelcome(
   durationMinutes: number,
   language: Language,
 ): DateWelcome {
-  const templates: Record<Language, string> = {
+  const templates: FullLanguageRecord<string> = langRecord({
     en: `Welcome to ${museumName}. I've picked ${totalStops} stops for you two — about ${durationMinutes} minutes total. I'll keep the talking short so you have room to actually enjoy this together. Between stops, take your time. There's no schedule. If you want to linger somewhere, linger. If you want to skip something, skip it. The best museum visits are the ones where you forget you're on a tour. Let's start.`,
     es: `Bienvenidos a ${museumName}. Elegí ${totalStops} paradas para ustedes dos — como ${durationMinutes} minutos en total. Voy a ser breve para que puedan disfrutar esto juntos. Entre paradas, tómense su tiempo. No hay horario. Si quieren quedarse más en algún lugar, quédense. Si quieren saltarse algo, salten. Las mejores visitas al museo son las que olvidas que estás en un tour. Empecemos.`,
     he: `ברוכים הבאים ל${museumName}. בחרתי ${totalStops} תחנות לשניכם — בערך ${durationMinutes} דקות בסך הכל. אני אדבר בקצרה כדי שתוכלו באמת ליהנות מזה ביחד. בין התחנות, קחו את הזמן. אין לוח זמנים. אם רוצים להישאר יותר במקום כלשהו, תישארו. אם רוצים לדלג על משהו, דלגו. הביקורים הכי טובים במוזיאון הם אלה שבהם שוכחים שאתם בסיור. בואו נתחיל.`,
-  };
+  });
 
   return {
     spokenText: templates[language],
@@ -289,11 +290,11 @@ export function buildDateClosing(
   const mentionCount = Math.min(stopTitles.length, 3);
   const mentioned = stopTitles.slice(0, mentionCount);
 
-  const templates: Record<Language, string> = {
+  const templates: FullLanguageRecord<string> = langRecord({
     en: `That's the last stop. We went from ${mentioned[0] || "our first piece"}${mentioned[1] ? ` through ${mentioned[1]}` : ""}${mentioned[2] ? ` to ${mentioned[2]}` : ""}. ${museumName} has plenty more to see if you want to wander — or you can head out. Either way, if one piece sticks with you tonight, pay attention to which one it is. That's usually the one worth coming back to. Thank you for walking with me. Enjoy the rest of your evening together.`,
     es: `Esa fue la última parada. Fuimos desde ${mentioned[0] || "nuestra primera pieza"}${mentioned[1] ? ` pasando por ${mentioned[1]}` : ""}${mentioned[2] ? ` hasta ${mentioned[2]}` : ""}. ${museumName} tiene mucho más si quieren explorar — o pueden salir. Si una pieza les queda dando vueltas esta noche, presten atención a cuál es. Suele ser la que vale la pena volver a ver. Gracias por caminar conmigo. Disfruten el resto de su noche juntos.`,
     he: `זו הייתה התחנה האחרונה. עברנו מ${mentioned[0] || "היצירה הראשונה"}${mentioned[1] ? ` דרך ${mentioned[1]}` : ""}${mentioned[2] ? ` אל ${mentioned[2]}` : ""}. ל${museumName} יש הרבה יותר לראות אם רוצים לשוטט — או שאפשר לצאת. אם יצירה אחת נשארת איתכם הערב, שימו לב לאיזו. בדרך כלל זו זו ששווה לחזור אליה. תודה שהלכתם איתי. תהנו משאר הערב ביחד.`,
-  };
+  });
 
   return {
     spokenText: templates[language],
@@ -417,7 +418,7 @@ export function getDateComfortScore(
  * The guide offers to move past it without making it weird.
  */
 export function generateSkipSuggestion(language: Language): string {
-  const suggestions: Record<Language, string[]> = {
+  const suggestions: FullLanguageRecord<string[]> = langRecord({
     en: [
       "This next one's a bit intense. Want to see it, or shall we move to something lighter?",
       "Fair warning — the next piece is heavier than what we've been looking at. Your call.",
@@ -433,7 +434,7 @@ export function generateSkipSuggestion(language: Language): string {
       "אזהרה — היצירה הבאה כבדה יותר ממה שראינו. ההחלטה שלכם.",
       "לתחנה הבאה יש נושא כבד. אפשר לעבור לידה אם מעדיפים לשמור על האווירה.",
     ],
-  };
+  });
 
   const options = suggestions[language];
   return options[Math.floor(Math.random() * options.length)];
@@ -447,7 +448,7 @@ export function generateSkipSuggestion(language: Language): string {
  * Micro-prompts that direct both people to the same physical detail,
  * creating a shared moment of focused attention.
  */
-export const INTIMATE_OBSERVATIONS: Record<Language, string[]> = {
+export const INTIMATE_OBSERVATIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Both lean in and look at the brushwork right here. See how each stroke is visible? Someone's hand did that.",
     "Look at the eyes together. Follow where they're looking. Does it feel like they're watching you back?",
@@ -472,7 +473,7 @@ export const INTIMATE_OBSERVATIONS: Record<Language, string[]> = {
     "סוגו אחורה ביחד — מספיק כדי לראות את הכל. עכשיו תתקרבו. יצירה אחרת, נכון?",
     "תסתכלו על השוליים — לא על המרכז. מה שקורה בשוליים בדרך כלל מספר את הסיפור האמיתי.",
   ],
-};
+});
 
 // =============================================================================
 // SHARED MEMORY ANCHORS — "Remember this one"
@@ -482,7 +483,7 @@ export const INTIMATE_OBSERVATIONS: Record<Language, string[]> = {
  * Prompts that invite the couple to flag a piece as "theirs" —
  * creating a shared memory from the visit.
  */
-export const MEMORY_ANCHORS: Record<Language, string[]> = {
+export const MEMORY_ANCHORS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "This might be the one you remember from today. Not because I said so — just because of how it landed.",
     "If you only remember one thing from this visit, this wouldn't be a bad choice.",
@@ -501,7 +502,7 @@ export const MEMORY_ANCHORS: Record<Language, string[]> = {
     "שמרו את זו. בפעם הבאה שמישהו ישאל מה ראיתם במוזיאון, זה הסיפור לספר.",
     "יש יצירות שעוקבות אחריכם הביתה. יש לי תחושה שזו אחת מהן.",
   ],
-};
+});
 
 // =============================================================================
 // GENTLE DISAGREEMENT PROMPTS — Invite different views without pressure
@@ -515,7 +516,7 @@ export const MEMORY_ANCHORS: Record<Language, string[]> = {
  * Gentle mood-check prompts placed after intense stops.
  * Not logistical ("do you want to continue?") but emotional ("how did that land?").
  */
-export const EMOTIONAL_TEMPERATURE: Record<Language, string[]> = {
+export const EMOTIONAL_TEMPERATURE: FullLanguageRecord<string[]> = langRecord({
   en: [
     "That was a heavy one. How did it land? You don't have to answer — just notice.",
     "Let that settle for a second. We can take a beat before the next one.",
@@ -534,9 +535,9 @@ export const EMOTIONAL_TEMPERATURE: Record<Language, string[]> = {
     "זו מכה אחרת בהתאם למצב הרוח. באיזה מצב רוח אתם שניכם עכשיו?",
     "אם זה העיר משהו, תנו לזה. אין לחץ להתנער.",
   ],
-};
+});
 
-export const DISAGREEMENT_PROMPTS: Record<Language, string[]> = {
+export const DISAGREEMENT_PROMPTS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "I bet you two don't see the same thing here. And that's actually the interesting part.",
     "Do you agree on this one? Or is there a split? Usually the split is more fun.",
@@ -555,7 +556,7 @@ export const DISAGREEMENT_PROMPTS: Record<Language, string[]> = {
     "כאן זה נהיה מעניין — כנראה שלאחד מכם זה מדבר ולשני... לא. תגידו לי שאני טועה.",
     "זו מסוג היצירות שבהן זה בסדר לא להסכים. אולי אפילו עדיף.",
   ],
-};
+});
 
 // =============================================================================
 // AMBIENT MOOD MARKERS — Comments on the space, not just the object
@@ -566,7 +567,7 @@ export const DISAGREEMENT_PROMPTS: Record<Language, string[]> = {
  * Creates atmosphere and gives couples a shared sensory anchor.
  * Used sparingly — 1-2 per tour, typically at transitions.
  */
-export const AMBIENT_MARKERS: Record<Language, string[]> = {
+export const AMBIENT_MARKERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Notice how quiet this room is. Museums are one of the last places where silence still feels natural.",
     "The light in here is different from the last room. That's deliberate — it changes how everything feels.",
@@ -588,7 +589,7 @@ export const AMBIENT_MARKERS: Record<Language, string[]> = {
     "שומעים את הזמזום הזה? לבניין עצמו יש צליל. רוב האנשים אף פעם לא שמים לב.",
     "תסתכלו למעלה לרגע. התקרות פה שוות מבט. אחר כך תחזרו לאמנות.",
   ],
-};
+});
 
 // =============================================================================
 // RECIPROCAL PROMPTS — One person asks, the other answers
@@ -598,7 +599,7 @@ export const AMBIENT_MARKERS: Record<Language, string[]> = {
  * Prompts where the guide asks one person to pose a question to the other.
  * Creates a turn-taking dynamic that feels like a real conversation.
  */
-export const RECIPROCAL_PROMPTS: Record<Language, string[]> = {
+export const RECIPROCAL_PROMPTS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Here's a challenge. One of you ask the other: what do you think the artist was feeling? Not thinking — feeling.",
     "One of you pick a detail and show it to the other. Then explain why you picked it.",
@@ -617,7 +618,7 @@ export const RECIPROCAL_PROMPTS: Record<Language, string[]> = {
     "נסו ככה — אחד מכם יתאר את היצירה בשלוש מילים. השני יגיד אם הוא מסכים.",
     "תשאלו אחד את השני: הייתם תולים את זה בבית? התשובה תמיד אומרת משהו מעניין.",
   ],
-};
+});
 
 // =============================================================================
 // PROGRESSIVE INTIMACY LEVELS — Deeper prompts as the tour progresses

@@ -355,6 +355,10 @@ model Museum {
   layoutNotes       String?   @db.Text
   floorCount        Int?
   entranceInfo      String?   @db.Text
+  layoutType        String?   // "linear" | "hub-spoke" | "multi-floor" | "campus"
+  galleryNames      Json?     // String[] — ordered gallery names
+  layoutData        Json?     // Full DetectedMuseumLayout JSON
+  layoutConfidence  Float?    // 0-1 confidence in auto-detected layout
 
   // Content stats
   galleryCount      Int       @default(0)
@@ -381,6 +385,7 @@ model Museum {
   branding          MuseumBranding?
   contentApprovals  ContentApproval[]
   revenueRecords    MuseumRevenue[]
+  scanDiscoveries   ScanDiscovery[]
 
   // Production indexes for high-traffic lookups
   @@index([externalId])           // Museum resolution by slug — hot path
@@ -489,6 +494,27 @@ model MuseumObject {
   @@index([museumId, department])              // Department-filtered queries
   @@index([museumId, period])                  // Period-filtered queries
   @@index([museumId, galleryId, isOnView])     // Gallery-scoped visible objects
+}
+
+/// Scan discoveries — artworks scanned but not found in local database.
+/// Used for future data enrichment.
+model ScanDiscovery {
+  id            String   @id @default(cuid())
+  museumId      String
+
+  ocrText       String   @db.Text
+  searchQuery   String?  @db.Text
+  imageHash     String?
+  matchSource   String?  // "wikipedia" | "none" | "vision"
+  matchTitle    String?
+  matchUrl      String?
+
+  createdAt     DateTime @default(now()) @db.Timestamptz
+
+  museum        Museum   @relation(fields: [museumId], references: [id], onDelete: Cascade)
+
+  @@index([museumId])
+  @@index([createdAt])
 }
 
 /// Floorplan images for map display

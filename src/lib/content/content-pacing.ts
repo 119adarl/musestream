@@ -3,7 +3,8 @@
  * Extracted from tour-content-generator.ts (ARCH-04).
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 import type { GeneratedContent } from "./content-types";
 
 // ============================================================================
@@ -324,7 +325,7 @@ function applyEarlyPacing(content: GeneratedContent, language: Language): Genera
   const adjusted = { ...content };
   
   // Use simpler, warmer hooks for early stops
-  const earlyHooks: Record<Language, string[]> = {
+  const earlyHooks: FullLanguageRecord<string[]> = langRecord({
     en: [
       "Let me start by showing you one of my favorites.",
       "Here's where we start. Come stand here with me — you'll see what I mean.",
@@ -343,7 +344,7 @@ function applyEarlyPacing(content: GeneratedContent, language: Language): Genera
       "ברוכים הבאים. בואו ניכנס לזה בקלות — אני חושב שתאהבו את מה שיש לי להראות.",
       "לפני שנצלול עמוק, תנו לי להראות לכם משהו יפה.",
     ],
-  };
+  });
   
   // Replace hook with a warmer, simpler one
   const hooks = earlyHooks[language] || earlyHooks.en;
@@ -382,7 +383,7 @@ function applyLatePacing(content: GeneratedContent, language: Language): Generat
   const adjusted = { ...content };
   
   // Add reflective hooks for late stops
-  const lateHooks: Record<Language, string[]> = {
+  const lateHooks: FullLanguageRecord<string[]> = langRecord({
     en: [
       "We're coming to the end of our journey together. But I saved something special.",
       "As we near the end, I want to show you something that ties it all together.",
@@ -401,14 +402,14 @@ function applyLatePacing(content: GeneratedContent, language: Language): Generat
       "זו אחת היצירות האחרונות שאראה לכם — ואני חושב שתבינו למה חיכיתי.",
       "כיסינו הרבה קרקע. היצירה הזו עוזרת להביא את הכל לפוקוס.",
     ],
-  };
+  });
   
   // Use reflective hooks
   const hooks = lateHooks[language] || lateHooks.en;
   adjusted.hook = hooks[Math.floor(Math.random() * hooks.length)];
   
   // Add reflective closing to observation
-  const reflectiveClosings: Record<Language, string[]> = {
+  const reflectiveClosings: FullLanguageRecord<string[]> = langRecord({
     en: [
       " Think about everything we've seen today. This piece connects to it all.",
       " Looking back on our journey, you can see how this completes the story.",
@@ -424,7 +425,7 @@ function applyLatePacing(content: GeneratedContent, language: Language): Generat
       " מביטים לאחור על המסע שלנו, אתם יכולים לראות איך זה משלים את הסיפור.",
       " כל החוטים שעקבנו אחריהם היום — הם מתחברים ממש כאן.",
     ],
-  };
+  });
   
   const closings = reflectiveClosings[language] || reflectiveClosings.en;
   if (adjusted.observation) {

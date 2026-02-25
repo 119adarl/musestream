@@ -103,3 +103,91 @@ export {
   mergePreferences,
   type AccessibilityPreferencesBundle,
 } from "./preferences-sync";
+
+// Cognitive accessibility mode
+export {
+  simplifyText,
+  estimateReadingLevel,
+  getSettingsForMode as getCognitiveSettings,
+  getCalmEnvironmentConfig,
+  generateProgressMessage,
+  generateExitMessage,
+  generateSocialStory,
+  SIMPLE_SETTINGS,
+  CALM_SETTINGS,
+  STANDARD_SETTINGS,
+  type CognitiveMode,
+  type CognitiveSettings,
+  type SimplifiedText,
+  type SocialStory,
+  type CalmEnvironmentConfig,
+} from "./cognitive-mode";
+
+// Mobility-aware routing
+export {
+  getSettingsForMode as getMobilitySettings,
+  planAccessibleRoute,
+  generateMobilityGuidance,
+  type MobilityMode,
+  type MobilitySettings,
+  type AccessibleRoute,
+  type AccessibleStop,
+  type MuseumAccessibilityInfo,
+  type StopCandidate,
+} from "./mobility-routing";
+
+// Hearing accessibility
+export {
+  getVisualCue,
+  getAllVisualCues,
+  createSilenceTimer,
+  updateSilenceTimer,
+  getCaptionStyles,
+  clampFontSize,
+  clampSyncOffset,
+  buildTourTranscript,
+  transcriptToText,
+  getSignLanguageInfo,
+  formatSignLanguageMessage,
+  DEFAULT_CAPTION_CUSTOMIZATION,
+  type VisualCueType,
+  type VisualCue,
+  type CaptionCustomization,
+  type SilenceVisualTimer,
+  type TourTranscript,
+  type TranscriptEntry,
+  type SignLanguageInfo,
+} from "./hearing-accessibility";
+
+// WCAG AAA compliance testing
+export {
+  parseHexColor,
+  relativeLuminance as wcagLuminance,
+  contrastRatio as wcagContrastRatio,
+  meetsContrastAAA,
+  meetsContrastAA,
+  checkAriaLabels,
+  checkAltText,
+  checkFocusOrder,
+  checkTargetSize,
+  checkTimedInteractions,
+  checkKeyboardNavigation,
+  runComplianceChecks,
+  type WCAGCheck,
+  type ComplianceReport,
+  type ElementMetadata,
+  type RGB,
+} from "./wcag-compliance";
+
+// Audio description playback modes
+export {
+  buildPlaybackSequence,
+  buildVisionPrompt,
+  buildCatalogFallbackDescription,
+  validateDescription,
+  type DescriptionPlaybackMode,
+  type PlaybackSequence,
+  type PlaybackSegment,
+  type VisionDescriptionRequest,
+  type VisionDescriptionResult,
+} from "./audio-descriptions";

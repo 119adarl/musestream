@@ -46,7 +46,8 @@
  * =============================================================================
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 import {
   generateReflectiveConclusion,
   generateShortReflectiveConclusion,
@@ -121,6 +122,11 @@ export interface ClosingContext {
   };
   /** Runtime personalization signals */
   personalization?: ClosingPersonalization;
+  /**
+   * Narration records from each stop — used to generate "echoes" in the closing.
+   * If provided, the closing will reference specific moments from the tour.
+   */
+  stopNarrations?: StopNarrationRecord[];
 }
 
 /**
@@ -155,6 +161,32 @@ export interface StructuredClosing {
   thankYou: string;
 }
 
+/**
+ * Tour Echo — references to specific moments from earlier in the tour.
+ * The closing weaves these back to create a sense of narrative completeness.
+ */
+export interface TourEcho {
+  /** The stop title being referenced */
+  stopTitle: string;
+  /** A phrase or idea from that stop's narration */
+  echoPhrase: string;
+  /** How the echo connects to the tour's larger meaning */
+  connectionText: string;
+}
+
+/**
+ * Context for generating echoes — what was said at each stop.
+ */
+export interface StopNarrationRecord {
+  title: string;
+  /** A memorable phrase or idea from this stop's narration */
+  memorablePhrase?: string;
+  /** The stop's emotional tone */
+  emotionalTone?: string;
+  /** Stop order in the tour */
+  order: number;
+}
+
 /** The unified closing output */
 export interface UnifiedClosing {
   /** 1. Arc recap — pulls the narrative thread from start to finish */
@@ -181,13 +213,19 @@ export interface UnifiedClosing {
    * Always present and validated.
    */
   structuredClosing: StructuredClosing;
+
+  /**
+   * Tour echoes — references to 3 specific moments from earlier stops.
+   * Creates narrative completeness by weaving earlier moments into the closing.
+   */
+  tourEchoes: TourEcho[];
 }
 
 // =============================================================================
 // PERSONALIZED MOMENT PHRASES
 // =============================================================================
 
-const LINGERED_PHRASES: Record<Language, string[]> = {
+const LINGERED_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "You spent extra time at {stop}. That moment of stillness? That's what museums are for.",
     "You spent more time at {stop} than at most stops. Whatever caught your attention there — that's worth remembering.",
@@ -203,9 +241,9 @@ const LINGERED_PHRASES: Record<Language, string[]> = {
     "בילית יותר זמן ב{stop} מאשר ברוב התחנות. מה שתפס אותך שם — שווה לזכור.",
     "נתת ל{stop} זמן אמיתי היום. היצירה הזו הרוויחה את זה.",
   ],
-};
+});
 
-const LOVED_PHRASES: Record<Language, string[]> = {
+const LOVED_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "You rated {stop} highly. That's a piece worth spending time with.",
     "{stop} stood out for you. There's a reason it lands the way it does.",
@@ -221,9 +259,9 @@ const LOVED_PHRASES: Record<Language, string[]> = {
     "{stop} בלט אצלך. יש סיבה שהיצירה הזו מחברת ככה.",
     "המשוב שלך על {stop} היה חזק — היצירה הזו נוטה לגמול את תשומת הלב שנותנים לה.",
   ],
-};
+});
 
-const CURIOUS_PHRASES: Record<Language, string[]> = {
+const CURIOUS_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "You asked great questions today. That curiosity is what makes a museum visit meaningful.",
     "Your questions today added real depth to this tour. That kind of engagement makes a difference.",
@@ -239,9 +277,9 @@ const CURIOUS_PHRASES: Record<Language, string[]> = {
     "אהבתי את השאלות שלך. מדריך אמיתי חי בשביל מבקרים כמוך.",
     "הסקרנות שלך היום הפכה את זה מסיור לשיחה. זה נדיר, ואני מעריך את זה.",
   ],
-};
+});
 
-const CONTEMPLATIVE_PHRASES: Record<Language, string[]> = {
+const CONTEMPLATIVE_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "You took your time today. In a world that rushes through everything, you actually stopped and looked. That matters.",
     "You weren't in a hurry today. Good. The best way to see art is slowly — and that's exactly what happened.",
@@ -254,9 +292,9 @@ const CONTEMPLATIVE_PHRASES: Record<Language, string[]> = {
     "לקחת את הזמן שלך היום. בעולם שרץ דרך הכל, באמת עצרת והסתכלת. זה חשוב.",
     "שמתי לב שלא היית בלחץ. טוב. הדרך הטובה ביותר לראות אמנות היא לאט — וזה בדיוק מה שעשית.",
   ],
-};
+});
 
-const LONG_VISIT_PHRASES: Record<Language, string[]> = {
+const LONG_VISIT_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "You gave this museum real time today. That's rare, and it shows in the way you experienced each piece.",
     "Spending this much time here is a gift you gave yourself. Most people rush. You didn't.",
@@ -269,9 +307,9 @@ const LONG_VISIT_PHRASES: Record<Language, string[]> = {
     "נתת למוזיאון הזה זמן אמיתי היום. זה נדיר, וזה ניכר באופן שחווית כל יצירה.",
     "לבלות כל כך הרבה זמן כאן זו מתנה שנתת לעצמך. רוב האנשים ממהרים. אתה לא.",
   ],
-};
+});
 
-const FIRST_VISIT_PHRASES: Record<Language, string[]> = {
+const FIRST_VISIT_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "For your first time here, you did great. Come back — you'll see it completely differently.",
     "This was your first visit, and you gave it real attention. That's the foundation for every visit after this.",
@@ -284,13 +322,13 @@ const FIRST_VISIT_PHRASES: Record<Language, string[]> = {
     "לביקור הראשון שלך כאן, עשית מעולה. תחזור — תראה את זה אחרת לגמרי.",
     "זה היה הביקור הראשון שלך, ונתת לו תשומת לב אמיתית. זו הבסיס לכל ביקור אחרי.",
   ],
-};
+});
 
 // =============================================================================
 // AFTER-YOU-LEAVE PHRASES (when pre-generated text is not available)
 // =============================================================================
 
-const AFTER_YOU_LEAVE: Record<Language, string[]> = {
+const AFTER_YOU_LEAVE: FullLanguageRecord<string[]> = langRecord({
   en: [
     "The museum doors will close tonight. The art stays. But something crossed over to you today. A feeling, an image, a thought you can't quite name yet. That's yours now.",
     "Before you go, take a breath. One quiet moment. What will you carry out of here today? Not a fact. Not a date. A feeling. Hold onto that.",
@@ -306,13 +344,13 @@ const AFTER_YOU_LEAVE: Record<Language, string[]> = {
     "לפני שאתה הולך, קח נשימה. רגע שקט אחד. מה תיקח מכאן היום? לא עובדה. לא תאריך. תחושה. תשמור עליה.",
     "אני לא הולך להגיד לך מה לחשוב. אבל אשאל: למה היית חוזר? מה משך אותך? המשיכה הזו — תעקוב אחריה.",
   ],
-};
+});
 
 // =============================================================================
 // FAREWELL / GUIDE SIGNATURE FALLBACKS
 // =============================================================================
 
-const FAREWELL: Record<Language, string[]> = {
+const FAREWELL: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Thank you for walking with me today. It's been a genuine pleasure. Now go — and see the world a little differently.",
     "That's our tour. Thank you — for your time, your attention, and your curiosity. Those three things are all a guide could ever ask for.",
@@ -331,14 +369,14 @@ const FAREWELL: Record<Language, string[]> = {
     "היה לי כבוד לחלוק את זה איתך. קח את הזמן שלך בדרך החוצה. אין לחץ.",
     "וזהו. עשית את זה. סיור שלם, ונשארת סקרן כל הזמן. זה נדיר. עד הפעם הבאה.",
   ],
-};
+});
 
 // =============================================================================
 // STRUCTURED CLOSING — REFLECTION TEMPLATES (AGENTS.md §9.1)
 // =============================================================================
 // Must reference at least 2 stop titles. Uses {stop1}, {stop2}, {theme}, {museum}.
 
-const REFLECTION_TEMPLATES: Record<Language, string[]> = {
+const REFLECTION_TEMPLATES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "What we've really seen today is a single thread running through all of it. It started at {stop1}, where something small caught your eye. By the time we reached {stop2}, that thread became a rope — pulling you toward a bigger question. This wasn't just a tour through {museum}. It was a conversation with {totalStops} different minds across centuries.",
     "Let me pull this together. We started with {stop1} — remember that moment? Then {stop2} shifted the direction. Between those two, the questions changed. That's the real tour — not the route on the map, but the questions that kept getting harder.",
@@ -355,14 +393,14 @@ const REFLECTION_TEMPLATES: Record<Language, string[]> = {
     "תן לי לחבר את הכל. התחלנו עם {stop1} — זוכר את הרגע? ואז {stop2} שינה הכל. בין השניים, משהו קרה לדרך שבה אתה רואה.",
     "הנה מה שבאמת ראינו היום. ב{stop1}, פתחנו דלת. ב{stop2}, עברנו דרכה. וכל תחנה ביניהם הייתה חלק מאותו סיפור על {theme}.",
   ],
-};
+});
 
 // =============================================================================
 // STRUCTURED CLOSING — PRESENT-DAY CONNECTION TEMPLATES (AGENTS.md §9.2)
 // =============================================================================
 // Must tie to contemporary life. Uses {theme}, {museum}.
 
-const PRESENT_DAY_TEMPLATES: Record<Language, string[]> = {
+const PRESENT_DAY_TEMPLATES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "These artists wrestled with questions that are still open — who am I, where do I belong, what do I owe to others. This matters today because the medium changes, but the questions don't seem to.",
     "This matters today because the attention required to make these works — years of looking, failing, starting over — is exactly the kind of attention our world is designed to prevent. These objects are evidence that slow, sustained focus produces things that last.",
@@ -379,14 +417,14 @@ const PRESENT_DAY_TEMPLATES: Record<Language, string[]> = {
     "זה חשוב היום כי אנחנו חיים בעולם שנע כל כך מהר, שלעתים נדירות אנחנו עוצרים לשאול למה. האמנים האלה עצרו. הם הסתכלו. הם יצרו משהו שנשאר.",
     "זה חשוב היום כי המתח בין מסורת לחדשנות, בין כוח להתנגדות — זה לא היסטוריה. אלה החדשות של הבוקר.",
   ],
-};
+});
 
 // =============================================================================
 // STRUCTURED CLOSING — HUMAN THANK-YOU TEMPLATES (AGENTS.md §9.3)
 // =============================================================================
 // Must use first-person guide voice. Uses {museum}.
 
-const THANK_YOU_TEMPLATES: Record<Language, string[]> = {
+const THANK_YOU_TEMPLATES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Thank you for walking with me through these halls today. I hope I added something to what you would have found on your own — a detail, a question, a connection you might not have made. That's all a guide can really do.",
     "Thank you for walking with me today. Some stops probably connected more than others — that's how it works. The ones that stuck are the ones that matter.",
@@ -403,7 +441,7 @@ const THANK_YOU_TEMPLATES: Record<Language, string[]> = {
     "תודה שהלכת איתי היום. לא רק על הזמן שלך — על הסקרנות שלך. על שעצרת כשמשהו ריגש אותך. בשביל זה שווה להדריך.",
     "תודה שהלכת איתי דרך {museum} היום. יכולת לשוטט לבד, לקרוא את השלטים, להמשיך הלאה. במקום זאת, בחרת באמת לראות.",
   ],
-};
+});
 
 // =============================================================================
 // FORBIDDEN CLOSING PATTERNS (AGENTS.md §9 — rejection triggers)
@@ -446,11 +484,11 @@ export const FORBIDDEN_CLOSING_PATTERNS: RegExp[] = [
 // FINAL Q&A INVITATION
 // =============================================================================
 
-const FINAL_QA: Record<Language, string> = {
+const FINAL_QA: FullLanguageRecord<string> = langRecord({
   en: "Before I let you go — any last questions about what we saw today?",
   es: "Antes de despedirme — ¿alguna última pregunta sobre lo que vimos hoy?",
   he: "לפני שנפרד — יש שאלות אחרונות על מה שראינו היום?",
-};
+});
 
 // =============================================================================
 // HELPERS
@@ -736,7 +774,7 @@ export function generateUnifiedClosing(ctx: ClosingContext): UnifiedClosing {
     const sections = ctx.unvisitedSections.slice(0, 2).join(
       lang === "he" ? " ו" : lang === "es" ? " y " : " and ",
     );
-    const WANDER: Record<Language, string[]> = {
+    const WANDER: FullLanguageRecord<string[]> = langRecord({
       en: [
         `If you still have energy, I'd suggest wandering through ${sections}. We didn't get there today, but it's worth your time.`,
         `Before you leave: ${sections} is just around the corner. With everything you've seen, you'll notice things there that most people miss.`,
@@ -749,7 +787,7 @@ export function generateUnifiedClosing(ctx: ClosingContext): UnifiedClosing {
         `אם עוד נשאר לך כוח, אני ממליץ לשוטט ב${sections}. לא הגענו לשם היום, אבל זה שווה את הזמן.`,
         `לפני שאתה עוזב: ${sections} נמצא ממש מעבר לפינה. עם כל מה שראית, תשים לב לדברים שרוב האנשים מפספסים.`,
       ],
-    };
+    });
     wanderSuggestion = pickRandom(WANDER[lang] ?? WANDER.en);
   }
 

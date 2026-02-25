@@ -39,7 +39,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -375,48 +376,48 @@ export function computePacingDifference(a: MuseumNarration, b: MuseumNarration):
 // NARRATION GENERATION — Identity-infused
 // =============================================================================
 
-const TONE_VOCABULARY: Record<string, Record<Language, string[]>> = {
-  formality: {
+const TONE_VOCABULARY: Record<string, FullLanguageRecord<string[]>> = langRecordMap({
+  formality: langRecord({
     en: ["We observe", "One notes", "It is worth remarking", "The composition presents"],
     es: ["Observamos", "Cabe señalar", "La composición presenta"],
     he: ["אנו מבחינים", "ראוי לציין", "הקומפוזיציה מציגה"],
-  },
-  intimacy: {
+  }),
+  intimacy: langRecord({
     en: ["Come closer", "Look — right there", "You can almost feel", "Between you and this painting"],
     es: ["Acércate", "Mira — justo ahí", "Casi puedes sentir"],
     he: ["התקרבו", "תראו — ממש שם", "כמעט אפשר להרגיש"],
-  },
-  grandeur: {
+  }),
+  grandeur: langRecord({
     en: ["The sheer scale overwhelms", "This monumental work", "A breathtaking panorama", "The ambition is staggering"],
     es: ["La escala pura abruma", "Esta obra monumental", "Un panorama impresionante"],
     he: ["הממדים העצומים מציפים", "יצירה מונומנטלית זו", "פנורמה עוצרת נשימה"],
-  },
-  scholarly: {
+  }),
+  scholarly: langRecord({
     en: ["Art historians have debated", "The iconographic program reveals", "Technically speaking", "The provenance suggests"],
     es: ["Los historiadores del arte han debatido", "El programa iconográfico revela"],
     he: ["היסטוריונים של אמנות דנו", "התוכנית האיקונוגרפית חושפת"],
-  },
-  warmth: {
+  }),
+  warmth: langRecord({
     en: ["There's something deeply human here", "This feels personal", "The tenderness is unmistakable"],
     es: ["Hay algo profundamente humano aquí", "Se siente personal"],
     he: ["יש כאן משהו עמוק אנושי", "זה מרגיש אישי"],
-  },
-  playfulness: {
+  }),
+  playfulness: langRecord({
     en: ["But here's the twist", "Don't be fooled", "The artist is winking at us", "There's a sly humor here"],
     es: ["Pero aquí está el giro", "No te dejes engañar"],
     he: ["אבל הנה הטוויסט", "אל תתנו לזה לרמות אתכם"],
-  },
-  reverence: {
+  }),
+  reverence: langRecord({
     en: ["This is sacred ground", "Stand here a moment", "The weight of centuries settles", "We are in the presence of"],
     es: ["Este es un lugar sagrado", "Detente un momento aquí"],
     he: ["זוהי אדמת קודש", "עמדו כאן לרגע"],
-  },
-  provocation: {
+  }),
+  provocation: langRecord({
     en: ["But should we celebrate this?", "The uncomfortable truth is", "This challenges us to reconsider", "What if we're wrong about"],
     es: ["¿Pero deberíamos celebrar esto?", "La verdad incómoda es"],
     he: ["אבל האם עלינו לחגוג את זה?", "האמת הלא נוחה היא"],
-  },
-};
+  }),
+});
 
 function generateMuseumNarration(
   profile: MuseumIdentityProfile,
@@ -434,28 +435,28 @@ function generateMuseumNarration(
   const vocab = TONE_VOCABULARY;
 
   // Museum-specific opener
-  const openers: Record<MuseumId, Record<Language, string>> = {
-    met: {
+  const openers: Record<MuseumId, FullLanguageRecord<string>> = langRecordMap({
+    met: langRecord({
       en: `Welcome to The Met — a museum that contains multitudes. From ancient temples to abstract expressionism, this is a place where the whole world converges under one roof.`,
       es: `Bienvenidos al Met — un museo que contiene multitudes. Desde templos antiguos hasta el expresionismo abstracto, aquí converge el mundo entero bajo un mismo techo.`,
       he: `ברוכים הבאים למט — מוזיאון שמכיל עולמות שלמים. ממקדשים עתיקים ועד אקספרסיוניזם מופשט, כאן מתכנס העולם כולו תחת קורת גג אחת.`,
-    },
-    louvre: {
+    }),
+    louvre: langRecord({
       en: `You stand in the Louvre — palace of kings, temple of art. Eight centuries of French power and universal beauty surround you. This is not merely a museum. It is a statement.`,
       es: `Te encuentras en el Louvre — palacio de reyes, templo del arte. Ocho siglos de poder francés y belleza universal te rodean. Esto no es simplemente un museo. Es una declaración.`,
       he: `אתם עומדים בלובר — ארמון מלכים, מקדש אמנות. שמונה מאות שנות עוצמה צרפתית ויופי אוניברסלי סובבים אתכם. זה לא סתם מוזיאון. זוהי הצהרה.`,
-    },
-    rijks: {
+    }),
+    rijks: langRecord({
       en: `Step into the Rijksmuseum — where the light is everything. This is a museum of quiet revelations: a milkmaid pouring, a bride embraced, shadow becoming gold. The Dutch masters painted life as they found it — and found it luminous.`,
       es: `Entra al Rijksmuseum — donde la luz lo es todo. Este es un museo de revelaciones silenciosas: una lechera vertiendo, una novia abrazada, la sombra convirtiéndose en oro. Los maestros holandeses pintaron la vida tal como la encontraron — y la encontraron luminosa.`,
       he: `היכנסו לרייקסמוזיאום — שם האור הוא הכל. זהו מוזיאון של גילויים שקטים: חולבת שופכת, כלה מחובקת, צל שהופך לזהב. אמני הולנד ציירו את החיים כפי שמצאו אותם — ומצאו אותם זוהרים.`,
-    },
-    prado: {
+    }),
+    prado: langRecord({
       en: `The Prado does not comfort. It confronts. Here, Velázquez pins you with a gaze that has not blinked in four centuries. Goya shows you what power does to the body. El Greco stretches saints toward a heaven that may not answer. This is Spanish painting — intense, unsparing, and unforgettable.`,
       es: `El Prado no reconforta. Confronta. Aquí, Velázquez te clava con una mirada que no ha parpadeado en cuatro siglos. Goya te muestra lo que el poder le hace al cuerpo. El Greco estira a los santos hacia un cielo que quizás no responda. Esta es la pintura española — intensa, implacable e inolvidable.`,
       he: `הפראדו לא מנחם. הוא מתעמת. כאן, ולאסקס מצמיד אתכם במבט שלא מצמץ ארבע מאות שנה. גויה מראה לכם מה הכוח עושה לגוף. אל גרקו מותח קדושים לשמיים שאולי לא ייענו. זוהי הציור הספרדי — אינטנסיבי, חסר רחמים ובלתי נשכח.`,
-    },
-  };
+    }),
+  });
 
   parts.push(openers[profile.id][lang] ?? openers[profile.id].en);
 
@@ -472,36 +473,36 @@ function generateMuseumNarration(
   }
 
   // Inject signature themes
-  const themeIntros: Record<Language, string> = {
+  const themeIntros: FullLanguageRecord<string> = langRecord({
     en: `At the ${profile.name}, the themes that define this collection are`,
     es: `En el ${profile.name}, los temas que definen esta colección son`,
     he: `ב${profile.name}, הנושאים שמגדירים את האוסף הם`,
-  };
+  });
   parts.push(`${themeIntros[lang] ?? themeIntros.en} ${profile.signatureThemes.slice(0, 4).join(", ")}.`);
 
   // Pacing statement
-  const pacingDescriptions: Record<MuseumId, Record<Language, string>> = {
-    met: {
+  const pacingDescriptions: Record<MuseumId, FullLanguageRecord<string>> = langRecordMap({
+    met: langRecord({
       en: "We'll move at a panoramic pace — building steadily through diverse galleries before reaching a powerful climax.",
       es: "Avanzaremos a un ritmo panorámico — construyendo gradualmente a través de galerías diversas antes de alcanzar un clímax poderoso.",
       he: "נתקדם בקצב פנורמי — נבנה בהדרגה דרך גלריות מגוונות לפני שנגיע לשיא עוצמתי.",
-    },
-    louvre: {
+    }),
+    louvre: langRecord({
       en: "Our pace will be measured and monumental — a stately progression through centuries of mastery, building toward revelation.",
       es: "Nuestro ritmo será medido y monumental — una progresión majestuosa a través de siglos de maestría, construyendo hacia la revelación.",
       he: "הקצב שלנו יהיה מדוד ומונומנטלי — התקדמות מרשימה דרך מאות שנים של שליטה, בבנייה לעבר התגלות.",
-    },
-    rijks: {
+    }),
+    rijks: langRecord({
       en: "We'll take our time in the rising — lingering with light and detail, letting each painting reveal itself slowly before the emotional peak.",
       es: "Nos tomaremos nuestro tiempo en la ascensión — demorándose con la luz y el detalle, dejando que cada pintura se revele lentamente antes del pico emocional.",
       he: "ניקח את הזמן שלנו בעלייה — נשהה עם אור ופרטים, ניתן לכל ציור להתגלות לאט לפני השיא הרגשי.",
-    },
-    prado: {
+    }),
+    prado: langRecord({
       en: "The Prado demands intensity. We'll enter quickly, build with purpose, and spend the longest time at the climax — where the most visceral works await.",
       es: "El Prado exige intensidad. Entraremos rápido, construiremos con propósito, y pasaremos el mayor tiempo en el clímax — donde esperan las obras más viscerales.",
       he: "הפראדו דורש אינטנסיביות. ניכנס מהר, נבנה במטרה, ונבלה את הזמן הארוך ביותר בשיא — שם מחכות היצירות הוויסצרליות ביותר.",
-    },
-  };
+    }),
+  });
   parts.push(pacingDescriptions[profile.id][lang] ?? pacingDescriptions[profile.id].en);
 
   return {
@@ -545,11 +546,11 @@ function generateNaiveNarration(
 
   const genericThemes = ["art", "beauty", "history", "culture", "technique", "meaning"];
 
-  const naiveText: Record<Language, string> = {
+  const naiveText: FullLanguageRecord<string> = langRecord({
     en: `Welcome to the museum. This is a wonderful collection of art and artifacts. We will see many beautiful and important works today. Each piece tells a story of human creativity and cultural achievement. Let's explore these remarkable artworks together and appreciate the skill of the artists who created them. We will move through the galleries at a comfortable pace.`,
     es: `Bienvenidos al museo. Esta es una maravillosa colección de arte y artefactos. Veremos muchas obras bellas e importantes hoy. Cada pieza cuenta una historia de creatividad humana y logro cultural. Exploremos estas notables obras de arte juntos y apreciemos la habilidad de los artistas que las crearon. Nos moveremos por las galerías a un ritmo cómodo.`,
     he: `ברוכים הבאים למוזיאון. זהו אוסף נפלא של אמנות וחפצים. נראה היום יצירות רבות יפות וחשובות. כל יצירה מספרת סיפור של יצירתיות אנושית והישג תרבותי. בואו נחקור יחד את יצירות האמנות המרשימות הללו ונעריך את מיומנות האמנים שיצרו אותן. נתקדם דרך הגלריות בקצב נוח.`,
-  };
+  });
 
   return {
     museumId: profile.id,

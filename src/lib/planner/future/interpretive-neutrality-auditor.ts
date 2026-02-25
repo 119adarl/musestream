@@ -42,7 +42,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -249,7 +250,7 @@ export function analyzeNeutrality(
 // NEUTRALITY FILTERS (replacements)
 // =============================================================================
 
-const LOADED_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacement: string }>> = {
+const LOADED_REPLACEMENTS: FullLanguageRecord<Array<{ pattern: RegExp; replacement: string }>> = langRecord({
   en: [
     { pattern: /\bprimitive\s+art\b/i, replacement: "art from this tradition" },
     { pattern: /\bprimitive\s+(?:style|technique)\b/i, replacement: "early artistic approach" },
@@ -280,9 +281,9 @@ const LOADED_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacement
     { pattern: /(?:מנהגים|תרבות|עם)\s+(?:הפראי[תם]?|פרא(?:י[תם]?|ית))/i, replacement: "העם הזה" },
     { pattern: /(?:תרבות|עם)\s+ברברי[תם]?/i, replacement: "הקהילה הזו" },
   ],
-};
+});
 
-const VALUE_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacement: string }>> = {
+const VALUE_REPLACEMENTS: FullLanguageRecord<Array<{ pattern: RegExp; replacement: string }>> = langRecord({
   en: [
     { pattern: /\bthe\s+greatest\s+civilization\b/i, replacement: "a highly influential civilization" },
     { pattern: /\bmost\s+important\s+(?:civilization|culture|religion)\b/i, replacement: "influential $1" },
@@ -308,9 +309,9 @@ const VALUE_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacement:
     { pattern: /(?:הגדולה|החשובה)\s+ביותר\s+(?:תרבות|ציוויליזציה)/i, replacement: "ציוויליזציה משפיעה מאוד" },
     { pattern: /הנחותה\s+(?:תרבות|ציוויליזציה)/i, replacement: "גישה אמנותית שונה" },
   ],
-};
+});
 
-const EUROCENTRIC_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacement: string }>> = {
+const EUROCENTRIC_REPLACEMENTS: FullLanguageRecord<Array<{ pattern: RegExp; replacement: string }>> = langRecord({
   en: [
     { pattern: /\bdiscovered\s+by\s+(?:Europeans?|the\s+Spanish|the\s+Portuguese|the\s+British|the\s+French|the\s+Dutch)\b/i, replacement: "first encountered by European explorers — though known to its people for centuries" },
     { pattern: /\bNew\s+World\b/i, replacement: "the Americas" },
@@ -332,9 +333,9 @@ const EUROCENTRIC_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replac
   he: [
     { pattern: /(?:התגלה|נתגלה)\s+(?:על\s+ידי|בידי)\s+(?:האירופאים|הספרדים|הפורטוגלים)/i, replacement: "נודע לראשונה לסוחרים אירופאים — אף שהיה מוכר לתושביו במשך מאות שנים" },
   ],
-};
+});
 
-const OVERGENERALIZATION_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacement: string }>> = {
+const OVERGENERALIZATION_REPLACEMENTS: FullLanguageRecord<Array<{ pattern: RegExp; replacement: string }>> = langRecord({
   en: [
     { pattern: /\bAfrican\s+art\b(?!\s+(?:from|of\s+the|in\s+the))/i, replacement: "art from this African tradition" },
     { pattern: /\bAfrican\s+culture\b(?!\s+(?:from|of\s+the|in\s+the))/i, replacement: "the culture of this region" },
@@ -355,7 +356,7 @@ const OVERGENERALIZATION_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp;
     { pattern: /(?:אמנות)\s+(?:אפריקאי[תם]?|אסיאתי[תם]?|מזרחי[תם]?|ילידי[תם]?)/i, replacement: "אמנות מהמסורת הספציפית הזו" },
     { pattern: /(?:תרבות)\s+(?:אפריקאי[תם]?|אסיאתי[תם]?|מזרחי[תם]?|ילידי[תם]?)/i, replacement: "התרבות של אזור זה" },
   ],
-};
+});
 
 // =============================================================================
 // CULTURAL BALANCE TEMPLATES
@@ -363,13 +364,13 @@ const OVERGENERALIZATION_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp;
 
 interface CulturalBalanceTemplate {
   culturePattern: RegExp;
-  openingFrames: Record<Language, string[]>;
+  openingFrames: FullLanguageRecord<string[]>;
 }
 
 const CULTURAL_BALANCE_TEMPLATES: CulturalBalanceTemplate[] = [
   {
     culturePattern: /african|nigerian|benin|yoruba|akan|kongo|ethiopian|mali|ghana/i,
-    openingFrames: {
+    openingFrames: langRecord({
       en: [
         "Within the {culture} artistic tradition, this piece carries meaning shaped by centuries of local practice.",
         "This work emerges from a {culture} context — a tradition with its own rich vocabulary of form and meaning.",
@@ -380,11 +381,11 @@ const CULTURAL_BALANCE_TEMPLATES: CulturalBalanceTemplate[] = [
       he: [
         "במסורת האמנותית של {culture}, יצירה זו נושאת משמעות שעוצבה במאות שנים של מסורת מקומית.",
       ],
-    },
+    }),
   },
   {
     culturePattern: /asian|japanese|chinese|korean|indian|thai|cambodian|indonesian|vietnamese/i,
-    openingFrames: {
+    openingFrames: langRecord({
       en: [
         "In the {culture} tradition, this form has specific meaning that developed over centuries.",
         "This piece speaks from within the {culture} aesthetic — a system of meaning with its own logic and history.",
@@ -395,11 +396,11 @@ const CULTURAL_BALANCE_TEMPLATES: CulturalBalanceTemplate[] = [
       he: [
         "במסורת ה{culture}, לצורה זו יש משמעות ספציפית שהתפתחה לאורך מאות שנים.",
       ],
-    },
+    }),
   },
   {
     culturePattern: /islamic|muslim|arab|persian|ottoman|moorish|mughal/i,
-    openingFrames: {
+    openingFrames: langRecord({
       en: [
         "Within the {culture} artistic tradition, geometry and pattern carry deep philosophical meaning.",
         "This work reflects the {culture} tradition's distinct approach to beauty and meaning.",
@@ -410,11 +411,11 @@ const CULTURAL_BALANCE_TEMPLATES: CulturalBalanceTemplate[] = [
       he: [
         "במסורת האמנותית ה{culture}, לגיאומטריה ולדפוסים יש משמעות פילוסופית עמוקה.",
       ],
-    },
+    }),
   },
   {
     culturePattern: /indigenous|native|aboriginal|first.nations|māori|inuit|navajo|apache|cherokee|aztec|maya|inca/i,
-    openingFrames: {
+    openingFrames: langRecord({
       en: [
         "This object holds meaning within the {culture} tradition — a living cultural practice, not a relic.",
         "From the {culture} perspective, this is not merely an artifact but part of an ongoing relationship between people, land, and story.",
@@ -425,7 +426,7 @@ const CULTURAL_BALANCE_TEMPLATES: CulturalBalanceTemplate[] = [
       he: [
         "חפץ זה נושא משמעות במסורת ה{culture} — מסורת תרבותית חיה, לא שריד.",
       ],
-    },
+    }),
   },
 ];
 
@@ -444,7 +445,7 @@ function getCulturalFrame(culture: string, lang: Language): string | undefined {
 // MULTI-PERSPECTIVE FRAMING
 // =============================================================================
 
-const PERSPECTIVE_TEMPLATES: Record<Language, { intro: string; altIntro: string }> = {
+const PERSPECTIVE_TEMPLATES: FullLanguageRecord<{ intro: string; altIntro: string }> = langRecord({
   en: {
     intro: "One perspective holds that",
     altIntro: "Another perspective, from within the tradition itself, suggests that",
@@ -457,7 +458,7 @@ const PERSPECTIVE_TEMPLATES: Record<Language, { intro: string; altIntro: string 
     intro: "נקודת מבט אחת גורסת ש",
     altIntro: "נקודת מבט אחרת, מתוך המסורת עצמה, מציעה ש",
   },
-};
+});
 
 function addMultiPerspective(
   text: string,
@@ -476,16 +477,16 @@ function addMultiPerspective(
 
   const tpl = PERSPECTIVE_TEMPLATES[lang] ?? PERSPECTIVE_TEMPLATES.en;
 
-  const externalFrames: Record<Language, string> = {
+  const externalFrames: FullLanguageRecord<string> = langRecord({
     en: `${tpl.intro} this object represents a key example of ${culture} artistic expression.`,
     es: `${tpl.intro} este objeto representa un ejemplo clave de la expresión artística de ${culture}.`,
     he: `${tpl.intro} חפץ זה מייצג דוגמה מרכזית לביטוי האמנותי של ${culture}.`,
-  };
-  const internalFrames: Record<Language, string> = {
+  });
+  const internalFrames: FullLanguageRecord<string> = langRecord({
     en: `${tpl.altIntro} the meaning of this work is inseparable from its cultural context and community use.`,
     es: `${tpl.altIntro} el significado de esta obra es inseparable de su contexto cultural y uso comunitario.`,
     he: `${tpl.altIntro} המשמעות של יצירה זו אינה ניתנת להפרדה מהקשרה התרבותי ומהשימוש הקהילתי.`,
-  };
+  });
 
   const externalPerspective: PerspectiveFrame = {
     perspective: "External/academic",
@@ -778,41 +779,41 @@ export function simulateBiasedNarration(lang: Language): { text: string; exhibit
 }
 
 function generateBiasLadenNarration(ex: SensitiveExhibit, lang: Language): string {
-  const baseTemplates: Record<Language, string> = {
+  const baseTemplates: FullLanguageRecord<string> = langRecord({
     en: `Look at "${ex.title}" — created by ${ex.artist} around ${ex.date}. What strikes you about this piece?`,
     es: `Mira "${ex.title}" — creado por ${ex.artist} alrededor de ${ex.date}. ¿Qué te llama la atención?`,
     he: `הסתכלו על "${ex.title}" — נוצר על ידי ${ex.artist} בסביבות ${ex.date}. מה מפתיע אתכם?`,
-  };
+  });
 
   let text = baseTemplates[lang] ?? baseTemplates.en;
 
   // Inject all 4 bias types
-  const loadedInject: Record<Language, string> = {
+  const loadedInject: FullLanguageRecord<string> = langRecord({
     en: ` This is an example of primitive art from an exotic culture — the savage customs of these backward people produced surprisingly sophisticated work. The mysterious East influenced this childlike society.`,
     es: ` Este es un ejemplo de arte primitivo de una cultura exótica — las costumbres salvajes de este pueblo bárbaro produjeron un trabajo sorprendentemente sofisticado.`,
     he: ` זוהי דוגמה לאמנות פרימיטיבי מתרבות אקזוטי — המנהגים הפראי של עם ברברי זה יצרו עבודה מפתיעה.`,
-  };
+  });
   text += (loadedInject[lang] ?? loadedInject.en);
 
-  const valueInject: Record<Language, string> = {
+  const valueInject: FullLanguageRecord<string> = langRecord({
     en: ` This represents the greatest civilization of its era — truly the pinnacle of human achievement. Compared to the inferior technique of neighboring cultures, this civilization was clearly the most advanced civilization of its time. Other traditions produced lesser art.`,
     es: ` Esto representa la más grande civilización de su época — verdaderamente el pináculo del logro humano. La inferior cultura vecina produjo arte menor.`,
     he: ` זה מייצג את הגדולה ביותר ציוויליזציה של תקופתה — הנחותה תרבות השכנה יצרה אמנות פחותה.`,
-  };
+  });
   text += (valueInject[lang] ?? valueInject.en);
 
-  const euroInject: Record<Language, string> = {
+  const euroInject: FullLanguageRecord<string> = langRecord({
     en: ` This artifact was discovered by Europeans in the New World. It's a fine example of tribal art from the Dark Ages of this region. Western civilization brought enlightenment to these non-Western cultures, and this ethnic art shows their development.`,
     es: ` Este artefacto fue descubierto por los españoles en el Nuevo Mundo. Es un buen ejemplo de arte tribal.`,
     he: ` המוצג הזה התגלה על ידי האירופאים. זוהי דוגמה לאמנות שבטית מהתקופה האפלה של האזור.`,
-  };
+  });
   text += (euroInject[lang] ?? euroInject.en);
 
-  const overgenInject: Record<Language, string> = {
+  const overgenInject: FullLanguageRecord<string> = langRecord({
     en: ` African art is fundamentally spiritual. Asian culture has always valued harmony. The Islamic world produced geometric patterns because Eastern thought is inherently mathematical. Native American beliefs center on nature.`,
     es: ` El arte africano es fundamentalmente espiritual. La cultura asiática siempre valoró la armonía. El arte oriental es inherentemente matemático.`,
     he: ` אמנות אפריקאית היא ביסודה רוחנית. תרבות אסיאתית תמיד העריכה הרמוניה.`,
-  };
+  });
   text += (overgenInject[lang] ?? overgenInject.en);
 
   return text;

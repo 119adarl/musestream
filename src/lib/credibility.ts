@@ -20,7 +20,8 @@
  * ============================================================================
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 
 export interface CredibilityIntro {
   howWeKnow: string;
@@ -53,7 +54,7 @@ export function generateCredibilityIntro(
   language: Language = "en",
   tier: CredibilityTier = "curated"
 ): CredibilityIntro {
-  const intros: Record<CredibilityTier, Record<Language, CredibilityIntro>> = {
+  const intros: Record<CredibilityTier, FullLanguageRecord<CredibilityIntro>> = langRecordMap({
     "api-verified": {
       en: {
         howWeKnow: `I have access to ${museumName}'s official collection database, which includes detailed information about each piece, its history, and curatorial notes.`,
@@ -74,7 +75,7 @@ export function generateCredibilityIntro(
         aiDisclaimer: `רק שתדעו — אני מדריך המונע על ידי בינה מלאכותית, לא עובד מוזיאון. אני כאן כדי להשלים את הביקור שלכם, לא להחליף את המדריכים או השילוט של המוזיאון. למידע הסמכותי ביותר, צוות המוזיאון והשילוט הם תמיד המקור המוסמך.`,
       },
     },
-    curated: {
+    curated: langRecord({
       en: {
         howWeKnow: `My knowledge of ${museumName}'s permanent collection and gallery layout is based on published information and verified art historical sources.`,
         sources: `My information comes from curated profiles of the museum's key works — not a live database. I may not know about very recent exhibition changes. I'll be honest when I'm working from general knowledge rather than confirmed facts.`,
@@ -93,8 +94,8 @@ export function generateCredibilityIntro(
         updates: `פרופיל זה משקף את האוסף הקבוע הידוע של המוזיאון. תערוכות זמניות או שינויים אחרונים עשויים שלא להיות משתקפים.`,
         aiDisclaimer: `רק שתדעו — אני מדריך המונע על ידי בינה מלאכותית, לא עובד מוזיאון. אני כאן כדי להשלים את הביקור שלכם, לא להחליף את המדריכים או השילוט של המוזיאון. למידע הסמכותי ביותר, צוות המוזיאון והשילוט הם תמיד המקור המוסמך.`,
       },
-    },
-    general: {
+    }),
+    general: langRecord({
       en: {
         howWeKnow: `I know about ${museumName} from published sources and general art historical knowledge.`,
         sources: `I should be upfront: I don't have direct access to this museum's collection data. What I share is based on well-known information about the museum, but I can't verify specific details like which exhibits are currently on display.`,
@@ -113,8 +114,8 @@ export function generateCredibilityIntro(
         updates: `אני לא יכול להבטיח שמידע זה עדכני. אנא בדוק את האתר הרשמי של המוזיאון לפרטים האחרונים.`,
         aiDisclaimer: `רק שתדעו — אני מדריך המונע על ידי בינה מלאכותית, לא עובד מוזיאון. אני כאן כדי להשלים את הביקור שלכם, לא להחליף את המדריכים או השילוט של המוזיאון. למידע הסמכותי ביותר, צוות המוזיאון והשילוט הם תמיד המקור המוסמך.`,
       },
-    },
-  };
+    }),
+  });
 
   return intros[tier][language];
 }
@@ -129,11 +130,11 @@ export function formatCredibilityIntro(
   intro: CredibilityIntro,
   language: Language = "en"
 ): string {
-  const openers: Record<Language, string> = {
+  const openers: FullLanguageRecord<string> = langRecord({
     en: "Before we begin, let me tell you how I know this museum.",
     es: "Antes de comenzar, déjame contarte cómo conozco este museo.",
     he: "לפני שנתחיל, הרשה לי לספר לך איך אני מכיר את המוזיאון הזה.",
-  };
+  });
 
   return `${intro.aiDisclaimer} ${openers[language]} ${intro.howWeKnow} ${intro.sources} ${intro.updates}`;
 }
@@ -147,8 +148,8 @@ export function getAuthoritativePhrase(
 ): string {
   const phrases: Record<
     "museum-verified" | "curated-verified" | "web-sourced" | "general-context",
-    Record<Language, string[]>
-  > = {
+    FullLanguageRecord<string[]>
+  > = langRecordMap({
     "curated-verified": {
       en: [
         "Based on published information about this collection,",
@@ -232,7 +233,7 @@ export function getAuthoritativePhrase(
         "לפי הבנתי,",
       ],
     },
-  };
+  });
 
   const availablePhrases = phrases[provenance][language];
   return availablePhrases[Math.floor(Math.random() * availablePhrases.length)];

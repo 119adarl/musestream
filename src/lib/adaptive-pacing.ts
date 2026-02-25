@@ -18,7 +18,8 @@
  *        engine.onStopChange(stopIndex)  // replaces recordStopVisit
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 import {
   PacingAdaptationEngine,
   createPacingEngine,
@@ -262,7 +263,7 @@ export function getContentLengthMultiplier(pacingMode: PacingMode): number {
 // PHRASE HELPERS (thin wrappers — no independent logic)
 // =============================================================================
 
-const DEEPER_OFFERS: Record<Language, string[]> = {
+const DEEPER_OFFERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "There's more to this if you're interested.",
     "I could tell you the backstory if you'd like.",
@@ -278,7 +279,7 @@ const DEEPER_OFFERS: Record<Language, string[]> = {
     "אני יכול לספר לכם את הסיפור אם תרצו.",
     "רוצים לדעת את הסוד מאחורי זה?",
   ],
-};
+});
 
 /** @deprecated */
 export function getDeeperOffer(language: Language): string {
@@ -286,11 +287,11 @@ export function getDeeperOffer(language: Language): string {
   return offers[Math.floor(Math.random() * offers.length)];
 }
 
-const SPEED_ACKNOWLEDGES: Record<Language, string[]> = {
+const SPEED_ACKNOWLEDGES: FullLanguageRecord<string[]> = langRecord({
   en: ["Moving on.", "Next up.", "Let's keep going.", "Right this way.", "Onward."],
   es: ["Seguimos.", "Lo siguiente.", "Continuemos.", "Por aquí.", "Adelante."],
   he: ["ממשיכים.", "הבא.", "בואו נמשיך.", "לכאן.", "קדימה."],
-};
+});
 
 /** @deprecated */
 export function getQuickTransition(language: Language): string {
@@ -298,11 +299,11 @@ export function getQuickTransition(language: Language): string {
   return phrases[Math.floor(Math.random() * phrases.length)];
 }
 
-const CHECK_INS: Record<Language, string[]> = {
+const CHECK_INS: FullLanguageRecord<string[]> = langRecord({
   en: ["How are you doing?", "Still with me?", "Doing okay?", "Need a break?", "All good?"],
   es: ["¿Cómo vas?", "¿Sigues conmigo?", "¿Todo bien?", "¿Necesitas un descanso?", "¿Bien?"],
   he: ["מה נשמע?", "עדיין איתי?", "בסדר?", "צריכים הפסקה?", "הכל טוב?"],
-};
+});
 
 /** @deprecated */
 export function getCheckIn(language: Language): string {

@@ -35,7 +35,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // 1. TYPES
@@ -242,7 +243,7 @@ const EXHIBITS: NarrativeExhibit[] = [
 // =============================================================================
 
 /** Metaphor templates keyed by grounding source */
-const METAPHOR_POOLS: Record<Language, Record<string, { template: (exhibit: NarrativeExhibit, feature: string) => string; source: GroundedMetaphor["groundingSource"] }[]>> = {
+const METAPHOR_POOLS: FullLanguageRecord<Record<string, { template: (exhibit: NarrativeExhibit, feature: string) => string; source: GroundedMetaphor["groundingSource"] }[]>> = langRecord({
   en: {
     "impasto": [
       { template: (e, f) => `The paint here isn't applied — it's sculpted, built up in ridges you could almost feel beneath your fingertips, as if ${e.artist} wanted the canvas itself to breathe.`, source: "technique" },
@@ -360,14 +361,14 @@ const METAPHOR_POOLS: Record<Language, Record<string, { template: (exhibit: Narr
       { template: (e, f) => `הביטו ב${f} — כאן כוונת האמן הופכת לגלויה, כאן הטכניקה משרתת את המשמעות.`, source: "observable" },
     ],
   },
-};
+});
 
 // =============================================================================
 // 4. MICRO-VARIATION ENGINE
 // =============================================================================
 
 /** Adjective variation pools — deterministic rotation based on stop index */
-const ADJECTIVE_POOLS: Record<Language, string[][]> = {
+const ADJECTIVE_POOLS: FullLanguageRecord<string[][]> = langRecord({
   en: [
     ["remarkable", "striking", "compelling", "arresting", "notable"],
     ["deliberate", "intentional", "purposeful", "calculated", "considered"],
@@ -383,7 +384,7 @@ const ADJECTIVE_POOLS: Record<Language, string[][]> = {
     ["מכוון", "מודע", "מחושב", "שקול", "מתוכנן"],
     ["עדין", "מנואנס", "מרוסן", "מאופק", "דק"],
   ],
-};
+});
 
 function selectAdjective(pool: number, stopIndex: number, tourIndex: number, lang: Language): string {
   const pools = ADJECTIVE_POOLS[lang] ?? ADJECTIVE_POOLS.en;
@@ -448,7 +449,7 @@ function selectRhetoricalSequence(stopIndex: number, totalStops: number, tourInd
 // =============================================================================
 
 /** Patterns that indicate speculative psychology */
-const SPECULATIVE_PSYCHOLOGY_PATTERNS: Record<Language, RegExp[]> = {
+const SPECULATIVE_PSYCHOLOGY_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:the\s+artist\s+(?:must\s+have\s+)?(?:felt|thought|believed|intended|wanted\s+(?:you|us)\s+to\s+feel))\b/gi,
     /\b(?:(?:he|she)\s+was\s+(?:clearly\s+)?(?:depressed|lonely|anxious|joyful|tormented))\b/gi,
@@ -462,10 +463,10 @@ const SPECULATIVE_PSYCHOLOGY_PATTERNS: Record<Language, RegExp[]> = {
     /(?:האמן\s+(?:בוודאי\s+)?(?:הרגיש|חשב|האמין|רצה\s+שנרגיש))/gi,
     /(?:(?:הוא|היא)\s+(?:היה|הייתה)\s+(?:בבירור\s+)?(?:מדוכא|בודד|חרד|מיוסר))/gi,
   ],
-};
+});
 
 /** Patterns that indicate invented historical detail */
-const INVENTED_HISTORY_PATTERNS: Record<Language, RegExp[]> = {
+const INVENTED_HISTORY_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:legend\s+has\s+it|it\s+is\s+said\s+that|according\s+to\s+(?:local\s+)?legend)\b/gi,
     /\b(?:the\s+(?:king|queen|pope|emperor)\s+(?:personally\s+)?(?:commissioned|ordered|requested)\s+(?:this|the)\s+(?:work|painting|sculpture))\b/gi,
@@ -479,10 +480,10 @@ const INVENTED_HISTORY_PATTERNS: Record<Language, RegExp[]> = {
     /(?:האגדה\s+מספרת|אומרים\s+ש|לפי\s+האגדה)/gi,
     /(?:ה(?:מלך|אפיפיור|קיסר)\s+(?:באופן\s+אישי\s+)?(?:הזמין|צווה|ביקש))/gi,
   ],
-};
+});
 
 /** Patterns that indicate fabricated claims */
-const FABRICATED_CLAIM_PATTERNS: Record<Language, RegExp[]> = {
+const FABRICATED_CLAIM_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:scientists?\s+(?:have\s+)?(?:recently\s+)?(?:discovered|proven|confirmed)\s+that)\b/gi,
     /\b(?:it\s+(?:has\s+been|was)\s+(?:recently\s+)?(?:discovered|proven|confirmed)\s+that)\b/gi,
@@ -494,7 +495,7 @@ const FABRICATED_CLAIM_PATTERNS: Record<Language, RegExp[]> = {
   he: [
     /(?:(?:ה?)מדענים\s+(?:לאחרונה\s+)?(?:גילו|הוכיחו|אישרו)\s+(?:כי|ש))/gi,
   ],
-};
+});
 
 function detectNonGroundedFacts(
   narration: EmergentNarration,

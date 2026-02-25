@@ -29,7 +29,8 @@
  */
 
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 
 // =============================================================================
 // VOICE SELECTION — warm, natural guide voices per language
@@ -48,7 +49,7 @@ interface EdgeVoiceConfig {
  * Priority: newest multilingual neural voices first (more expressive),
  * then regional neural voices as alternatives.
  */
-const EDGE_VOICES: Record<Language, EdgeVoiceConfig[]> = {
+const EDGE_VOICES: FullLanguageRecord<EdgeVoiceConfig[]> = langRecord({
   en: [
     { id: "en-US-AvaMultilingualNeural", name: "Ava", description: "Warm, expressive female — newest generation neural voice" },
     { id: "en-US-AndrewMultilingualNeural", name: "Andrew", description: "Warm, calm male — latest generation" },
@@ -64,7 +65,32 @@ const EDGE_VOICES: Record<Language, EdgeVoiceConfig[]> = {
     { id: "he-IL-HilaNeural", name: "Hila", description: "Hebrew female — clear and warm" },
     { id: "he-IL-AvriNeural", name: "Avri", description: "Hebrew male — calm and authoritative" },
   ],
-};
+  fr: [
+    { id: "fr-FR-DeniseNeural", name: "Denise", description: "French female — warm, cultured, excellent for museum narration" },
+    { id: "fr-FR-HenriNeural", name: "Henri", description: "French male — calm, authoritative guide voice" },
+    { id: "fr-FR-VivienneMultilingualNeural", name: "Vivienne", description: "Multilingual French female — expressive" },
+  ],
+  de: [
+    { id: "de-DE-KatjaNeural", name: "Katja", description: "German female — clear, warm, and precise" },
+    { id: "de-DE-ConradNeural", name: "Conrad", description: "German male — knowledgeable, measured guide" },
+    { id: "de-DE-SeraphinaMultilingualNeural", name: "Seraphina", description: "Multilingual German female — expressive" },
+  ],
+  zh: [
+    { id: "zh-CN-XiaoxiaoNeural", name: "Xiaoxiao", description: "Chinese female — warm, natural, most popular neural voice" },
+    { id: "zh-CN-YunxiNeural", name: "Yunxi", description: "Chinese male — calm, storytelling voice" },
+    { id: "zh-CN-XiaoyiNeural", name: "Xiaoyi", description: "Chinese female — gentle, knowledgeable guide" },
+  ],
+  ja: [
+    { id: "ja-JP-NanamiNeural", name: "Nanami", description: "Japanese female — polite, warm, clear articulation" },
+    { id: "ja-JP-KeitaNeural", name: "Keita", description: "Japanese male — calm, authoritative guide" },
+    { id: "ja-JP-MayuNeural", name: "Mayu", description: "Japanese female — gentle, conversational" },
+  ],
+  ar: [
+    { id: "ar-SA-ZariyahNeural", name: "Zariyah", description: "Arabic female — warm, clear, expressive" },
+    { id: "ar-SA-HamedNeural", name: "Hamed", description: "Arabic male — authoritative, warm guide voice" },
+    { id: "ar-EG-SalmaNeural", name: "Salma", description: "Egyptian Arabic female — friendly, natural" },
+  ],
+});
 
 /**
  * Get the default (best) voice for a language.

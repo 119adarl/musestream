@@ -16,13 +16,14 @@
 // SITE CONSTANTS
 // =============================================================================
 
+import { env } from "@/lib/env";
+
 export const SITE_NAME = "MuseStream";
 export const SITE_TAGLINE = "AI-Powered Audio Tours for Every Museum";
 export const SITE_DESCRIPTION =
   "Discover museum tours near you. Put on headphones, pick a museum, and let MuseStream guide you with personalized audio narration through the world's greatest art and cultural collections.";
 
-export const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL || "https://musestream.app";
+export const SITE_URL = env.NEXT_PUBLIC_SITE_URL;
 
 export const SITE_LOCALE = "en_US";
 export const SITE_TWITTER_HANDLE = "@musestream";

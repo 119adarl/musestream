@@ -28,7 +28,8 @@
  *   - "Beautiful" / "stunning" without explaining WHY
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 // =============================================================================
 // VISUAL → SENSORY TRANSLATION
@@ -352,7 +353,7 @@ export function describeScaleForBlindVisitor(
  * Describe spatial composition for blind visitors using clock positions
  * and body-relative directions.
  */
-export const COMPOSITION_DESCRIPTIONS: Record<Language, Record<string, string>> = {
+export const COMPOSITION_DESCRIPTIONS: FullLanguageRecord<Record<string, string>> = langRecord({
   en: {
     "centered": "The main subject is directly in front of you, right at the center.",
     "left-heavy": "Most of the action is on the left side — imagine turning slightly to your left.",
@@ -386,7 +387,7 @@ export const COMPOSITION_DESCRIPTIONS: Record<Language, Record<string, string>> 
     "foreground-focus": "הפעולה המרכזית קרובה — בחזית, כאילו הנושא מושיט יד אליכם.",
     "deep-perspective": "הסצנה נסוגה למרחק — דמיינו כביש שנמתח מכם, דברים מתקטנים.",
   },
-};
+});
 
 // =============================================================================
 // MATERIAL → TACTILE DESCRIPTIONS
@@ -462,7 +463,7 @@ export function describePosition(
  * Generate walking directions using body-relative language.
  * No visual landmarks — only physical directions and distances.
  */
-export const SPATIAL_WALKING_CUES: Record<Language, string[]> = {
+export const SPATIAL_WALKING_CUES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "We're moving forward about twenty steps. The floor is level. I'll tell you when to stop.",
     "Turn to your right and walk straight. You'll feel the floor change from carpet to hard tile — that's how you know we've entered the next gallery.",
@@ -490,7 +491,7 @@ export const SPATIAL_WALKING_CUES: Record<Language, string[]> = {
     "הליכה קצרה. החדר נפתח כאן — ההד משתנה, תרגישו יותר מרחב סביבכם.",
     "אנחנו נכנסים לחדר קטן יותר. האוויר ירגיש יותר קרוב, הצליל יותר סגור.",
   ],
-};
+});
 
 // =============================================================================
 // ENVIRONMENT DESCRIPTIONS — Room/gallery descriptions for orientation
@@ -499,7 +500,7 @@ export const SPATIAL_WALKING_CUES: Record<Language, string[]> = {
 /**
  * Describe the environment of a gallery for spatial orientation.
  */
-export const ENVIRONMENT_CUES: Record<Language, string[]> = {
+export const ENVIRONMENT_CUES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "This room is large — the ceiling is high, and you'll notice the echo. There are works on three walls, and we're going to focus on the one directly ahead.",
     "This is a smaller, quieter gallery. The lighting is low — you might feel the temperature drop slightly. The air is still.",
@@ -521,7 +522,7 @@ export const ENVIRONMENT_CUES: Record<Language, string[]> = {
     "בגלריה הזו יש ספסל במרכז אם צריכים לשבת. היצירה משמאלכם, בערך ארבעה צעדים.",
     "נכנסנו לחדר עם תקרות גבוהות מאוד — הצליל נפתח. היצירה גדולה ותלויה ישירות מולכם.",
   ],
-};
+});
 
 // =============================================================================
 // PACING MARKERS — Slower pace for mental image construction
@@ -531,7 +532,7 @@ export const ENVIRONMENT_CUES: Record<Language, string[]> = {
  * Pacing insertions that give the visitor time to build mental images.
  * Inserted after rich descriptions.
  */
-export const PACING_PAUSES: Record<Language, string[]> = {
+export const PACING_PAUSES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Take a moment to picture that.",
     "Let that image settle in your mind.",
@@ -553,18 +554,18 @@ export const PACING_PAUSES: Record<Language, string[]> = {
     "תחזיקו את התמונה הזו.",
     "תישארו עם זה לרגע.",
   ],
-};
+});
 
 /**
  * STRUCTURED PACING — Different pause types for different description phases.
  * The guide should pause between MATERIAL, COMPOSITION, and STORY sections.
  */
-export const DESCRIPTION_PHASE_TRANSITIONS: Record<Language, {
+export const DESCRIPTION_PHASE_TRANSITIONS: FullLanguageRecord<{
   afterMaterial: string[];
   afterComposition: string[];
   afterScale: string[];
   beforeStory: string[];
-}> = {
+}> = langRecord({
   en: {
     afterMaterial: [
       "That's the material. Now let me describe what's on it.",
@@ -623,7 +624,7 @@ export const DESCRIPTION_PHASE_TRANSITIONS: Record<Language, {
       "עכשיו — הסיבה שהיצירה הזו קיימת.",
     ],
   },
-};
+});
 
 /**
  * Select a phase transition pause.
@@ -651,11 +652,11 @@ export function buildVisuallyImpairedWelcome(
   durationMinutes: number,
   language: Language,
 ): VisuallyImpairedWelcome {
-  const templates: Record<Language, string> = {
+  const templates: FullLanguageRecord<string> = langRecord({
     en: `Welcome to ${museumName}. I'm your guide, and I'm going to describe everything for you. We have ${totalStops} stops, about ${durationMinutes} minutes. At each stop, I'll tell you exactly what's in front of you — the size, the material, the colors and what they feel like, the composition, and the story behind it. I'll always tell you where we're going before we move, and I'll describe the space when we arrive. If you have questions at any time, just ask. I'll also tell you when there's a good spot to sit. This tour is designed so you don't need to see anything to experience everything. Let's begin.`,
     es: `Bienvenido a ${museumName}. Soy tu guía y voy a describir todo para ti. Tenemos ${totalStops} paradas, unos ${durationMinutes} minutos. En cada parada te diré exactamente qué hay frente a ti — el tamaño, el material, los colores y cómo se sienten, la composición y la historia. Siempre te diré a dónde vamos antes de movernos, y describiré el espacio al llegar. Si tienes preguntas, solo pregunta. También te diré cuando haya un buen lugar para sentarse. Este tour está diseñado para que no necesites ver nada para experimentar todo. Empecemos.`,
     he: `ברוכים הבאים ל${museumName}. אני המדריך שלכם, ואני הולך לתאר הכל. יש לנו ${totalStops} תחנות, בערך ${durationMinutes} דקות. בכל תחנה אספר לכם בדיוק מה מולכם — הגודל, החומר, הצבעים ואיך הם מרגישים, הקומפוזיציה והסיפור מאחורה. תמיד אגיד לכם לאן הולכים לפני שזזים, ואתאר את המרחב כשנגיע. אם יש שאלות, פשוט תשאלו. גם אגיד כשיש מקום טוב לשבת. הסיור הזה מתוכנן כך שלא צריך לראות כלום כדי לחוות הכל. בואו נתחיל.`,
-  };
+  });
   return { spokenText: templates[language], language };
 }
 
@@ -670,11 +671,11 @@ export function buildVisuallyImpairedClosing(
 ): { spokenText: string; language: Language } {
   const mentionCount = Math.min(stopTitles.length, 3);
   const mentioned = stopTitles.slice(0, mentionCount);
-  const templates: Record<Language, string> = {
+  const templates: FullLanguageRecord<string> = langRecord({
     en: `That's our last stop. We've been through ${mentioned[0] || "our first piece"}${mentioned[1] ? `, ${mentioned[1]}` : ""}${mentioned[2] ? `, and ${mentioned[2]}` : ""}, among others. Each one told a story — through its material, its scale, the choices its maker made, and the world it came from. You've built those images in your mind, and they're yours now. No one else has exactly the version you have. ${museumName} has more to offer if you'd like to explore — the staff can describe any piece you stop at. Thank you for walking with me. It's been a privilege to be your eyes today.`,
     es: `Esa fue nuestra última parada. Pasamos por ${mentioned[0] || "nuestra primera pieza"}${mentioned[1] ? `, ${mentioned[1]}` : ""}${mentioned[2] ? `, y ${mentioned[2]}` : ""}, entre otras. Cada una contó una historia — a través de su material, su escala, las decisiones de su creador y el mundo del que vino. Construiste esas imágenes en tu mente, y ahora son tuyas. Nadie más tiene exactamente la versión que tú tienes. ${museumName} tiene más si quieres explorar. Gracias por caminar conmigo. Fue un privilegio ser tus ojos hoy.`,
     he: `זו הייתה התחנה האחרונה שלנו. עברנו דרך ${mentioned[0] || "היצירה הראשונה"}${mentioned[1] ? `, ${mentioned[1]}` : ""}${mentioned[2] ? `, ו${mentioned[2]}` : ""}, בין השאר. כל אחת סיפרה סיפור — דרך החומר שלה, הגודל, הבחירות של היוצר, והעולם שממנו באה. בניתם את התמונות האלה בראש, והן שלכם עכשיו. לאף אחד אחר אין בדיוק את הגרסה שלכם. ל${museumName} יש עוד מה להציע. תודה שהלכתם איתי. היה לי כבוד להיות העיניים שלכם היום.`,
-  };
+  });
   return { spokenText: templates[language], language };
 }
 
@@ -686,12 +687,12 @@ export function buildVisuallyImpairedClosing(
  * VI-specific spatial phrases that replace the sighted ones in the scriptwriter.
  * These describe WHERE things are using body-relative language, not requiring vision.
  */
-export const VI_SPATIAL_PHRASES: Record<Language, {
+export const VI_SPATIAL_PHRASES: FullLanguageRecord<{
   standWithMe: string[];
   noticeThis: string[];
   lookHere: string[];
   comeCloser: string[];
-}> = {
+}> = langRecord({
   en: {
     standWithMe: [
       "Stay right here with me.",
@@ -762,7 +763,7 @@ export const VI_SPATIAL_PHRASES: Record<Language, {
       "ככל שקרובים יותר, ככה מרגישים יותר —",
     ],
   },
-};
+});
 
 /**
  * Get a VI spatial phrase by category.
@@ -783,7 +784,7 @@ export function getVISpatialPhrase(
  * Replacement "sensory" hooks for VI mode that don't require vision.
  * These replace the sighted sensory hooks that say "squint" or "let your eyes..."
  */
-export const VI_SENSORY_HOOKS: Record<Language, string[]> = {
+export const VI_SENSORY_HOOKS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Imagine running your hands across this surface. The texture changes — from smooth to rough and back again. That shift is intentional.",
     "If you could hold this in your hands, it would be heavier than you'd expect. Dense. The material has real weight to it.",
@@ -810,7 +811,7 @@ export const VI_SENSORY_HOOKS: Record<Language, string[]> = {
     "חשבו על הטמפרטורה של החומר. מתכת שומרת קור. עץ שומר חום.",
     "המשטח לא שטוח — יש רכסים, עמקים, נקודות דקות. אם הייתם נוגעים, האצבעות היו קוראות כמו שטח.",
   ],
-};
+});
 
 export function selectVISensoryHook(language: Language): string {
   const hooks = VI_SENSORY_HOOKS[language];
@@ -821,7 +822,7 @@ export function selectVISensoryHook(language: Language): string {
 // ARRIVAL ANNOUNCEMENTS — What the visitor needs to know when arriving at a stop
 // =============================================================================
 
-export const VI_ARRIVAL_TEMPLATES: Record<Language, string[]> = {
+export const VI_ARRIVAL_TEMPLATES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "We've arrived. The piece is directly in front of you, mounted on the wall at about eye height. Let me describe it.",
     "Here we are. This one is on a pedestal to your right, about waist height. You can walk around it if you'd like.",
@@ -843,7 +844,7 @@ export const VI_ARRIVAL_TEMPLATES: Record<Language, string[]> = {
     "עצרו כאן. היצירה מאחורי זכוכית בתצוגה מולכם.",
     "עצרנו. זו למעלה — תלויה מהתקרה. אני מתאר כאילו מסתכלים ישר למעלה.",
   ],
-};
+});
 
 export function selectVIArrival(language: Language): string {
   const t = VI_ARRIVAL_TEMPLATES[language];
@@ -858,7 +859,7 @@ export function selectVIArrival(language: Language): string {
  * Silence prompts for VI mode that don't reference looking/seeing.
  * These frame silence as a moment of presence, not observation.
  */
-export const VI_SILENCE_PROMPTS: Record<Language, string[]> = {
+export const VI_SILENCE_PROMPTS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "I'm going to be quiet for a moment. Just be present with this piece. Feel the space around you. I'll wait.",
     "Let's stop talking and just... be here. Listen to the room. Notice the air. I'll come back in a few seconds.",
@@ -878,7 +879,7 @@ export const VI_SILENCE_PROMPTS: Record<Language, string[]> = {
     "לפעמים הדבר הכי טוב שאני יכול לעשות הוא להפסיק לתאר. זה אחד מהרגעים האלה.",
     "אין מילים עכשיו. נשמו. תרגישו איפה אתם. אני כאן.",
   ],
-};
+});
 
 export function selectVISilence(language: Language): string {
   const prompts = VI_SILENCE_PROMPTS[language];

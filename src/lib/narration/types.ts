@@ -1,3 +1,4 @@
+import type { Language } from "../i18n/languages";
 /**
  * =============================================================================
  * MULTILINGUAL NARRATION SYSTEM - Types
@@ -13,7 +14,7 @@
 // SUPPORTED LANGUAGES
 // =============================================================================
 
-export type SupportedLanguage = "en" | "es" | "he" | "fr" | "de" | "zh" | "ja" | "ar";
+export type SupportedLanguage = Language;
 
 export interface LanguageConfig {
   code: SupportedLanguage;

@@ -45,7 +45,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -258,7 +259,7 @@ export function measureDifferentiation(text: string, segmentIndex: number): Segm
 // ENHANCEMENT: REMOVE COMMODITY, ADD STRENGTHS
 // =============================================================================
 
-const COMMODITY_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacement: string; type: Enhancement["type"] }>> = {
+const COMMODITY_REPLACEMENTS: FullLanguageRecord<Array<{ pattern: RegExp; replacement: string; type: Enhancement["type"] }>> = langRecord({
   en: [
     // Audio guide → observation
     { pattern: /\bthis\s+(?:painting|sculpture|work|piece)\s+was\s+(?:created|painted|made)\s+by\s+/i, replacement: "What you're looking at was made by ", type: "remove-commodity" },
@@ -303,9 +304,9 @@ const COMMODITY_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacem
     { pattern: /(?:באמת|ממש|להפליא)\s+(?:יפה|מרהיב|מדהים|נפלא)/i, replacement: "בולט", type: "remove-commodity" },
     { pattern: /(?:מציגה?\s+את\s+(?:הכישרון|היכולת)\s+(?:המדהים|המרהיב|המופלא))/i, replacement: "מראה את הגישה הייחודית של היוצר", type: "remove-commodity" },
   ],
-};
+});
 
-const STRENGTH_INJECTIONS: Record<Language, Record<string, string[]>> = {
+const STRENGTH_INJECTIONS: FullLanguageRecord<Record<string, string[]>> = langRecord({
   en: {
     observation: [
       "Look at the surface — really look. What do you see before I say anything?",
@@ -372,7 +373,7 @@ const STRENGTH_INJECTIONS: Record<Language, Record<string, string[]>> = {
       "זוכרים את היצירה הקודמת? שמרו את זה בראש בזמן שאתם מסתכלים.",
     ],
   },
-};
+});
 
 export function enhanceSegment(
   analysis: SegmentDifferentiation,
@@ -613,38 +614,38 @@ function generateMixedNarration(stop: SimStop, lang: Language, idx: number): str
   const medium = stop.medium;
 
   // Good base with some guide voice
-  const baseTemplates: Record<Language, string> = {
+  const baseTemplates: FullLanguageRecord<string> = langRecord({
     en: `Let's look at "${title}" by ${artist}. What catches your eye first? I keep coming back to the way the surface tells its own story here.`,
     es: `Miremos "${title}" de ${artist}. ¿Qué te llama la atención primero? Siempre vuelvo a la forma en que la superficie cuenta su propia historia aquí.`,
     he: `בואו נסתכל על "${title}" מאת ${artist}. מה תופס את העין שלכם קודם? אני חוזר שוב ושוב לאופן שבו המשטח מספר סיפור משלו כאן.`,
-  };
+  });
 
   let text = baseTemplates[lang] ?? baseTemplates.en;
 
   // Inject ALL THREE competitor styles into every segment for comprehensive testing
 
   // Audio guide commodity
-  const agInject: Record<Language, string> = {
+  const agInject: FullLanguageRecord<string> = langRecord({
     en: ` This painting was created by ${artist} in the ${period} period. The artist is renowned for their contribution to this movement. Please note the use of color.`,
     es: ` Esta obra fue creada por ${artist} en el período ${period}. El artista es reconocido por su contribución a este movimiento.`,
     he: ` יצירה זו נוצרה על ידי ${artist} בתקופת ${period}. האמן ידוע בזכות תרומתו לתנועה זו.`,
-  };
+  });
   text += (agInject[lang] ?? agInject.en);
 
   // Wikipedia commodity
-  const wpInject: Record<Language, string> = {
+  const wpInject: FullLanguageRecord<string> = langRecord({
     en: ` ${artist} (1853–1890) was a Dutch painter who is an example of the ${period} movement. The work measures 73.7 cm × 92.1 cm and is currently housed in the museum collection.`,
     es: ` ${artist} (1853–1890) fue un pintor holandés que es un ejemplo del movimiento ${period}. La obra mide 73.7 cm × 92.1 cm.`,
     he: ` ${artist} (1853–1890) היה צייר הולנדי שהוא דוגמה לתנועת ${period}. היצירה מידותיה 73.7 ס"מ × 92.1 ס"מ.`,
-  };
+  });
   text += (wpInject[lang] ?? wpInject.en);
 
   // Basic AI commodity
-  const aiInject: Record<Language, string> = {
+  const aiInject: FullLanguageRecord<string> = langRecord({
     en: ` This is a truly beautiful painting that showcases the artist's incredible talent. The colors are really stunning and the composition is incredibly remarkable. It's worth noting that this work is amazing.`,
     es: ` Esta es una obra verdaderamente hermosa que muestra el increíble talento del artista. Los colores son realmente impresionantes.`,
     he: ` זו יצירה באמת יפה שמציגה את הכישרון המדהים של האמן. הצבעים ממש מרהיבים.`,
-  };
+  });
   text += (aiInject[lang] ?? aiInject.en);
 
   return text;

@@ -1,0 +1,186 @@
+{
+  "dashboard": {
+    "id": null,
+    "uid": "museum-overview",
+    "title": "Museum Platform — Overview",
+    "tags": ["museum", "overview"],
+    "timezone": "browser",
+    "refresh": "30s",
+    "time": { "from": "now-1h", "to": "now" },
+    "panels": [
+      {
+        "id": 1,
+        "title": "Service Health",
+        "type": "stat",
+        "gridPos": { "h": 4, "w": 24, "x": 0, "y": 0 },
+        "targets": [
+          {
+            "expr": "up{job=~\"api|orchestrator|worker|narration|compliance\"}",
+            "legendFormat": "{{job}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "thresholds": {
+              "steps": [
+                { "color": "red", "value": 0 },
+                { "color": "green", "value": 1 }
+              ]
+            },
+            "mappings": [
+              { "type": "value", "options": { "0": { "text": "DOWN" }, "1": { "text": "UP" } } }
+            ]
+          }
+        }
+      },
+      {
+        "id": 2,
+        "title": "Request Rate (all services)",
+        "type": "timeseries",
+        "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+        "targets": [
+          {
+            "expr": "sum(rate(http_requests_total{job=~\"api|narration|compliance\"}[5m])) by (job)",
+            "legendFormat": "{{job}}"
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "title": "Request Latency P95",
+        "type": "timeseries",
+        "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job=~\"api|narration|compliance\"}[5m])) by (le, job))",
+            "legendFormat": "{{job}} p95"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s",
+            "thresholds": {
+              "steps": [
+                { "color": "green", "value": 0 },
+                { "color": "yellow", "value": 0.5 },
+                { "color": "red", "value": 2 }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": 4,
+        "title": "Hard Fail Events",
+        "type": "timeseries",
+        "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+        "targets": [
+          {
+            "expr": "sum(increase(museum_hard_fail_total[5m])) by (agent, fail_type)",
+            "legendFormat": "{{agent}} — {{fail_type}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": { "mode": "palette-classic" },
+            "custom": { "fillOpacity": 30 }
+          }
+        }
+      },
+      {
+        "id": 5,
+        "title": "Event Bus Throughput",
+        "type": "timeseries",
+        "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+        "targets": [
+          {
+            "expr": "sum(rate(museum_event_bus_processed_total[5m])) by (event_type)",
+            "legendFormat": "{{event_type}}"
+          }
+        ]
+      },
+      {
+        "id": 6,
+        "title": "Active Visitors",
+        "type": "gauge",
+        "gridPos": { "h": 6, "w": 8, "x": 0, "y": 20 },
+        "targets": [
+          {
+            "expr": "museum_active_sessions_total",
+            "legendFormat": "sessions"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "thresholds": {
+              "steps": [
+                { "color": "blue", "value": 0 },
+                { "color": "green", "value": 100 },
+                { "color": "yellow", "value": 500 },
+                { "color": "red", "value": 1000 }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": 7,
+        "title": "Revenue Attribution Lift",
+        "type": "stat",
+        "gridPos": { "h": 6, "w": 8, "x": 8, "y": 20 },
+        "targets": [
+          {
+            "expr": "museum_revenue_lift_percent",
+            "legendFormat": "lift %"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": { "unit": "percent" }
+        }
+      },
+      {
+        "id": 8,
+        "title": "LLM Narration Latency",
+        "type": "timeseries",
+        "gridPos": { "h": 6, "w": 8, "x": 16, "y": 20 },
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.99, sum(rate(museum_narration_generation_seconds_bucket[5m])) by (le))",
+            "legendFormat": "p99"
+          },
+          {
+            "expr": "histogram_quantile(0.50, sum(rate(museum_narration_generation_seconds_bucket[5m])) by (le))",
+            "legendFormat": "p50"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": { "unit": "s" }
+        }
+      },
+      {
+        "id": 9,
+        "title": "GDPR Deletion Requests",
+        "type": "timeseries",
+        "gridPos": { "h": 6, "w": 12, "x": 0, "y": 26 },
+        "targets": [
+          {
+            "expr": "sum(increase(museum_gdpr_deletion_requests_total[1h])) by (status)",
+            "legendFormat": "{{status}}"
+          }
+        ]
+      },
+      {
+        "id": 10,
+        "title": "Content Moderation Actions",
+        "type": "timeseries",
+        "gridPos": { "h": 6, "w": 12, "x": 12, "y": 26 },
+        "targets": [
+          {
+            "expr": "sum(increase(museum_moderation_actions_total[1h])) by (action)",
+            "legendFormat": "{{action}}"
+          }
+        ]
+      }
+    ]
+  }
+}

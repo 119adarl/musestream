@@ -14,7 +14,8 @@
  * GOAL: The guide feels aware, intentional, and mentally present.
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -102,13 +103,13 @@ export interface TourMemory {
  * Phrases the guide uses to think aloud.
  * These make the guide feel intentional and present.
  */
-export const THINKING_ALOUD_PHRASES: Record<Language, {
+export const THINKING_ALOUD_PHRASES: FullLanguageRecord<{
   showingNext: string[];
   connecting: string[];
   wondering: string[];
   noticing: string[];
   reflecting: string[];
-}> = {
+}> = langRecord({
   en: {
     showingNext: [
       "I want to show you this next because...",
@@ -202,17 +203,17 @@ export const THINKING_ALOUD_PHRASES: Record<Language, {
       "עומד כאן איתך, אני חושב על...",
     ],
   },
-};
+});
 
 /**
  * Back-reference phrases for connecting to past stops
  */
-export const BACK_REFERENCE_PHRASES: Record<Language, {
+export const BACK_REFERENCE_PHRASES: FullLanguageRecord<{
   remember: string[];
   earlier: string[];
   contrast: string[];
   continuation: string[];
-}> = {
+}> = langRecord({
   en: {
     remember: [
       "Remember {title}? This is...",
@@ -272,7 +273,7 @@ export const BACK_REFERENCE_PHRASES: Record<Language, {
       "הסיפור שהתחלנו עם {title} ממשיך כאן...",
     ],
   },
-};
+});
 
 // =============================================================================
 // MEMORY INITIALIZATION

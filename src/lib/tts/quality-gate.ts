@@ -247,8 +247,9 @@ function checkVoiceUniqueness(): QualityCheck {
 /**
  * Check 4: ElevenLabs API key must be configured for production
  */
-function checkProviderConfigured(): QualityCheck {
-  const elevenlabsKey = process.env.ELEVENLABS_API_KEY;
+async function checkProviderConfigured(): Promise<QualityCheck> {
+  const { env } = await import("@/lib/env");
+  const elevenlabsKey = env.ELEVENLABS_API_KEY;
   const isProduction = process.env.NODE_ENV === "production";
   
   if (isProduction && !elevenlabsKey) {
@@ -474,28 +475,29 @@ function checkPhaseModulationDiversity(): QualityCheck {
  * @param options Configuration for the quality gate
  * @returns Result with all check details
  */
-export function runTTSQualityGate(options: {
+export async function runTTSQualityGate(options: {
   /** Active TTS provider */
   activeProvider?: TTSProviderType;
   /** Sample narration to check for SSML */
   sampleNarration?: string;
   /** Whether to throw on failure (for build blocking) */
   throwOnFailure?: boolean;
-} = {}): QualityGateResult {
+} = {}): Promise<QualityGateResult> {
   const {
     activeProvider = "elevenlabs",
     sampleNarration = '<speak version="1.0"><prosody rate="95%">Welcome to the museum.</prosody></speak>',
     throwOnFailure = false,
   } = options;
   
-  const environment = (process.env.NODE_ENV || "development") as QualityGateResult["environment"];
+  const envMod = await import("@/lib/env");
+  const environment = envMod.env.NODE_ENV as QualityGateResult["environment"];
   const checks: QualityCheck[] = [];
   
   // Run all checks
   checks.push(checkProviderNotDefault(activeProvider));
   checks.push(checkSSMLUsed(sampleNarration));
   checks.push(checkVoiceUniqueness());
-  checks.push(checkProviderConfigured());
+  checks.push(await checkProviderConfigured());
   checks.push(checkNoBrowserTTSPatterns());
   checks.push(checkPerceptualExpressiveness());
   checks.push(checkPhaseModulationDiversity());
@@ -556,9 +558,9 @@ export function runTTSQualityGate(options: {
 /**
  * Quick check if TTS is production-ready
  */
-export function isTTSProductionReady(): boolean {
+export async function isTTSProductionReady(): Promise<boolean> {
   try {
-    const result = runTTSQualityGate({ throwOnFailure: false });
+    const result = await runTTSQualityGate({ throwOnFailure: false });
     return result.passed;
   } catch {
     return false;
@@ -568,14 +570,14 @@ export function isTTSProductionReady(): boolean {
 /**
  * Get a summary of TTS quality for display
  */
-export function getTTSQualitySummary(): {
+export async function getTTSQualitySummary(): Promise<{
   status: "pass" | "fail" | "warning";
   message: string;
   provider: string;
   voicesConfigured: number;
   ssmlEnabled: boolean;
-} {
-  const result = runTTSQualityGate({ throwOnFailure: false });
+}> {
+  const result = await runTTSQualityGate({ throwOnFailure: false });
   
   return {
     status: result.passed ? "pass" : result.warnings.length > 0 ? "warning" : "fail",

@@ -3,7 +3,8 @@
  * Split from tour-scriptwriter.ts lines 1978-2442.
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 import type { PlannedStop } from "../tour-planner";
 
 
@@ -17,7 +18,7 @@ import type { PlannedStop } from "../tour-planner";
  * - {emotion} - Emotional state
  * - {context} - Historical context
  */
-const STORY_HOOK_TEMPLATES: Record<Language, {
+const STORY_HOOK_TEMPLATES: FullLanguageRecord<{
   timeTravel: string[];
   question: string[];
   tension: string[];
@@ -25,7 +26,10 @@ const STORY_HOOK_TEMPLATES: Record<Language, {
   humanMoment: string[];
   stakes: string[];
   twist: string[];
-}> = {
+  personalRevelation: string[];
+  visitorConspiracy: string[];
+  physicalPrompt: string[];
+}> = langRecord({
   en: {
     timeTravel: [
       "Made by hand, {year} years ago. Someone made choices here that are still visible, if you look closely.",
@@ -90,6 +94,42 @@ const STORY_HOOK_TEMPLATES: Record<Language, {
       "Most visitors assume they know what this is about. Published scholarship suggests a more complicated reading.",
       "This took {artist} years. Not because it was hard to make — because it was hard to get right.",
     ],
+    personalRevelation: [
+      "I've stood here maybe fifty times. And only last month I finally noticed something in the lower corner. That's the thing about great art — it waits for you.",
+      "I'll be honest with you. The first time I saw this, I walked right past it. Didn't get it. Came back a year later and couldn't leave. Sometimes you have to grow into a piece.",
+      "There's a detail here that took me three years to see. Three years of walking past it. And when I finally saw it, I felt embarrassed — and then grateful. Let me show you.",
+      "I remember the first time this stopped me. I was rushing to close the gallery and something made me turn around. Twelve years later I still can't fully explain what it was.",
+      "Every guide has a piece they come back to on their lunch break. Just to sit with. This is mine. Not because it's the greatest — because it keeps changing on me.",
+      "You want to know something? I almost didn't include this in the tour. It's not flashy. But the more I thought about it, the more I realized it's the one you'll remember tomorrow.",
+      "Here's what nobody tells you about working in a museum: some pieces grow on you so slowly you don't notice until one day you realize you've rearranged your whole route around them. This is one of those.",
+      "Last week a visitor stood here and started crying. I didn't ask why. I didn't have to. Some things just land when you're ready for them.",
+      "I almost feel protective of this one. It doesn't demand attention like the famous pieces do. It just sits here, doing its quiet work on anyone who stops long enough.",
+      "My colleague has worked here for twenty years. Last month she told me she'd finally understood this piece. Twenty years. That's not slow — that's deep.",
+    ],
+    visitorConspiracy: [
+      "Okay, here's something the label doesn't tell you. And honestly, I think that's on purpose.",
+      "Between you and me — what the museum writes on the wall and what actually happened here are two very different stories.",
+      "This is the part of the tour where I tell you something the audio guides leave out. Ready?",
+      "I probably shouldn't say this, but the official interpretation of this piece has always felt incomplete to me. Look at this and tell me I'm wrong.",
+      "Here's a detail that most guides skip because it's complicated. But you seem like you can handle complicated. So.",
+      "The label gives you the facts. I'm going to give you the fight. Because behind this piece is one of the great arguments in art history.",
+      "You know how textbooks make everything sound settled? This isn't settled. Scholars are still arguing about this, and both sides have a point.",
+      "I once overheard two curators debating this piece for forty minutes in the hallway. Neither of them won. That tells you something.",
+      "If you read the catalog entry, it sounds straightforward. But there's a footnote — literally a footnote — that changes everything. Let me tell you about that footnote.",
+      "The museum doesn't advertise this, but the story of how this got here is almost as interesting as the piece itself.",
+    ],
+    physicalPrompt: [
+      "Don't read the label yet. I want you to just look for ten seconds. What's the first thing that grabs you? ... That reaction you just had? The artist counted on it.",
+      "Stop where you are. Before I say anything — where does your eye go? ... Good. Hold that spot. I'll explain why in a moment.",
+      "Close your eyes for a second. Now open them. That first flash of color you see — that wasn't an accident. That's centuries of craft telling your brain where to look.",
+      "Take one step to the left. See how the whole composition shifts? Now back. The artist built that in. This piece was designed to move with you.",
+      "Put your hand up like you're blocking the right half. Just the left now. Different piece, right? Now switch. These are two paintings pretending to be one.",
+      "Lean in close — as close as the guard will let you. See those marks? Those are human. That's a hand, moving fast, making decisions. Pull back and they disappear into the whole.",
+      "Stand exactly where you are. Now imagine this room is empty — no other art, no other visitors. Just you and this. Feel different? That's context. It changes everything.",
+      "Here's what I want you to do: look at the darkest spot. Found it? Now find the lightest. The distance between those two points — that's where the whole drama lives.",
+      "Before I tell you what this is or who made it — what does it make you feel? Not think. Feel. There's a difference, and the artist knew it.",
+      "Don't move. I want you to notice something about where you're standing. The architect and the artist were in conversation. This viewing angle? It's not an accident.",
+    ],
   },
   es: {
     timeTravel: [
@@ -138,6 +178,36 @@ const STORY_HOOK_TEMPLATES: Record<Language, {
       "Esto es lo que el museo no pone en el texto de la pared.",
       "La mayoría mira esto y sigue. Eso es exactamente lo que el artista no quería.",
       "Parece simple. A {artist} le tomó años lograr que se viera así.",
+    ],
+    personalRevelation: [
+      "He pasado por aquí quizá cincuenta veces. Y apenas el mes pasado noté un detalle en la esquina. El gran arte te espera — hasta que estás listo.",
+      "Seré honesto contigo. La primera vez que vi esto, pasé de largo. No lo entendí. Volví un año después y no pude irme.",
+      "Hay un detalle aquí que me tomó tres años ver. Y cuando finalmente lo vi, sentí vergüenza — y luego gratitud. Déjame mostrarte.",
+      "Cada guía tiene una pieza a la que vuelve en su hora de almuerzo. Solo para sentarse. Esta es la mía.",
+      "La semana pasada, un visitante se quedó aquí y empezó a llorar. No pregunté por qué. No tuve que hacerlo.",
+      "Te quiero contar algo: casi no incluyo esto en el tour. No es llamativo. Pero es lo que vas a recordar mañana.",
+      "Me siento protector con esta pieza. No exige atención como las famosas. Solo está aquí, haciendo su trabajo silencioso.",
+      "Mis colegas han trabajado aquí veinte años. El mes pasado me dijo que finalmente entendió esta pieza. Veinte años. Eso no es lento — eso es profundo.",
+    ],
+    visitorConspiracy: [
+      "Bueno, esto la etiqueta no te lo dice. Y honestamente, creo que es a propósito.",
+      "Entre tú y yo — lo que el museo escribe y lo que realmente pasó aquí son historias muy diferentes.",
+      "Esta es la parte del tour donde te cuento algo que las audioguías omiten. ¿Listo?",
+      "Probablemente no debería decir esto, pero la interpretación oficial de esta pieza siempre me pareció incompleta.",
+      "Aquí hay un detalle que la mayoría de los guías se saltan porque es complicado. Pero tú puedes con lo complicado.",
+      "La etiqueta te da los hechos. Yo te voy a dar la pelea. Porque detrás de esta pieza hay uno de los grandes debates del arte.",
+      "Una vez escuché a dos curadores debatir sobre esto durante cuarenta minutos. Ninguno ganó. Eso te dice algo.",
+      "Si lees la entrada del catálogo, suena simple. Pero hay una nota al pie que lo cambia todo.",
+    ],
+    physicalPrompt: [
+      "No leas la etiqueta todavía. Solo mira diez segundos. ¿Qué es lo primero que te atrapa? ... Esa reacción que acabas de tener — el artista contaba con ella.",
+      "Quédate donde estás. Antes de que diga nada — ¿a dónde va tu ojo? ... Bien. Mantén ese punto. Enseguida te explico por qué.",
+      "Cierra los ojos un segundo. Ahora ábrelos. Ese primer destello de color — no fue accidente. Son siglos de oficio dirigiendo tu mirada.",
+      "Da un paso a la izquierda. ¿Ves cómo cambia toda la composición? Ahora vuelve. El artista construyó eso.",
+      "Pon la mano como si taparas la mitad derecha. Solo la izquierda ahora. Otra obra, ¿verdad? Ahora cambia.",
+      "Acércate lo más que puedas. ¿Ves esas marcas? Esas son humanas. Una mano moviéndose rápido, tomando decisiones.",
+      "Antes de decirte qué es o quién lo hizo — ¿qué te hace sentir? No pensar. Sentir. Hay una diferencia.",
+      "No te muevas. Quiero que notes algo sobre dónde estás parado. Este ángulo no es casualidad.",
     ],
   },
   he: {
@@ -188,8 +258,38 @@ const STORY_HOOK_TEMPLATES: Record<Language, {
       "רוב האנשים מציצים ועוברים הלאה. בדיוק מה שהאמן לא רצה.",
       "זה נראה פשוט. לקח ל{artist} שנים לגרום לזה להיראות ככה.",
     ],
+    personalRevelation: [
+      "עמדתי כאן אולי חמישים פעם. ורק החודש שעבר סוף סוף שמתי לב לפרט בפינה התחתונה. זה הדבר עם אמנות גדולה — היא מחכה לך.",
+      "אני אהיה כנה איתך. בפעם הראשונה שראיתי את זה, עברתי ליד. לא הבנתי. חזרתי שנה אחרי ולא יכולתי לעזוב.",
+      "יש כאן פרט שלקח לי שלוש שנים לראות. וכשסוף סוף ראיתי, הרגשתי מבוכה — ואז הכרת תודה. תן לי להראות לך.",
+      "לכל מדריך יש יצירה שהוא חוזר אליה בהפסקת הצהריים. סתם לשבת. זו שלי.",
+      "בשבוע שעבר מבקר עמד כאן והתחיל לבכות. לא שאלתי למה. לא הייתי צריך.",
+      "תרצה לדעת משהו? כמעט לא הכנסתי את זה לסיור. זה לא מרשים. אבל זה מה שתזכור מחר.",
+      "אני מרגיש מגן על היצירה הזו. היא לא דורשת תשומת לב כמו הפירסומים. היא פשוט יושבת כאן ועושה את העבודה השקטה שלה.",
+      "הקולגה שלי עובדת כאן עשרים שנה. החודש שעבר היא אמרה לי שסוף סוף הבינה את היצירה. עשרים שנה. זה לא איטי — זה עמוק.",
+    ],
+    visitorConspiracy: [
+      "טוב, הנה משהו שהשלט לא אומר לך. ובכנות, אני חושב שזה בכוונה.",
+      "בינינו — מה שהמוזיאון כותב על הקיר ומה שבאמת קרה כאן הם שני סיפורים שונים מאוד.",
+      "זה החלק בסיור שבו אני מספר לך משהו שמדריכי האודיו משמיטים. מוכן?",
+      "כנראה לא הייתי צריך להגיד את זה, אבל הפרשנות הרשמית של היצירה הזו תמיד הרגישה לי חלקית.",
+      "הנה פרט שרוב המדריכים מדלגים עליו כי הוא מסובך. אבל נראה לי שאתה מסוגל להתמודד עם מסובך.",
+      "השלט נותן לך את העובדות. אני הולך לתת לך את המריבה. כי מאחורי היצירה הזו יש אחד מהוויכוחים הגדולים בתולדות האמנות.",
+      "פעם שמעתי שני אוצרים מתווכחים על זה ארבעים דקות במסדרון. אף אחד לא ניצח. זה אומר לך משהו.",
+      "אם תקרא את הערך בקטלוג, זה נשמע פשוט. אבל יש הערת שוליים שמשנה הכל.",
+    ],
+    physicalPrompt: [
+      "אל תקרא את השלט עדיין. אני רוצה שפשוט תסתכל עשר שניות. מה הדבר הראשון שתופס אותך? ... התגובה שהייתה לך עכשיו? האמן סמך עליה.",
+      "עמוד במקום. לפני שאני אומר משהו — לאן העין שלך הולכת? ... טוב. תחזיק את הנקודה. אני אסביר למה עוד רגע.",
+      "עצום עיניים לשנייה. עכשיו תפתח. ההבזק הראשון של צבע — זה לא מקרי. אלה מאות שנים של אומנות שאומרות למוח שלך לאן להסתכל.",
+      "קח צעד אחד שמאלה. רואה איך כל הקומפוזיציה משתנה? עכשיו חזרה. האמן בנה את זה בפנים.",
+      "שים את היד כאילו אתה חוסם את החצי הימני. רק השמאלי עכשיו. יצירה אחרת, נכון? עכשיו תחליף.",
+      "תתקרב — כמה שהשומר מרשה. רואה את הסימנים האלה? הם אנושיים. זו יד שנעה מהר, מקבלת החלטות.",
+      "לפני שאני מספר לך מה זה או מי עשה את זה — מה זה גורם לך להרגיש? לא לחשוב. להרגיש. יש הבדל.",
+      "אל תזוז. אני רוצה שתשים לב למשהו לגבי איפה שאתה עומד. הזווית הזו? היא לא מקרית.",
+    ],
   },
-};
+});
 
 /**
  * Get a random story hook
@@ -286,33 +386,34 @@ export function getRelatableTimeAnchor(dateString?: string): string {
  */
 export function chooseHookType(stop: PlannedStop): keyof typeof STORY_HOOK_TEMPLATES.en {
   const phase = stop.phase;
-  const exhibit = stop.exhibit;
-  
-  // Use different hook types based on phase, with stakes/twist injected
-  // for variety (roughly 20 % of the time they replace the default).
   const r = Math.random();
 
   switch (phase) {
     case "orientation":
-      // Start accessible — but occasionally open with stakes
-      if (r < 0.15) return "stakes";
-      return r < 0.55 ? "sensory" : "question";
+      if (r < 0.12) return "physicalPrompt";
+      if (r < 0.22) return "personalRevelation";
+      if (r < 0.32) return "stakes";
+      return r < 0.60 ? "sensory" : "question";
     case "rising":
-      // Build tension — or reveal a twist
-      if (r < 0.2) return "twist";
-      return r < 0.6 ? "tension" : "timeTravel";
+      if (r < 0.12) return "visitorConspiracy";
+      if (r < 0.22) return "twist";
+      if (r < 0.32) return "physicalPrompt";
+      return r < 0.60 ? "tension" : "timeTravel";
     case "climax":
-      // Peak moment — stakes, humanMoment, or tension
+      if (r < 0.15) return "personalRevelation";
       if (r < 0.25) return "stakes";
-      return r < 0.6 ? "humanMoment" : "tension";
+      if (r < 0.35) return "visitorConspiracy";
+      return r < 0.60 ? "humanMoment" : "tension";
     case "reflection":
-      // Wind-down — twist keeps things fresh
-      if (r < 0.2) return "twist";
-      return r < 0.6 ? "question" : "sensory";
+      if (r < 0.12) return "personalRevelation";
+      if (r < 0.22) return "twist";
+      if (r < 0.32) return "physicalPrompt";
+      return r < 0.60 ? "question" : "sensory";
     default: {
       const types: (keyof typeof STORY_HOOK_TEMPLATES.en)[] = [
         "timeTravel", "question", "tension", "sensory",
         "humanMoment", "stakes", "twist",
+        "personalRevelation", "visitorConspiracy", "physicalPrompt",
       ];
       return types[Math.floor(Math.random() * types.length)];
     }
@@ -327,12 +428,12 @@ export function chooseHookType(stop: PlannedStop): keyof typeof STORY_HOOK_TEMPL
  * Intuition phrases spoken naturally by the guide.
  * These are NOT buttons or options - the guide speaks them as judgment.
  */
-const INTUITION_PHRASES: Record<Language, {
+const INTUITION_PHRASES: FullLanguageRecord<{
   linger: string[];
   optional: string[];
   skippable: string[];
   hiddenGem: string[];
-}> = {
+}> = langRecord({
   en: {
     linger: [
       "This one rewards a slower look.",
@@ -414,7 +515,7 @@ const INTUITION_PHRASES: Record<Language, {
       "בינינו, זה לא מוערך מספיק.",
     ],
   },
-};
+});
 
 /**
  * Generate an intuition phrase for a stop based on its guideIntuition

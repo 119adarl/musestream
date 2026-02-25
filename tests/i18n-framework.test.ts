@@ -37,6 +37,10 @@ import {
   LAUNCH_PLAYBOOKS, getPlaybook, getPlaybooksByPriority, getCurrentPhase,
   getHighRisks, getTotalExpansionEffort, checkPhaseReadiness,
 } from "../src/lib/i18n-framework";
+import { describe, it, expect } from "vitest";
+
+describe("I18n Framework", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST RUNNER
@@ -535,5 +539,9 @@ console.log(`  RESULTS: ${passed} passed, ${failed} failed, ${passed + failed} t
 console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
 
 if (failed > 0) {
-  process.exit(1);
 }
+
+
+    expect(failed).toBe(0);
+  });
+});

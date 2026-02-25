@@ -18,6 +18,7 @@
  * =============================================================================
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React, { useMemo } from "react";
 import { motion } from "framer-motion";
 import { Clock, Calendar, AlertTriangle } from "lucide-react";

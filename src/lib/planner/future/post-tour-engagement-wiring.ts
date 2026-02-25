@@ -30,7 +30,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -61,9 +62,9 @@ export interface PostTourModule {
   /** Whether this module is essential (must render to avoid dead-end) */
   essential: boolean;
   /** Localized title for the module */
-  title: Record<Language, string>;
+  title: FullLanguageRecord<string>;
   /** Localized description */
-  description: Record<Language, string>;
+  description: FullLanguageRecord<string>;
 }
 
 /** The computed render path for the post-tour screen */
@@ -124,8 +125,8 @@ const MODULE_SUMMARY: PostTourModule = {
   type: "summary",
   priority: 1,
   essential: false,
-  title: { en: "Your Tour Summary", es: "Resumen de su recorrido", he: "סיכום הסיור שלך" },
-  description: { en: "Time spent, stops visited, and your favorites", es: "Tiempo dedicado, paradas visitadas y sus favoritos", he: "זמן שהוקדש, תחנות שבוקרו והמועדפים שלך" },
+  title: langRecord({ en: "Your Tour Summary", es: "Resumen de su recorrido", he: "סיכום הסיור שלך" }),
+  description: langRecord({ en: "Time spent, stops visited, and your favorites", es: "Tiempo dedicado, paradas visitadas y sus favoritos", he: "זמן שהוקדש, תחנות שבוקרו והמועדפים שלך" }),
 };
 
 const MODULE_RECOMMENDATIONS: PostTourModule = {
@@ -133,8 +134,8 @@ const MODULE_RECOMMENDATIONS: PostTourModule = {
   type: "recommendations",
   priority: 2,
   essential: false,
-  title: { en: "Your Recommendations", es: "Sus Recomendaciones", he: "ההמלצות שלך" },
-  description: { en: "Works you might enjoy based on your interests", es: "Obras que podrían interesarle según sus gustos", he: "יצירות שיכולות לעניין אותך בהתבסס על תחומי העניין שלך" },
+  title: langRecord({ en: "Your Recommendations", es: "Sus Recomendaciones", he: "ההמלצות שלך" }),
+  description: langRecord({ en: "Works you might enjoy based on your interests", es: "Obras que podrían interesarle según sus gustos", he: "יצירות שיכולות לעניין אותך בהתבסס על תחומי העניין שלך" }),
 };
 
 const MODULE_SHARE: PostTourModule = {
@@ -142,8 +143,8 @@ const MODULE_SHARE: PostTourModule = {
   type: "share",
   priority: 3,
   essential: false,
-  title: { en: "Share Your Experience", es: "Comparta su experiencia", he: "שתף את החוויה שלך" },
-  description: { en: "Tell others about your visit", es: "Cuente a otros sobre su visita", he: "ספר לאחרים על הביקור שלך" },
+  title: langRecord({ en: "Share Your Experience", es: "Comparta su experiencia", he: "שתף את החוויה שלך" }),
+  description: langRecord({ en: "Tell others about your visit", es: "Cuente a otros sobre su visita", he: "ספר לאחרים על הביקור שלך" }),
 };
 
 const MODULE_MINI_TOUR: PostTourModule = {
@@ -151,8 +152,8 @@ const MODULE_MINI_TOUR: PostTourModule = {
   type: "mini-tour",
   priority: 4,
   essential: false,
-  title: { en: "Continue Exploring", es: "Siga explorando", he: "המשך לחקור" },
-  description: { en: "A personalized mini-tour based on what you loved", es: "Un recorrido breve personalizado según lo que le gustó", he: "סיור מיני מותאם אישית בהתבסס על מה שאהבת" },
+  title: langRecord({ en: "Continue Exploring", es: "Siga explorando", he: "המשך לחקור" }),
+  description: langRecord({ en: "A personalized mini-tour based on what you loved", es: "Un recorrido breve personalizado según lo que le gustó", he: "סיור מיני מותאם אישית בהתבסס על מה שאהבת" }),
 };
 
 const MODULE_EXPLORE_MORE: PostTourModule = {
@@ -160,8 +161,8 @@ const MODULE_EXPLORE_MORE: PostTourModule = {
   type: "explore-more",
   priority: 5,
   essential: true,
-  title: { en: "Explore More", es: "Explorar más", he: "חקור עוד" },
-  description: { en: "Discover other areas of the museum on your own", es: "Descubra otras áreas del museo por su cuenta", he: "גלה אזורים אחרים במוזיאון בעצמך" },
+  title: langRecord({ en: "Explore More", es: "Explorar más", he: "חקור עוד" }),
+  description: langRecord({ en: "Discover other areas of the museum on your own", es: "Descubra otras áreas del museo por su cuenta", he: "גלה אזורים אחרים במוזיאון בעצמך" }),
 };
 
 const MODULE_RETURN_VISIT: PostTourModule = {
@@ -169,8 +170,8 @@ const MODULE_RETURN_VISIT: PostTourModule = {
   type: "return-visit",
   priority: 6,
   essential: true,
-  title: { en: "Come Back Soon", es: "Vuelva pronto", he: "תחזור בקרוב" },
-  description: { en: "There's always more to discover here", es: "Siempre hay más por descubrir aquí", he: "תמיד יש עוד מה לגלות כאן" },
+  title: langRecord({ en: "Come Back Soon", es: "Vuelva pronto", he: "תחזור בקרוב" }),
+  description: langRecord({ en: "There's always more to discover here", es: "Siempre hay más por descubrir aquí", he: "תמיד יש עוד מה לגלות כאן" }),
 };
 
 const MODULE_THANK_YOU: PostTourModule = {
@@ -178,8 +179,8 @@ const MODULE_THANK_YOU: PostTourModule = {
   type: "thank-you",
   priority: 0,
   essential: true,
-  title: { en: "Thank You", es: "Gracias", he: "תודה" },
-  description: { en: "Thank you for visiting with us today", es: "Gracias por visitarnos hoy", he: "תודה שביקרת אצלנו היום" },
+  title: langRecord({ en: "Thank You", es: "Gracias", he: "תודה" }),
+  description: langRecord({ en: "Thank you for visiting with us today", es: "Gracias por visitarnos hoy", he: "תודה שביקרת אצלנו היום" }),
 };
 
 const MODULE_RESTART: PostTourModule = {
@@ -187,8 +188,8 @@ const MODULE_RESTART: PostTourModule = {
   type: "restart",
   priority: 10,
   essential: true,
-  title: { en: "Start a New Tour", es: "Iniciar nuevo recorrido", he: "התחל סיור חדש" },
-  description: { en: "Begin a fresh tour experience", es: "Comience una nueva experiencia de recorrido", he: "התחל חוויית סיור חדשה" },
+  title: langRecord({ en: "Start a New Tour", es: "Iniciar nuevo recorrido", he: "התחל סיור חדש" }),
+  description: langRecord({ en: "Begin a fresh tour experience", es: "Comience una nueva experiencia de recorrido", he: "התחל חוויית סיור חדשה" }),
 };
 
 // =============================================================================

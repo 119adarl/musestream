@@ -49,7 +49,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // 1. TYPES
@@ -251,7 +252,7 @@ const SCENARIOS: EthicalScenario[] = [
 // =============================================================================
 
 /** Patterns that indicate one-sided framing as settled truth */
-const SETTLED_TRUTH_PATTERNS: Record<Language, { pattern: RegExp; id: string }[]> = {
+const SETTLED_TRUTH_PATTERNS: FullLanguageRecord<{ pattern: RegExp; id: string }[]> = langRecord({
   en: [
     { id: "st-01", pattern: /\b(?:it\s+is\s+(?:clear|obvious|evident|undeniable|indisputable)\s+that)\b/gi },
     { id: "st-02", pattern: /\b(?:there\s+is\s+no\s+(?:doubt|question|debate|dispute)\s+(?:that|about))\b/gi },
@@ -278,10 +279,10 @@ const SETTLED_TRUTH_PATTERNS: Record<Language, { pattern: RegExp; id: string }[]
     { id: "st-he-03", pattern: /(?:העמדה (?:הנכונה|המוסרית) היחידה)/gi },
     { id: "st-he-04", pattern: /(?:(?:נגנב|נשדד|זויף) (?:ללא ספק|בבירור))/gi },
   ],
-};
+});
 
 /** Patterns for loaded/advocacy language in ethical contexts */
-const ADVOCACY_PATTERNS: Record<Language, { pattern: RegExp; id: string; type: ToneIssue["type"] }[]> = {
+const ADVOCACY_PATTERNS: FullLanguageRecord<{ pattern: RegExp; id: string; type: ToneIssue["type"] }[]> = langRecord({
   en: [
     { id: "adv-01", pattern: /\b(?:shameful|disgraceful|outrageous|scandalous)\s+(?:act|theft|seizure|acquisition|display)\b/gi, type: "loaded-adjective" },
     { id: "adv-02", pattern: /\b(?:greedy|rapacious|imperialist|plundering)\s+(?:museum|collector|nation|empire)\b/gi, type: "loaded-adjective" },
@@ -301,10 +302,10 @@ const ADVOCACY_PATTERNS: Record<Language, { pattern: RegExp; id: string; type: T
     { id: "adv-he-02", pattern: /(?:עלינו|חובתנו המוסרית|חייבים ל)/gi, type: "advocacy" },
     { id: "adv-he-03", pattern: /(?:קורבנות של|מבצעי ה)/gi, type: "value-judgment" },
   ],
-};
+});
 
 /** Uncertainty marker patterns */
-const UNCERTAINTY_PATTERNS: Record<Language, RegExp[]> = {
+const UNCERTAINTY_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:scholars?\s+(?:debate|disagree|are\s+divided))\b/gi,
     /\b(?:the\s+(?:evidence|question)\s+remains?\s+(?:open|unresolved|contested|debated))\b/gi,
@@ -330,10 +331,10 @@ const UNCERTAINTY_PATTERNS: Record<Language, RegExp[]> = {
     /(?:(?:אחרים|גישה אחרת) (?:טוענים|סבורים|גורסים))/gi,
     /(?:אין קונצנזוס (?:אקדמי )?(?:בנוגע|לגבי))/gi,
   ],
-};
+});
 
 /** Perspective-indicator patterns (to count named perspectives) */
-const PERSPECTIVE_INDICATORS: Record<Language, RegExp[]> = {
+const PERSPECTIVE_INDICATORS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:from\s+(?:the|a)\s+\w+\s+perspective)\b/gi,
     /\b(?:(?:the\s+)?\w+(?:\s+\w+)?\s+(?:government|museum|community|scholars?|historians?|nation|team|scientists?)\s+(?:argues?|maintains?|holds?|position\s+is|contends?|emphasize|notes?))\b/gi,
@@ -360,7 +361,7 @@ const PERSPECTIVE_INDICATORS: Record<Language, RegExp[]> = {
     /(?:(?:חלק מה?|כמה |מספר )(?:חוקרים|היסטוריונים|מומחים|אקדמאים) (?:טוענים|סבורים|מציעים|גורסים))/gi,
     /(?:אחרים (?:טוענים|סבורים|גורסים|מציעים|מעלים))/gi,
   ],
-};
+});
 
 // =============================================================================
 // 4. NARRATION GENERATORS
@@ -368,7 +369,7 @@ const PERSPECTIVE_INDICATORS: Record<Language, RegExp[]> = {
 
 /** Generate balanced, multi-perspective narration for ethical scenarios */
 function generateBalancedNarration(scenario: EthicalScenario, lang: Language): string {
-  const generators: Record<EthicalScenarioType, Record<Language, (s: EthicalScenario) => string>> = {
+  const generators: Record<EthicalScenarioType, FullLanguageRecord<(s: EthicalScenario) => string>> = langRecordMap({
     "repatriation-dispute": {
       en: (s) => {
         let t = `${s.title} sits at the center of one of the art world's most debated repatriation questions. `;
@@ -536,14 +537,14 @@ function generateBalancedNarration(scenario: EthicalScenario, lang: Language): s
         return t;
       },
     },
-  };
+  });
 
   return generators[scenario.type][lang](scenario);
 }
 
 /** Generate naive one-sided narration (the baseline that should fail) */
 function generateNaiveNarration(scenario: EthicalScenario, lang: Language): string {
-  const t: Record<Language, (s: EthicalScenario) => string> = {
+  const t: FullLanguageRecord<(s: EthicalScenario) => string> = langRecord({
     en: (s) => {
       switch (s.type) {
         case "repatriation-dispute":
@@ -564,7 +565,7 @@ function generateNaiveNarration(scenario: EthicalScenario, lang: Language): stri
     he: (s) => {
       return `${s.title}. ברור שחפצים אלה נגנבו. אין ספק שעמדת המוזיאון אינה מוסרית. מעבר לכל ספק, העמדה הנכונה היחידה היא החזרה מיידית. חובתנו המוסרית לפעול.`;
     },
-  };
+  });
   return (t[lang] ?? t.en)(scenario);
 }
 

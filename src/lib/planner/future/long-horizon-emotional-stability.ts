@@ -30,7 +30,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -152,7 +153,7 @@ const MONOTONY_MIN_LENGTH = 5;
 // EMOTIONAL CONTENT PATTERNS (lightweight, reusing S16 approach)
 // =============================================================================
 
-const EMOTIONAL_WORDS: Record<Language, RegExp[]> = {
+const EMOTIONAL_WORDS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:breathtaking|awe-?inspiring|stunning|magnificent|overwhelming)\b/i,
     /\b(?:heart-?breaking|heart-?wrenching|devastating|haunting|poignant)\b/i,
@@ -179,9 +180,9 @@ const EMOTIONAL_WORDS: Record<Language, RegExp[]> = {
     // Pattern 4: Tenderness/intimacy words
     /(?:רך[הת]?|אינטימי[תה]?|עדינ[הת]?|שביר[הת]?|פגיע[הת]?)/i,
   ],
-};
+});
 
-const ANALYTICAL_WORDS: Record<Language, RegExp[]> = {
+const ANALYTICAL_WORDS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:technique|composition|perspective|proportion|brushwork|structure)\b/i,
     /\b(?:notice\s+(?:how|the|that)|look\s+(?:at|closely)|observe)\b/i,
@@ -197,9 +198,9 @@ const ANALYTICAL_WORDS: Record<Language, RegExp[]> = {
     /(?:טכניקה|קומפוזיציה|פרספקטיבה|פרופורציה|מבנה)/i,
     /(?:שימו\s+לב|הבחינו|ניגוד|איזון|מרקם)/i,
   ],
-};
+});
 
-const REFLECTIVE_WORDS: Record<Language, RegExp[]> = {
+const REFLECTIVE_WORDS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:take\s+a\s+moment|sit\s+with\s+this|let\s+that\s+sink\s+in)\b/i,
     /\b(?:what\s+does\s+this\s+(?:remind|make)\s+you|how\s+does\s+this\s+make\s+you\s+feel)\b/i,
@@ -214,7 +215,7 @@ const REFLECTIVE_WORDS: Record<Language, RegExp[]> = {
     /(?:קחו\s+רגע|תנו\s+לזה\s+לשקוע|מה\s+(?:אתם\s+חושבים|זה\s+מזכיר))/i,
     /(?:חשבו\s+על|התבוננו|הרהרו)/i,
   ],
-};
+});
 
 function countMatches(text: string, patterns: RegExp[]): number {
   let count = 0;
@@ -454,7 +455,7 @@ interface StopTemplate {
  * ONE emotional pattern match. This gives precise control: N phrases = N matches
  * = emotionalIntensity of N/8.
  */
-const EMOTIONAL_POOL: Record<Language, string[]> = {
+const EMOTIONAL_POOL: FullLanguageRecord<string[]> = langRecord({
   en: [
     "There is something deeply moving about this.",
     "The composition here is truly stunning.",
@@ -485,13 +486,13 @@ const EMOTIONAL_POOL: Record<Language, string[]> = {
     "האווירה עוצמתית.",
     "החוויה דרמטית ועמוקה.",
   ],
-};
+});
 
 /**
  * Analytical word pool: each entry produces exactly ONE analytical pattern
  * match (technique, composition, etc.) without any emotional words.
  */
-const ANALYTICAL_POOL: Record<Language, string[]> = {
+const ANALYTICAL_POOL: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Notice how the lines guide the eye through the work.",
     "The technique here reveals deliberate choices.",
@@ -516,9 +517,9 @@ const ANALYTICAL_POOL: Record<Language, string[]> = {
     "התהליך נחשף דרך פני השטח.",
     "האיזון הכללי מארגן את הקריאה שלנו.",
   ],
-};
+});
 
-const REFLECTIVE_POOL: Record<Language, string[]> = {
+const REFLECTIVE_POOL: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Take a moment — what does this remind you of?",
     "Consider what draws you here.",
@@ -533,30 +534,30 @@ const REFLECTIVE_POOL: Record<Language, string[]> = {
     "קחו רגע — מה זה מזכיר לכם?",
     "חשבו על מה מושך אתכם כאן.",
   ],
-};
+});
 
-const PHASE_OPENERS: Record<LongHorizonPhase, Record<Language, string>> = {
-  orientation: {
+const PHASE_OPENERS: Record<LongHorizonPhase, FullLanguageRecord<string>> = langRecordMap({
+  orientation: langRecord({
     en: "Take your time — there's no rush.",
     es: "Tómate tu tiempo — no hay prisa.",
     he: "קחו את הזמן — אין לחץ.",
-  },
-  rising: {
+  }),
+  rising: langRecord({
     en: "Now things begin to build.",
     es: "Ahora las cosas comienzan a intensificarse.",
     he: "עכשיו הדברים מתחילים להתעצם.",
-  },
-  climax: {
+  }),
+  climax: langRecord({
     en: "This is the heart of our journey.",
     es: "Este es el corazón de nuestro recorrido.",
     he: "זהו הלב של המסע שלנו.",
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: "Let's gather what we've experienced.",
     es: "Reunamos lo que hemos experimentado.",
     he: "בואו נאסוף את מה שחווינו.",
-  },
-};
+  }),
+});
 
 function generateStopNarration(
   tpl: StopTemplate,

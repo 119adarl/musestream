@@ -27,7 +27,8 @@
  *    - Only compare voices that offer distinct character
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 import type { 
   VoiceProfile, 
   VoicePersonality, 
@@ -215,12 +216,12 @@ const SIMILARITY_WEIGHTS = {
  * Sample narration texts for voice comparison
  * Uses real museum-style content for authentic evaluation
  */
-export const COMPARISON_SAMPLES: Record<Language, {
+export const COMPARISON_SAMPLES: FullLanguageRecord<{
   hook: string;
   story: string;
   transition: string;
   reflection: string;
-}> = {
+}> = langRecord({
   en: {
     hook: "Stand with me here for a moment. I want to show you something special about this piece that most people walk right past.",
     story: "The artist created this during one of the most turbulent periods of their life. You can see it in every brushstroke — the urgency, the emotion, the desperate need to express something words couldn't capture.",
@@ -239,7 +240,7 @@ export const COMPARISON_SAMPLES: Record<Language, {
     transition: "עכשיו, כשאנחנו עוברים ליצירה הבאה, אני רוצה שתיקח את ההרגשה הזו איתך. תראה למה בעוד רגע.",
     reflection: "מה שבאמת ראינו היום זה לא רק אמנות על קירות. הלכנו דרך חוויות אנושיות — שמחה, מאבק, תקווה, אובדן.",
   },
-};
+});
 
 // ============================================================================
 // SIMILARITY CALCULATION

@@ -4,7 +4,8 @@
  * Uses inclusive language, avoids system-speak, expresses genuine appreciation
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 /**
  * Types of companion expressions
@@ -20,7 +21,7 @@ export type CompanionTone =
 /**
  * Inclusive openers - replace "You will see" with "Let's..."
  */
-const INCLUSIVE_OPENERS: Record<Language, string[]> = {
+const INCLUSIVE_OPENERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Let's take a look at this together.",
     "Come stand here with me.",
@@ -53,12 +54,12 @@ const INCLUSIVE_OPENERS: Record<Language, string[]> = {
     "בואו נעבור לכאן.",
     "כדאי שנבלה רגע עם זה.",
   ],
-};
+});
 
 /**
  * Inclusive transitions - replace "Next you will go to" with "Let's head to..."
  */
-const INCLUSIVE_TRANSITIONS: Record<Language, string[]> = {
+const INCLUSIVE_TRANSITIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Let's move on when you're ready.",
     "Shall we continue?",
@@ -89,12 +90,12 @@ const INCLUSIVE_TRANSITIONS: Record<Language, string[]> = {
     "בוא, יש עוד מה לראות.",
     "בואו נמשיך.",
   ],
-};
+});
 
 /**
  * Appreciation expressions - genuine moments of connection
  */
-const APPRECIATION_PHRASES: Record<Language, string[]> = {
+const APPRECIATION_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "I'm glad we stopped here.",
     "I always love this one.",
@@ -123,12 +124,12 @@ const APPRECIATION_PHRASES: Record<Language, string[]> = {
     "אני אף פעם לא מתעייף מזה.",
     "כל פעם שאני בא לכאן, אני שם לב למשהו חדש.",
   ],
-};
+});
 
 /**
  * Shared wonder expressions - "Isn't this something?"
  */
-const SHARED_WONDER: Record<Language, string[]> = {
+const SHARED_WONDER: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Isn't this something?",
     "Can you believe this?",
@@ -157,12 +158,12 @@ const SHARED_WONDER: Record<Language, string[]> = {
     "פרוע, לא?",
     "גורם לך לחשוב, לא?",
   ],
-};
+});
 
 /**
  * Personal opinions - "I think...", "I love..."
  */
-const PERSONAL_OPINIONS: Record<Language, string[]> = {
+const PERSONAL_OPINIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "I think this is one of the best pieces here.",
     "Personally, I find this really moving.",
@@ -189,12 +190,12 @@ const PERSONAL_OPINIONS: Record<Language, string[]> = {
     "מבחינתי, זה תופס משהו מיוחד.",
     "אני חייב להודות, זה תמיד משפיע עליי.",
   ],
-};
+});
 
 /**
  * Encouraging phrases - gentle support
  */
-const ENCOURAGING_PHRASES: Record<Language, string[]> = {
+const ENCOURAGING_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Take your time.",
     "No rush at all.",
@@ -223,12 +224,12 @@ const ENCOURAGING_PHRASES: Record<Language, string[]> = {
     "זה הקצב שלך.",
     "סמוך על האינסטינקטים שלך.",
   ],
-};
+});
 
 /**
  * Gentle guidance - replace commands with invitations
  */
-const GENTLE_GUIDANCE: Record<Language, string[]> = {
+const GENTLE_GUIDANCE: FullLanguageRecord<string[]> = langRecord({
   en: [
     "If you look closely, you might notice...",
     "You might want to step back a bit to see...",
@@ -251,12 +252,12 @@ const GENTLE_GUIDANCE: Record<Language, string[]> = {
     "תראה אם אתה יכול למצוא...",
     "נסה להסתכל על זה מהזווית הזו.",
   ],
-};
+});
 
 /**
  * System phrases to avoid and their companion replacements
  */
-const SYSTEM_PHRASE_REPLACEMENTS: Record<Language, Record<string, string>> = {
+const SYSTEM_PHRASE_REPLACEMENTS: Record<string, Record<string, string>> = langRecord({
   en: {
     "You will now see": "Let's take a look at",
     "You will now": "Let's",
@@ -309,12 +310,12 @@ const SYSTEM_PHRASE_REPLACEMENTS: Record<Language, Record<string, string>> = {
     "תסתכל על": "קח מבט על",
     "שים לב": "אולי תשים לב",
   },
-};
+});
 
 /**
  * Warm closers for interactions
  */
-const WARM_CLOSERS: Record<Language, string[]> = {
+const WARM_CLOSERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Thanks for sharing this with me.",
     "I enjoyed that.",
@@ -336,7 +337,7 @@ const WARM_CLOSERS: Record<Language, string[]> = {
     "זה היה טוב.",
     "שמח שראינו את זה ביחד.",
   ],
-};
+});
 
 /**
  * Get random item from array

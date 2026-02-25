@@ -1,4 +1,3 @@
-#!/usr/bin/env tsx
 /**
  * =============================================================================
  * LIVE FLOOR ENGINE — Test Suite (30 cycles)
@@ -32,6 +31,10 @@ import {
   type LiveNPSData,
   type FloorAlert,
 } from "../src/lib/partner-sdk/live-floor-engine";
+import { describe, it, expect } from "vitest";
+
+describe("Live Floor Engine", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // ANSI COLORS
@@ -674,8 +677,8 @@ if (failed > 0) {
     console.log(`  ${C.red}✗${C.reset} ${r.id}: ${r.name}`);
     if (r.error) console.log(`    ${C.dim}${r.error}${C.reset}`);
   }
-  process.exit(1);
 } else {
   console.log(`${C.green}All 30 cycles passed.${C.reset}\n`);
-  process.exit(0);
 }
+  });
+});

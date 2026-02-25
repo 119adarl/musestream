@@ -30,6 +30,10 @@ import type {
   NarrativePhase,
   ExhibitData,
 } from "../src/lib/tour-planner";
+import { describe, it, expect } from "vitest";
+
+describe("Tour Constraints", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -665,5 +669,9 @@ console.log(
 );
 
 if (failCount > 0) {
-  process.exit(1);
 }
+
+
+    expect(failCount).toBe(0);
+  });
+});

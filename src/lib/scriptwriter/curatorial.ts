@@ -3,7 +3,8 @@
  * Split from tour-scriptwriter.ts lines 4327-4573.
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../i18n/languages";
 import type { PlannedTour, PlannedStop, TourModeConfig } from "../tour-planner";
 import { enrichSSML, wrapSSML, measured } from "./ssml";
 
@@ -73,7 +74,7 @@ type RevisitHookKind = "uncovered-area" | "future-visit" | "alternate-path";
  * Pool of revisit hook phrases, keyed by kind and language.
  * Placeholders: {area}, {museum}, {theme}
  */
-const REVISIT_HOOKS: Record<RevisitHookKind, Record<Language, string[]>> = {
+const REVISIT_HOOKS: Record<RevisitHookKind, FullLanguageRecord<string[]>> = langRecordMap({
   "uncovered-area": {
     en: [
       "We didn't make it to {area} today. There's a whole conversation waiting there.",
@@ -125,7 +126,7 @@ const REVISIT_HOOKS: Record<RevisitHookKind, Record<Language, string[]>> = {
       "עקבנו אחרי חוט אחד היום. יש אחרים. המסלול של {theme} הוא טוב.",
     ],
   },
-};
+});
 
 /**
  * Generate revisit hooks for a tour.

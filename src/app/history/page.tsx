@@ -20,6 +20,7 @@
  *   - Language shown per tour (when available)
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -42,7 +43,8 @@ import {
 } from "@/lib/first-tour-success";
 import { getVisitHistory, type VisitSummaryData } from "@/lib/visit-summary";
 import { useI18n } from "@/lib/i18n/context";
-import type { UILanguage } from "@/lib/i18n/languages";
+import type { UILanguage, FullLanguageRecord } from "@/lib/i18n/languages";
+import { langRecord, getLocalizedTemplate } from "@/lib/i18n/languages";
 
 // =============================================================================
 // LOCALISED COPY
@@ -67,7 +69,7 @@ interface HistoryCopy {
   oldestLabel: string;
 }
 
-const COPY: Record<UILanguage, HistoryCopy> = {
+const COPY: FullLanguageRecord<HistoryCopy> = langRecord({
   en: {
     title: "My Tours",
     empty: "No tours yet",
@@ -127,16 +129,16 @@ const COPY: Record<UILanguage, HistoryCopy> = {
     nearCap: "כמעט מלא — הסיור הישן ביותר שלך יוחלף בהמשך.",
     oldestLabel: "הישן ביותר — יוחלף הבא",
   },
-};
+});
 
 // =============================================================================
 // LANGUAGE DISPLAY NAMES (for the per-tour badge)
 // =============================================================================
 
 const LANG_NAMES: Record<string, Record<string, string>> = {
-  en: { en: "English", es: "Spanish", he: "Hebrew" },
-  es: { en: "Inglés", es: "Español", he: "Hebreo" },
-  he: { en: "אנגלית", es: "ספרדית", he: "עברית" },
+  en: langRecord({ en: "English", es: "Spanish", he: "Hebrew" }),
+  es: langRecord({ en: "Inglés", es: "Español", he: "Hebreo" }),
+  he: langRecord({ en: "אנגלית", es: "ספרדית", he: "עברית" }),
 };
 
 function getLangName(tourLang: string, uiLang: string): string {

@@ -25,7 +25,8 @@
  *   - "Magic" / "soul" / "spirit" (non-operational terms)
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 
 // =============================================================================
 // FLUFF PATTERNS — Detect and flag unfounded claims
@@ -199,11 +200,11 @@ export type EpistemicLevel = "confirmed" | "probable" | "uncertain" | "speculati
 export interface EpistemicMarker {
   level: EpistemicLevel;
   /** Phrases that signal this confidence level */
-  markers: Record<Language, string[]>;
+  markers: FullLanguageRecord<string[]>;
 }
 
-export const EPISTEMIC_MARKERS: Record<EpistemicLevel, Record<Language, string[]>> = {
-  confirmed: {
+export const EPISTEMIC_MARKERS: Record<EpistemicLevel, FullLanguageRecord<string[]>> = langRecordMap({
+  confirmed: langRecord({
     en: [
       "Museum records confirm",
       "This is documented:",
@@ -220,8 +221,8 @@ export const EPISTEMIC_MARKERS: Record<EpistemicLevel, Record<Language, string[]
       "זה מתועד:",
       "עובדה מבוססת:",
     ],
-  },
-  probable: {
+  }),
+  probable: langRecord({
     en: [
       "The evidence strongly suggests",
       "Based on technical analysis,",
@@ -238,8 +239,8 @@ export const EPISTEMIC_MARKERS: Record<EpistemicLevel, Record<Language, string[]
       "על בסיס ניתוח טכני,",
       "הקונסנזוס האקדמי הוא ש",
     ],
-  },
-  uncertain: {
+  }),
+  uncertain: langRecord({
     en: [
       "One interpretation suggests",
       "Some scholars argue",
@@ -256,8 +257,8 @@ export const EPISTEMIC_MARKERS: Record<EpistemicLevel, Record<Language, string[]
       "חלק מהחוקרים טוענים",
       "הייחוס שנוי במחלוקת, אבל",
     ],
-  },
-  speculative: {
+  }),
+  speculative: langRecord({
     en: [
       "This is speculation, but",
       "No direct evidence, however",
@@ -274,8 +275,8 @@ export const EPISTEMIC_MARKERS: Record<EpistemicLevel, Record<Language, string[]
       "אין ראיה ישירה, אולם",
       "טענה לא מאומתת:",
     ],
-  },
-};
+  }),
+});
 
 export function selectEpistemicMarker(level: EpistemicLevel, language: Language): string {
   const markers = EPISTEMIC_MARKERS[level][language];
@@ -290,13 +291,13 @@ export function selectEpistemicMarker(level: EpistemicLevel, language: Language)
  * Logical connectors that make argumentative structure explicit.
  * Replace vague narrative transitions with causal/structural ones.
  */
-export const LOGICAL_CONNECTORS: Record<Language, {
+export const LOGICAL_CONNECTORS: FullLanguageRecord<{
   causal: string[];
   contrastive: string[];
   evidential: string[];
   sequential: string[];
   conclusive: string[];
-}> = {
+}> = langRecord({
   en: {
     causal: [
       "This happened because",
@@ -343,7 +344,7 @@ export const LOGICAL_CONNECTORS: Record<Language, {
     sequential: ["קודם, שימו לב לטכניקה. אחר כך שקלו את ההקשר.", "הרצף חשוב כאן:"],
     conclusive: ["מה שזה אומר לנו הוא", "המסקנה מהראיות היא"],
   },
-};
+});
 
 export function selectLogicalConnector(
   type: "causal" | "contrastive" | "evidential" | "sequential" | "conclusive",
@@ -360,13 +361,13 @@ export function selectLogicalConnector(
 /**
  * Story hooks for analytical visitors. These open with structure, not emotion.
  */
-export const ANALYTICAL_HOOKS: Record<Language, {
+export const ANALYTICAL_HOOKS: FullLanguageRecord<{
   process: string[];
   constraint: string[];
   evidence: string[];
   comparison: string[];
   mechanism: string[];
-}> = {
+}> = langRecord({
   en: {
     process: [
       "The construction of this involved a specific sequence of operations. Let me walk you through it.",
@@ -408,7 +409,7 @@ export const ANALYTICAL_HOOKS: Record<Language, {
     comparison: ["אם משווים לעבודות בנות הזמן, הבדל אחד בולט.", "הטכניקה סוטה באופן מדיד."],
     mechanism: ["לאפקט שאתה מבחין בו יש מנגנון.", "יש טכניקה מתועדת מאחורי זה."],
   },
-};
+});
 
 export function selectAnalyticalHook(
   type: "process" | "constraint" | "evidence" | "comparison" | "mechanism",
@@ -428,11 +429,11 @@ export function buildAnalyticalWelcome(
   durationMinutes: number,
   language: Language,
 ): { spokenText: string; language: Language } {
-  const templates: Record<Language, string> = {
+  const templates: FullLanguageRecord<string> = langRecord({
     en: `Welcome to ${museumName}. This tour covers ${totalStops} stops over roughly ${durationMinutes} minutes. I'll focus on verifiable information: materials, techniques, documented history, and provenance. Where interpretations are offered, I'll indicate the confidence level and cite the basis. If data is missing or disputed, I'll say so. Questions are welcome — the more specific, the better. Let's start.`,
     es: `Bienvenido a ${museumName}. Este tour cubre ${totalStops} paradas en aproximadamente ${durationMinutes} minutos. Me centraré en información verificable: materiales, técnicas, historia documentada y procedencia. Donde ofrezca interpretaciones, indicaré el nivel de confianza. Si faltan datos, lo diré. Las preguntas son bienvenidas. Empecemos.`,
     he: `ברוכים הבאים ל${museumName}. הסיור כולל ${totalStops} תחנות בכ-${durationMinutes} דקות. אתמקד במידע ניתן לאימות: חומרים, טכניקות, היסטוריה מתועדת ומוצא. כשאציע פרשנויות, אציין את רמת הביטחון. אם חסרים נתונים, אגיד. שאלות מוזמנות. בואו נתחיל.`,
-  };
+  });
   return { spokenText: templates[language], language };
 }
 
@@ -443,11 +444,11 @@ export function buildAnalyticalClosing(
 ): { spokenText: string; language: Language } {
   const mentionCount = Math.min(stopTitles.length, 3);
   const mentioned = stopTitles.slice(0, mentionCount);
-  const templates: Record<Language, string> = {
+  const templates: FullLanguageRecord<string> = langRecord({
     en: `That covers our ${stopTitles.length} stops. We examined ${mentioned[0] || "the first piece"}${mentioned[1] ? `, ${mentioned[1]}` : ""}${mentioned[2] ? `, and ${mentioned[2]}` : ""}, among others. The common thread was the relationship between material constraints, technique, and documented intent. Where we had strong evidence, I stated it directly. Where the record is incomplete, I flagged it. ${museumName} has deeper resources — their catalog and conservation records are worth examining if any of these pieces warrant further analysis. Thank you for a rigorous tour.`,
     es: `Eso cubre nuestras ${stopTitles.length} paradas. Examinamos ${mentioned[0] || "la primera pieza"}${mentioned[1] ? `, ${mentioned[1]}` : ""}${mentioned[2] ? `, y ${mentioned[2]}` : ""}, entre otras. El hilo común fue la relación entre limitaciones materiales, técnica e intención documentada. Gracias por un tour riguroso.`,
     he: `זה מכסה את ${stopTitles.length} התחנות שלנו. בחנו את ${mentioned[0] || "היצירה הראשונה"}${mentioned[1] ? `, ${mentioned[1]}` : ""}${mentioned[2] ? `, ו${mentioned[2]}` : ""}, בין השאר. החוט המשותף היה הקשר בין אילוצי חומר, טכניקה וכוונה מתועדת. תודה על סיור מדוקדק.`,
-  };
+  });
   return { spokenText: templates[language], language };
 }
 

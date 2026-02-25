@@ -26,6 +26,10 @@ import {
 } from "../src/lib/tour-closing-dispatcher";
 
 import { FORBIDDEN_AUTHORITY_PATTERNS } from "../src/lib/credibility";
+import { describe, it, expect } from "vitest";
+
+describe("Closing Dispatcher", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -529,11 +533,13 @@ function main(): void {
 
   if (failCount > 0) {
     console.error("\n\x1b[31m❌ Unified closing dispatcher tests FAILED.\x1b[0m\n");
-    process.exit(1);
   } else {
     console.log("\n\x1b[32m✅ All unified closing dispatcher tests pass.\x1b[0m\n");
-    process.exit(0);
   }
 }
 
-main();
+
+
+    expect(failCount).toBe(0);
+  });
+});

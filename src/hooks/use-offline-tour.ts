@@ -171,12 +171,31 @@ export function useOfflineTour(options: UseOfflineTourOptions = {}): UseOfflineT
     return () => { cancelled = true; };
   }, [tourId, isOffline]);
 
+  // ── Auto-cache tour after generation ──────────────────────────────────
+  useEffect(() => {
+    if (!livePlan || hasCachedTour) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        await cacheVisitPlan(livePlan);
+        if (!cancelled) {
+          setHasCachedTour(true);
+          setCachedPlan(livePlan);
+          console.debug("[useOfflineTour] Auto-cached tour:", livePlan.id);
+        }
+      } catch (err) {
+        console.warn("[useOfflineTour] Auto-cache failed:", err);
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [livePlan?.id, hasCachedTour]);
+
   // ── Replay queued questions when coming back online ───────────────────
   useEffect(() => {
     if (isOffline || !tourId) return;
 
-    // Simple replay — in production this would call the Q&A API
-    // For now, just update the count
     getPendingQuestionCount(tourId).then((count: number) => setPendingQuestionCount(count));
   }, [isOffline, tourId]);
 

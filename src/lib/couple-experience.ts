@@ -28,7 +28,8 @@
  */
 
 import type { VisitPlanStop } from "@/types/tour";
-import type { Language } from "@/lib/i18n/languages";
+import type { Language, FullLanguageRecord } from "@/lib/i18n/languages";
+import { langRecord, getLocalizedTemplate } from "@/lib/i18n/languages";
 
 // =============================================================================
 // TYPES — CONVERSATION STARTERS
@@ -494,11 +495,11 @@ export function buildCoupleJoinUrl(syncSessionId: string, museumId: string): str
 // 5. LOCALIZED TEMPLATES
 // =============================================================================
 
-const STARTER_TEMPLATES: Record<Language, {
+const STARTER_TEMPLATES: FullLanguageRecord<{
   opinion: string;
   opinionFollowUp: string;
   observation: string;
-}> = {
+}> = langRecord({
   en: {
     opinion: "What do you think — does \"{title}\" make you feel hopeful or melancholy?",
     opinionFollowUp: "I wonder what the artist would say about that...",
@@ -514,13 +515,13 @@ const STARTER_TEMPLATES: Record<Language, {
     opinionFollowUp: "מעניין מה האמן היה אומר על זה...",
     observation: "שמת לב לזה? {context}",
   },
-};
+});
 
-const GENERIC_STARTERS: Record<Language, {
+const GENERIC_STARTERS: FullLanguageRecord<{
   early: string[];
   middle: string[];
   late: string[];
-}> = {
+}> = langRecord({
   en: {
     early: [
       "If you could take one piece home tonight, which would it be so far?",
@@ -572,15 +573,15 @@ const GENERIC_STARTERS: Record<Language, {
       "איזה רגע תזכור/י בעוד חודש?",
     ],
   },
-};
+});
 
-const SOUVENIR_LABELS: Record<Language, {
+const SOUVENIR_LABELS: FullLanguageRecord<{
   title: string;
   highlights: string;
   conversation: string;
   together: string;
   duration: string;
-}> = {
+}> = langRecord({
   en: {
     title: "Our Evening at {museum}",
     highlights: "Our highlights",
@@ -602,12 +603,12 @@ const SOUVENIR_LABELS: Record<Language, {
     together: "שנינו אהבנו",
     duration: "{min} דקות ביחד",
   },
-};
+});
 
-const CLOSING_LINES: Record<Language, {
+const CLOSING_LINES: FullLanguageRecord<{
   withMutual: string;
   generic: string;
-}> = {
+}> = langRecord({
   en: {
     withMutual: "You both stopped at \"{piece}\" — some things you just see the same way.",
     generic: "An evening of art, conversation, and each other. That's what {museum} was tonight.",
@@ -620,7 +621,188 @@ const CLOSING_LINES: Record<Language, {
     withMutual: "שניכם עצרתם ליד \"{piece}\" — יש דברים שפשוט רואים באותו אופן.",
     generic: "ערב של אמנות, שיחה, ואחד השני. זה מה שהיה {museum} הערב.",
   },
-};
+});
+
+// =============================================================================
+// 6. COUPLE-SPECIFIC NARRATION ADJUSTMENTS
+// =============================================================================
+
+export type CoupleNarrationStyle =
+  | "shared_viewing"   // "Stand together here and look from the same angle..."
+  | "split_viewing"    // "One of you look left, the other right — share what you see..."
+  | "emotional"        // "What does this make you feel? Share with each other..."
+  | "relational";      // "This artist created this for someone they loved..."
+
+export interface CoupleNarrationAdjustment {
+  style: CoupleNarrationStyle;
+  prefix: string;
+  suffix: string;
+}
+
+export function getCoupleNarrationAdjustment(
+  stopIndex: number,
+  totalStops: number,
+  language: Language = "en",
+): CoupleNarrationAdjustment {
+  const templates = COUPLE_NARRATION_TEMPLATES[language] || COUPLE_NARRATION_TEMPLATES.en;
+  const position = totalStops > 0 ? stopIndex / totalStops : 0;
+
+  if (position < 0.25) {
+    return {
+      style: "shared_viewing",
+      prefix: templates.sharedViewing.prefix,
+      suffix: templates.sharedViewing.suffix,
+    };
+  } else if (position < 0.5) {
+    const isEven = stopIndex % 2 === 0;
+    return isEven ? {
+      style: "split_viewing",
+      prefix: templates.splitViewing.prefix,
+      suffix: templates.splitViewing.suffix,
+    } : {
+      style: "emotional",
+      prefix: templates.emotional.prefix,
+      suffix: templates.emotional.suffix,
+    };
+  } else if (position < 0.75) {
+    return {
+      style: "relational",
+      prefix: templates.relational.prefix,
+      suffix: templates.relational.suffix,
+    };
+  } else {
+    return {
+      style: "emotional",
+      prefix: templates.emotional.prefix,
+      suffix: templates.emotional.suffix,
+    };
+  }
+}
+
+export function generateSharedMemoryCard(
+  partner1Name: string,
+  partner2Name: string,
+  museumName: string,
+  date: Date,
+  partner1Favorite: string,
+  partner2Favorite: string,
+  language: Language = "en",
+): {
+  title: string;
+  subtitle: string;
+  partner1Line: string;
+  partner2Line: string;
+  shareText: string;
+} {
+  const templates = MEMORY_CARD_TEMPLATES[language] || MEMORY_CARD_TEMPLATES.en;
+  const dateStr = date.toLocaleDateString(
+    language === "he" ? "he-IL" : language === "es" ? "es-ES" : "en-US",
+    { month: "long", day: "numeric", year: "numeric" },
+  );
+
+  return {
+    title: templates.title.replace("{museum}", museumName),
+    subtitle: templates.subtitle.replace("{date}", dateStr),
+    partner1Line: templates.favoriteLine
+      .replace("{name}", partner1Name)
+      .replace("{artwork}", partner1Favorite),
+    partner2Line: templates.favoriteLine
+      .replace("{name}", partner2Name)
+      .replace("{artwork}", partner2Favorite),
+    shareText: templates.shareText
+      .replace("{p1}", partner1Name)
+      .replace("{p2}", partner2Name)
+      .replace("{museum}", museumName),
+  };
+}
+
+const COUPLE_NARRATION_TEMPLATES: FullLanguageRecord<{
+  sharedViewing: { prefix: string; suffix: string };
+  splitViewing: { prefix: string; suffix: string };
+  emotional: { prefix: string; suffix: string };
+  relational: { prefix: string; suffix: string };
+}> = langRecord({
+  en: {
+    sharedViewing: {
+      prefix: "Stand together here and look at this from the same angle...",
+      suffix: "Take a moment to share what you both see.",
+    },
+    splitViewing: {
+      prefix: "Here's something fun — one of you look at the left half, the other at the right. Then share what you see...",
+      suffix: "Compare notes. You might be surprised how differently you read the same image.",
+    },
+    emotional: {
+      prefix: "This one speaks to something deeper...",
+      suffix: "Turn to each other — does this mean the same thing to both of you?",
+    },
+    relational: {
+      prefix: "The story behind this piece is about connection — not unlike the two of you being here tonight...",
+      suffix: "Some art is better experienced together. This is one of those pieces.",
+    },
+  },
+  es: {
+    sharedViewing: {
+      prefix: "Párate juntos aquí y miren desde el mismo ángulo...",
+      suffix: "Tómense un momento para compartir lo que ambos ven.",
+    },
+    splitViewing: {
+      prefix: "Algo divertido — uno mire la mitad izquierda, el otro la derecha. Luego compartan...",
+      suffix: "Comparen notas. Quizás les sorprenda lo diferente que leen la misma imagen.",
+    },
+    emotional: {
+      prefix: "Esta habla de algo más profundo...",
+      suffix: "Mírense — ¿esto significa lo mismo para ambos?",
+    },
+    relational: {
+      prefix: "La historia detrás de esta pieza es sobre conexión — no muy diferente a ustedes dos aquí esta noche...",
+      suffix: "Algunas obras son mejores en compañía. Esta es una de ellas.",
+    },
+  },
+  he: {
+    sharedViewing: {
+      prefix: "עמדו כאן ביחד והסתכלו מאותה זווית...",
+      suffix: "קחו רגע לשתף מה שניכם רואים.",
+    },
+    splitViewing: {
+      prefix: "הנה משהו כיף — אחד מכם מסתכל על החצי השמאלי, השני על הימני. אחר כך שתפו...",
+      suffix: "השוו הערות. אולי תופתעו כמה שונה אתם קוראים את אותה תמונה.",
+    },
+    emotional: {
+      prefix: "הזו מדברת על משהו עמוק יותר...",
+      suffix: "תסתכלו אחד על השני — האם זה אומר אותו דבר לשניכם?",
+    },
+    relational: {
+      prefix: "הסיפור מאחורי היצירה הזו הוא על חיבור — לא שונה משניכם שנמצאים כאן הערב...",
+      suffix: "יש אמנות שעדיף לחוות ביחד. זו אחת כזו.",
+    },
+  },
+});
+
+const MEMORY_CARD_TEMPLATES: FullLanguageRecord<{
+  title: string;
+  subtitle: string;
+  favoriteLine: string;
+  shareText: string;
+}> = langRecord({
+  en: {
+    title: "Your museum date at {museum}",
+    subtitle: "{date}",
+    favoriteLine: "{name}'s favorite: {artwork}",
+    shareText: "{p1} & {p2} had a museum date at {museum}",
+  },
+  es: {
+    title: "Su cita en el museo {museum}",
+    subtitle: "{date}",
+    favoriteLine: "Favorito de {name}: {artwork}",
+    shareText: "{p1} y {p2} tuvieron una cita en {museum}",
+  },
+  he: {
+    title: "הדייט שלכם במוזיאון {museum}",
+    subtitle: "{date}",
+    favoriteLine: "המועדף/ת של {name}: {artwork}",
+    shareText: "{p1} ו{p2} היו בדייט ב{museum}",
+  },
+});
 
 // =============================================================================
 // EXPORTS FOR LABELS (used by UI components)

@@ -4,7 +4,8 @@
  * Never interrupts - only revealed at natural pauses or end
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 
 /**
  * Achievement categories
@@ -33,9 +34,9 @@ export interface Achievement {
   /** Internal name */
   name: string;
   /** Localized display title */
-  title: Record<Language, string>;
+  title: FullLanguageRecord<string>;
   /** Localized description - warm, not gamey */
-  description: Record<Language, string>;
+  description: FullLanguageRecord<string>;
   /** Icon or emoji */
   icon: string;
   /** Check if earned */
@@ -104,16 +105,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "exploration",
     rarity: "notable",
     name: "Full Journey",
-    title: {
+    title: langRecord({
       en: "The Complete Journey",
       es: "El Viaje Completo",
       he: "המסע המלא",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "You followed the entire tour from start to finish.",
       es: "Seguiste todo el recorrido de principio a fin.",
       he: "עברת את כל הסיור מההתחלה ועד הסוף.",
-    },
+    }),
     icon: "🌟",
     check: (stats) => stats.stopsVisited >= stats.totalStops,
     oneTime: false,
@@ -123,16 +124,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "exploration",
     rarity: "notable",
     name: "Beyond the Highlights",
-    title: {
+    title: langRecord({
       en: "Beyond the Highlights",
       es: "Más Allá de lo Destacado",
       he: "מעבר לעיקרים",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "You explored pieces most visitors walk past.",
       es: "Exploraste piezas que la mayoría pasa de largo.",
       he: "חקרת יצירות שרוב המבקרים עוברים לידן.",
-    },
+    }),
     icon: "🔍",
     check: (stats) => stats.hiddenGemsFound >= 2,
     oneTime: false,
@@ -142,16 +143,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "exploration",
     rarity: "common",
     name: "Gallery Hopper",
-    title: {
+    title: langRecord({
       en: "World Traveler",
       es: "Viajero del Mundo",
       he: "מטייל בעולמות",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "You journeyed through multiple galleries today.",
       es: "Viajaste por múltiples galerías hoy.",
       he: "טיילת במספר גלריות היום.",
-    },
+    }),
     icon: "🗺️",
     check: (stats) => stats.galleriesVisited.length >= 3,
     oneTime: false,
@@ -163,16 +164,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "curiosity",
     rarity: "notable",
     name: "Curious Mind",
-    title: {
+    title: langRecord({
       en: "A Curious Mind",
       es: "Una Mente Curiosa",
       he: "נפש סקרנית",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "You asked questions. That's what the best visitors do.",
       es: "Hiciste preguntas. Eso hacen los mejores visitantes.",
       he: "שאלת שאלות. זה מה שהמבקרים הטובים עושים.",
-    },
+    }),
     icon: "💭",
     check: (stats) => stats.questionsAsked >= 3,
     oneTime: false,
@@ -182,16 +183,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "curiosity",
     rarity: "rare",
     name: "Deep Diver",
-    title: {
+    title: langRecord({
       en: "Going Deeper",
       es: "Profundizando",
       he: "צולל לעומק",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "You wanted to know more. Real engagement.",
       es: "Quisiste saber más. Compromiso real.",
       he: "רצית לדעת יותר. מעורבות אמיתית.",
-    },
+    }),
     icon: "🌊",
     check: (stats) => stats.deepDivesRequested >= 3,
     oneTime: false,
@@ -203,16 +204,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "journey",
     rarity: "rare",
     name: "Story Complete",
-    title: {
+    title: langRecord({
       en: "You Followed the Story",
       es: "Seguiste la Historia",
       he: "עקבת אחרי הסיפור",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "You experienced the full narrative arc. Beginning, middle, end.",
       es: "Experimentaste el arco narrativo completo. Inicio, medio, fin.",
       he: "חווית את כל הקשת הסיפורית. התחלה, אמצע, סוף.",
-    },
+    }),
     icon: "📖",
     check: (stats) => stats.narrativeArcCompleted,
     oneTime: false,
@@ -222,16 +223,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "journey",
     rarity: "notable",
     name: "Theme Master",
-    title: {
+    title: langRecord({
       en: "Theme Explorer",
       es: "Explorador de Temas",
       he: "חוקר נושאים",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "You completed an entire thematic section.",
       es: "Completaste una sección temática completa.",
       he: "השלמת קטע נושאי שלם.",
-    },
+    }),
     icon: "🎭",
     check: (stats) => stats.themesCompleted.length >= 1,
     oneTime: false,
@@ -243,16 +244,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "connection",
     rarity: "common",
     name: "Found Favorites",
-    title: {
+    title: langRecord({
       en: "Found Your Favorites",
       es: "Encontraste tus Favoritos",
       he: "מצאת את המועדפים שלך",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "You found pieces that spoke to you.",
       es: "Encontraste piezas que te hablaron.",
       he: "מצאת יצירות שדיברו אליך.",
-    },
+    }),
     icon: "❤️",
     check: (stats) => stats.favoritesAdded >= 2,
     oneTime: false,
@@ -262,16 +263,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "connection",
     rarity: "rare",
     name: "Second Look",
-    title: {
+    title: langRecord({
       en: "Worth a Second Look",
       es: "Vale una Segunda Mirada",
       he: "שווה מבט נוסף",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "You went back to see something again. That's real connection.",
       es: "Volviste a ver algo de nuevo. Esa es una conexión real.",
       he: "חזרת לראות משהו שוב. זו התחברות אמיתית.",
-    },
+    }),
     icon: "🔄",
     check: (stats) => stats.revisitedStops >= 1,
     oneTime: false,
@@ -283,16 +284,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "contemplation",
     rarity: "notable",
     name: "Taking Time",
-    title: {
+    title: langRecord({
       en: "You Took Your Time",
       es: "Te Tomaste tu Tiempo",
       he: "לקחת את הזמן שלך",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "You lingered. Some things deserve more than a glance.",
       es: "Te demoraste. Algunas cosas merecen más que una mirada.",
       he: "התעכבת. יש דברים שמגיע להם יותר ממבט חטוף.",
-    },
+    }),
     icon: "⏳",
     check: (stats) => stats.stopsLingered >= 3,
     oneTime: false,
@@ -302,16 +303,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "contemplation",
     rarity: "common",
     name: "Mindful Visitor",
-    title: {
+    title: langRecord({
       en: "Mindful Moments",
       es: "Momentos Conscientes",
       he: "רגעים של מודעות",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "You paused to reflect. Museums are for that.",
       es: "Pausaste para reflexionar. Los museos son para eso.",
       he: "עצרת להרהר. לשם כך מוזיאונים.",
-    },
+    }),
     icon: "🧘",
     check: (stats) => stats.pausesTaken >= 2,
     oneTime: false,
@@ -321,16 +322,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "contemplation",
     rarity: "rare",
     name: "Unhurried",
-    title: {
+    title: langRecord({
       en: "Beautifully Unhurried",
       es: "Maravillosamente sin Prisa",
       he: "ללא מהירות, להנאה",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "You didn't rush. That's increasingly rare.",
       es: "No te apuraste. Eso es cada vez más raro.",
       he: "לא מיהרת. זה יותר ויותר נדיר.",
-    },
+    }),
     icon: "🍃",
     check: (stats) => stats.stopsSkipped === 0 && stats.stopsVisited >= 5,
     oneTime: false,
@@ -342,16 +343,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "discovery",
     rarity: "special",
     name: "First Visit",
-    title: {
+    title: langRecord({
       en: "First Time Here",
       es: "Primera Vez Aquí",
       he: "פעם ראשונה כאן",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "Your first visit to this museum. Here's to many more.",
       es: "Tu primera visita a este museo. Que sean muchas más.",
       he: "הביקור הראשון שלך במוזיאון הזה. שיהיו עוד רבים.",
-    },
+    }),
     icon: "🎉",
     check: (stats) => stats.isFirstVisit,
     oneTime: true,
@@ -361,16 +362,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "discovery",
     rarity: "special",
     name: "Museum Initiate",
-    title: {
+    title: langRecord({
       en: "Welcome to Museums",
       es: "Bienvenido a los Museos",
       he: "ברוכים הבאים למוזיאונים",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "Your very first guided tour. You're one of us now.",
       es: "Tu primera visita guiada. Ahora eres uno de nosotros.",
       he: "הסיור המודרך הראשון שלך. עכשיו אתה אחד מאיתנו.",
-    },
+    }),
     icon: "✨",
     check: (stats) => stats.isFirstEverTour,
     oneTime: true,
@@ -382,16 +383,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "growth",
     rarity: "notable",
     name: "Steady Pace",
-    title: {
+    title: langRecord({
       en: "Found Your Rhythm",
       es: "Encontraste tu Ritmo",
       he: "מצאת את הקצב שלך",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "You found a comfortable pace. The tour adapted to you.",
       es: "Encontraste un ritmo cómodo. El tour se adaptó a ti.",
       he: "מצאת קצב נוח. הסיור הסתגל אליך.",
-    },
+    }),
     icon: "🎵",
     check: (stats) => stats.longestStreak >= 5,
     oneTime: false,
@@ -401,16 +402,16 @@ const ACHIEVEMENTS: Achievement[] = [
     category: "growth",
     rarity: "rare",
     name: "Time Well Spent",
-    title: {
+    title: langRecord({
       en: "Time Well Spent",
       es: "Tiempo Bien Invertido",
       he: "זמן שהושקע היטב",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "Over an hour of genuine engagement. That's meaningful.",
       es: "Más de una hora de compromiso genuino. Eso es significativo.",
       he: "יותר משעה של מעורבות אמיתית. זה משמעותי.",
-    },
+    }),
     icon: "⌛",
     check: (stats) => stats.totalTimeMinutes >= 60,
     oneTime: false,
@@ -477,7 +478,7 @@ export function generateAchievementMessage(
 ): string {
   if (achievements.length === 0) return "";
 
-  const intros: Record<Language, string[]> = {
+  const intros: FullLanguageRecord<string[]> = langRecord({
     en: [
       "A few things stood out about your visit today:",
       "Here's what made your visit special:",
@@ -494,7 +495,7 @@ export function generateAchievementMessage(
       "הנה מה שהפך את הביקור שלך למיוחד:",
       "כמה הישגים שקטים מהיום:",
     ],
-  };
+  });
 
   const intro = intros[language][Math.floor(Math.random() * intros[language].length)];
 
@@ -513,8 +514,8 @@ export function generateSubtleAcknowledgment(
   achievement: Achievement,
   language: Language
 ): string {
-  const templates: Record<AchievementCategory, Record<Language, string[]>> = {
-    exploration: {
+  const templates: Record<AchievementCategory, FullLanguageRecord<string[]>> = langRecordMap({
+    exploration: langRecord({
       en: [
         "You're really exploring today.",
         "Love that you're taking the scenic route.",
@@ -527,8 +528,8 @@ export function generateSubtleAcknowledgment(
         "אתה באמת חוקר היום.",
         "אוהב שאתה לוקח את המסלול הציורי.",
       ],
-    },
-    curiosity: {
+    }),
+    curiosity: langRecord({
       en: [
         "Great questions today.",
         "Your curiosity is showing.",
@@ -541,8 +542,8 @@ export function generateSubtleAcknowledgment(
         "שאלות מצוינות היום.",
         "הסקרנות שלך ניכרת.",
       ],
-    },
-    journey: {
+    }),
+    journey: langRecord({
       en: [
         "You're really following the thread.",
         "The story is coming together.",
@@ -555,8 +556,8 @@ export function generateSubtleAcknowledgment(
         "אתה באמת עוקב אחרי החוט.",
         "הסיפור מתחבר.",
       ],
-    },
-    connection: {
+    }),
+    connection: langRecord({
       en: [
         "Glad you're finding things that speak to you.",
         "Some pieces just resonate, don't they?",
@@ -569,8 +570,8 @@ export function generateSubtleAcknowledgment(
         "שמח שאתה מוצא דברים שמדברים אליך.",
         "יש יצירות שפשוט מהדהדות, לא?",
       ],
-    },
-    discovery: {
+    }),
+    discovery: langRecord({
       en: [
         "First time here? Good choice.",
         "Welcome to a new favorite place.",
@@ -583,8 +584,8 @@ export function generateSubtleAcknowledgment(
         "פעם ראשונה כאן? בחירה טובה.",
         "ברוכים הבאים למקום אהוב חדש.",
       ],
-    },
-    contemplation: {
+    }),
+    contemplation: langRecord({
       en: [
         "Taking your time. I like that.",
         "No rush. That's the way.",
@@ -597,8 +598,8 @@ export function generateSubtleAcknowledgment(
         "לוקח את הזמן שלך. אני אוהב את זה.",
         "בלי מהירות. ככה צריך.",
       ],
-    },
-    growth: {
+    }),
+    growth: langRecord({
       en: [
         "You've found your rhythm.",
         "This is quality time.",
@@ -611,8 +612,8 @@ export function generateSubtleAcknowledgment(
         "מצאת את הקצב שלך.",
         "זה זמן איכות.",
       ],
-    },
-  };
+    }),
+  });
 
   const categoryTemplates = templates[achievement.category][language];
   return categoryTemplates[Math.floor(Math.random() * categoryTemplates.length)];

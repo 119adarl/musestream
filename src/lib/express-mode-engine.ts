@@ -17,6 +17,8 @@
  * =============================================================================
  */
 
+import type { Language } from "./i18n/languages";
+import { langRecord } from "./i18n/languages";
 import type { MuseumInfo, MuseumSection } from "./museum-data";
 import type { VisitPlanStop } from "@/types/tour";
 
@@ -363,7 +365,7 @@ export interface CompressedNarration {
  */
 export function compressNarration(
   stop: VisitPlanStop,
-  language: "en" | "es" | "he" = "en",
+  language: Language = "en",
 ): CompressedNarration {
   const narrative = stop.narrative;
   const fullText = stop.spokenNarration || stop.shortSpokenText || "";
@@ -409,11 +411,11 @@ export function compressNarration(
   };
 }
 
-const EXPRESS_FAREWELL: Record<string, string> = {
+const EXPRESS_FAREWELL: Record<string, string> = langRecord({
   en: "Take a moment. When you're ready, let's keep moving.",
   es: "Tómate un momento. Cuando estés listo, sigamos.",
   he: "קח רגע. כשתהיה מוכן, נמשיך.",
-};
+});
 
 function trimToSentence(text: string): string {
   // Take first sentence, max ~20 words
@@ -474,7 +476,7 @@ export function buildExpressRoute(
   museum: MuseumInfo,
   shortlist: ExpressCandidate[],
   currentSectionId: string,
-  language: "en" | "es" | "he" = "en",
+  language: Language = "en",
 ): ExpressRoute {
   if (shortlist.length === 0) {
     return {
@@ -554,7 +556,7 @@ function buildRouteSummary(
   stopNames: string[],
   totalMin: number,
   backtrackFree: boolean,
-  language: "en" | "es" | "he",
+  language: Language,
 ): string {
   const n = stopNames.length;
   if (n === 0) return "";
@@ -627,7 +629,7 @@ export function createExpressModeSession(params: {
   visitedSectionIds?: string[];
   timeAvailableMin?: number;
   maxStops?: number;
-  language?: "en" | "es" | "he";
+  language?: Language;
   nowOverride?: string | Date;
 }): ExpressModeSession {
   _sessionCounter++;
@@ -718,7 +720,7 @@ export function convertToExpressStops(
   remainingStops: VisitPlanStop[],
   timeAvailableMin: number,
   maxStops: number = 3,
-  language: "en" | "es" | "he" = "en",
+  language: Language = "en",
 ): {
   selectedStops: VisitPlanStop[];
   narrations: CompressedNarration[];

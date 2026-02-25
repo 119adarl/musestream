@@ -17,6 +17,7 @@
  * =============================================================================
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Wifi, WifiOff, Loader2 } from "lucide-react";

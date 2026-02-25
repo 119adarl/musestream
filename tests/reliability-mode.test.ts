@@ -71,6 +71,10 @@ import type {
   CacheLookup,
   CacheStrategyStats,
 } from "../src/lib/offline/cache-strategy";
+import { describe, it, expect } from "vitest";
+
+describe("Reliability Mode", () => {
+  it("passes all assertions", async () => {
 
 // =============================================================================
 // HELPERS
@@ -1130,6 +1134,10 @@ setTimeout(() => {
   console.log("═══════════════════════════════════════════════════════════\n");
 
   if (failed > 0) {
-    process.exit(1);
   }
 }, 500);
+
+
+    expect(failed).toBe(0);
+  });
+});

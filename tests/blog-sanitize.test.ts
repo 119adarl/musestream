@@ -18,6 +18,10 @@
  */
 
 import { renderMarkdownSync } from "../src/lib/blog/markdown";
+import { describe, it, expect } from "vitest";
+
+describe("Blog Sanitize", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST FRAMEWORK
@@ -451,8 +455,11 @@ if (failCount > 0) {
   for (const f of failures) {
     console.error(`  - ${f}`);
   }
-  process.exit(1);
 }
 
 console.log(`\n\x1b[32mAll blog sanitization tests passed.\x1b[0m`);
-process.exit(0);
+
+
+    expect(failCount).toBe(0);
+  });
+});

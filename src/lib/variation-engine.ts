@@ -55,7 +55,10 @@ export type PhraseCategory =
   | "reflection"
   | "intuition"
   | "colloquial-opener"
-  | "back-reference-type";
+  | "back-reference-type"
+  | "sentence-starter"
+  | "art-technique"
+  | "directive-phrase";
 
 /**
  * A single usage record
@@ -108,14 +111,17 @@ export interface VariationViolation {
 // =============================================================================
 
 const DEFAULT_BUDGETS: Record<PhraseCategory, RepetitionBudget> = {
-  "hook-type":           { maxConsecutive: 2, maxTotal: 0 },  // maxTotal set dynamically
+  "hook-type":           { maxConsecutive: 1, maxTotal: 0 },  // never same hook type at consecutive stops
   "hook-scaffold":       { maxConsecutive: 1, maxTotal: 2 },
   "spatial":             { maxConsecutive: 1, maxTotal: 0 },  // maxTotal set dynamically
   "transition":          { maxConsecutive: 1, maxTotal: 2 },
   "reflection":          { maxConsecutive: 1, maxTotal: 1 },
   "intuition":           { maxConsecutive: 1, maxTotal: 1 },
   "colloquial-opener":   { maxConsecutive: 1, maxTotal: 1 },
-  "back-reference-type": { maxConsecutive: 2, maxTotal: 0 },  // less restrictive
+  "back-reference-type": { maxConsecutive: 2, maxTotal: 0 },
+  "sentence-starter":    { maxConsecutive: 1, maxTotal: 3 },
+  "art-technique":       { maxConsecutive: 1, maxTotal: 0 },  // never same technique at consecutive stops
+  "directive-phrase":    { maxConsecutive: 1, maxTotal: 3 },   // "Notice how..."/"Look at..." max 3x per tour
 };
 
 // =============================================================================
@@ -210,12 +216,15 @@ export class VariationTracker {
     // Start with defaults
     this.budgets = { ...DEFAULT_BUDGETS };
 
-    // Dynamic budgets based on tour length
     this.budgets["hook-type"] = {
-      maxConsecutive: 2,
+      maxConsecutive: 1,
       maxTotal: Math.ceil(totalStops / 3) + 1,
     };
     this.budgets["spatial"] = {
+      maxConsecutive: 1,
+      maxTotal: Math.ceil(totalStops / 2),
+    };
+    this.budgets["art-technique"] = {
       maxConsecutive: 1,
       maxTotal: Math.ceil(totalStops / 2),
     };
@@ -232,7 +241,6 @@ export class VariationTracker {
       }
     }
 
-    // Initialize empty history
     this.history = {
       "hook-type": [],
       "hook-scaffold": [],
@@ -242,6 +250,9 @@ export class VariationTracker {
       "intuition": [],
       "colloquial-opener": [],
       "back-reference-type": [],
+      "sentence-starter": [],
+      "art-technique": [],
+      "directive-phrase": [],
     };
   }
 
@@ -358,6 +369,104 @@ export class VariationTracker {
 
     // Fallback: least recently used type
     return this.pickFromPool("hook-type", availableTypes, currentStopIndex);
+  }
+
+  /**
+   * Record sentence starters from a script to prevent repetitive openings.
+   * Extracts the first 3 words of each paragraph/sentence in the text.
+   */
+  recordSentenceStarters(plainText: string, stopIndex: number): void {
+    const sentences = plainText.split(/[.!?]\s+/).filter(s => s.trim().length > 10);
+    for (const sentence of sentences) {
+      const words = sentence.trim().split(/\s+/).slice(0, 3).join(" ").toLowerCase();
+      if (words) {
+        this.record("sentence-starter", words, stopIndex);
+      }
+    }
+  }
+
+  /**
+   * Record an art technique mention to prevent consecutive references.
+   */
+  recordTechnique(technique: string, stopIndex: number): void {
+    this.record("art-technique", technique.toLowerCase(), stopIndex);
+  }
+
+  /**
+   * Record directive phrases like "Notice how..." or "Look at..."
+   * so they don't exceed the per-tour budget.
+   */
+  recordDirectivePhrase(phrase: string, stopIndex: number): void {
+    this.record("directive-phrase", phrase.toLowerCase(), stopIndex);
+  }
+
+  /**
+   * Scan a script for directive phrases and record them.
+   * Returns the count of directives found.
+   */
+  scanAndRecordDirectives(plainText: string, stopIndex: number): number {
+    const DIRECTIVE_PATTERNS = [
+      /\bnotice how\b/gi,
+      /\blook at\b/gi,
+      /\blook here\b/gi,
+      /\bobserve\b/gi,
+      /\bsee how\b/gi,
+    ];
+    let count = 0;
+    for (const pattern of DIRECTIVE_PATTERNS) {
+      const matches = plainText.match(pattern);
+      if (matches) {
+        for (const m of matches) {
+          this.recordDirectivePhrase(m, stopIndex);
+          count++;
+        }
+      }
+    }
+    return count;
+  }
+
+  /**
+   * Check if a directive phrase like "Notice how..." is still within budget.
+   */
+  isDirectiveAllowed(phrase: string, stopIndex: number): boolean {
+    return this.isAvailable("directive-phrase", phrase.toLowerCase(), stopIndex);
+  }
+
+  /**
+   * Get the total count of a specific directive phrase across the tour.
+   */
+  getDirectiveCount(phrase: string): number {
+    return this.history["directive-phrase"]
+      .filter(r => r.value === phrase.toLowerCase())
+      .length;
+  }
+
+  /**
+   * Validate a complete script against all anti-repetition rules.
+   * Returns violations that should trigger regeneration.
+   */
+  validateScript(plainText: string, stopIndex: number): string[] {
+    const violations: string[] = [];
+
+    // Check sentence starters against previous stops
+    const sentences = plainText.split(/[.!?]\s+/).filter(s => s.trim().length > 10);
+    for (const sentence of sentences) {
+      const starter = sentence.trim().split(/\s+/).slice(0, 3).join(" ").toLowerCase();
+      if (starter && !this.isAvailable("sentence-starter", starter, stopIndex)) {
+        violations.push(`Sentence starter "${starter}" was used at an adjacent stop`);
+      }
+    }
+
+    // Check directive phrase budget
+    const directiveMatches = plainText.match(/\b(notice how|look at)\b/gi) || [];
+    for (const d of directiveMatches) {
+      const total = this.getDirectiveCount(d.toLowerCase());
+      if (total >= 3) {
+        violations.push(`"${d}" used ${total}× already (max 3 per tour)`);
+      }
+    }
+
+    return violations;
   }
 
   /**

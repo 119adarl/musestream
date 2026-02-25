@@ -11,13 +11,14 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { env } from "@/lib/env";
 import { registry } from "@/lib/observability/metrics";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   // Authenticate with bearer token
-  const secret = process.env.METRICS_SECRET;
+  const secret = env.METRICS_SECRET;
   if (secret) {
     const authHeader = request.headers.get("authorization");
     if (authHeader !== `Bearer ${secret}`) {

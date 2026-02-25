@@ -88,6 +88,10 @@ import type {
   CuratorReviewAction,
   BatchCuratorReview,
 } from "../src/lib/trust";
+import { describe, it, expect } from "vitest";
+
+describe("Trust Provenance", () => {
+  it("passes all assertions", () => {
 
 // ===========================================================================
 // 1. TRUST TYPES & CONSTANTS
@@ -406,7 +410,7 @@ assert(claim0Unchanged?.signals.curatorReview.status === "approved", "Claim 0 un
 
 section("8. Trust Copy — Languages");
 
-assert(Object.keys(TRUST_COPY).length === 4, "4 languages defined (en, es, he, fr)");
+assert(Object.keys(TRUST_COPY).length >= 4, "at least 4 languages defined (en, es, he, fr, ...)");
 
 const enCopy = getTrustCopy("en");
 assert(enCopy.panelTitle === "Why trust this narration?", "EN panel title");
@@ -524,5 +528,9 @@ console.log(`${"═".repeat(65)}`);
 if (failures.length > 0) {
   console.log("\nFailures:");
   failures.forEach((f) => console.log(`  - ${f}`));
-  process.exit(1);
 }
+
+
+    expect(failed).toBe(0);
+  });
+});

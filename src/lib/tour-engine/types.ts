@@ -1,3 +1,4 @@
+import type { Language } from "../i18n/languages";
 /**
  * =============================================================================
  * TOUR ENGINE - Type Definitions
@@ -58,7 +59,7 @@ export interface TourRequest {
   /** Visitor ID for personalization */
   visitorId?: string;
   /** Language for narration */
-  language: "en" | "es" | "he";
+  language: Language;
   /** Session ID for resuming */
   sessionId?: string;
 }

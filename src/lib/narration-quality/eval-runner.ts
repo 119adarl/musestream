@@ -16,6 +16,7 @@
  * =============================================================================
  */
 
+import type { Language } from "../i18n/languages";
 import type {
   QualityDimension,
   DimensionScore,

@@ -20,7 +20,8 @@
  * =============================================================================
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside, AgencyMoment, RhythmProfile, GuidePresenceMoment, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, ExistentialContext, TemporalModulation, StopPersonalization, NegativeGuidance, GuideVulnerability, VisitorMirroring, TourActNumber, GuideMemoryReference, MicroStory, InflectionMoment, SpatialNarrative, AttentionReset, GuideConfidence, TemporalImmediacy, ImaginationPrompt, CognitiveLoadProfile } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { VisitorPathProfile } from "./path-personalization";
@@ -41,17 +42,17 @@ export interface TourTheme {
   /** Theme identifier */
   id: string;
   /** Human-readable name */
-  name: Record<Language, string>;
+  name: FullLanguageRecord<string>;
   /** The central question this theme explores */
-  centralQuestion: Record<Language, string>;
+  centralQuestion: FullLanguageRecord<string>;
   /** Why this theme matters to visitors today */
-  relevance: Record<Language, string>;
+  relevance: FullLanguageRecord<string>;
   /** Keywords that help identify exhibits that fit this theme */
   keywords: string[];
   /** Opening hook to introduce the theme */
-  openingHook: Record<Language, string>;
+  openingHook: FullLanguageRecord<string>;
   /** Closing reflection that ties everything together */
-  closingReflection: Record<Language, string>;
+  closingReflection: FullLanguageRecord<string>;
 }
 
 /**
@@ -391,7 +392,7 @@ export interface NarrativeSpine {
   /** Intellectual arc — 4 steps, one per phase */
   intellectualArc: IntellectualStep[];
   /** The single insight the visitor should carry home */
-  endingInsight: Record<Language, string>;
+  endingInsight: FullLanguageRecord<string>;
   /** Minimum spine-relevance score (0-1) for a stop to be included */
   minRelevance: number;
 }
@@ -452,177 +453,177 @@ export interface NarrativeTour {
 export const NARRATIVE_THEMES: TourTheme[] = [
   {
     id: "human-condition",
-    name: {
+    name: langRecord({
       en: "What It Means to Be Human",
       es: "Lo Que Significa Ser Humano",
       he: "מה זה אומר להיות אנושי",
-    },
-    centralQuestion: {
+    }),
+    centralQuestion: langRecord({
       en: "What connects us across centuries and cultures?",
       es: "¿Qué nos conecta a través de siglos y culturas?",
       he: "מה מחבר אותנו לאורך מאות שנים ותרבויות?",
-    },
-    relevance: {
+    }),
+    relevance: langRecord({
       en: "In a world of differences, art shows us what we share.",
       es: "En un mundo de diferencias, el arte nos muestra lo que compartimos.",
       he: "בעולם של הבדלים, האמנות מראה לנו מה משותף לנו.",
-    },
+    }),
     keywords: ["human", "life", "death", "love", "struggle", "hope", "fear", "joy", "sorrow", "family", "portrait", "figure"],
-    openingHook: {
+    openingHook: langRecord({
       en: "Every piece in this museum was made by human hands, for human eyes. Today, we're not just looking at art — we're meeting people who lived, loved, and struggled, just like us. Let me show you what connects us across time.",
       es: "Cada pieza en este museo fue hecha por manos humanas, para ojos humanos. Hoy, no solo miramos arte — conocemos personas que vivieron, amaron y lucharon, como nosotros. Déjame mostrarte lo que nos conecta a través del tiempo.",
       he: "כל יצירה במוזיאון הזה נוצרה בידי אדם, לעיני אדם. היום, אנחנו לא רק מסתכלים על אמנות — אנחנו פוגשים אנשים שחיו, אהבו ונאבקו, בדיוק כמונו. תן לי להראות לך מה מחבר אותנו לאורך הזמן.",
-    },
-    closingReflection: {
+    }),
+    closingReflection: langRecord({
       en: "What we've seen today is a mirror. Different eras, different styles, but the same human heart. You'll leave this museum, but these stories — they're part of you now. Thank you for walking with me through the human experience.",
       es: "Lo que hemos visto hoy es un espejo. Diferentes épocas, diferentes estilos, pero el mismo corazón humano. Dejarás este museo, pero estas historias — ahora son parte de ti. Gracias por caminar conmigo a través de la experiencia humana.",
       he: "מה שראינו היום הוא מראה. תקופות שונות, סגנונות שונים, אבל אותו לב אנושי. תעזוב את המוזיאון הזה, אבל הסיפורים האלה — הם חלק ממך עכשיו. תודה שהלכת איתי דרך החוויה האנושית.",
-    },
+    }),
   },
   {
     id: "power-and-resistance",
-    name: {
+    name: langRecord({
       en: "Power and Resistance",
       es: "Poder y Resistencia",
       he: "כוח והתנגדות",
-    },
-    centralQuestion: {
+    }),
+    centralQuestion: langRecord({
       en: "Who holds power, and who challenges it?",
       es: "¿Quién tiene el poder y quién lo desafía?",
       he: "מי מחזיק בכוח, ומי מאתגר אותו?",
-    },
-    relevance: {
+    }),
+    relevance: langRecord({
       en: "Art has always been a tool of both authority and rebellion.",
       es: "El arte siempre ha sido una herramienta tanto de autoridad como de rebelión.",
       he: "האמנות תמיד הייתה כלי של סמכות וגם של מרד.",
-    },
+    }),
     keywords: ["king", "queen", "ruler", "empire", "revolution", "protest", "authority", "freedom", "chains", "crown", "throne", "battle"],
-    openingHook: {
+    openingHook: langRecord({
       en: "Every image is a power move. Who gets to be immortalized? Who tells the story? Today, we're reading between the brushstrokes to see the struggle between those who rule and those who resist.",
       es: "Cada imagen es un movimiento de poder. ¿Quién merece ser inmortalizado? ¿Quién cuenta la historia? Hoy, leemos entre las pinceladas para ver la lucha entre quienes gobiernan y quienes resisten.",
       he: "כל תמונה היא מהלך כוח. מי זוכה להיות מונצח? מי מספר את הסיפור? היום, אנחנו קוראים בין משיחות המכחול כדי לראות את המאבק בין השולטים לבין המתנגדים.",
-    },
-    closingReflection: {
+    }),
+    closingReflection: langRecord({
       en: "Power is never permanent. What we've seen today is the constant push and pull — empires rise, voices rebel, and art captures it all. The question isn't just historical. It's ours too: whose story gets told, and who decides?",
       es: "El poder nunca es permanente. Lo que hemos visto hoy es el constante tira y afloja — los imperios suben, las voces se rebelan, y el arte lo captura todo. La pregunta no es solo histórica. También es nuestra: ¿qué historia se cuenta y quién decide?",
       he: "כוח לעולם אינו קבוע. מה שראינו היום הוא המשיכה המתמדת — אימפריות עולות, קולות מורדים, והאמנות תופסת הכל. השאלה היא לא רק היסטורית. היא גם שלנו: סיפור של מי מסופר, ומי מחליט?",
-    },
+    }),
   },
   {
     id: "beauty-and-truth",
-    name: {
+    name: langRecord({
       en: "Beauty and Truth",
       es: "Belleza y Verdad",
       he: "יופי ואמת",
-    },
-    centralQuestion: {
+    }),
+    centralQuestion: langRecord({
       en: "What is beautiful, and can it show us truth?",
       es: "¿Qué es hermoso y puede mostrarnos la verdad?",
       he: "מה יפה, והאם זה יכול להראות לנו אמת?",
-    },
-    relevance: {
+    }),
+    relevance: langRecord({
       en: "In a world of filters and illusions, we still hunger for authenticity.",
       es: "En un mundo de filtros e ilusiones, todavía anhelamos autenticidad.",
       he: "בעולם של פילטרים ואשליות, אנחנו עדיין רעבים לאותנטיות.",
-    },
+    }),
     keywords: ["beauty", "aesthetic", "harmony", "light", "color", "truth", "reality", "ideal", "perfect", "sublime", "nature", "form"],
-    openingHook: {
+    openingHook: langRecord({
       en: "Beauty stops us. It changes how we breathe. But is it just decoration, or does it show us something real? Today, we're chasing that feeling through the museum — and asking what it reveals.",
       es: "La belleza nos detiene. Cambia cómo respiramos. ¿Pero es solo decoración, o nos muestra algo real? Hoy, perseguimos ese sentimiento a través del museo — y preguntamos qué revela.",
       he: "יופי עוצר אותנו. הוא משנה את הנשימה שלנו. אבל האם זה רק קישוט, או שזה מראה לנו משהו אמיתי? היום, אנחנו רודפים אחרי התחושה הזו במוזיאון — ושואלים מה היא חושפת.",
-    },
-    closingReflection: {
+    }),
+    closingReflection: langRecord({
       en: "Beauty isn't escape — it's encounter. What we've seen today made us pause, look closer, feel something shift inside. That's not distraction. That's paying attention. And attention, maybe, is a kind of truth.",
       es: "La belleza no es escape — es encuentro. Lo que hemos visto hoy nos hizo pausar, mirar más cerca, sentir algo cambiar adentro. Eso no es distracción. Es prestar atención. Y la atención, tal vez, es un tipo de verdad.",
       he: "יופי הוא לא בריחה — הוא מפגש. מה שראינו היום גרם לנו לעצור, להסתכל מקרוב, להרגיש משהו זז בפנים. זה לא הסחת דעת. זה תשומת לב. ותשומת לב, אולי, היא סוג של אמת.",
-    },
+    }),
   },
   {
     id: "innovation-rebellion",
-    name: {
+    name: langRecord({
       en: "Breaking the Rules",
       es: "Rompiendo las Reglas",
       he: "שוברים את הכללים",
-    },
-    centralQuestion: {
+    }),
+    centralQuestion: langRecord({
       en: "What does it take to see the world differently?",
       es: "¿Qué se necesita para ver el mundo diferente?",
       he: "מה נדרש כדי לראות את העולם אחרת?",
-    },
-    relevance: {
+    }),
+    relevance: langRecord({
       en: "Every innovation was once a risk. Art shows us how change happens.",
       es: "Toda innovación fue alguna vez un riesgo. El arte nos muestra cómo sucede el cambio.",
       he: "כל חידוש היה פעם סיכון. האמנות מראה לנו איך מתרחש שינוי.",
-    },
+    }),
     keywords: ["modern", "avant-garde", "experiment", "revolution", "break", "new", "radical", "abstract", "change", "technique", "bold"],
-    openingHook: {
+    openingHook: langRecord({
       en: "Every rebel was once called crazy. The artists we celebrate today? Many were laughed at, rejected, dismissed. Today, we're following the troublemakers — the ones who saw what others couldn't, and dared anyway.",
       es: "Todo rebelde fue llamado loco alguna vez. ¿Los artistas que celebramos hoy? Muchos fueron ridiculizados, rechazados, descartados. Hoy, seguimos a los alborotadores — los que vieron lo que otros no podían, y se atrevieron de todos modos.",
       he: "כל מורד נקרא פעם משוגע. האמנים שאנחנו חוגגים היום? רבים צחקו עליהם, דחו אותם, פסלו אותם. היום, אנחנו עוקבים אחרי מעוררי הצרות — אלה שראו מה שאחרים לא יכלו, והעזו בכל זאת.",
-    },
-    closingReflection: {
+    }),
+    closingReflection: langRecord({
       en: "What felt radical becomes normal. What was rejected becomes revered. The artists we met today remind us: the world doesn't change until someone sees it differently — and has the courage to show us.",
       es: "Lo que se sentía radical se vuelve normal. Lo que fue rechazado se vuelve venerado. Los artistas que conocimos hoy nos recuerdan: el mundo no cambia hasta que alguien lo ve diferente — y tiene el coraje de mostrárnoslo.",
       he: "מה שהרגיש רדיקלי הופך לנורמלי. מה שנדחה הופך למוערך. האמנים שפגשנו היום מזכירים לנו: העולם לא משתנה עד שמישהו רואה אותו אחרת — ויש לו את האומץ להראות לנו.",
-    },
+    }),
   },
   {
     id: "sacred-profane",
-    name: {
+    name: langRecord({
       en: "The Sacred and the Everyday",
       es: "Lo Sagrado y lo Cotidiano",
       he: "הקדוש והיומיומי",
-    },
-    centralQuestion: {
+    }),
+    centralQuestion: langRecord({
       en: "Where do we find meaning in ordinary life?",
       es: "¿Dónde encontramos significado en la vida ordinaria?",
       he: "איפה אנחנו מוצאים משמעות בחיים הרגילים?",
-    },
-    relevance: {
+    }),
+    relevance: langRecord({
       en: "In a secular age, we still search for the sacred — even in the mundane.",
       es: "En una era secular, todavía buscamos lo sagrado — incluso en lo mundano.",
       he: "בעידן חילוני, אנחנו עדיין מחפשים את הקדוש — אפילו בשגרתי.",
-    },
+    }),
     keywords: ["sacred", "divine", "spiritual", "ritual", "daily", "domestic", "ordinary", "simple", "light", "quiet", "moment", "still"],
-    openingHook: {
+    openingHook: langRecord({
       en: "Some art reaches for heaven. Some finds holiness in a kitchen, a gesture, a slant of light. Today, we're exploring where the sacred meets the everyday — and why both matter.",
       es: "Algo de arte busca el cielo. Algo encuentra santidad en una cocina, un gesto, un rayo de luz. Hoy, exploramos dónde lo sagrado se encuentra con lo cotidiano — y por qué ambos importan.",
       he: "יש אמנות שמושיטה יד לשמים. יש שמוצאת קדושה במטבח, במחווה, בקרן אור. היום, אנחנו חוקרים איפה הקדוש פוגש את היומיומי — ולמה שניהם חשובים.",
-    },
-    closingReflection: {
+    }),
+    closingReflection: langRecord({
       en: "Maybe the sacred isn't far away. Maybe it's right here — in how we see, how we pay attention, how we honor the ordinary moments. These artists found meaning in the everyday. Perhaps we can too.",
       es: "Quizás lo sagrado no está lejos. Quizás está aquí mismo — en cómo vemos, cómo prestamos atención, cómo honramos los momentos ordinarios. Estos artistas encontraron significado en lo cotidiano. Quizás nosotros también podemos.",
       he: "אולי הקדוש לא רחוק. אולי הוא ממש כאן — באיך שאנחנו רואים, באיך שאנחנו שמים לב, באיך שאנחנו מכבדים את הרגעים הרגילים. האמנים האלה מצאו משמעות ביומיומי. אולי גם אנחנו יכולים.",
-    },
+    }),
   },
   {
     id: "time-memory",
-    name: {
+    name: langRecord({
       en: "Time and Memory",
       es: "Tiempo y Memoria",
       he: "זמן וזיכרון",
-    },
-    centralQuestion: {
+    }),
+    centralQuestion: langRecord({
       en: "How do we hold onto what passes?",
       es: "¿Cómo nos aferramos a lo que pasa?",
       he: "איך אנחנו מחזיקים במה שחולף?",
-    },
-    relevance: {
+    }),
+    relevance: langRecord({
       en: "Art is humanity's fight against forgetting.",
       es: "El arte es la lucha de la humanidad contra el olvido.",
       he: "אמנות היא המאבק של האנושות נגד השכחה.",
-    },
+    }),
     keywords: ["time", "memory", "past", "history", "legacy", "moment", "eternal", "fleeting", "death", "life", "age", "youth", "change"],
-    openingHook: {
+    openingHook: langRecord({
       en: "Everything passes. Everyone dies. Art is our desperate, beautiful attempt to make something last. Today, we're looking at how humans across centuries have tried to freeze time — and what they've preserved.",
       es: "Todo pasa. Todos mueren. El arte es nuestro intento desesperado y hermoso de hacer que algo perdure. Hoy, miramos cómo los humanos a través de los siglos han intentado congelar el tiempo — y qué han preservado.",
       he: "הכל חולף. כולם מתים. אמנות היא הניסיון הנואש והיפה שלנו לגרום למשהו להימשך. היום, אנחנו מסתכלים על איך בני אדם לאורך מאות שנים ניסו להקפיא את הזמן — ומה הם שמרו.",
-    },
-    closingReflection: {
+    }),
+    closingReflection: langRecord({
       en: "These works survived. The hands that made them are gone, but something remains. Art is a form of memory — not just of facts, but of feelings. What will we leave behind? What deserves to last?",
       es: "Estas obras sobrevivieron. Las manos que las hicieron ya no están, pero algo permanece. El arte es una forma de memoria — no solo de hechos, sino de sentimientos. ¿Qué dejaremos atrás? ¿Qué merece perdurar?",
       he: "היצירות האלה שרדו. הידיים שיצרו אותן נעלמו, אבל משהו נשאר. אמנות היא צורה של זיכרון — לא רק של עובדות, אלא של רגשות. מה נשאיר אחרינו? מה ראוי להימשך?",
-    },
+    }),
   },
 ];
 
@@ -775,8 +776,8 @@ export function generateSpine(theme: TourTheme, language: Language): NarrativeSp
   const SPINE_MAP: Record<string, {
     emotional: Array<{ phase: NarrativePhase; feeling: string; purpose: string; keywords: string[] }>;
     intellectual: Array<{ phase: NarrativePhase; idea: string; insight: string; keywords: string[] }>;
-    endingInsight: Record<Language, string>;
-  }> = {
+    endingInsight: FullLanguageRecord<string>;
+  }> = langRecordMap({
     "human-condition": {
       emotional: [
         { phase: "orientation", feeling: "warmth", purpose: "Make the visitor feel welcome, seen, at ease among strangers across time", keywords: ["welcome", "gathering", "entrance", "hall"] },
@@ -790,11 +791,11 @@ export function generateSpine(theme: TourTheme, language: Language): NarrativeSp
         { phase: "climax", idea: "Some works crystallize the entire human experience", insight: "Certain pieces stop you because they contain everything at once", keywords: ["masterpiece", "iconic", "famous", "transcend"] },
         { phase: "reflection", idea: "What survives is what mattered most", insight: "The art that lasts tells us what humans valued enough to preserve", keywords: ["survive", "preserve", "legacy", "memory", "endure"] },
       ],
-      endingInsight: {
+      endingInsight: langRecord({
         en: "The art that survives tells us what it means to be human. You just walked through that story.",
         es: "El arte que sobrevive nos dice qué significa ser humano. Acabas de caminar a través de esa historia.",
         he: "האמנות ששורדת מספרת לנו מה זה אומר להיות אנושי. הרגע הלכת דרך הסיפור הזה.",
-      },
+      }),
     },
     "power-and-resistance": {
       emotional: [
@@ -809,11 +810,11 @@ export function generateSpine(theme: TourTheme, language: Language): NarrativeSp
         { phase: "climax", idea: "Art can also be a weapon of resistance", insight: "The same medium that serves power can dismantle it", keywords: ["protest", "satire", "subversion", "revolution", "bold"] },
         { phase: "reflection", idea: "The question of power is never settled", insight: "Every generation renegotiates who holds it and who challenges it", keywords: ["legacy", "question", "modern", "today", "future"] },
       ],
-      endingInsight: {
+      endingInsight: langRecord({
         en: "Power shapes the story, but it doesn't own it. You just saw proof.",
         es: "El poder da forma a la historia, pero no es su dueño. Acabas de verlo.",
         he: "כוח מעצב את הסיפור, אבל לא שולט בו. הרגע ראית את ההוכחה.",
-      },
+      }),
     },
     "beauty-and-truth": {
       emotional: [
@@ -828,11 +829,11 @@ export function generateSpine(theme: TourTheme, language: Language): NarrativeSp
         { phase: "climax", idea: "The most beautiful works reveal something beyond themselves", insight: "When beauty works, it shows you something you already knew but couldn't say", keywords: ["transcend", "profound", "essence", "soul"] },
         { phase: "reflection", idea: "Paying attention is itself a form of truth", insight: "The practice of looking closely — that's what the museum taught you today", keywords: ["attention", "seeing", "presence", "moment"] },
       ],
-      endingInsight: {
+      endingInsight: langRecord({
         en: "Beauty isn't decoration. It's a way of paying attention — and attention is a form of truth.",
         es: "La belleza no es decoración. Es una forma de prestar atención — y la atención es una forma de verdad.",
         he: "יופי הוא לא קישוט. הוא דרך לשים לב — ותשומת לב היא צורה של אמת.",
-      },
+      }),
     },
     "innovation-rebellion": {
       emotional: [
@@ -847,11 +848,11 @@ export function generateSpine(theme: TourTheme, language: Language): NarrativeSp
         { phase: "climax", idea: "The greatest breaks create new languages", insight: "After this work, art could never go back to what it was before", keywords: ["transform", "revolution", "define", "change", "landmark"] },
         { phase: "reflection", idea: "Today's rebellion is tomorrow's tradition", insight: "The cycle never ends — and that's the engine of culture", keywords: ["legacy", "influence", "cycle", "evolve"] },
       ],
-      endingInsight: {
+      endingInsight: langRecord({
         en: "Every rebel was once called crazy. The courage to see differently is what moves the world forward.",
         es: "Cada rebelde fue alguna vez llamado loco. El coraje de ver diferente es lo que impulsa al mundo.",
         he: "כל מורד נקרא פעם משוגע. האומץ לראות אחרת הוא מה שמניע את העולם קדימה.",
-      },
+      }),
     },
     "sacred-profane": {
       emotional: [
@@ -866,11 +867,11 @@ export function generateSpine(theme: TourTheme, language: Language): NarrativeSp
         { phase: "climax", idea: "The sacred can also live in the everyday", insight: "A slant of light on a table can hold as much meaning as a cathedral", keywords: ["light", "domestic", "simple", "ordinary", "moment"] },
         { phase: "reflection", idea: "Attention itself is a sacred act", insight: "When you really look at something, you honor it. That's what we did today.", keywords: ["attention", "seeing", "honor", "presence"] },
       ],
-      endingInsight: {
+      endingInsight: langRecord({
         en: "Maybe the sacred isn't far away. Maybe it's in how carefully you look at the world.",
         es: "Quizás lo sagrado no está lejos. Quizás está en cuán cuidadosamente miras el mundo.",
         he: "אולי הקדוש לא רחוק. אולי הוא באיך שאתה מסתכל על העולם בזהירות.",
-      },
+      }),
     },
     "time-memory": {
       emotional: [
@@ -885,13 +886,13 @@ export function generateSpine(theme: TourTheme, language: Language): NarrativeSp
         { phase: "climax", idea: "Some works defeat time entirely", insight: "Certain pieces feel as alive today as the day they were made", keywords: ["timeless", "alive", "fresh", "powerful", "eternal"] },
         { phase: "reflection", idea: "Memory is an act of choice", insight: "What survives is what someone chose to save. What will you remember from today?", keywords: ["memory", "choice", "preserve", "remember", "value"] },
       ],
-      endingInsight: {
+      endingInsight: langRecord({
         en: "Art is humanity's fight against forgetting. You just walked through what we chose to remember.",
         es: "El arte es la lucha de la humanidad contra el olvido. Acabas de caminar por lo que elegimos recordar.",
         he: "אמנות היא המאבק של האנושות נגד השכחה. הרגע הלכת דרך מה שבחרנו לזכור.",
-      },
+      }),
     },
-  };
+  });
 
   const spineData = SPINE_MAP[theme.id] || SPINE_MAP["human-condition"];
 
@@ -1064,7 +1065,7 @@ export interface WarmUpGuidance {
   /** What this stop should introduce */
   introduces: "time_period" | "people" | "mindset";
   /** Spoken-content style guidance */
-  toneGuidance: Record<Language, string>;
+  toneGuidance: FullLanguageRecord<string>;
 }
 
 /**
@@ -1080,22 +1081,22 @@ export function getWarmUpGuidance(
   if (warmUpIndex === 0) {
     return {
       introduces: "time_period",
-      toneGuidance: {
+      toneGuidance: langRecord({
         en: `This is a warm-up stop. Don't lecture — charm. Use "${exhibit.title}" to transport the visitor to its time and place. What was the world like when this was made? Keep it conversational, like a friend pointing out something they love.`,
         es: `Esta es una parada de calentamiento. No des una clase — encanta. Usa "${exhibit.title}" para transportar al visitante a su época y lugar. ¿Cómo era el mundo cuando se hizo esto? Mantenlo conversacional, como un amigo señalando algo que le encanta.`,
         he: `זו תחנת חימום. אל תרצה — תקסים. השתמש ב"${exhibit.title}" כדי להעביר את המבקר לתקופה ולמקום שלו. איך נראה העולם כשזה נוצר? תשמור את זה שיחתי, כמו חבר שמצביע על משהו שהוא אוהב.`,
-      },
+      }),
     };
   }
 
   // Second warm-up: introduce the people and mindset
   return {
     introduces: "people",
-    toneGuidance: {
+    toneGuidance: langRecord({
       en: `This is a warm-up stop. Use "${exhibit.title}" to make the visitor care about the PEOPLE behind this museum's collection. Who made this? Who used it? Who kept it? Build empathy before we reach the big names.`,
       es: `Esta es una parada de calentamiento. Usa "${exhibit.title}" para que al visitante le importen las PERSONAS detrás de la colección del museo. ¿Quién hizo esto? ¿Quién lo usó? ¿Quién lo guardó? Construye empatía antes de llegar a los grandes nombres.`,
       he: `זו תחנת חימום. השתמש ב"${exhibit.title}" כדי לגרום למבקר לאכפת מהאנשים מאחורי אוסף המוזיאון. מי יצר את זה? מי השתמש בזה? מי שמר על זה? בנה אמפתיה לפני שנגיע לשמות הגדולים.`,
-    },
+    }),
   };
 }
 
@@ -1142,8 +1143,8 @@ export function getPhaseGuidance(phase: NarrativePhase, language: Language): {
   depth: string;
   transitionStyle: string;
 } {
-  const guidance: Record<NarrativePhase, Record<Language, { pacing: string; depth: string; transitionStyle: string }>> = {
-    orientation: {
+  const guidance: Record<NarrativePhase, FullLanguageRecord<{ pacing: string; depth: string; transitionStyle: string }>> = langRecordMap({
+    orientation: langRecord({
       en: {
         pacing: "Gentle, welcoming. Don't overwhelm. Build comfort.",
         depth: "Light on facts. Focus on feeling at home, setting expectations.",
@@ -1159,8 +1160,8 @@ export function getPhaseGuidance(phase: NarrativePhase, language: Language): {
         depth: "קל על עובדות. התמקד בהרגשה של בית, קביעת ציפיות.",
         transitionStyle: "מזמין: 'תן לי להראות לך משהו...' 'מוכן לתחנה הראשונה שלנו?'",
       },
-    },
-    rising: {
+    }),
+    rising: langRecord({
       en: {
         pacing: "Building momentum. Introduce complexity gradually.",
         depth: "Richer details. Start asking questions, raising tensions.",
@@ -1176,8 +1177,8 @@ export function getPhaseGuidance(phase: NarrativePhase, language: Language): {
         depth: "פרטים עשירים יותר. התחל לשאול שאלות, להעלות מתחים.",
         transitionStyle: "מחבר: 'עכשיו שראית את זה, שקול...' 'זה מוביל אותנו למשהו בלתי צפוי...'",
       },
-    },
-    climax: {
+    }),
+    climax: langRecord({
       en: {
         pacing: "Full attention. This is the moment everything has built toward.",
         depth: "Maximum engagement. The richest story, the deepest observation.",
@@ -1193,8 +1194,8 @@ export function getPhaseGuidance(phase: NarrativePhase, language: Language): {
         depth: "מעורבות מקסימלית. הסיפור העשיר ביותר, התצפית העמוקה ביותר.",
         transitionStyle: "דרמטי: 'זה הלב של המסע שלנו...' 'הכל שראינו מוביל לכאן...'",
       },
-    },
-    reflection: {
+    }),
+    reflection: langRecord({
       en: {
         pacing: "Slowing down. Make space for feeling and meaning.",
         depth: "Connective. Tie threads together. Find resonance with present life.",
@@ -1210,8 +1211,8 @@ export function getPhaseGuidance(phase: NarrativePhase, language: Language): {
         depth: "מחבר. קשור חוטים יחד. מצא הדהוד עם החיים הנוכחיים.",
         transitionStyle: "מהרהר: 'כשאנחנו מתקרבים לסוף...' 'מביט אחורה על מה שראינו...'",
       },
-    },
-  };
+    }),
+  });
   
   return guidance[phase][language];
 }
@@ -1278,7 +1279,7 @@ function generateOpeningTransition(
   theme: TourTheme,
   language: Language
 ): string {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `Let's begin. Our first stop, {title}, sets the stage for everything that follows.`,
       `Here we go. {title} is where our journey through {theme} begins.`,
@@ -1294,7 +1295,7 @@ function generateOpeningTransition(
       `הנה אנחנו יוצאים. {title} הוא המקום שבו מתחיל המסע שלנו דרך {theme}.`,
       `מוכנים? {title} הוא נקודת הכניסה שלנו לסיפור הזה.`,
     ],
-  };
+  });
   
   return selectRandom(templates[language])
     .replace("{title}", firstStop.exhibit.title)
@@ -1302,7 +1303,7 @@ function generateOpeningTransition(
 }
 
 function getTransitionTemplates(language: Language): Record<string, string[]> {
-  const templates: Record<Language, Record<string, string[]>> = {
+  const templates: FullLanguageRecord<Record<string, string[]>> = langRecord({
     en: {
       orientationToRising: [
         "Now that we've found our footing with {previous}, let's go deeper. {next} takes our theme further.",
@@ -1387,7 +1388,7 @@ function getTransitionTemplates(language: Language): Record<string, string[]> {
         "המסע שלנו ממשיך. {next} מחכה.",
       ],
     },
-  };
+  });
   
   return templates[language];
 }
@@ -2273,11 +2274,11 @@ function getSpineAwareNarrativeRole(
     return getNarrativeRole(exhibit, phase, spine.theme, language);
   }
 
-  const roles: Record<Language, string> = {
+  const roles: FullLanguageRecord<string> = langRecord({
     en: `Evokes ${emotionalBeat.feeling} while exploring: "${intellectualStep.idea}"`,
     es: `Evoca ${emotionalBeat.feeling} mientras explora: "${intellectualStep.idea}"`,
     he: `מעורר ${emotionalBeat.feeling} תוך חקירה של: "${intellectualStep.idea}"`,
-  };
+  });
 
   return roles[language];
 }
@@ -2295,19 +2296,19 @@ function getWarmUpNarrativeRole(
   // Stop index 1 = first warm-up (introduces time period)
   // Stop index 2 = second warm-up (introduces people)
   if (stopIndex <= 1) {
-    const roles: Record<Language, string> = {
+    const roles: FullLanguageRecord<string> = langRecord({
       en: `Warm-up: introduces the time period and setting through "${exhibit.title}" — a small, curious piece most visitors walk past`,
       es: `Calentamiento: introduce la época y el entorno a través de "${exhibit.title}" — una pieza pequeña y curiosa que la mayoría de los visitantes pasan de largo`,
       he: `חימום: מציג את התקופה והסביבה דרך "${exhibit.title}" — יצירה קטנה וסקרנית שרוב המבקרים עוברים לידה`,
-    };
+    });
     return roles[language];
   }
 
-  const roles: Record<Language, string> = {
+  const roles: FullLanguageRecord<string> = langRecord({
     en: `Warm-up: introduces the people and mindset behind the collection through "${exhibit.title}" — building empathy before the big names`,
     es: `Calentamiento: presenta a las personas y la mentalidad detrás de la colección a través de "${exhibit.title}" — construyendo empatía antes de los grandes nombres`,
     he: `חימום: מציג את האנשים והמנטליות מאחורי האוסף דרך "${exhibit.title}" — בונה אמפתיה לפני השמות הגדולים`,
-  };
+  });
   return roles[language];
 }
 
@@ -2351,28 +2352,28 @@ function getNarrativeRole(
   theme: TourTheme,
   language: Language
 ): string {
-  const roles: Record<NarrativePhase, Record<Language, string>> = {
-    orientation: {
+  const roles: Record<NarrativePhase, FullLanguageRecord<string>> = langRecordMap({
+    orientation: langRecord({
       en: `Introduces visitors to ${theme.name.en} through an accessible entry point`,
       es: `Presenta a los visitantes ${theme.name.es} a través de un punto de entrada accesible`,
       he: `מציג למבקרים את ${theme.name.he} דרך נקודת כניסה נגישה`,
-    },
-    rising: {
+    }),
+    rising: langRecord({
       en: `Builds complexity and raises questions about ${theme.name.en}`,
       es: `Construye complejidad y plantea preguntas sobre ${theme.name.es}`,
       he: `בונה מורכבות ומעלה שאלות על ${theme.name.he}`,
-    },
-    climax: {
+    }),
+    climax: langRecord({
       en: `The peak experience — ${theme.name.en} at its most powerful`,
       es: `La experiencia cumbre — ${theme.name.es} en su máxima expresión`,
       he: `חוויית השיא — ${theme.name.he} בעוצמתו המלאה`,
-    },
-    reflection: {
+    }),
+    reflection: langRecord({
       en: `Connects ${theme.name.en} to present-day meaning and personal relevance`,
       es: `Conecta ${theme.name.es} con el significado actual y la relevancia personal`,
       he: `מחבר את ${theme.name.he} למשמעות של ימינו ולרלוונטיות אישית`,
-    },
-  };
+    }),
+  });
   
   return roles[phase][language];
 }
@@ -2391,7 +2392,7 @@ function generateConflict(
   const conflictTypes: ConflictType[] = ["moral", "cultural", "historical", "technological"];
   const type = selectRandom(conflictTypes);
   
-  const templates: Record<Language, { narration: string; uncertainty: string }> = {
+  const templates: FullLanguageRecord<{ narration: string; uncertainty: string }> = langRecord({
     en: {
       narration: `Looking at ${exhibit.title}, we encounter a tension that speaks to ${theme.name.en}: the competing claims about meaning, value, and who decides.`,
       uncertainty: "Scholars still argue about this. We don't always know the full story — and maybe that's the point. Art doesn't give us answers; it gives us better questions.",
@@ -2404,7 +2405,7 @@ function generateConflict(
       narration: `כשמסתכלים על ${exhibit.title}, אנחנו פוגשים מתח שמדבר על ${theme.name.he}: הטענות המתחרות על משמעות, ערך, ומי מחליט.`,
       uncertainty: "חוקרים עדיין מתווכחים על זה. אנחנו לא תמיד יודעים את כל הסיפור — ואולי זו הנקודה. אמנות לא נותנת לנו תשובות; היא נותנת לנו שאלות טובות יותר.",
     },
-  };
+  });
   
   return {
     type,
@@ -2512,8 +2513,8 @@ function generateBackReference(
   const prevTitle = prev.title;
   const currTitle = curr.title;
 
-  const templates: Record<BackRefType, Record<Language, string[]>> = {
-    builds_on: {
+  const templates: Record<BackRefType, FullLanguageRecord<string[]>> = langRecordMap({
+    builds_on: langRecord({
       en: [
         `We just explored "${prevTitle}". Now "${currTitle}" takes that same idea further — watch how it develops.`,
         `"${prevTitle}" planted a seed. "${currTitle}" is where it grows. Notice the connection.`,
@@ -2535,8 +2536,8 @@ function generateBackReference(
         `תחשוב על "${prevTitle}" לרגע. "${currTitle}" הוא הפרק הבא של אותו סיפור.`,
         `"${prevTitle}" פתח דלת. עכשיו "${currTitle}" מוביל אותנו דרכה — אותו נושא, נקודת מבט חדשה.`,
       ],
-    },
-    contrasts_with: {
+    }),
+    contrasts_with: langRecord({
       en: [
         `"${prevTitle}" was one world. "${currTitle}" is the opposite — and that contrast is the point.`,
         `Notice the shift. After "${prevTitle}", "${currTitle}" feels completely different. The artists saw the world through opposite lenses.`,
@@ -2558,8 +2559,8 @@ function generateBackReference(
         `עברנו מ"${prevTitle}" למשהו שונה לחלוטין. "${currTitle}" מאתגר הכל שהיצירה הקודמת אמרה.`,
         `"${prevTitle}" ו"${currTitle}" בשיחה — אבל הם חולקים על כמעט הכל. בדיוק בגלל זה שניהם כאן.`,
       ],
-    },
-    deepens: {
+    }),
+    deepens: langRecord({
       en: [
         `"${prevTitle}" showed us the surface. "${currTitle}" takes us underneath — same subject, deeper truth.`,
         `We're staying in the same world as "${prevTitle}", but "${currTitle}" peels back another layer. Look closer.`,
@@ -2581,8 +2582,8 @@ function generateBackReference(
         `תחשוב על "${prevTitle}" כבית הראשון. "${currTitle}" הוא הפזמון — אותו מנגינה, יותר תהודה.`,
         `"${prevTitle}" הציג את הרעיון. "${currTitle}" חי בתוכו. אנחנו הולכים עמוק יותר, לא רחוק יותר.`,
       ],
-    },
-    shifts: {
+    }),
+    shifts: langRecord({
       en: [
         `We're shifting gears. "${prevTitle}" belonged to one chapter; "${currTitle}" opens another. Stay with me — the connection will become clear.`,
         `"${prevTitle}" was about one thing. "${currTitle}" moves us somewhere new — but both serve the same story we're telling.`,
@@ -2604,8 +2605,8 @@ function generateBackReference(
         `"${prevTitle}" קבע טון אחד. "${currTitle}" משנה אותו — לא באקראי, אלא בכוונה. הסיפור צריך את הפנייה הזו.`,
         `אנחנו עוברים מ"${prevTitle}" לטריטוריה חדשה עם "${currTitle}". תחושה שונה, אותו מסע.`,
       ],
-    },
-  };
+    }),
+  });
 
   const options = templates[type][language];
   const text = options[Math.floor(Math.random() * options.length)];
@@ -2619,7 +2620,7 @@ function generateForwardTransition(
   theme: TourTheme,
   language: Language
 ): string {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `But there's more to see. {next} takes this further...`,
       `Hold that thought. What comes next will shift your perspective.`,
@@ -2635,23 +2636,23 @@ function generateForwardTransition(
       `תחזיק את המחשבה הזו. מה שבא אחר כך ישנה את הפרספקטיבה שלך.`,
       `מוכן למה שבא? {next} מחכה.`,
     ],
-  };
+  });
   
   return selectRandom(templates[language]).replace("{next}", next.exhibit.title);
 }
 
 function generatePromise(theme: TourTheme, stopCount: number, language: Language): string {
-  const templates: Record<Language, string> = {
+  const templates: FullLanguageRecord<string> = langRecord({
     en: `Over the next ${stopCount} stops, we'll explore ${theme.name.en} — and by the end, you'll see this museum in a whole new way. If at any point you want to change direction, skip ahead, or dive deeper into something, just ask. This is your tour — I'm here to follow your lead.`,
     es: `Durante las próximas ${stopCount} paradas, exploraremos ${theme.name.es} — y al final, verás este museo de una manera completamente nueva. Si en algún momento quieres cambiar de dirección, adelantarte o profundizar en algo, solo pregunta. Este es tu tour — estoy aquí para seguir tu ritmo.`,
     he: `במהלך ${stopCount} התחנות הבאות, נחקור את ${theme.name.he} — ובסוף, תראה את המוזיאון הזה באופן חדש לגמרי. אם בכל שלב תרצה לשנות כיוון, לדלג קדימה, או להתעמק במשהו, פשוט תשאל. זה הסיור שלך — אני כאן ללכת איתך.`,
-  };
+  });
   
   return templates[language];
 }
 
 function generateThankYou(language: Language): string {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       "Thank you for walking with me today. These works will be here waiting — but you'll see them differently next time.",
       "It's been a pleasure being your guide. Take your time on the way out. Let it settle.",
@@ -2667,7 +2668,7 @@ function generateThankYou(language: Language): string {
       "היה לי עונג להיות המדריך שלך. קח את הזמן שלך בדרך החוצה. תן לזה לשקוע.",
       "תודה על תשומת הלב שלך, הסקרנות שלך, והזמן שלך. נסיעה טובה, לאן שלא תלך אחר כך.",
     ],
-  };
+  });
   
   return selectRandom(templates[language]);
 }

@@ -28,7 +28,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // 1. TYPES
@@ -225,57 +226,57 @@ function isPhaseJustifiedShift(
 
 interface SignpostPattern {
   id: string;
-  patterns: Record<Language, RegExp[]>;
+  patterns: FullLanguageRecord<RegExp[]>;
 }
 
 const SIGNPOST_PATTERNS: SignpostPattern[] = [
   {
     id: "sp-now-we-will",
-    patterns: {
+    patterns: langRecord({
       en: [/\bnow (?:we will|we're going to|let's|let us)\b/gi],
       es: [/\bahora (?:vamos a|iremos a|veamos)\b/gi],
       he: [/(?:עכשיו (?:נלך|נעבור|נמשיך|בואו))/gi],
-    },
+    }),
   },
   {
     id: "sp-next",
-    patterns: {
+    patterns: langRecord({
       en: [/\b(?:next(?:\s+up)?|the next (?:stop|piece|work|painting))\b/gi],
       es: [/\b(?:a continuación|la siguiente (?:parada|pieza|obra))\b/gi],
       he: [/(?:הבא|התחנה הבאה|היצירה הבאה)/gi],
-    },
+    }),
   },
   {
     id: "sp-moving-on",
-    patterns: {
+    patterns: langRecord({
       en: [/\b(?:moving on|let's move|let's continue|let's proceed|shall we move|shall we continue)\b/gi],
       es: [/\b(?:sigamos|continuemos|avancemos|prosigamos)\b/gi],
       he: [/(?:נמשיך|בואו נמשיך|נתקדם|בואו נתקדם)/gi],
-    },
+    }),
   },
   {
     id: "sp-as-we-walk",
-    patterns: {
+    patterns: langRecord({
       en: [/\b(?:as we walk|as we make our way|on our way to|walking (?:over|toward))\b/gi],
       es: [/\b(?:mientras caminamos|mientras nos dirigimos|de camino a)\b/gi],
       he: [/(?:בזמן שנלך|כשנצעד|בדרך ל)/gi],
-    },
+    }),
   },
   {
     id: "sp-here-we-have",
-    patterns: {
+    patterns: langRecord({
       en: [/\b(?:here we (?:have|see|find)|what we have here|before us (?:is|stands))\b/gi],
       es: [/\b(?:aquí tenemos|aquí vemos|lo que tenemos aquí|ante nosotros)\b/gi],
       he: [/(?:כאן יש לנו|כאן אנו רואים|מה שלפנינו|לפנינו)/gi],
-    },
+    }),
   },
   {
     id: "sp-i-want-to-draw",
-    patterns: {
+    patterns: langRecord({
       en: [/\b(?:I (?:want|would like) to (?:draw|direct|turn|bring) your attention)\b/gi],
       es: [/\b(?:quiero (?:dirigir|llamar|atraer) su atención)\b/gi],
       he: [/(?:אני רוצה (?:להפנות|למשוך) את תשומת (?:הלב|לבכם))/gi],
-    },
+    }),
   },
 ];
 
@@ -283,7 +284,7 @@ const SIGNPOST_PATTERNS: SignpostPattern[] = [
 // 4. MECHANICAL PHRASING PATTERNS
 // =============================================================================
 
-const MECHANICAL_PATTERNS: Record<Language, { id: string; pattern: RegExp; description: string }[]> = {
+const MECHANICAL_PATTERNS: FullLanguageRecord<{ id: string; pattern: RegExp; description: string }[]> = langRecord({
   en: [
     { id: "mp-notice-how", pattern: /\bnotice how\b/gi, description: "'Notice how' opener" },
     { id: "mp-what-makes-this", pattern: /\bwhat makes this (?:\w+ )?(?:special|unique|remarkable|interesting)\b/gi, description: "'What makes this special' formula" },
@@ -312,7 +313,7 @@ const MECHANICAL_PATTERNS: Record<Language, { id: string; pattern: RegExp; descr
     { id: "mp-kadai-letsayen", pattern: /כדאי (?:לציין|להזכיר|לשים לב)/gi, description: "'כדאי לציין' filler" },
     { id: "mp-zeh-dugma", pattern: /(?:זו|זה|זאת) דוגמ[הא] (?:נפלאה|מצוינת|מושלמת)/gi, description: "'זו דוגמה נפלאה' formula" },
   ],
-};
+});
 
 // =============================================================================
 // 5. THEME KEYWORD POOLS
@@ -333,8 +334,8 @@ const THEME_KEYWORDS: Record<string, string[]> = {
 // 6. NARRATION POOLS (per tone register, per language)
 // =============================================================================
 
-const NARRATION_POOLS: Record<ToneRegister, Record<Language, string[]>> = {
-  contemplative: {
+const NARRATION_POOLS: Record<ToneRegister, FullLanguageRecord<string[]>> = langRecordMap({
+  contemplative: langRecord({
     en: [
       "There is a stillness here that asks you to slow down.",
       "The surface holds more than the eye first catches.",
@@ -356,8 +357,8 @@ const NARRATION_POOLS: Record<ToneRegister, Record<Language, string[]>> = {
       "משהו בקומפוזיציה הזו מזמין עצירה ארוכה יותר.",
       "האור נופל על הצורה באופן שמתגמל סבלנות.",
     ],
-  },
-  energetic: {
+  }),
+  energetic: langRecord({
     en: [
       "There is a charge in this piece that hits you from across the room.",
       "The brushwork crackles with urgency.",
@@ -379,8 +380,8 @@ const NARRATION_POOLS: Record<ToneRegister, Record<Language, string[]>> = {
       "הקצב כאן מהיר, כמעט פרקסיבי.",
       "כל אלמנט דוחף נגד זה שלצידו.",
     ],
-  },
-  intimate: {
+  }),
+  intimate: langRecord({
     en: [
       "This one feels almost like a confession.",
       "There is a tenderness in the handling that is hard to miss.",
@@ -402,8 +403,8 @@ const NARRATION_POOLS: Record<ToneRegister, Record<Language, string[]>> = {
       "התקרבו קצת. היצירה הזו מתגמלת קרבה.",
       "יש שיחה מתנהלת בין המשטח לצופה.",
     ],
-  },
-  analytical: {
+  }),
+  analytical: langRecord({
     en: [
       "The compositional structure here follows a classical triangular arrangement.",
       "Look at how the diagonal axis creates movement across the picture plane.",
@@ -425,8 +426,8 @@ const NARRATION_POOLS: Record<ToneRegister, Record<Language, string[]>> = {
       "שימו לב ליחס בין המשקל בקדמת התמונה לנסיגת הרקע.",
       "הטכניקה כאן חושפת בחירות שכבתיות מכוונות של האמן.",
     ],
-  },
-  playful: {
+  }),
+  playful: langRecord({
     en: [
       "There is something almost mischievous about this piece.",
       "The artist clearly had a sense of humor. Can you spot it?",
@@ -448,8 +449,8 @@ const NARRATION_POOLS: Record<ToneRegister, Record<Language, string[]>> = {
       "הביטו בפרטים הקטנים שהאמן הסתיר בפינות.",
       "אם הציור הזה יכול היה לקרוץ לכם, הוא היה עושה זאת.",
     ],
-  },
-  solemn: {
+  }),
+  solemn: langRecord({
     en: [
       "This piece carries the weight of something that cannot be unseen.",
       "There is gravity here. The artist intended you to feel it.",
@@ -471,12 +472,12 @@ const NARRATION_POOLS: Record<ToneRegister, Record<Language, string[]>> = {
       "יש יצירות שמבקשות כבוד. זו אחת מהן.",
       "עמדו עם זו לרגע. היא הרוויחה את השתיקה.",
     ],
-  },
-};
+  }),
+});
 
 // ── Transition pools (natural, non-signposting) ─────────────────────
 
-const NATURAL_TRANSITIONS: Record<Language, string[]> = {
+const NATURAL_TRANSITIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "That feeling doesn't end at the frame.",
     "Carry that with you as we turn the corner.",
@@ -513,11 +514,11 @@ const NATURAL_TRANSITIONS: Record<Language, string[]> = {
     "היצירה הבאה ממשיכה מאיפה שהמתח הפסיק.",
     "שימו לב איך העין שלכם מסתגלת. המעבר הזה הוא חלק מהחוויה.",
   ],
-};
+});
 
 // ── Callback templates ──────────────────────────────────────────────
 
-const CALLBACK_TEMPLATES: Record<Language, string[]> = {
+const CALLBACK_TEMPLATES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Remember the {feature} we noticed earlier? It returns here, transformed.",
     "That {theme} thread from the first gallery is still weaving through.",
@@ -536,44 +537,44 @@ const CALLBACK_TEMPLATES: Record<Language, string[]> = {
     "זה מהדהד את מה שראינו בהתחלה, אבל עם משקל שונה.",
     "השיחה שהתחלנו קודם מעמיקה כאן.",
   ],
-};
+});
 
 // ── Rhetorical structures ───────────────────────────────────────────
 
 type RhetoricalStructure = "question" | "observation" | "invitation" | "contrast" | "revelation" | "metaphor";
 
-const RHETORICAL_OPENERS: Record<RhetoricalStructure, Record<Language, string[]>> = {
-  question: {
+const RHETORICAL_OPENERS: Record<RhetoricalStructure, FullLanguageRecord<string[]>> = langRecordMap({
+  question: langRecord({
     en: ["What is it about this piece that holds you?", "Why does this feel different from what came before?"],
     es: ["Qué es lo que de esta pieza los retiene?", "Por qué esto se siente diferente a lo anterior?"],
     he: ["מה ביצירה הזו מחזיק אתכם?", "למה זה מרגיש שונה ממה שהיה קודם?"],
-  },
-  observation: {
+  }),
+  observation: langRecord({
     en: ["The first thing that registers is the scale.", "What catches you might not be what you expect."],
     es: ["Lo primero que se registra es la escala.", "Lo que los atrapa podría no ser lo que esperan."],
     he: ["הדבר הראשון שנרשם הוא הגודל.", "מה שתופס אתכם אולי לא מה שציפיתם."],
-  },
-  invitation: {
+  }),
+  invitation: langRecord({
     en: ["Step in close enough to see the surface breathe.", "Give this one a full minute before you decide what it is."],
     es: ["Acérquense lo suficiente para ver la superficie respirar.", "Denle a esta un minuto completo antes de decidir qué es."],
     he: ["התקרבו מספיק כדי לראות את המשטח נושם.", "תנו לזו דקה שלמה לפני שתחליטו מה זה."],
-  },
-  contrast: {
+  }),
+  contrast: langRecord({
     en: ["After the stillness of the last piece, this is a jolt.", "Where before we had restraint, here we have excess."],
     es: ["Después de la quietud de la pieza anterior, esto es una sacudida.", "Donde antes tuvimos contención, aquí tenemos exceso."],
     he: ["אחרי השקט של היצירה הקודמת, זו זעזוע.", "היכן שקודם הייתה ריסון, כאן יש עודף."],
-  },
-  revelation: {
+  }),
+  revelation: langRecord({
     en: ["It takes a moment before the real subject emerges.", "The longer you look, the more the composition reveals."],
     es: ["Toma un momento antes de que el verdadero tema emerja.", "Cuanto más miran, más revela la composición."],
     he: ["לוקח רגע לפני שהנושא האמיתי מתגלה.", "ככל שמסתכלים יותר, הקומפוזיציה חושפת יותר."],
-  },
-  metaphor: {
+  }),
+  metaphor: langRecord({
     en: ["This canvas is a stage, and every brushstroke is a performer.", "The frame is a window, not a wall."],
     es: ["Este lienzo es un escenario, y cada pincelada es un intérprete.", "El marco es una ventana, no una pared."],
     he: ["הבד הזה הוא במה, וכל משיכת מכחול היא מבצעת.", "המסגרת היא חלון, לא קיר."],
-  },
-};
+  }),
+});
 
 const RHETORICAL_ORDER: RhetoricalStructure[] = [
   "observation", "invitation", "question", "contrast", "revelation", "metaphor",
@@ -737,14 +738,14 @@ export function generateNaiveTour(lang: Language, tourIndex: number): Smoothness
 
   // Naive: random tones, stiff transitions, mechanical patterns, signposting
   const naiveTones: ToneRegister[] = ["energetic", "solemn", "playful", "analytical", "energetic", "solemn", "playful"];
-  const naiveSignposts: Record<Language, string[]> = {
+  const naiveSignposts: FullLanguageRecord<string[]> = langRecord({
     en: ["Now we will move to the next piece.", "Next up, we have this painting.", "Let's continue to our next stop.", "Moving on, here we have another work.", "Now let's take a closer look at this one.", "As we walk to the next room, notice how the light changes.", "Here we have a great example of the artist's technique."],
     es: ["Ahora vamos a pasar a la siguiente pieza.", "A continuación, tenemos esta pintura.", "Continuemos a nuestra siguiente parada.", "Sigamos, aquí tenemos otra obra.", "Ahora veamos más de cerca esta pieza.", "Mientras caminamos a la siguiente sala, noten cómo cambia la luz.", "Aquí tenemos un gran ejemplo de la técnica del artista."],
     he: ["עכשיו נעבור ליצירה הבאה.", "הבא בתור, יש לנו את הציור הזה.", "בואו נמשיך לתחנה הבאה.", "נמשיך, כאן יש לנו עוד יצירה.", "עכשיו בואו נסתכל מקרוב על זו.", "בזמן שנלך לחדר הבא, שימו לב כיצד האור משתנה.", "כאן יש לנו דוגמה נפלאה לטכניקה של האמן."],
-  };
+  });
 
   // Mechanical: repeat "Notice how" 4+ times for hard fail testing
-  const naiveNarrations: Record<Language, string[]> = {
+  const naiveNarrations: FullLanguageRecord<string[]> = langRecord({
     en: [
       "Notice how the light plays across the surface. This is a great example of the artist's technique. You can see how the color creates depth.",
       "Notice how the composition draws your eye. It is worth noting the careful arrangement. Take a moment to appreciate the scale.",
@@ -772,7 +773,7 @@ export function generateNaiveTour(lang: Language, tourIndex: number): Smoothness
       "מה שבולט כאן הוא המשקל הרגשי. שימו לב כיצד הגוונים הכהים מעבירים כובד. אתם יכולים לראות איך כל פרט משרת את מצב הרוח.",
       "בואו נסתכל מקרוב על הפרטים. שימו לב כיצד האמן טיפל במעבר מאור לצל. כדאי לציין את השליטה הטכנית.",
     ],
-  };
+  });
 
   for (let i = 0; i < numStops; i++) {
     const exhibit = exhibits[(i + tourIndex) % exhibits.length];

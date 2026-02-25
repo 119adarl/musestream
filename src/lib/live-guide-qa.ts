@@ -34,7 +34,8 @@
  *   - Formal/corporate language
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 import type { VisitPlanStop } from "@/types/tour";
 
 // ============================================================================
@@ -94,12 +95,12 @@ export interface LiveGuideQAResponse {
  * Natural ways to acknowledge a question (pause moment)
  * These make the visitor feel heard before answering
  */
-const ACKNOWLEDGMENTS: Record<Language, {
+const ACKNOWLEDGMENTS: FullLanguageRecord<{
   general: string[];
   curious: string[];
   clarification: string[];
   deepDive: string[];
-}> = {
+}> = langRecord({
   en: {
     general: [
       "Oh, good question.",
@@ -185,7 +186,7 @@ const ACKNOWLEDGMENTS: Record<Language, {
       "אתה שואל שאלה שחוקרים עדיין מתווכחים עליה.",
     ],
   },
-};
+});
 
 // ============================================================================
 // NARRATIVE RECONNECTIONS
@@ -195,12 +196,12 @@ const ACKNOWLEDGMENTS: Record<Language, {
  * Ways to bridge back to the tour narrative after answering
  * These prevent abrupt returns and maintain flow
  */
-const NARRATIVE_BRIDGES: Record<Language, {
+const NARRATIVE_BRIDGES: FullLanguageRecord<{
   backToStop: string[];
   continuingThought: string[];
   relatedPoint: string[];
   movingOn: string[];
-}> = {
+}> = langRecord({
   en: {
     backToStop: [
       "But coming back to what we're looking at here...",
@@ -277,7 +278,7 @@ const NARRATIVE_BRIDGES: Record<Language, {
       "מושלם. בואו נמשיך עם המסע שלנו...",
     ],
   },
-};
+});
 
 // ============================================================================
 // ANSWER TEMPLATES
@@ -286,7 +287,7 @@ const NARRATIVE_BRIDGES: Record<Language, {
 /**
  * Templates for connecting answers to the current stop
  */
-const STOP_REFERENCE_TEMPLATES: Record<Language, string[]> = {
+const STOP_REFERENCE_TEMPLATES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Looking at {stopTitle} here, {answer}",
     "Right here, with {stopTitle} in front of us, {answer}",
@@ -308,7 +309,7 @@ const STOP_REFERENCE_TEMPLATES: Record<Language, string[]> = {
     "מה ששואל זה בעצם נראה ממש כאן — {answer}",
     "ב{stopTitle}, אתה יכול לראות בדיוק את מה ששאלת: {answer}",
   ],
-};
+});
 
 // ============================================================================
 // QUESTION ANALYSIS
@@ -975,7 +976,7 @@ function generateBaseAnswer(
 
 function generateWhatAnswer(stop: VisitPlanStop, language: Language): string {
   const context = stop.contextSpoken || stop.shortSpokenText || "";
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `what we're seeing is ${context}`,
       `this is essentially ${context}`,
@@ -991,7 +992,7 @@ function generateWhatAnswer(stop: VisitPlanStop, language: Language): string {
       `זה בעצם ${context}`,
       `תן לי להסביר מה קורה כאן. ${context}`,
     ],
-  };
+  });
   const pool = templates[language] || templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
@@ -1001,7 +1002,7 @@ function generateWhoAnswer(stop: VisitPlanStop, language: Language): string {
   // Extract artist/creator info if available
   const hasArtist = context.toLowerCase().includes("by ") || context.toLowerCase().includes("created");
   
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: hasArtist 
       ? [`${context} The creator's hand is visible in every detail here.`]
       : ["the person behind this remains somewhat mysterious, which is part of what makes it fascinating. What we do know is the work itself speaks volumes."],
@@ -1011,7 +1012,7 @@ function generateWhoAnswer(stop: VisitPlanStop, language: Language): string {
     he: hasArtist
       ? [`${context} יד היוצר נראית בכל פרט כאן.`]
       : ["האדם מאחורי זה נשאר קצת מסתורי, מה שמעניין בפני עצמו."],
-  };
+  });
   const pool = templates[language] || templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
@@ -1020,7 +1021,7 @@ function generateWhenAnswer(stop: VisitPlanStop, language: Language): string {
   const context = stop.contextSpoken || "";
   const hasDate = /\d{4}|century|siglo|מאה/.test(context);
   
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: hasDate
       ? [`${context} That timing is key to understanding what you're seeing.`]
       : ["the exact date isn't certain, but what matters more is what was happening in the world when this was made. It speaks to a particular moment in human experience."],
@@ -1030,14 +1031,14 @@ function generateWhenAnswer(stop: VisitPlanStop, language: Language): string {
     he: hasDate
       ? [`${context} התזמון הזה הוא מפתח להבנה של מה שאתם רואים.`]
       : ["התאריך המדויק לא ברור, אבל מה שחשוב יותר הוא מה שקרה בעולם כשזה נוצר."],
-  };
+  });
   const pool = templates[language] || templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generateWhyAnswer(stop: VisitPlanStop, language: Language): string {
   const context = stop.contextSpoken || "";
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `that's a great question. ${context} Based on what we know, one likely reason is the human desire to express something that words alone couldn't capture.`,
       `the 'why' is worth asking. ${context} The available evidence suggests it came from a combination of personal expression, cultural context, and the practical circumstances of the time.`,
@@ -1050,13 +1051,13 @@ function generateWhyAnswer(stop: VisitPlanStop, language: Language): string {
       `שאלה מצוינת. ${context} על סמך מה שידוע, סיבה סבירה היא הרצון האנושי לבטא משהו שמילים לבד לא יכלו ללכוד.`,
       `שווה לשאול למה. ${context} העדויות הזמינות מרמזות שזה בא משילוב של ביטוי אישי, הקשר תרבותי ונסיבות התקופה.`,
     ],
-  };
+  });
   const pool = templates[language] || templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generateHowAnswer(stop: VisitPlanStop, language: Language): string {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       "the technique here is fascinating. If you look closely, you can see the marks of the process. Every choice — the materials, the method — tells us something about the maker's skill and intention.",
       "how it was made is part of the story. The hands that created this had years of practice. What you're seeing is the result of countless decisions, each one deliberate.",
@@ -1069,14 +1070,14 @@ function generateHowAnswer(stop: VisitPlanStop, language: Language): string {
       "הטכניקה כאן מרתקת. אם תסתכלו מקרוב, תראו את הסימנים של התהליך. כל בחירה — החומרים, השיטה — מספרת לנו משהו על המיומנות והכוונה של היוצר.",
       "איך זה נוצר זה חלק מהסיפור. הידיים שיצרו את זה עברו שנים של תרגול.",
     ],
-  };
+  });
   const pool = templates[language] || templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generateDeeperAnswer(stop: VisitPlanStop, language: Language): string {
   const context = stop.contextSpoken || stop.shortSpokenText || "";
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `let me share some more context. ${context} What scholars have explored is the broader picture — what was happening in the world, in the maker's circumstances, in the culture at the time. Context like that can change how we read a work.`,
       `there's more to this than first meets the eye. ${context} One reason it continues to resonate, according to art historians, is the layered meanings it carries — meanings that different eras have read differently.`,
@@ -1089,13 +1090,13 @@ function generateDeeperAnswer(stop: VisitPlanStop, language: Language): string {
       `תן לי לשתף עוד הקשר. ${context} מה שחוקרים בחנו הוא התמונה הרחבה — מה שקרה בעולם, בנסיבות של היוצר, בתרבות של התקופה.`,
       `יש כאן יותר ממה שנראה במבט ראשון. ${context} סיבה אחת שזה ממשיך להדהד, לפי היסטוריונים של אמנות, היא המשמעויות הרב-שכבתיות שזה נושא.`,
     ],
-  };
+  });
   const pool = templates[language] || templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generateSimplerAnswer(stop: VisitPlanStop, language: Language): string {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       "let me put it simply: someone made this because they had something to say. And here we are, still listening. That's the whole story.",
       "in simple terms: this exists because a human being wanted to create something beautiful, meaningful, or important. That impulse connects us across time.",
@@ -1108,13 +1109,13 @@ function generateSimplerAnswer(stop: VisitPlanStop, language: Language): string 
       "תן לי להגיד את זה פשוט: מישהו יצר את זה כי היה לו משהו להגיד. והנה אנחנו, עדיין מקשיבים. זה כל הסיפור.",
       "במילים פשוטות: זה קיים כי אדם רצה ליצור משהו יפה, משמעותי או חשוב.",
     ],
-  };
+  });
   const pool = templates[language] || templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generatePersonalAnswer(stop: VisitPlanStop, language: Language): string {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       "many visitors find themselves drawn to pieces like this — there's something direct about it. The intention feels clear, even without knowing the full story.",
       "this is the kind of work that tends to reward patience. Visitors who spend more time with it often notice new details each time.",
@@ -1130,13 +1131,13 @@ function generatePersonalAnswer(stop: VisitPlanStop, language: Language): string
       "זו עבודה שנוטה לתגמל סבלנות. מבקרים שמבלים איתה יותר זמן לעתים קרובות שמים לב לפרטים חדשים בכל פעם.",
       "מעניין — הרבה אנשים מופתעים מהיצירה הזו. היא לא מה שציפו, והתגובה הזו בפני עצמה שווה תשומת לב.",
     ],
-  };
+  });
   const pool = templates[language] || templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generateCompareAnswer(stop: VisitPlanStop, language: Language): string {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       "that's an interesting comparison to make. What you're looking at here represents one approach, one moment in time. Other works might share themes, but the execution, the context — those are unique.",
       "comparing is a great way to understand. This piece has its own voice. When you see it alongside others, you start to understand what makes each one distinctive.",
@@ -1149,14 +1150,14 @@ function generateCompareAnswer(stop: VisitPlanStop, language: Language): string 
       "זו השוואה מעניינת. מה שאתם רואים כאן מייצג גישה אחת, רגע אחד בזמן. עבודות אחרות אולי חולקות נושאים, אבל הביצוע, ההקשר — אלה ייחודיים.",
       "להשוות זו דרך מצוינת להבין. ליצירה הזו יש קול משלה.",
     ],
-  };
+  });
   const pool = templates[language] || templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generateGeneralAnswer(stop: VisitPlanStop, question: string, language: Language): string {
   const context = stop.contextSpoken || stop.shortSpokenText || "";
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `that's related to what we're seeing here. ${context} Does that help answer what you were wondering about?`,
       `let me connect that to what's in front of us. ${context} The details often tell the deeper story.`,
@@ -1169,14 +1170,14 @@ function generateGeneralAnswer(stop: VisitPlanStop, question: string, language: 
       `זה קשור למה שאנחנו רואים כאן. ${context} זה עוזר לענות על מה שתהית?`,
       `תן לי לחבר את זה למה שמולנו. ${context}`,
     ],
-  };
+  });
   const pool = templates[language] || templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generatePracticalAnswer(question: string, language: Language): string {
   // For practical questions, be helpful but brief
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       "I want to help with that, but I'm really here to talk about the art. The museum staff at the front desk can point you in the right direction for practical things.",
       "Good question! For that kind of thing, there should be signs nearby, or ask one of the museum staff. Now, back to what we were looking at...",
@@ -1189,7 +1190,7 @@ function generatePracticalAnswer(question: string, language: Language): string {
       "אני רוצה לעזור עם זה, אבל אני באמת כאן לדבר על האמנות. צוות המוזיאון בדלפק יכול לכוון אתכם לדברים מעשיים.",
       "שאלה טובה! לדברים כאלה, צריכים להיות שלטים בסביבה, או תשאלו את צוות המוזיאון.",
     ],
-  };
+  });
   const pool = templates[language] || templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
@@ -1246,7 +1247,7 @@ function combineResponse(
  * These preempt what the visitor is likely wondering, making the
  * experience feel telepathic rather than one-directional.
  */
-const PROACTIVE_TEMPLATES: Record<Language, string[]> = {
+const PROACTIVE_TEMPLATES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "You're probably wondering why {detail}. Most people are surprised.",
     "I know what you might be thinking — {detail}. It's a question worth asking.",
@@ -1277,7 +1278,7 @@ const PROACTIVE_TEMPLATES: Record<Language, string[]> = {
     "השאלה הכי נפוצה בתחנה הזו: {question}. הוגן.",
     "לפני שתשאלו — כן, {detail}. אני יודע. זה מפתיע את כולם.",
   ],
-};
+});
 
 /**
  * Common proactive topics by exhibit characteristics.
@@ -1446,7 +1447,7 @@ export function findThreadCallback(
   return null;
 }
 
-const THREAD_CALLBACKS: Record<Language, string[]> = {
+const THREAD_CALLBACKS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Remember when you asked about {topic} earlier? Look at THIS. Completely different approach, same period.",
     "This connects to that question you asked about {topic}. See it?",
@@ -1468,7 +1469,7 @@ const THREAD_CALLBACKS: Record<Language, string[]> = {
     "חוזר לשאלה שלכם על {topic} — היצירה הזו חלק מהתשובה.",
     "חיכיתי להראות לכם את זה מאז ששאלתם על {topic}.",
   ],
-};
+});
 
 function extractQuestionKeywords(question: string): string[] {
   const stopWords = new Set([
@@ -1491,7 +1492,7 @@ function extractQuestionKeywords(question: string): string[] {
 // GRACEFUL IGNORANCE — Admitting when the guide doesn't know
 // ============================================================================
 
-const IGNORANCE_ADMISSIONS: Record<Language, string[]> = {
+const IGNORANCE_ADMISSIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "That's a great question, and honestly, I'm not 100% sure. The scholarship is divided. What I can tell you is...",
     "I wish I had a definitive answer for that one. The truth is, experts disagree.",
@@ -1516,7 +1517,7 @@ const IGNORANCE_ADMISSIONS: Record<Language, string[]> = {
     "זו מהשאלות שהתשובה הכנה היא 'זה מסובך.' תנו לי להסביר למה.",
     "אני מעדיף להגיד שאני לא יודע מאשר לתת תשובה שגויה בביטחון.",
   ],
-};
+});
 
 export interface UnansweredQuestion {
   question: string;

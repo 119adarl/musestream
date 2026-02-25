@@ -240,6 +240,65 @@ registerRoute(
 );
 
 // =============================================================================
+// BACKGROUND SYNC — Q&A questions (queue for retry when offline)
+// =============================================================================
+
+const qaSyncPlugin = new BackgroundSyncPlugin("qa-sync", {
+  maxRetentionTime: 7 * 24 * 60, // 7 days
+  onSync: async ({ queue }) => {
+    let entry;
+    while ((entry = await queue.shiftRequest())) {
+      try {
+        await fetch(entry.request.clone());
+      } catch (err) {
+        await queue.unshiftRequest(entry);
+        throw err;
+      }
+    }
+  },
+});
+
+registerRoute(
+  ({ url }) =>
+    url.origin === self.location.origin &&
+    url.pathname.startsWith("/api/qa"),
+  new NetworkOnly({
+    plugins: [qaSyncPlugin],
+  }),
+  "POST"
+);
+
+// =============================================================================
+// BACKGROUND SYNC — Feedback ratings
+// =============================================================================
+
+const feedbackSyncPlugin = new BackgroundSyncPlugin("feedback-sync", {
+  maxRetentionTime: 7 * 24 * 60,
+  onSync: async ({ queue }) => {
+    let entry;
+    while ((entry = await queue.shiftRequest())) {
+      try {
+        await fetch(entry.request.clone());
+      } catch (err) {
+        await queue.unshiftRequest(entry);
+        throw err;
+      }
+    }
+  },
+});
+
+registerRoute(
+  ({ url }) =>
+    url.origin === self.location.origin &&
+    (url.pathname.startsWith("/api/feedback") ||
+      url.pathname.startsWith("/api/rating")),
+  new NetworkOnly({
+    plugins: [feedbackSyncPlugin],
+  }),
+  "POST"
+);
+
+// =============================================================================
 // CUSTOM: Cache audio from download manager
 // =============================================================================
 
@@ -310,6 +369,23 @@ self.addEventListener("message", (event) => {
       event.ports?.[0]?.postMessage(stats);
     });
   }
+
+  if (event.data?.type === "CLEAR_TOUR_CACHE") {
+    const { tourId } = event.data;
+    clearTourFromCaches(tourId).then(() => {
+      event.ports?.[0]?.postMessage({ cleared: true, tourId });
+    });
+  }
+
+  if (event.data?.type === "CLEAR_ALL_CACHES") {
+    Promise.all([
+      caches.delete(AUDIO_CACHE),
+      caches.delete(IMAGE_CACHE),
+      caches.delete(API_CACHE),
+    ]).then(() => {
+      event.ports?.[0]?.postMessage({ cleared: true });
+    });
+  }
 });
 
 // =============================================================================
@@ -335,6 +411,36 @@ async function getCacheStats() {
   stats.quotaBytes = estimate?.quota || 0;
 
   return stats;
+}
+
+// =============================================================================
+// CACHE CLEANUP helper
+// =============================================================================
+
+async function clearTourFromCaches(tourId) {
+  const audioCacheObj = await caches.open(AUDIO_CACHE);
+  const audioKeys = await audioCacheObj.keys();
+  for (const key of audioKeys) {
+    if (key.url.includes(tourId)) {
+      await audioCacheObj.delete(key);
+    }
+  }
+
+  const imageCacheObj = await caches.open(IMAGE_CACHE);
+  const imageKeys = await imageCacheObj.keys();
+  for (const key of imageKeys) {
+    if (key.url.includes(tourId)) {
+      await imageCacheObj.delete(key);
+    }
+  }
+
+  const apiCacheObj = await caches.open(API_CACHE);
+  const apiKeys = await apiCacheObj.keys();
+  for (const key of apiKeys) {
+    if (key.url.includes(tourId)) {
+      await apiCacheObj.delete(key);
+    }
+  }
 }
 
 // =============================================================================

@@ -17,6 +17,7 @@
  *   User is blocked without explanation or recovery timeline.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Clock, Volume2, MessageCircle, Camera, Sparkles, Info } from "lucide-react";

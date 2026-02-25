@@ -20,6 +20,7 @@
  * =============================================================================
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getActiveExhibitions,
@@ -43,7 +44,7 @@ export async function GET(request: NextRequest) {
   const museumId = searchParams.get("museumId");
   const all = searchParams.get("all") === "true";
   const banners = searchParams.get("banners") === "true";
-  const language = (searchParams.get("language") || "en") as "en" | "es" | "he";
+  const language = (searchParams.get("language") || "en") as Language;
 
   if (!museumId) {
     return NextResponse.json(

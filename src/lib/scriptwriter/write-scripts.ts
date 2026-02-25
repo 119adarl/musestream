@@ -17,6 +17,18 @@ import { scoreNarrativeContinuity, type NarrativeBeats, type NarrativeContinuity
 import { generateReflectiveConclusion, generateShortReflectiveConclusion, type ReflectiveConclusionContext } from "../reflective-conclusion";
 import { type GuideCharacter, getGuideSignatureEnding } from "../tts/guide-characters";
 
+// Grounding pipeline imports
+import {
+  verifyScript,
+  generateLowConfidenceCaveat,
+} from "../grounding/claim-verifier";
+import {
+  hasStructuredData,
+  hasCuratorialDescription,
+  computeDataRichness,
+  lookupFactByTitle,
+} from "../grounding/artwork-facts";
+
 // Mode-specific imports
 import { replaceJargon } from "../first-timer";
 import {
@@ -81,6 +93,7 @@ import { generateStopScript } from "./stop-script-generator";
 import { generateEngagementPromptSSML, generateRelatedStorySSML, generateDeclineSSML } from "./engagement-ssml";
 import { generateOrientationScript, generateOpeningScript, generateClosingScript, generateFinalReflectionScript, generateCheckInScript, generateWalkingCommentaryScript } from "./tour-sections";
 import { selectCuratorialPerspectiveStops, generateCuratorialPerspective, generateRevisitHooks } from "./curatorial";
+import { ensureSilenceInNarration, ensureConflictInNarration } from "./narration-compliance";
 
 export function writeScripts(
   plannedTour: PlannedTour,
@@ -2062,6 +2075,111 @@ export function writeScripts(
     }
   }
 
+  // ══════════════════════════════════════════════════════════════════════════
+  // SILENCE + CONFLICT COMPLIANCE (AGENTS.md Rules #8 & #9)
+  // Deterministic guarantees: scan all composed stop scripts for required
+  // narration elements. If missing, inject compliant passages so the
+  // quality gate never fails for NO_SILENCE_MOMENT or NO_CONFLICTS.
+  // Runs AFTER mode-specific processing and BEFORE grounding verification.
+  // ══════════════════════════════════════════════════════════════════════════
+  {
+    const silenceResult = ensureSilenceInNarration(scriptedStops, language);
+    if (silenceResult.applied) {
+      console.log(`[TourScriptwriter] Silence compliance: ${silenceResult.reason}`);
+    }
+
+    const conflictResult = ensureConflictInNarration(scriptedStops, language);
+    if (conflictResult.applied) {
+      console.log(`[TourScriptwriter] Conflict compliance: ${conflictResult.reason}`);
+    }
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // ZERO HALLUCINATION GROUNDING PASS
+  // Runs AFTER all content modifications. For each stop:
+  //   1. Verifies claims against the artwork fact registry
+  //   2. Applies anti-fabrication rules for data-poor artworks
+  //   3. Sets factConfidence, factSources, ungroundedClaims
+  //   4. Injects spoken caveat for low-confidence stops
+  // ══════════════════════════════════════════════════════════════════════════
+  {
+    const museumId = plannedTour.museum?.id || plannedTour.museumId || "";
+    let groundedStops = 0;
+    let caveatStops = 0;
+    let antiFabStops = 0;
+
+    for (let i = 0; i < scriptedStops.length; i++) {
+      const stop = scriptedStops[i];
+      const plannedStop = plannedTour.stops[i];
+      const artworkTitle = stop.exhibit?.title || (plannedStop as unknown as { title?: string }).title || "";
+      const artworkId = stop.exhibit?.id || "";
+
+      // Anti-fabrication: if artwork has no structured data AND no curatorial
+      // description, strip any fabricated dates/attributions from the script
+      if (museumId && artworkId) {
+        const hasData = hasStructuredData(museumId, artworkId);
+        const hasCuratorial = hasCuratorialDescription(museumId, artworkId);
+
+        if (!hasData && !hasCuratorial) {
+          // Data-poor artwork: remove fabricated dates and attributions
+          if (stop.guideScriptPlainText) {
+            stop.guideScriptPlainText = stripFabricatedClaims(stop.guideScriptPlainText);
+            antiFabStops++;
+          }
+        }
+      }
+
+      // Verify claims against the fact registry
+      if (museumId && artworkTitle && stop.guideScriptPlainText) {
+        const verification = verifyScript(
+          stop.guideScriptPlainText,
+          museumId,
+          artworkTitle,
+        );
+
+        // Set grounding metadata on the stop
+        (stop as unknown as { factConfidence?: number }).factConfidence = verification.factConfidence;
+        (stop as unknown as { factSources?: string[] }).factSources = verification.factSources;
+        (stop as unknown as { ungroundedClaims?: string[] }).ungroundedClaims = verification.ungroundedClaims;
+
+        if (verification.factConfidence >= 0.5) {
+          groundedStops++;
+        }
+
+        // Inject spoken caveat for low-confidence stops
+        if (verification.factConfidence < 0.5) {
+          const caveat = generateLowConfidenceCaveat(
+            verification.factConfidence,
+            language as string,
+          );
+          if (caveat && stop.guideScriptPlainText) {
+            stop.guideScriptPlainText = `${caveat} ${stop.guideScriptPlainText}`;
+            caveatStops++;
+          }
+        }
+
+        if (!verification.passes) {
+          console.warn(
+            `[TourScriptwriter] Grounding: Stop ${i + 1} ("${artworkTitle}") FAILED: ${verification.rejectionReason}`,
+          );
+        }
+      } else {
+        // No museum context — compute data richness from fact registry
+        const richness = museumId && artworkId
+          ? computeDataRichness(museumId, artworkId)
+          : 0;
+        (stop as unknown as { factConfidence?: number }).factConfidence = richness;
+        (stop as unknown as { factSources?: string[] }).factSources = [];
+        (stop as unknown as { ungroundedClaims?: string[] }).ungroundedClaims = [];
+      }
+    }
+
+    console.log(
+      `[TourScriptwriter] Grounding pass: ${groundedStops}/${scriptedStops.length} stops grounded, ` +
+      `${caveatStops} caveats injected, ${antiFabStops} anti-fabrication cleanups`,
+    );
+  }
+
   return {
     ...plannedTour,
     stops: scriptedStops,
@@ -2084,5 +2202,41 @@ export function writeScripts(
     accessPolicy,
     narrativeContinuityScore,
   };
+}
+
+// =============================================================================
+// ANTI-FABRICATION HELPERS
+// =============================================================================
+
+/**
+ * Strip fabricated factual claims from a script for data-poor artworks.
+ * Removes specific date claims and false attributions while preserving
+ * visual observations and emotional language.
+ */
+function stripFabricatedClaims(text: string): string {
+  let cleaned = text;
+
+  // Remove "born in YEAR" / "died in YEAR" when we don't have that data
+  cleaned = cleaned.replace(
+    /\b(?:born|died|lived)\s+(?:in|around|circa|c\.)\s+\d{3,4}[^.]*\./gi,
+    "",
+  );
+
+  // Remove "painted in YEAR" / "created in YEAR" when unverified
+  cleaned = cleaned.replace(
+    /\b(?:painted|created|completed|begun|made)\s+(?:in|around|circa|c\.)\s+\d{3,4}[^.]*\./gi,
+    "",
+  );
+
+  // Remove specific nationality + role claims: "French painter", "Dutch master"
+  cleaned = cleaned.replace(
+    /\b(?:French|Dutch|Italian|Spanish|German|English|American|Japanese|Chinese|Flemish|Austrian)\s+(?:painter|sculptor|artist|master|craftsman)\b/gi,
+    "the artist",
+  );
+
+  // Collapse multiple spaces
+  cleaned = cleaned.replace(/\s{2,}/g, " ").trim();
+
+  return cleaned;
 }
 

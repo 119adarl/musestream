@@ -9,6 +9,7 @@
  * No silent failures.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import { useState, useCallback, useRef, useEffect } from "react";
 import type { AppError, ErrorCode, ErrorContext } from "@/lib/errors";
 import { createError, logError, generateFallback } from "@/lib/errors";
@@ -19,7 +20,7 @@ import { createError, logError, generateFallback } from "@/lib/errors";
 
 interface UseErrorOptions {
   /** Language for error messages */
-  language?: "en" | "es" | "he" | "fr" | "de" | "zh" | "ja" | "ar";
+  language?: Language;
   /** Auto-dismiss after duration (ms). 0 = never */
   autoDismissMs?: number;
   /** Max errors to keep in history */

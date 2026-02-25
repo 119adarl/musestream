@@ -1,0 +1,97 @@
+# =============================================================================
+# D17 Prometheus Configuration
+# Scrapes all museum platform services for metrics
+# =============================================================================
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
+
+  external_labels:
+    cluster: museum-platform
+    environment: production
+
+rule_files:
+  - /etc/prometheus/alert-rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+      timeout: 10s
+
+scrape_configs:
+  # ─── Self monitoring ─────────────────────────────────────────────
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # ─── API Service (D12) ──────────────────────────────────────────
+  - job_name: "api"
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: ["museum-platform"]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        regex: api
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_port]
+        target_label: __address__
+        regex: (.+)
+        replacement: ${1}
+    static_configs:
+      - targets: ["api-service:9090"]
+        labels:
+          service: api
+          layer: infrastructure
+
+  # ─── Orchestrator (D11) ─────────────────────────────────────────
+  - job_name: "orchestrator"
+    static_configs:
+      - targets: ["orchestrator-service:9091"]
+        labels:
+          service: orchestrator
+          layer: intelligence
+
+  # ─── Workers (D1–D10) ──────────────────────────────────────────
+  - job_name: "worker"
+    static_configs:
+      - targets: ["worker-service:9092"]
+        labels:
+          service: worker
+          layer: intelligence
+
+  # ─── Narration (D13) ───────────────────────────────────────────
+  - job_name: "narration"
+    static_configs:
+      - targets: ["narration-service:9093"]
+        labels:
+          service: narration
+          layer: intelligence
+
+  # ─── Compliance (D16) ──────────────────────────────────────────
+  - job_name: "compliance"
+    static_configs:
+      - targets: ["compliance-service:9094"]
+        labels:
+          service: compliance
+          layer: governance
+
+  # ─── PostgreSQL ────────────────────────────────────────────────
+  - job_name: "postgres"
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+        labels:
+          service: postgres
+          layer: data
+
+  # ─── Redis ─────────────────────────────────────────────────────
+  - job_name: "redis"
+    static_configs:
+      - targets: ["redis-exporter:9121"]
+        labels:
+          service: redis
+          layer: data

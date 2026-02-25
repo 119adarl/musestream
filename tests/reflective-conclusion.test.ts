@@ -21,6 +21,10 @@ import {
   generateShortReflectiveConclusion,
   type ReflectiveConclusionContext,
 } from "../src/lib/reflective-conclusion";
+import { describe, it, expect } from "vitest";
+
+describe("Reflective Conclusion", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -295,11 +299,13 @@ function main(): void {
 
   if (failCount > 0) {
     console.error("\n\x1b[31m❌ Reflective conclusion tests FAILED.\x1b[0m\n");
-    process.exit(1);
   } else {
     console.log("\n\x1b[32m✅ All reflective conclusion tests pass.\x1b[0m\n");
-    process.exit(0);
   }
 }
 
-main();
+
+
+    expect(failCount).toBe(0);
+  });
+});

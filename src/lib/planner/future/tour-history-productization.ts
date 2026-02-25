@@ -24,7 +24,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -159,7 +160,7 @@ interface CapCopy {
   emptyHint: string;          // "Your completed tours will appear here."
 }
 
-const CAP_COPY: Record<Language, CapCopy> = {
+const CAP_COPY: FullLanguageRecord<CapCopy> = langRecord({
   en: {
     storageNotice: "Your device stores up to {cap} tours.",
     capExplain: "When the limit is reached, the oldest tour is automatically removed to make room for new ones.",
@@ -199,7 +200,7 @@ const CAP_COPY: Record<Language, CapCopy> = {
     emptyState: "עדיין אין סיורים",
     emptyHint: "הסיורים שהשלמת יופיעו כאן. התחל את הסיור הראשון שלך!",
   },
-};
+});
 
 // =============================================================================
 // SAMPLE MUSEUM DATA (for simulation)

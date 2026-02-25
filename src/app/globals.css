@@ -1,6 +1,14 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+@source "../../src/**/*.{ts,tsx,js,jsx}";
+@source "../../src/**/*.css";
+@source not "../../*.pdf";
+@source not "../../*.png";
+@source not "../../*.jpg";
+@source not "../../*.jpeg";
+@source not "../../*.ico";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -48,90 +56,100 @@
   --radius-4xl: calc(var(--radius) + 16px);
 }
 
-/* MuseStream - Museum-like warm palette */
+/* MuseStream - Museum-like warm palette
+   Light: #FAFAF8 background, #2C2C2C text, #8B7355 bronze, #6B8F71 sage
+   Dark: #1A1A1A background, #E8E4DF text, #C4A882 bronze, #7BA383 sage */
 :root {
   --radius: 0.75rem;
-  /* Warm cream background */
-  --background: oklch(0.97 0.01 85);
-  --foreground: oklch(0.25 0.02 50);
-  /* Warm off-white card */
-  --card: oklch(0.99 0.005 85);
-  --card-foreground: oklch(0.25 0.02 50);
-  --popover: oklch(0.99 0.005 85);
-  --popover-foreground: oklch(0.25 0.02 50);
-  /* Terracotta primary CTA */
-  --primary: oklch(0.55 0.15 35);
-  --primary-foreground: oklch(0.98 0.005 85);
+  /* Warm gallery-wall off-white (#FAFAF8) */
+  --background: #FAFAF8;
+  --foreground: #2C2C2C;
+  /* Card: pure white with subtle shadow */
+  --card: #FFFFFF;
+  --card-foreground: #2C2C2C;
+  --popover: #FFFFFF;
+  --popover-foreground: #2C2C2C;
+  /* Bronze/terracotta primary CTA (#8B7355) */
+  --primary: #8B7355;
+  --primary-foreground: #FAFAF8;
   /* Warm stone secondary */
-  --secondary: oklch(0.92 0.02 80);
-  --secondary-foreground: oklch(0.30 0.02 50);
+  --secondary: #F0EDE8;
+  --secondary-foreground: #3D3D3D;
   /* Soft warm muted */
-  --muted: oklch(0.94 0.015 80);
-  --muted-foreground: oklch(0.50 0.02 50);
-  /* Sage accent */
-  --accent: oklch(0.75 0.08 145);
-  --accent-foreground: oklch(0.20 0.03 145);
-  --sage: oklch(0.65 0.10 145);
-  --terracotta: oklch(0.55 0.15 35);
-  --destructive: oklch(0.55 0.22 25);
-  --border: oklch(0.88 0.02 80);
-  --input: oklch(0.90 0.02 80);
-  --ring: oklch(0.65 0.10 145);
-  --chart-1: oklch(0.55 0.15 35);
-  --chart-2: oklch(0.65 0.10 145);
-  --chart-3: oklch(0.70 0.08 60);
-  --chart-4: oklch(0.60 0.12 200);
-  --chart-5: oklch(0.75 0.10 30);
-  --sidebar: oklch(0.96 0.01 85);
-  --sidebar-foreground: oklch(0.25 0.02 50);
-  --sidebar-primary: oklch(0.55 0.15 35);
-  --sidebar-primary-foreground: oklch(0.98 0.005 85);
-  --sidebar-accent: oklch(0.92 0.02 80);
-  --sidebar-accent-foreground: oklch(0.30 0.02 50);
-  --sidebar-border: oklch(0.88 0.02 80);
-  --sidebar-ring: oklch(0.65 0.10 145);
+  --muted: #F3F1EC;
+  --muted-foreground: #6B6B6B;
+  /* Sage accent (#6B8F71) */
+  --accent: #6B8F71;
+  --accent-foreground: #1A3320;
+  --sage: #6B8F71;
+  --terracotta: #8B7355;
+  --destructive: #C0392B;
+  --border: #E8E4DF;
+  --input: #EDEBE6;
+  --ring: #6B8F71;
+  /* Chart colors */
+  --chart-1: #8B7355;
+  --chart-2: #6B8F71;
+  --chart-3: #B8956A;
+  --chart-4: #5B8FA5;
+  --chart-5: #C49A6C;
+  /* Sidebar */
+  --sidebar: #F5F3EF;
+  --sidebar-foreground: #2C2C2C;
+  --sidebar-primary: #8B7355;
+  --sidebar-primary-foreground: #FAFAF8;
+  --sidebar-accent: #F0EDE8;
+  --sidebar-accent-foreground: #3D3D3D;
+  --sidebar-border: #E8E4DF;
+  --sidebar-ring: #6B8F71;
+  /* Card shadow */
+  --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
 }
 
 .dark {
-  /* Deep warm charcoal */
-  --background: oklch(0.18 0.02 50);
-  --foreground: oklch(0.92 0.01 85);
-  /* Warm dark card */
-  --card: oklch(0.22 0.02 50);
-  --card-foreground: oklch(0.92 0.01 85);
-  --popover: oklch(0.22 0.02 50);
-  --popover-foreground: oklch(0.92 0.01 85);
-  /* Lighter terracotta for dark mode */
-  --primary: oklch(0.65 0.14 35);
-  --primary-foreground: oklch(0.15 0.02 50);
+  /* Warm dark (#1A1A1A), never pure black */
+  --background: #1A1A1A;
+  --foreground: #E8E4DF;
+  /* Dark card (#242424) */
+  --card: #242424;
+  --card-foreground: #E8E4DF;
+  --popover: #242424;
+  --popover-foreground: #E8E4DF;
+  /* Lighter bronze for dark mode (#C4A882) */
+  --primary: #C4A882;
+  --primary-foreground: #1A1A1A;
   /* Warm dark secondary */
-  --secondary: oklch(0.28 0.02 50);
-  --secondary-foreground: oklch(0.90 0.01 85);
+  --secondary: #2E2E2E;
+  --secondary-foreground: #D6D0C8;
   /* Dark warm muted */
-  --muted: oklch(0.26 0.02 50);
-  --muted-foreground: oklch(0.65 0.02 80);
-  /* Sage accent - slightly brighter for dark */
-  --accent: oklch(0.55 0.10 145);
-  --accent-foreground: oklch(0.95 0.01 145);
-  --sage: oklch(0.55 0.12 145);
-  --terracotta: oklch(0.65 0.14 35);
-  --destructive: oklch(0.60 0.20 25);
-  --border: oklch(0.30 0.02 50);
-  --input: oklch(0.28 0.02 50);
-  --ring: oklch(0.55 0.12 145);
-  --chart-1: oklch(0.65 0.14 35);
-  --chart-2: oklch(0.55 0.12 145);
-  --chart-3: oklch(0.65 0.10 60);
-  --chart-4: oklch(0.55 0.14 200);
-  --chart-5: oklch(0.70 0.12 30);
-  --sidebar: oklch(0.20 0.02 50);
-  --sidebar-foreground: oklch(0.92 0.01 85);
-  --sidebar-primary: oklch(0.65 0.14 35);
-  --sidebar-primary-foreground: oklch(0.15 0.02 50);
-  --sidebar-accent: oklch(0.28 0.02 50);
-  --sidebar-accent-foreground: oklch(0.90 0.01 85);
-  --sidebar-border: oklch(0.30 0.02 50);
-  --sidebar-ring: oklch(0.55 0.12 145);
+  --muted: #2A2A2A;
+  --muted-foreground: #9A9490;
+  /* Sage accent - brighter for dark */
+  --accent: #7BA383;
+  --accent-foreground: #E0EDE2;
+  --sage: #7BA383;
+  --terracotta: #C4A882;
+  --destructive: #E74C3C;
+  --border: #333333;
+  --input: #2E2E2E;
+  --ring: #7BA383;
+  /* Charts */
+  --chart-1: #C4A882;
+  --chart-2: #7BA383;
+  --chart-3: #D4B07A;
+  --chart-4: #6BA0B5;
+  --chart-5: #D4A870;
+  /* Sidebar */
+  --sidebar: #1E1E1E;
+  --sidebar-foreground: #E8E4DF;
+  --sidebar-primary: #C4A882;
+  --sidebar-primary-foreground: #1A1A1A;
+  --sidebar-accent: #2E2E2E;
+  --sidebar-accent-foreground: #D6D0C8;
+  --sidebar-border: #333333;
+  --sidebar-ring: #7BA383;
+  /* Card shadow */
+  --card-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
 }
 
 @layer base {
@@ -159,6 +177,13 @@
   width: 100%;
   min-height: 100dvh;
   position: relative;
+}
+
+/* Wider constraint on tablets (museum staff use iPads) */
+@media (min-width: 768px) {
+  body:not(.mobile-only) #main-content {
+    max-width: 768px;
+  }
 }
 
 /* Mobile-first touch targets */
@@ -935,6 +960,154 @@ html.simplified-mode a {
 .animate-fade-in {
   animation: fade-in 0.6s ease-out both;
   animation-delay: 0.3s;
+}
+
+/* ==========================================================================
+   SHIMMER ANIMATION (warm palette placeholder)
+   ========================================================================== */
+
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.animate-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--muted) 25%,
+    var(--card) 50%,
+    var(--muted) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   PULSE ANIMATION (audio play button)
+   ========================================================================== */
+
+@keyframes pulse-ring {
+  0%   { transform: scale(1); opacity: 0.6; }
+  70%  { transform: scale(1.3); opacity: 0; }
+  100% { transform: scale(1.3); opacity: 0; }
+}
+
+.animate-pulse-ring::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 2px solid var(--terracotta);
+  animation: pulse-ring 1.5s ease-out infinite;
+}
+
+/* ==========================================================================
+   MUSEUM TYPOGRAPHY UTILITIES
+   ========================================================================== */
+
+.font-serif {
+  font-family: var(--font-dm-serif), serif;
+}
+
+.text-museum-title {
+  font-family: var(--font-dm-serif), serif;
+  font-size: 2rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--foreground);
+}
+
+.text-museum-heading {
+  font-family: var(--font-dm-serif), serif;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  color: var(--foreground);
+}
+
+.text-museum-body {
+  font-family: var(--font-dm-sans), sans-serif;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--foreground);
+}
+
+/* ==========================================================================
+   MUSEUM CARD STYLING
+   ========================================================================== */
+
+.museum-card {
+  background: var(--card);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow);
+  border: 1px solid var(--border);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.museum-card:hover {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+.dark .museum-card:hover {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+/* ==========================================================================
+   AUDIO PILL (floating bottom-center control)
+   ========================================================================== */
+
+.audio-pill {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+  z-index: 40;
+  backdrop-filter: blur(12px);
+}
+
+.dark .audio-pill {
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+}
+
+/* ==========================================================================
+   TABLET RESPONSIVE (iPad-optimized two-column for visit page)
+   ========================================================================== */
+
+@media (min-width: 768px) and (max-width: 1024px) {
+  .tablet-two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+
+  .tablet-full {
+    grid-column: 1 / -1;
+  }
+
+  body:not(.mobile-only) #main-content {
+    max-width: 768px;
+  }
+}
+
+/* ==========================================================================
+   PROGRESS ARC (SVG-based circular progress for audio)
+   ========================================================================== */
+
+.progress-arc {
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.progress-arc circle {
+  transition: stroke-dashoffset 0.3s ease;
 }
 
 /* Color blind mode SVG filters (placed in HTML body) */

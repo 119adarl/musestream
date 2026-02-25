@@ -69,6 +69,10 @@ import {
 } from "../src/lib/billing/experiment-metrics";
 
 import type { VariantRawData } from "../src/lib/billing/experiment-metrics";
+import { describe, it, expect } from "vitest";
+
+describe("Monetization Experiments", () => {
+  it("passes all assertions", async () => {
 
 // =============================================================================
 // HELPERS
@@ -1086,5 +1090,9 @@ console.log(`  Results: ${passed} passed, ${failed} failed, ${passed + failed} t
 console.log("═══════════════════════════════════════════════════════════\n");
 
 if (failed > 0) {
-  process.exit(1);
 }
+
+
+    expect(failed).toBe(0);
+  });
+});

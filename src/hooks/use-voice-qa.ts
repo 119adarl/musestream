@@ -32,7 +32,8 @@ import {
   type QATurn,
   type QuestionCategory,
 } from "@/lib/voice-qa-engine";
-import type { Language } from "@/lib/i18n/languages";
+import type { Language, FullLanguageRecord } from "@/lib/i18n/languages";
+import { langRecord, getLocalizedTemplate } from "@/lib/i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -235,11 +236,11 @@ export function useVoiceQA({
       console.error("[VoiceQA] Error processing question:", err);
 
       // Speak a fallback error message
-      const errorMsgs: Record<Language, string> = {
+      const errorMsgs: FullLanguageRecord<string> = langRecord({
         en: "Sorry, I didn't catch that. Let me get back to the tour.",
         es: "Lo siento, no entendí bien. Volvamos al recorrido.",
         he: "סליחה, לא הבנתי. בואו נחזור לסיור.",
-      };
+      });
       try {
         await onSpeakRef.current(errorMsgs[language] || errorMsgs.en);
       } catch {

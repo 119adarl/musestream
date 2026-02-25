@@ -192,7 +192,7 @@ describe("TTS Quality Gate", () => {
         "../src/lib/tts/quality-gate"
       );
 
-      const result = runTTSQualityGate({
+      const result = await runTTSQualityGate({
         activeProvider: "elevenlabs",
         sampleNarration: SAMPLES[0].ssml,
         throwOnFailure: false,

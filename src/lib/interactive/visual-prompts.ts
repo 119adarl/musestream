@@ -13,7 +13,8 @@
  *   5. Poll data feeds future narration calibration
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -59,7 +60,7 @@ export interface VisualPromptState {
 // LOOK PROMPTS — What the guide says before the silence
 // =============================================================================
 
-const LOOK_PROMPTS: Record<Language, string[]> = {
+const LOOK_PROMPTS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Before I say anything — what do you see? Take ten seconds.",
     "I'm going to do something unusual. I'm not going to tell you what to look at. Just look. Ten seconds.",
@@ -81,13 +82,13 @@ const LOOK_PROMPTS: Record<Language, string[]> = {
     "אל תקראו את השלט. אל תסתכלו עליי. פשוט תסתכלו על היצירה. מה הדבר הראשון שהעין שלכם נוחתת עליו?",
     "אני רוצה שתסתכלו על זה עשר שניות בלי שאדבר. מה שתופס לכם את תשומת הלב — תחזיקו בזה.",
   ],
-};
+});
 
 // =============================================================================
 // REVEAL TEMPLATES — After the looking pause
 // =============================================================================
 
-const REVEAL_TEMPLATES: Record<Language, string[]> = {
+const REVEAL_TEMPLATES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Most people notice {common} first. But did you catch {hidden}? That's actually the most important part.",
     "If your eye went to {common} — you're not alone. But here's what's worth seeing: {hidden}.",
@@ -109,13 +110,13 @@ const REVEAL_TEMPLATES: Record<Language, string[]> = {
     "העין שלכם כנראה הלכה ישר ל{common}. טבעי לחלוטין. אבל {hidden} — זה מה שהופך את היצירה ליוצאת דופן.",
     "{common} זה מה שהאמן רוצה שתראו ראשון. אבל {hidden} זה הסוד שהוא קבר לעיני כל.",
   ],
-};
+});
 
 // =============================================================================
 // POLL TEMPLATES
 // =============================================================================
 
-const POLL_QUESTIONS: Record<Language, string[]> = {
+const POLL_QUESTIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Did you spot it before I pointed it out?",
     "Be honest — did you see that on your own?",
@@ -131,13 +132,13 @@ const POLL_QUESTIONS: Record<Language, string[]> = {
     "תהיו כנים — ראיתם את זה לבד?",
     "העין שלכם תפסה את זה, או הפתעתי אתכם?",
   ],
-};
+});
 
-const POLL_YES_NO: Record<Language, [string, string]> = {
+const POLL_YES_NO: FullLanguageRecord<[string, string]> = langRecord({
   en: ["Yes", "No"],
   es: ["Sí", "No"],
   he: ["כן", "לא"],
-};
+});
 
 // =============================================================================
 // STATE MANAGEMENT

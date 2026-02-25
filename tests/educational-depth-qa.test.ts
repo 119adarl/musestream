@@ -41,6 +41,10 @@ import {
 } from "../src/lib/narrative-engine";
 import type { ExhibitData, NarrativePhase, TourTheme } from "../src/lib/planner/planner-types";
 import { TOUR_THEMES, determinePhase } from "../src/lib/planner/planner-themes";
+import { describe, it, expect } from "vitest";
+
+describe("Educational Depth Qa", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST EXHIBIT DATA — Real museum exhibits with rich detail
@@ -766,8 +770,11 @@ for (const r of results) {
 if (!passed) {
   console.error("\n❌ QA AGENT N2 FAILED:");
   for (const f of failures) console.error(`  - ${f}`);
-  process.exit(1);
 } else {
   console.log("\n✅ QA AGENT N2 PASSED: All 30 cycles completed successfully.");
-  process.exit(0);
 }
+
+
+    expect(passed).toBe(true);
+  });
+});

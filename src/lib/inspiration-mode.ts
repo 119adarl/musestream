@@ -4,7 +4,8 @@
  * Short, emotional, visual - no academic language
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 
 /**
  * Types of inspiration content
@@ -46,7 +47,7 @@ export interface MuseumInspiration {
 /**
  * Generic inspiration templates for museums without custom content
  */
-const GENERIC_HEADLINES: Record<Language, string[]> = {
+const GENERIC_HEADLINES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "This isn't just a museum. It's a time machine.",
     "The kind of place that changes how you see things.",
@@ -73,9 +74,9 @@ const GENERIC_HEADLINES: Record<Language, string[]> = {
     "לא מוזיאון. חוויה.",
     "איפה שהיופי חי.",
   ],
-};
+});
 
-const GENERIC_TAGLINES: Record<Language, string[]> = {
+const GENERIC_TAGLINES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "The real thing. Right in front of you.",
     "No screens. No filters. Just you and centuries of human creativity.",
@@ -96,9 +97,9 @@ const GENERIC_TAGLINES: Record<Language, string[]> = {
     "תעזוב את הטלפון. תיכנס למשהו אמיתי.",
     "התרופה לעולם רועש.",
   ],
-};
+});
 
-const GENERIC_WHY_PEOPLE_LOVE: Record<Language, string[]> = {
+const GENERIC_WHY_PEOPLE_LOVE: FullLanguageRecord<string[]> = langRecord({
   en: [
     "It's quieter than you think. The perfect escape.",
     "You can take your time. No one's rushing you.",
@@ -127,9 +128,9 @@ const GENERIC_WHY_PEOPLE_LOVE: Record<Language, string[]> = {
     "אתה לא צריך לדעת כלום. רק תבוא סקרן.",
     "זו טיפול בחינם. ברצינות.",
   ],
-};
+});
 
-const GENERIC_MUST_SEE_TEASERS: Record<Language, string[]> = {
+const GENERIC_MUST_SEE_TEASERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "This one stops people in their tracks.",
     "You'll understand when you see it.",
@@ -150,9 +151,9 @@ const GENERIC_MUST_SEE_TEASERS: Record<Language, string[]> = {
     "אנשים באים מכל העולם בשביל זה.",
     "יש דברים שפשוט צריך לראות בעצמך.",
   ],
-};
+});
 
-const GENERIC_EMOTIONAL_HOOKS: Record<Language, string[]> = {
+const GENERIC_EMOTIONAL_HOOKS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "You'll feel something you didn't expect.",
     "It's smaller than you imagined. Somehow that makes it more real.",
@@ -171,9 +172,9 @@ const GENERIC_EMOTIONAL_HOOKS: Record<Language, string[]> = {
     "זה קטן יותר ממה שדמיינת. איכשהו זה עושה את זה יותר אמיתי.",
     "הצבעים לא אמיתיים. תמונות לא תופסות את זה.",
   ],
-};
+});
 
-const GENERIC_AFTERGLOW: Record<Language, string[]> = {
+const GENERIC_AFTERGLOW: FullLanguageRecord<string[]> = langRecord({
   en: [
     "You'll leave wanting to create something.",
     "The world looks a little different after.",
@@ -192,9 +193,9 @@ const GENERIC_AFTERGLOW: Record<Language, string[]> = {
     "העולם נראה קצת אחרת אחרי.",
     "תחשוב על זה בדרך הביתה.",
   ],
-};
+});
 
-const VIBE_WORDS: Record<Language, string[]> = {
+const VIBE_WORDS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "peaceful", "inspiring", "beautiful", "calm", "surprising",
     "intimate", "grand", "quiet", "timeless", "magical",
@@ -208,12 +209,12 @@ const VIBE_WORDS: Record<Language, string[]> = {
     "שליו", "מעורר השראה", "יפה", "רגוע", "מפתיע",
     "אינטימי", "מרשים", "שקט", "נצחי", "קסום",
   ],
-};
+});
 
 /**
  * Pre-built inspiration for major museums
  */
-const MUSEUM_INSPIRATIONS: Record<string, Partial<Record<Language, Partial<MuseumInspiration>>>> = {
+const MUSEUM_INSPIRATIONS: Record<string, Partial<FullLanguageRecord<Partial<MuseumInspiration>>>> = langRecordMap({
   "louvre": {
     en: {
       headline: "Where humanity's greatest hits live under one roof.",
@@ -420,7 +421,7 @@ const MUSEUM_INSPIRATIONS: Record<string, Partial<Record<Language, Partial<Museu
       vibes: ["קדוש", "עתיק", "מפתיע", "משמעותי"],
     },
   },
-};
+});
 
 /**
  * Get random items from array
@@ -491,11 +492,11 @@ export function generateMuseumInspiration(
  * Get generic must-see title
  */
 function getGenericMustSeeTitle(language: Language): string {
-  const titles: Record<Language, string[]> = {
+  const titles: FullLanguageRecord<string[]> = langRecord({
     en: ["The Highlight", "The Must-See", "The One Everyone Talks About", "The Showstopper"],
     es: ["Lo Destacado", "Lo Imperdible", "Del Que Todos Hablan"],
     he: ["הדגש", "החובה לראות", "זה שכולם מדברים עליו"],
-  };
+  });
   return randomFrom(titles[language]);
 }
 
@@ -512,11 +513,11 @@ export function getInspirationCard(
   vibeText: string;
   ctaText: string;
 } {
-  const ctaTexts: Record<Language, string[]> = {
+  const ctaTexts: FullLanguageRecord<string[]> = langRecord({
     en: ["See why →", "Discover more", "Start exploring", "Let's go"],
     es: ["Descubre por qué →", "Explora más", "Empezar a explorar", "Vamos"],
     he: ["תראה למה →", "גלה עוד", "התחל לחקור", "בוא נלך"],
-  };
+  });
   
   return {
     title: inspiration.headline,
@@ -534,7 +535,7 @@ export function generateSpokenInspiration(
   inspiration: MuseumInspiration,
   language: Language
 ): string {
-  const intros: Record<Language, string[]> = {
+  const intros: FullLanguageRecord<string[]> = langRecord({
     en: [
       "Let me tell you why this place is special.",
       "Here's the thing about this museum.",
@@ -551,7 +552,7 @@ export function generateSpokenInspiration(
       "הנה מה שמיוחד במוזיאון הזה.",
       "לפני שנכנס, תן לי להתלהב אותך.",
     ],
-  };
+  });
   
   const intro = randomFrom(intros[language]);
   const whyLove = inspiration.whyPeopleLove[0];

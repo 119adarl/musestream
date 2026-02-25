@@ -22,7 +22,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../i18n/languages";
 import type { AudienceType, AudienceProfile, AudienceConfig, FamilyOptions } from "./types";
 import { getAudienceProfile } from "./types";
 
@@ -195,8 +196,8 @@ export function getAudienceShapingConfig(type: AudienceType): AudienceShapingCon
 // Translations: each language should be idiomatic, not word-for-word.
 // =============================================================================
 
-const OPENING_PHRASES: Record<AudienceType, Record<Language, string[]>> = {
-  family: {
+const OPENING_PHRASES: Record<AudienceType, FullLanguageRecord<string[]>> = langRecordMap({
+  family: langRecord({
     en: [
       "Take a look at this together.",
       "Here's something worth a closer look.",
@@ -218,8 +219,8 @@ const OPENING_PHRASES: Record<AudienceType, Record<Language, string[]>> = {
       "יש כאן סיפור — בואו נגלה אותו.",
       "משהו קרה כאן לפני הרבה זמן.",
     ],
-  },
-  expert: {
+  }),
+  expert: langRecord({
     en: [
       "There's something worth noting about the technique here.",
       "Look at how this was made.",
@@ -241,8 +242,8 @@ const OPENING_PHRASES: Record<AudienceType, Record<Language, string[]>> = {
       "שימו לב למשטח — הוא חושף את התהליך.",
       "היצירה הזו שווה מבט ממושך.",
     ],
-  },
-  casual: {
+  }),
+  casual: langRecord({
     en: [
       "Here's something interesting.",
       "There's a good story behind this one.",
@@ -264,8 +265,8 @@ const OPENING_PHRASES: Record<AudienceType, Record<Language, string[]>> = {
       "שווה לעצור כאן.",
       "תנו לי לספר מה קרה פה.",
     ],
-  },
-  group: {
+  }),
+  group: langRecord({
     en: [
       "Let's take a moment with this one.",
       "Here we have something worth seeing together.",
@@ -287,8 +288,8 @@ const OPENING_PHRASES: Record<AudienceType, Record<Language, string[]>> = {
       "אני אסביר מה אנחנו רואים.",
       "יש כאן יותר ממה שנראה לעין.",
     ],
-  },
-  student: {
+  }),
+  student: langRecord({
     en: [
       "Look at this and think about how it was made.",
       "Here's a question to consider as you look.",
@@ -310,8 +311,8 @@ const OPENING_PHRASES: Record<AudienceType, Record<Language, string[]>> = {
       "שימו לב לבחירות של האמן כאן.",
       "מה לדעתכם קורה ביצירה הזו?",
     ],
-  },
-  accessible: {
+  }),
+  accessible: langRecord({
     en: [
       "Let me describe what's in front of us.",
       "I'll walk you through this one.",
@@ -333,8 +334,8 @@ const OPENING_PHRASES: Record<AudienceType, Record<Language, string[]>> = {
       "קחו את הזמן — אני מתאר הכל.",
       "תנו לי לספר על היצירה הזו.",
     ],
-  },
-};
+  }),
+});
 
 // =============================================================================
 // INTERACTIVE QUESTIONS (families & students)
@@ -346,12 +347,12 @@ const OPENING_PHRASES: Record<AudienceType, Record<Language, string[]>> = {
 //   - Translations should feel natural in each language
 // =============================================================================
 
-const INTERACTIVE_QUESTIONS: Record<Language, {
+const INTERACTIVE_QUESTIONS: FullLanguageRecord<{
   lookFor: string[];
   count: string[];
   imagine: string[];
   feel: string[];
-}> = {
+}> = langRecord({
   en: {
     lookFor: [
       "Can you find something blue in this?",
@@ -427,7 +428,7 @@ const INTERACTIVE_QUESTIONS: Record<Language, {
       "הייתם רוצים לבלות זמן במקום הזה?",
     ],
   },
-};
+});
 
 // =============================================================================
 // ACADEMIC REFERENCE TEMPLATES (expert & student modes)
@@ -442,12 +443,12 @@ const INTERACTIVE_QUESTIONS: Record<Language, {
 //   - See src/lib/credibility.ts for FORBIDDEN_AUTHORITY_PATTERNS.
 // =============================================================================
 
-const ACADEMIC_TEMPLATES: Record<Language, {
+const ACADEMIC_TEMPLATES: FullLanguageRecord<{
   attribution: string[];
   technique: string[];
   historical: string[];
   comparative: string[];
-}> = {
+}> = langRecord({
   en: {
     attribution: [
       "According to the museum's collection records,",
@@ -526,7 +527,7 @@ const ACADEMIC_TEMPLATES: Record<Language, {
       "ההשפעה כאן נראית ב",
     ],
   },
-};
+});
 
 // =============================================================================
 // FUN FACT INTROS (casual, family, student)
@@ -538,7 +539,7 @@ const ACADEMIC_TEMPLATES: Record<Language, {
 //     is not)
 // =============================================================================
 
-const FUN_FACT_INTROS: Record<Language, string[]> = {
+const FUN_FACT_INTROS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Here's something you might not know:",
     "There's a detail here most people miss:",
@@ -560,7 +561,7 @@ const FUN_FACT_INTROS: Record<Language, string[]> = {
     "פרט קטן שמשנה את הדרך שבה רואים את זה:",
     "משהו מפתיע על היצירה הזו:",
   ],
-};
+});
 
 // =============================================================================
 // HANDS-ON ACTIVITIES (family mode)
@@ -572,7 +573,7 @@ const FUN_FACT_INTROS: Record<Language, string[]> = {
 //   - Short, clear instructions
 // =============================================================================
 
-const ACTIVITIES: Record<Language, string[]> = {
+const ACTIVITIES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Try standing in the same pose as the figure here.",
     "Close your eyes for a moment, then look again. What do you notice now?",
@@ -594,7 +595,7 @@ const ACTIVITIES: Record<Language, string[]> = {
     "תסתכלו מזווית אחרת — מה משתנה?",
     "אם הייתם צריכים לתת לזה שם חדש, מה הוא היה?",
   ],
-};
+});
 
 // =============================================================================
 // TRANSITION PHRASES
@@ -609,8 +610,8 @@ const ACTIVITIES: Record<Language, string[]> = {
 //   - Accessible: patient, no rush
 // =============================================================================
 
-const TRANSITIONS: Record<AudienceType, Record<Language, string[]>> = {
-  family: {
+const TRANSITIONS: Record<AudienceType, FullLanguageRecord<string[]>> = langRecordMap({
+  family: langRecord({
     en: [
       "When you're ready, there's something else nearby.",
       "Let's see what's next.",
@@ -629,8 +630,8 @@ const TRANSITIONS: Record<AudienceType, Record<Language, string[]>> = {
       "מוכנים להמשיך?",
       "יש עוד מה לראות ממש כאן.",
     ],
-  },
-  expert: {
+  }),
+  expert: langRecord({
     en: [
       "The next piece offers a useful contrast.",
       "There's a connection to something nearby.",
@@ -649,8 +650,8 @@ const TRANSITIONS: Record<AudienceType, Record<Language, string[]>> = {
       "כשאתם מוכנים, נמשיך.",
       "משהו ממש כאן מרחיב את הנושא.",
     ],
-  },
-  casual: {
+  }),
+  casual: langRecord({
     en: [
       "Ready when you are.",
       "There's more to see this way.",
@@ -669,8 +670,8 @@ const TRANSITIONS: Record<AudienceType, Record<Language, string[]>> = {
       "קחו את הזמן — אני כאן.",
       "נמשיך להבא?",
     ],
-  },
-  group: {
+  }),
+  group: langRecord({
     en: [
       "When everyone is ready, we'll continue.",
       "Take your time — we'll move together.",
@@ -686,8 +687,8 @@ const TRANSITIONS: Record<AudienceType, Record<Language, string[]>> = {
       "קחו את הזמן — נמשיך יחד.",
       "התחנה הבאה קרובה.",
     ],
-  },
-  student: {
+  }),
+  student: langRecord({
     en: [
       "Any thoughts before we move on?",
       "Keep that in mind as we continue.",
@@ -703,8 +704,8 @@ const TRANSITIONS: Record<AudienceType, Record<Language, string[]>> = {
       "שמרו את זה בראש בזמן שממשיכים.",
       "ניקח את הרעיון הזה ליצירה הבאה.",
     ],
-  },
-  accessible: {
+  }),
+  accessible: langRecord({
     en: [
       "Take your time. I'll wait, then I'll tell you where we're going next.",
       "No rush — let me know when you're ready. The next piece is a short walk from here.",
@@ -722,8 +723,8 @@ const TRANSITIONS: Record<AudienceType, Record<Language, string[]>> = {
       "בלי לחץ — תגידו לי כשאתם מוכנים. היצירה הבאה קרובה.",
       "כשנוח לכם, נמשיך. אנחה אתכם צעד אחרי צעד.",
     ],
-  },
-};
+  }),
+});
 
 // =============================================================================
 // HELPERS

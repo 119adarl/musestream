@@ -98,6 +98,10 @@ import {
   calculateVisitorCoverage,
   getReleaseBlockingFloorTests,
 } from "../src/lib/mobile-excellence";
+import { describe, it, expect } from "vitest";
+
+describe("Mobile Excellence", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST RUNNER
@@ -675,5 +679,9 @@ console.log(`  RESULTS: ${passed} passed, ${failed} failed, ${passed + failed} t
 console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
 
 if (failed > 0) {
-  process.exit(1);
 }
+
+
+    expect(failed).toBe(0);
+  });
+});

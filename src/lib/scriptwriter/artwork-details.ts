@@ -1,21 +1,30 @@
 /**
  * Artwork Detail Extraction — Grounding narration in REAL visual details.
  * Split from tour-scriptwriter.ts lines 2644-3011.
+ *
+ * GROUNDING CONTRACT: Every stop script MUST cite at least one concrete
+ * object attribute from source data (material, visual detail, artist,
+ * period, culture, date). Scripts that pass zero attribute checks are
+ * ungrounded and must be rejected at the stop level.
  */
 
 import type { ExhibitData } from "../two-stage-tour";
 
-const VISUAL_DETAIL_PATTERNS: RegExp[] = [
-  /\b(color|colour|hue|tone|shade|tint|palette|pigment|chromatic)\b/i,
-  /\b(red|blue|green|yellow|gold|silver|white|black|brown|grey|gray|crimson|azure|emerald|ochre|sienna|umber|vermilion|cerulean|indigo|scarlet|ivory|amber|turquoise|cobalt|viridian|ultramarine)\b/i,
-  /\b(texture|rough|smooth|matte|glossy|polished|weathered|cracked|patina|grain|surface)\b/i,
-  /\b(brushstroke|impasto|stipple|cross-hatch|wash|layer|glaze|blend|daub|stroke)\b/i,
-  /\b(light|shadow|contrast|luminous|dark|bright|dim|glow|radiant|chiaroscuro|highlight|reflection)\b/i,
-  /\b(carved|sculpted|cast|molded|hammered|chiseled|engraved|etched|forged|wrought)\b/i,
-  /\b(marble|bronze|stone|wood|clay|ceramic|porcelain|glass|ivory|jade|granite|limestone|alabaster|basalt|terracotta)\b/i,
-  /\b(oil|watercolor|watercolour|acrylic|tempera|fresco|pastel|charcoal|ink|gouache|encaustic)\b/i,
-  /\b(perspective|depth|foreground|background|composition|symmetry|proportion|scale|detail|figure|form|shape|line|contour)\b/i,
-  /\b(woven|embroidered|stitched|dyed|printed|lacquered|gilded|inlaid|mosaic)\b/i,
+/**
+ * Patterns that identify sentences containing visual detail language.
+ * Used by extractVisualDetails to score candidate sentences.
+ */
+export const VISUAL_DETAIL_PATTERNS: RegExp[] = [
+  /\b(color|colour|hue|tone|shade|tint|pigment)\b/i,
+  /\b(red|blue|green|gold|silver|white|black|ochre|crimson|azure|ultramarine|vermillion|amber|ivory|cobalt|emerald|scarlet|indigo|sienna|umber)\b/i,
+  /\b(brushstroke|impasto|glaze|patina|craquelure|sfumato|chiaroscuro|crosshatch|stippl)/i,
+  /\b(composition|foreground|background|upper|lower|left|right|center|corner|edge|diagonal|horizon)\b/i,
+  /\b(texture|surface|smooth|rough|polished|matte|glossy|translucent|opaque)\b/i,
+  /\b(marble|bronze|canvas|wood|stone|clay|silk|wool|ink|paper|gold\s+leaf|terracotta|porcelain|ivory|lacquer)\b/i,
+  /\b(carved|engraved|woven|cast|molded|forged|etched|hammered|gilded|painted|drawn|printed)\b/i,
+  /\b(figure|portrait|landscape|still\s+life|nude|bust|torso|face|hands|eyes|gesture)\b/i,
+  /\b(crack|chip|wear|restoration|damage|repair|fading|discoloration)\b/i,
+  /\b(frame|pedestal|base|mount|vitrine|case)\b/i,
 ];
 
 export function extractVisualDetails(exhibit: ExhibitData): string[] {
@@ -329,6 +338,163 @@ export function scriptReferencesArtworkMetadata(
   }
 
   return false;
+}
+
+// =============================================================================
+// STOP-LEVEL GROUNDING CHECK — detailed per-attribute results
+// =============================================================================
+
+/**
+ * The specific attribute categories that can ground a narration script.
+ */
+export type GroundingAttribute =
+  | "artist"
+  | "medium"
+  | "visual_detail"
+  | "date"
+  | "culture"
+  | "description";
+
+/**
+ * Detailed result of checking whether a script is grounded in source data.
+ * Unlike the boolean `scriptReferencesArtworkMetadata`, this returns
+ * WHICH attributes matched and which were available but not cited.
+ */
+export interface GroundingResult {
+  grounded: boolean;
+  matchedAttributes: GroundingAttribute[];
+  availableAttributes: GroundingAttribute[];
+  missingAttributes: GroundingAttribute[];
+  /** Human-readable summary for diagnostics / quality gate messages */
+  summary: string;
+}
+
+/**
+ * Check which concrete object attributes a script cites from source data.
+ *
+ * GROUNDING CONTRACT: A script is considered grounded if it references
+ * at least one concrete attribute. This is the stop-level enforcement
+ * function — called by the scriptwriter after composition AND by the
+ * quality gate as a second check.
+ */
+export function checkStopGrounding(
+  script: string,
+  exhibit: ExhibitData,
+): GroundingResult {
+  const matched: GroundingAttribute[] = [];
+  const available: GroundingAttribute[] = [];
+
+  if (!script) {
+    return {
+      grounded: false,
+      matchedAttributes: [],
+      availableAttributes: [],
+      missingAttributes: [],
+      summary: "No script provided",
+    };
+  }
+
+  const scriptLower = script.toLowerCase();
+
+  // ── Artist ──────────────────────────────────────────────────────────
+  if (exhibit.artist) {
+    available.push("artist");
+    const artistWords = exhibit.artist.toLowerCase().split(/\s+/).filter(w => w.length > 3);
+    if (artistWords.some(w => scriptLower.includes(w))) {
+      matched.push("artist");
+    }
+  }
+
+  // ── Medium / Material ───────────────────────────────────────────────
+  if (exhibit.medium) {
+    available.push("medium");
+    const mediumWords = exhibit.medium.toLowerCase()
+      .replace(/[,;()]/g, " ")
+      .split(/\s+/)
+      .filter(w => w.length > 3 && !STOPWORDS.has(w));
+    if (mediumWords.some(w => scriptLower.includes(w))) {
+      matched.push("medium");
+    }
+  }
+
+  // ── Visual detail / Description ─────────────────────────────────────
+  const descTexts = [exhibit.description, exhibit.visualDetails, exhibit.shortDescription]
+    .filter(Boolean) as string[];
+  if (descTexts.length > 0) {
+    available.push("visual_detail");
+    for (const text of descTexts) {
+      const meaningful = text.toLowerCase()
+        .replace(/[.,;:!?()"']/g, " ")
+        .split(/\s+/)
+        .filter(w => w.length > 4 && !STOPWORDS.has(w));
+      let matchCount = 0;
+      for (const word of meaningful) {
+        if (scriptLower.includes(word)) matchCount++;
+        if (matchCount >= 2) {
+          matched.push("visual_detail");
+          break;
+        }
+      }
+      if (matched.includes("visual_detail")) break;
+    }
+  }
+
+  // ── Description (broader — full description keywords) ───────────────
+  if (exhibit.description && !matched.includes("visual_detail")) {
+    available.push("description");
+    const descWords = exhibit.description.toLowerCase()
+      .replace(/[.,;:!?()"']/g, " ")
+      .split(/\s+/)
+      .filter(w => w.length > 5 && !STOPWORDS.has(w));
+    let matchCount = 0;
+    for (const word of descWords) {
+      if (scriptLower.includes(word)) matchCount++;
+      if (matchCount >= 3) {
+        matched.push("description");
+        break;
+      }
+    }
+  }
+
+  // ── Date / Period ───────────────────────────────────────────────────
+  if (exhibit.date) {
+    available.push("date");
+    const yearMatch = exhibit.date.match(/\d{4}/);
+    if (yearMatch && scriptLower.includes(yearMatch[0])) {
+      matched.push("date");
+    } else {
+      const centuryMatch = exhibit.date.match(/(\d+)(st|nd|rd|th)\s*century/i);
+      if (centuryMatch && scriptLower.includes(centuryMatch[0].toLowerCase())) {
+        matched.push("date");
+      }
+    }
+  }
+
+  // ── Culture ─────────────────────────────────────────────────────────
+  if (exhibit.culture) {
+    available.push("culture");
+    const cultureWords = exhibit.culture.toLowerCase().split(/\s+/).filter(w => w.length > 3);
+    if (cultureWords.some(w => scriptLower.includes(w))) {
+      matched.push("culture");
+    }
+  }
+
+  const uniqueAvailable = [...new Set(available)];
+  const uniqueMatched = [...new Set(matched)];
+  const missing = uniqueAvailable.filter(a => !uniqueMatched.includes(a));
+  const grounded = uniqueMatched.length >= 1;
+
+  const summary = grounded
+    ? `Grounded: cites ${uniqueMatched.join(", ")} (${uniqueMatched.length}/${uniqueAvailable.length} available attributes)`
+    : `UNGROUNDED: script cites 0/${uniqueAvailable.length} available attributes [${uniqueAvailable.join(", ")}]`;
+
+  return {
+    grounded,
+    matchedAttributes: uniqueMatched,
+    availableAttributes: uniqueAvailable,
+    missingAttributes: missing,
+    summary,
+  };
 }
 
 /** Common English stopwords that don't count as artwork-specific references */

@@ -1,3 +1,4 @@
+import type { Language } from "@/lib/i18n/languages";
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, DM_Serif_Display } from "next/font/google";
 import "./globals.css";

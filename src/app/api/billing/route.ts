@@ -8,6 +8,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { env } from "@/lib/env";
 import { auth } from "@/lib/auth";
 import {
   createCheckoutSession,
@@ -125,7 +126,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           return NextResponse.json({ error: "Invalid plan for checkout" }, { status: 400 });
         }
 
-        const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
+        const baseUrl = env.NEXTAUTH_URL;
         const result = await createCheckoutSession({
           userId: session.user.id,
           email: session.user.email || "",
@@ -140,7 +141,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
       // ── Customer Portal ─────────────────────────────────────────────
       case "portal": {
-        const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
+        const baseUrl = env.NEXTAUTH_URL;
         const result = await createPortalSession({
           userId: session.user.id,
           returnUrl: `${baseUrl}/settings/billing`,

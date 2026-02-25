@@ -18,6 +18,10 @@
 
 import * as fs from "fs";
 import * as path from "path";
+import { describe, it, expect } from "vitest";
+
+describe("Route Guards", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST FRAMEWORK
@@ -523,7 +527,11 @@ if (failCount > 0) {
   for (const f of failures) {
     console.log(`  ❌ ${f}`);
   }
-  process.exit(1);
 }
 
 console.log("\n✅ All route-level auth checks verified.\n");
+
+
+    expect(failCount).toBe(0);
+  });
+});

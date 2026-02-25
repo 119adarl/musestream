@@ -1,0 +1,305 @@
+# =============================================================================
+# D17 CI/CD Pipeline — GitHub Actions
+# Full build → test → scan → deploy pipeline
+# =============================================================================
+
+name: Museum Intelligence Platform CI/CD
+
+on:
+  push:
+    branches: [main, staging]
+  pull_request:
+    branches: [main]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ${{ github.repository }}
+
+jobs:
+  # ─── Stage 1: Lint & Unit Tests ──────────────────────────────────
+  test-backend:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: museum_test
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+
+      - name: Lint
+        run: |
+          ruff check src/ agents/
+          mypy src/ --ignore-missing-imports
+
+      - name: Unit tests
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/museum_test
+          REDIS_URL: redis://localhost:6379/0
+          ENVIRONMENT: test
+        run: |
+          pytest tests/unit/ -v --cov=src --cov-report=xml --junitxml=test-results.xml
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-backend
+          path: coverage.xml
+
+  test-frontend:
+    name: Frontend Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: partner-dashboard/package-lock.json
+
+      - name: Install & test dashboard
+        working-directory: partner-dashboard
+        run: |
+          npm ci
+          npm run lint
+          npm run test -- --run
+
+      - name: Install & test mobile
+        working-directory: mobile-app
+        run: |
+          npm ci
+          npm run lint
+          npm test -- --watchAll=false
+
+  test-integration:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    needs: [test-backend, test-frontend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run D11 orchestrator simulation
+        run: python src/orchestrator/run_simulation.py
+
+      - name: Run D12 persistence simulation
+        run: python src/run_d12.py
+
+      - name: Run D13 narration simulation
+        run: python agent_d13_engine.py
+
+      - name: Run D16 compliance simulation
+        run: python agent_d16_engine.py
+
+      - name: Run D17 infrastructure validation
+        run: python agent_d17_engine.py
+
+  # ─── Stage 2: Security Scan ─────────────────────────────────────
+  security-scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    needs: [test-backend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          severity: "CRITICAL,HIGH"
+          exit-code: "1"
+
+      - name: Check for secrets
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: .
+          extra_args: --only-verified
+
+  # ─── Stage 3: Build & Push Container Images ─────────────────────
+  build-images:
+    name: Build ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    needs: [test-integration, security-scan]
+    if: github.event_name == 'push'
+    strategy:
+      matrix:
+        service: [api, orchestrator, worker, narration, compliance, dashboard]
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/${{ matrix.service }}
+          tags: |
+            type=sha,prefix=
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/Dockerfile.${{ matrix.service }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ─── Stage 4: Deploy to Staging ─────────────────────────────────
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: [build-images]
+    if: github.ref == 'refs/heads/staging'
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: "v1.30.0"
+
+      - name: Set kubeconfig
+        run: echo "${{ secrets.KUBE_CONFIG_STAGING }}" | base64 -d > $HOME/.kube/config
+
+      - name: Deploy with Kustomize
+        run: |
+          cd infra/k8s/overlays/staging
+          kustomize edit set image \
+            museum-platform/api=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/api:${{ github.sha }} \
+            museum-platform/orchestrator=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/orchestrator:${{ github.sha }} \
+            museum-platform/worker=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/worker:${{ github.sha }} \
+            museum-platform/narration=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/narration:${{ github.sha }} \
+            museum-platform/compliance=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/compliance:${{ github.sha }} \
+            museum-platform/dashboard=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/dashboard:${{ github.sha }}
+          kubectl apply -k .
+
+      - name: Wait for rollout
+        run: |
+          for deploy in api orchestrator worker narration compliance dashboard; do
+            kubectl rollout status deployment/staging-$deploy -n museum-platform-staging --timeout=300s
+          done
+
+      - name: Smoke test
+        run: |
+          API_URL=$(kubectl get ingress -n museum-platform-staging -o jsonpath='{.items[0].status.loadBalancer.ingress[0].hostname}')
+          curl -sf "https://$API_URL/api/health" || exit 1
+
+  # ─── Stage 5: Deploy to Production ──────────────────────────────
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [build-images]
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: "v1.30.0"
+
+      - name: Set kubeconfig
+        run: echo "${{ secrets.KUBE_CONFIG_PRODUCTION }}" | base64 -d > $HOME/.kube/config
+
+      - name: Deploy with Kustomize
+        run: |
+          cd infra/k8s/overlays/production
+          kustomize edit set image \
+            museum-platform/api=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/api:${{ github.sha }} \
+            museum-platform/orchestrator=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/orchestrator:${{ github.sha }} \
+            museum-platform/worker=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/worker:${{ github.sha }} \
+            museum-platform/narration=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/narration:${{ github.sha }} \
+            museum-platform/compliance=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/compliance:${{ github.sha }} \
+            museum-platform/dashboard=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/dashboard:${{ github.sha }}
+          kubectl apply -k .
+
+      - name: Wait for rollout
+        run: |
+          for deploy in api orchestrator worker narration compliance dashboard; do
+            kubectl rollout status deployment/$deploy -n museum-platform --timeout=300s
+          done
+
+      - name: Run production smoke tests
+        run: |
+          python -c "
+          import urllib.request, json, sys
+          endpoints = [
+              'https://api.museum-platform.io/api/health',
+              'https://api.museum-platform.io/narration/health',
+              'https://api.museum-platform.io/compliance/health',
+          ]
+          for url in endpoints:
+              try:
+                  resp = urllib.request.urlopen(url, timeout=10)
+                  data = json.loads(resp.read())
+                  assert data.get('status') == 'healthy', f'{url} unhealthy'
+                  print(f'  OK: {url}')
+              except Exception as e:
+                  print(f'  FAIL: {url} — {e}')
+                  sys.exit(1)
+          "
+
+      - name: Notify deployment
+        if: always()
+        run: |
+          STATUS=${{ job.status }}
+          curl -X POST "${{ secrets.SLACK_WEBHOOK }}" \
+            -H "Content-Type: application/json" \
+            -d "{\"text\":\"Production deploy $STATUS for commit ${{ github.sha }}\"}"

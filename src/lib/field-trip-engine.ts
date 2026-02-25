@@ -1,3 +1,5 @@
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 /**
  * =============================================================================
  * FIELD TRIP ENGINE — Classroom mode for school groups
@@ -1008,13 +1010,12 @@ export function generateStudentReportCard(
 // attention signals, engagement hooks, and teacher-facing metadata.
 // =============================================================================
 
-type Language = "en" | "es" | "he";
 
 // ── ATTENTION SIGNALS ────────────────────────────────────────────────────────
 // The "3-2-1 eyes on me" equivalent — spoken before each stop to cut through
 // 25-student chaos. Short, firm but not authoritarian, age-appropriate.
 
-export const ATTENTION_SIGNALS: Record<Language, string[]> = {
+export const ATTENTION_SIGNALS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Alright everyone — eyes up here. This one's good.",
     "Okay, phones down for a second. Trust me on this one.",
@@ -1045,7 +1046,7 @@ export const ATTENTION_SIGNALS: Record<Language, string[]> = {
     "הפסקה בשיחות. שלושים שניות. זה כל מה שאני צריך.",
     "עיניים על זה. לא על הטלפון. לא על החבר. על זה.",
   ],
-};
+});
 
 export function selectAttentionSignal(language: Language, stopIndex: number): string {
   const pool = ATTENTION_SIGNALS[language] || ATTENTION_SIGNALS.en;
@@ -1085,7 +1086,7 @@ export function generateLearningObjective(
   const coreSentence = sentences.length > 0 ? sentences[0].replace(/[.!?]$/, "").trim() : source.slice(0, 80);
 
   // Spoken intro: why this stop matters, in one sentence
-  const spokenIntros: Record<Language, string[]> = {
+  const spokenIntros: FullLanguageRecord<string[]> = langRecord({
     en: [
       `Here's what I want you to take away from this one:`,
       `If you remember one thing from this stop, make it this:`,
@@ -1103,7 +1104,7 @@ export function generateLearningObjective(
       `אם אתם זוכרים דבר אחד מכאן, שזה יהיה:`,
       `הרעיון המרכזי כאן:`,
     ],
-  };
+  });
   const pool = spokenIntros[language] || spokenIntros.en;
 
   return {
@@ -1120,7 +1121,7 @@ export function generateLearningObjective(
 // After each stop's narration, a short "so what we just learned" recap.
 // Shorter and punchier than the relaxed-mode recap.
 
-export const STUDENT_RECAP_BRIDGES: Record<Language, string[]> = {
+export const STUDENT_RECAP_BRIDGES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "So — the key thing here:",
     "Quick summary:",
@@ -1144,7 +1145,7 @@ export const STUDENT_RECAP_BRIDGES: Record<Language, string[]> = {
     "אם המורה שואל — הנה התשובה:",
     "בשורה התחתונה:",
   ],
-};
+});
 
 export function generateStudentRecap(
   oneThingToRemember: string,
@@ -1165,7 +1166,7 @@ export function generateLearningSummary(
 ): string {
   if (previousTakeaways.length === 0) return "";
 
-  const intros: Record<Language, string[]> = {
+  const intros: FullLanguageRecord<string[]> = langRecord({
     en: [
       "Quick check — here's what we've covered so far:",
       "Let me see if you've been paying attention. So far we learned:",
@@ -1179,7 +1180,7 @@ export function generateLearningSummary(
       "בדיקה מהירה — הנה מה שכיסינו עד עכשיו:",
       "בואו נראה אם שמתם לב. עד עכשיו למדנו:",
     ],
-  };
+  });
   const pool = intros[language] || intros.en;
   const intro = pool[previousTakeaways.length % pool.length];
 
@@ -1194,7 +1195,7 @@ export function generateLearningSummary(
 // Interactive prompts designed for 8th graders, not adults.
 // Fast, competitive, low-barrier.
 
-export const STUDENT_ENGAGEMENT_HOOKS: Record<Language, string[]> = {
+export const STUDENT_ENGAGEMENT_HOOKS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Raise your hand if you can spot what's wrong with this picture. Seriously — there's something off.",
     "Quick game — first person to find a hidden detail gets bragging rights.",
@@ -1223,7 +1224,7 @@ export const STUDENT_ENGAGEMENT_HOOKS: Record<Language, string[]> = {
     "חידון פתע — אבל כיפי. כמה לדעתכם זה עלה כשזה נוצר?",
     "מי חושב שהוא יכול לעשות את זה? תהיו כנים. עכשיו אני אגיד לכם למה כנראה שלא.",
   ],
-};
+});
 
 export function selectStudentEngagementHook(language: Language, stopIndex: number): string {
   const pool = STUDENT_ENGAGEMENT_HOOKS[language] || STUDENT_ENGAGEMENT_HOOKS.en;
@@ -1233,7 +1234,7 @@ export function selectStudentEngagementHook(language: Language, stopIndex: numbe
 // ── WANDERER RECOVERY ────────────────────────────────────────────────────────
 // Classroom-appropriate regrouping — firmer than adult group regroup cues.
 
-export const WANDERER_RECOVERY: Record<Language, string[]> = {
+export const WANDERER_RECOVERY: FullLanguageRecord<string[]> = langRecord({
   en: [
     "If you wandered off — come back. We need everyone for this one.",
     "I see some explorers. Good instinct. But come back — this is the good part.",
@@ -1251,7 +1252,7 @@ export const WANDERER_RECOVERY: Record<Language, string[]> = {
     "אני רואה כמה חוקרים. אינסטינקט טוב. אבל תחזרו — זה החלק הטוב.",
     "אלה מאחור — אתם מפספסים. תתקרבו.",
   ],
-};
+});
 
 export function selectWandererRecovery(language: Language, stopIndex: number): string {
   const pool = WANDERER_RECOVERY[language] || WANDERER_RECOVERY.en;
@@ -1262,7 +1263,7 @@ export function selectWandererRecovery(language: Language, stopIndex: number): s
 // Quick, warm deflections for "When's lunch?" / "Where's the bathroom?" type
 // questions that don't need full Q&A processing.
 
-export const PRACTICAL_DEFLECTORS: Record<Language, string[]> = {
+export const PRACTICAL_DEFLECTORS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Good question — but ask your teacher about that one. I'm here for the art.",
     "That's a logistics question. Your teacher's got you. Back to the good stuff —",
@@ -1276,7 +1277,7 @@ export const PRACTICAL_DEFLECTORS: Record<Language, string[]> = {
     "שאלה טובה — אבל תשאלו את המורה. אני כאן בשביל האמנות.",
     "זו שאלה לוגיסטית. המורה יעזור. חזרה לדברים הטובים —",
   ],
-};
+});
 
 // ── FIELD TRIP OPENING ──────────────────────────────────────────────────────
 
@@ -1290,13 +1291,13 @@ export function buildFieldTripWelcome(
 ): { spokenText: string } {
   const isYoung = grade === "K-2" || grade === "3-5";
 
-  const templates: Record<Language, string> = {
+  const templates: FullLanguageRecord<string> = langRecord({
     en: isYoung
       ? `Hey everyone! Welcome to ${museumName}. I'm your guide today, and I've picked ${totalStops} really cool things to show you. It'll take about ${durationMinutes} minutes. Here are the rules: when I'm talking, I need everyone listening. When I stop, you can ask questions. If you see something cool, point — don't shout. And the most important rule: have fun. Let's go!`
       : `Alright — ${studentCount} of you, one of me, and about ${durationMinutes} minutes in ${museumName}. Here's the deal. I've picked ${totalStops} stops. Some are famous, some are weird, some are going to surprise you. I'll keep each one short — but I need you to actually listen. When I finish talking, you can ask anything. No dumb questions. Seriously. One rule: phones down when I'm talking. Deal? Good. Let's move.`,
     es: `Bien — ${studentCount} de ustedes, uno de mí, y unos ${durationMinutes} minutos en ${museumName}. Elegí ${totalStops} paradas. Algunas famosas, otras raras, otras que los van a sorprender. Las mantendré cortas — pero necesito que escuchen. Cuando termine, pregunten lo que quieran. Una regla: celulares abajo cuando hablo. ¿Trato? Vamos.`,
     he: `אוקיי — ${studentCount} מכם, אחד שלי, ובערך ${durationMinutes} דקות ב${museumName}. הנה העסקה. בחרתי ${totalStops} תחנות. חלקן מפורסמות, חלקן מוזרות, חלקן הולכות להפתיע אתכם. אני אשמור על כל אחת קצרה — אבל אני צריך שתקשיבו. כשאני מסיים, תשאלו מה שרוצים. כלל אחד: טלפונים למטה כשאני מדבר. עסקה? יאללה.`,
-  };
+  });
 
   return { spokenText: templates[language] || templates.en };
 }
@@ -1314,13 +1315,13 @@ export function buildFieldTripClosing(
   const mentioned = stopTitles.slice(0, 3);
   const topTakeaways = takeaways.slice(0, 3);
 
-  const templates: Record<Language, string> = {
+  const templates: FullLanguageRecord<string> = langRecord({
     en: isYoung
       ? `That's the last one! We saw ${stopTitles.length} things today — from ${mentioned[0] || "our first stop"}${mentioned[1] ? ` to ${mentioned[1]}` : ""}${mentioned[2] ? ` and ${mentioned[2]}` : ""}. ${topTakeaways.length > 0 ? `Remember: ${topTakeaways[0]}` : ""} If anyone asks what you did today, tell them you went on a museum adventure. Thank you for being awesome listeners. Now go tell your teacher your favorite part.`
       : `That was ${stopTitles.length} stops. Quick recap of what you actually learned: ${topTakeaways.map((t, i) => `${i + 1}. ${t}`).join(" ")} If your teacher asks you about this trip — you've got answers. ${museumName} has a lot more if you ever come back on your own. Thanks for giving me your attention. That's harder than it sounds with ${stopTitles.length} stops and ${mentioned.length > 0 ? `pieces like ${mentioned[0]}` : "all this art"}. Well done.`,
     es: `Fueron ${stopTitles.length} paradas. Resumen rápido: ${topTakeaways.map((t, i) => `${i + 1}. ${t}`).join(" ")} Si su profesor pregunta — tienen respuestas. ${museumName} tiene mucho más si vuelven. Gracias por su atención. Bien hecho.`,
     he: `אלה היו ${stopTitles.length} תחנות. סיכום מהיר של מה שלמדתם: ${topTakeaways.map((t, i) => `${i + 1}. ${t}`).join(" ")} אם המורה שואל — יש לכם תשובות. ל${museumName} יש הרבה יותר אם תחזרו. תודה על תשומת הלב. כל הכבוד.`,
-  };
+  });
 
   return { spokenText: templates[language] || templates.en };
 }
@@ -1328,7 +1329,7 @@ export function buildFieldTripClosing(
 // ── FIELD TRIP TRANSITIONS ──────────────────────────────────────────────────
 // Firmer than adult group transitions. Include headcount / regroup.
 
-export const FIELD_TRIP_TRANSITIONS: Record<Language, string[]> = {
+export const FIELD_TRIP_TRANSITIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Moving on. Everyone with me? Count off if you have to. Let's go.",
     "Next stop. Stay together. We've got about a two-minute walk.",
@@ -1350,7 +1351,7 @@ export const FIELD_TRIP_TRANSITIONS: Record<Language, string[]> = {
     "לכו אחריי. ואם אתם עדיין בוהים בקודמת — טוב. אבל תמשיכו ללכת.",
     "לכאן. אני צריך את כולם ביחד לפני שאני מתחיל את הבאה.",
   ],
-};
+});
 
 export function selectFieldTripTransition(language: Language, stopIndex: number): string {
   const pool = FIELD_TRIP_TRANSITIONS[language] || FIELD_TRIP_TRANSITIONS.en;

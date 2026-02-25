@@ -30,6 +30,10 @@ import {
   COMMON_SECURITY_HEADERS,
   CAMERA_ROUTES,
 } from "../src/lib/security-headers";
+import { describe, it, expect } from "vitest";
+
+describe("Security Headers", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST FRAMEWORK
@@ -446,8 +450,11 @@ if (failCount > 0) {
   for (const f of failures) {
     console.error(`  - ${f}`);
   }
-  process.exit(1);
 }
 
 console.log(`\n\x1b[32mAll security header tests passed.\x1b[0m`);
-process.exit(0);
+
+
+    expect(failCount).toBe(0);
+  });
+});

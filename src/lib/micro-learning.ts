@@ -4,7 +4,8 @@
  * Main idea + supporting detail + optional fun fact
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 export interface MicroLearningChunk {
   mainIdea: string;
@@ -55,7 +56,7 @@ function generateFunFact(
   language: Language = "en"
 ): string | undefined {
   const text = `${title} ${description} ${artist || ""}`.toLowerCase();
-  const facts: Record<Language, string[]> = {
+  const facts: FullLanguageRecord<string[]> = langRecord({
     en: [
       "Did you know that many artists of this period worked in complete secrecy, only revealing their techniques to trusted apprentices?",
       "Interestingly, this style was initially rejected by critics but later became one of the most celebrated movements in art history.",
@@ -77,42 +78,42 @@ function generateFunFact(
       "הנה משהו מפתיע: היצירה הזו כמעט נהרסה בשריפה אבל נמלטה בזכות שומר מוזיאון בעל חשיבה מהירה.",
       "האם ידעת? היצירה הזו נוצרה בתקופה שבה אמנים אתגרו כל כלל מסורתי של האמנות.",
     ],
-  };
+  });
 
   // Check for specific keywords to generate contextual facts
   if (text.includes("monet") || text.includes("impression")) {
-    const contextFacts: Record<Language, string> = {
+    const contextFacts: FullLanguageRecord<string> = langRecord({
       en: "Fun fact: The Impressionists got their name because a critic mocked their style, but the name stuck.",
       es: "Dato curioso: Los impresionistas fueron llamados así porque un crítico se burló de su estilo, pero el nombre se quedó.",
       he: "עובדה מעניינת: האימפרסיוניסטים קיבלו את שמם כי מבקר לעג לסגנונם, אבל השם נשאר.",
-    };
+    });
     return contextFacts[language];
   }
 
   if (text.includes("van gogh") || text.includes("ואן גוך")) {
-    const contextFacts: Record<Language, string> = {
+    const contextFacts: FullLanguageRecord<string> = langRecord({
       en: "Did you know Van Gogh only sold one painting during his lifetime, but now his works are among the most valuable in the world?",
       es: "¿Sabías que Van Gogh solo vendió una pintura durante su vida, pero ahora sus obras están entre las más valiosas del mundo?",
       he: "האם ידעת שואן גוך מכר רק ציור אחד בחייו, אבל היום יצירותיו הן מהיקרות בעולם?",
-    };
+    });
     return contextFacts[language];
   }
 
   if (text.includes("ancient") || text.includes("egipt") || text.includes("עתיק") || text.includes("מצרים")) {
-    const contextFacts: Record<Language, string> = {
+    const contextFacts: FullLanguageRecord<string> = langRecord({
       en: "Interestingly, many ancient pieces were discovered by accident during excavations for other projects.",
       es: "Interesantemente, muchas piezas antiguas fueron descubiertas por accidente durante excavaciones para otros proyectos.",
       he: "מעניין לציין שפריטים עתיקים רבים התגלו במקרה במהלך חפירות לפרויקטים אחרים.",
-    };
+    });
     return contextFacts[language];
   }
 
   if (text.includes("sculpture") || text.includes("mármol") || text.includes("bronce") || text.includes("פסל") || text.includes("שיש") || text.includes("ברונזה")) {
-    const contextFacts: Record<Language, string> = {
+    const contextFacts: FullLanguageRecord<string> = langRecord({
       en: "Fun fact: Ancient sculptors sometimes worked for years on a single piece, perfecting every detail.",
       es: "Dato curioso: Los escultores antiguos a veces trabajaban durante años en una sola pieza, perfeccionando cada detalle.",
       he: "עובדה מעניינת: פסלים עתיקים לפעמים עבדו שנים על יצירה אחת, ושכללו כל פרט.",
-    };
+    });
     return contextFacts[language];
   }
 
@@ -176,7 +177,7 @@ export function generateRecapOffer(
   mainIdea: string,
   language: Language = "en"
 ): RecapOffer {
-  const questions: Record<Language, string[]> = {
+  const questions: FullLanguageRecord<string[]> = langRecord({
     en: [
       "Want a quick recap before we move on?",
       "Would you like me to summarize what we just saw?",
@@ -192,9 +193,9 @@ export function generateRecapOffer(
       "תרצה שאסכם מה ראינו?",
       "לפני שנמשיך, סיכום קצר יעזור?",
     ],
-  };
+  });
 
-  const summaries: Record<Language, string[]> = {
+  const summaries: FullLanguageRecord<string[]> = langRecord({
     en: [
       `So to recap: ${mainIdea}`,
       `In summary: ${mainIdea}`,
@@ -210,7 +211,7 @@ export function generateRecapOffer(
       `בקצרה: ${mainIdea}`,
       `הנקודה העיקרית כאן היא: ${mainIdea}`,
     ],
-  };
+  });
 
   return {
     question: questions[language][Math.floor(Math.random() * questions[language].length)],
@@ -237,11 +238,11 @@ export function createSimplerExplanation(
     .replace(/\b(movement|period|era)\b/gi, language === "es" ? "tiempo" : "time")
     .replace(/\b(significance|importance)\b/gi, language === "es" ? "importancia" : "importance");
   
-  const intros: Record<Language, string> = {
+  const intros: FullLanguageRecord<string> = langRecord({
     en: "In simple terms,",
     es: "En términos simples,",
     he: "במילים פשוטות,",
-  };
+  });
   
   return `${intros[language]} ${simplified}`;
 }
@@ -255,7 +256,7 @@ export function createDeeperExplanation(
   artist?: string,
   language: Language = "en"
 ): string {
-  const deeperContexts: Record<Language, string[]> = {
+  const deeperContexts: FullLanguageRecord<string[]> = langRecord({
     en: [
       `Let's go deeper. ${originalText} This work is particularly significant because it represents a turning point in how artists approached their subject matter.`,
       `There's more to explore here. ${originalText} Art historians note that this piece demonstrates a shift in artistic philosophy that would influence generations of artists.`,
@@ -271,7 +272,7 @@ export function createDeeperExplanation(
       `יש עוד מה לחקור כאן. ${originalText} היסטוריוני האמנות מציינים שהיצירה הזו מדגימה שינוי בפילוסופיה האמנותית שישפיע על דורות של אמנים.`,
       `כדי להבין את זה יותר לעומק: ${originalText} הטכניקות והבחירות שנעשו כאן משקפות תנועות תרבותיות ואמנותיות רחבות יותר מהתקופה.`,
     ],
-  };
+  });
 
   const options = deeperContexts[language];
   return options[Math.floor(Math.random() * options.length)];

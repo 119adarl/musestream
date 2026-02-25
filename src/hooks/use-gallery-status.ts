@@ -22,13 +22,14 @@
  * =============================================================================
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { VisitPlan } from "@/types/tour";
 import type { ReroutePlan, GalleryStatusUpdate } from "@/lib/gallery-status";
 import { resilientFetchJSON } from "@/lib/network/resilient-fetch";
 
-/** How often to poll gallery status (ms) */
-const POLL_INTERVAL_MS = 2 * 60 * 1000; // 2 minutes
+/** How often to poll gallery status for UPCOMING stops (ms) */
+const POLL_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
 
 /** Minimum time between reroute suggestions (prevent rapid-fire) */
 const REROUTE_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
@@ -57,7 +58,7 @@ export interface UseGalleryStatusReturn {
 export function useGalleryStatus(
   visitPlan: VisitPlan | null,
   currentStopIndex: number,
-  language: "en" | "es" | "he" = "en",
+  language: Language = "en",
   enabled: boolean = true,
 ): UseGalleryStatusReturn {
   const [galleryStatuses, setGalleryStatuses] = useState<Record<string, GalleryStatusUpdate>>({});
@@ -132,12 +133,25 @@ export function useGalleryStatus(
     // Initial poll (short delay to let tour stabilize)
     const initialTimer = setTimeout(pollGalleryStatus, 3_000);
 
-    // Set up interval
+    // Set up interval for periodic checks every 15 minutes
     const interval = setInterval(pollGalleryStatus, POLL_INTERVAL_MS);
     return () => {
       clearTimeout(initialTimer);
       clearInterval(interval);
     };
+  }, [visitPlan?.id, enabled, pollGalleryStatus]);
+
+  // ── Re-sync gallery status when network recovers ──
+  useEffect(() => {
+    if (!visitPlan || !enabled) return;
+
+    const handleOnline = () => {
+      console.debug("[GalleryStatus] Network recovered, re-syncing gallery status");
+      pollGalleryStatus();
+    };
+
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
   }, [visitPlan?.id, enabled, pollGalleryStatus]);
 
   // ── Apply reroute ──

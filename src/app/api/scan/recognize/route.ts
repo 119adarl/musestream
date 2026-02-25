@@ -17,6 +17,7 @@
  * =============================================================================
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import { NextRequest, NextResponse } from "next/server";
 import { createWorker } from "tesseract.js";
 import {
@@ -88,7 +89,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Recognize
     }
 
     const language = (formData.get("language") as string) || "en";
-    const validLangs = ["en", "es", "he"];
+    const validLangs = ["en", "es", "he", "fr", "de", "zh", "ja", "ar"];
     const lang = validLangs.includes(language) ? language : "en";
 
     // Parse tour stops (sent as JSON string)
@@ -117,9 +118,16 @@ export async function POST(request: NextRequest): Promise<NextResponse<Recognize
     const arrayBuffer = await imageFile.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    const ocrLang = formData.get("ocrLang") as string || "eng";
+    // Multi-language OCR: combine English + tour language
+    const tourLangCode = (formData.get("ocrLang") as string) || lang;
+    const TESS_LANG_MAP: Record<string, string> = {
+      en: "eng", es: "spa", fr: "fra", de: "deu",
+      he: "heb", zh: "chi_sim", ja: "jpn", ar: "ara",
+    };
+    const tessLang = TESS_LANG_MAP[tourLangCode] || "eng";
+    const ocrLang = tessLang === "eng" ? "eng" : `eng+${tessLang}`;
     const worker = await createWorker(ocrLang, 1, {
-      logger: process.env.NODE_ENV === "development" ? (m: any) => console.log("[OCR]", m) : undefined,
+      logger: process.env.NODE_ENV === "development" ? (m: unknown) => console.log("[OCR]", m) : undefined,
     });
 
     const { data: { text } } = await worker.recognize(buffer);
@@ -152,7 +160,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Recognize
     }
 
     // ── Step 3: Generate narration ──
-    const narration = generateSerendipityNarration(artwork, lang as "en" | "es" | "he");
+    const narration = generateSerendipityNarration(artwork, lang as Language);
 
     // ── Step 4: Tour insertion offer ──
     let insertionOffer: TourInsertionOffer | null = null;

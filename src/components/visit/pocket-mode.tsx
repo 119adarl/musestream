@@ -315,16 +315,25 @@ export function PocketModeOverlay({
                   exit={{ opacity: 0 }}
                   className="text-center"
                 >
-                  {/* Pulsing audio indicator when playing */}
-                  {isPlaying && (
+                  {/* Large play/pause indicator (80px) */}
+                  <div className="mb-6">
                     <motion.div
-                      animate={{ opacity: [0.15, 0.4, 0.15] }}
+                      animate={isPlaying ? { scale: [1, 1.05, 1] } : {}}
                       transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
-                      className="mb-8"
+                      className="w-20 h-20 rounded-full bg-white/8 border border-white/15 flex items-center justify-center mx-auto"
                     >
-                      <Volume2 className="w-8 h-8 text-white/30 mx-auto" />
+                      {isPlaying ? (
+                        <Pause className="w-8 h-8 text-white/50" />
+                      ) : (
+                        <Play className="w-8 h-8 text-white/50 ml-1" />
+                      )}
                     </motion.div>
-                  )}
+                  </div>
+
+                  {/* Stop counter — large and clear */}
+                  <p className="text-white/70 text-2xl font-light tabular-nums mb-4">
+                    {currentStopIndex + 1}<span className="text-white/30 mx-1">/</span>{totalStops}
+                  </p>
 
                   {/* Stop progress dots */}
                   <div className="flex items-center gap-1.5 justify-center mb-6">
@@ -344,9 +353,9 @@ export function PocketModeOverlay({
 
                   {/* Subtle hint */}
                   <motion.p
-                    animate={{ opacity: [0.2, 0.4, 0.2] }}
+                    animate={{ opacity: [0.15, 0.35, 0.15] }}
                     transition={{ repeat: Infinity, duration: 3, ease: "easeInOut" }}
-                    className="text-white/30 text-sm"
+                    className="text-white/25 text-sm"
                   >
                     {l.tapToWake}
                   </motion.p>

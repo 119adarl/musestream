@@ -16,6 +16,7 @@
  * =============================================================================
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React, { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Calendar, Clock, Sparkles, Image, Check, ChevronRight } from "lucide-react";

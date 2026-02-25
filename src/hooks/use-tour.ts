@@ -16,6 +16,7 @@ import {
   type EmotionalState 
 } from "@/lib/emotional-awareness";
 import type { GuideCharacterType } from "@/lib/tts/types";
+import type { TextOnlyReason } from "@/components/visit/text-only-status-banner";
 import { cacheVisitPlan } from "@/lib/offline/tour-cache-manager";
 
 // =============================================================================
@@ -75,6 +76,8 @@ export interface TTSProviderInfo {
   voiceId?: string;
   voiceName?: string;
   sampleRate?: number;
+  /** Human-readable reason voice quality is degraded (null = optimal) */
+  ttsDegradedReason?: string | null;
   format?: string;
   isNeural: boolean;
   isForbidden: boolean;
@@ -142,6 +145,10 @@ interface UseTourReturn {
   ttsProviderInfo: TTSProviderInfo | null;
   /** Rate limit info for UI display */
   rateLimitInfo: { isRateLimited: boolean; retryAfterSec: number; message: string; context: string };
+  /** Structured reason why the tour is in text-only mode (null = audio working) */
+  textOnlyReason: TextOnlyReason | null;
+  /** Detail string from the TTS pipeline (e.g. ttsDegradedReason) */
+  textOnlyDetail: string | null;
   generateTour: (museumId: string, preferences?: { duration?: number; vibe?: string }) => Promise<string | null>;
   loadPlan: (plan: VisitPlan, stopIndex?: number) => void;
   nextStop: () => void;
@@ -159,10 +166,6 @@ interface UseTourReturn {
   setStopIndex: (index: number) => void;
   /** Jump to a specific stop with auto-speak (used by location-aware progression) */
   jumpToStop: (index: number) => void;
-  /** True when the browser blocked audio autoplay (user gesture required) */
-  autoplayBlocked: boolean;
-  /** Retry audio playback after a user gesture unlocks the audio context */
-  retryAutoplay: () => Promise<boolean>;
 }
 
 export function useTour(options: UseTourOptions = {}): UseTourReturn {
@@ -180,7 +183,6 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   const [totalChunks, setTotalChunks] = useState(0);
   const [conversationHistory, setConversationHistory] = useState<ConversationMessage[]>([]);
   const [isInterrupted, setIsInterrupted] = useState(false);
-  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   
   // Guide character for TTS voice selection (loaded from session storage)
   const [guideCharacter, setGuideCharacter] = useState<GuideCharacterType | null>(null);
@@ -192,6 +194,15 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   const [rateLimitInfo, setRateLimitInfo] = useState<{ isRateLimited: boolean; retryAfterSec: number; message: string; context: string }>({
     isRateLimited: false, retryAfterSec: 0, message: "", context: "general",
   });
+
+  // Autoplay recovery state — browsers block play() without user gesture
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const pendingAutoplayResolveRef = useRef<(() => void) | null>(null);
+  const autoplayBlockedAtRef = useRef<number | null>(null);
+
+  // Text-only reason tracking — explains WHY audio is absent
+  const [textOnlyReason, setTextOnlyReason] = useState<TextOnlyReason | null>(null);
+  const [textOnlyDetail, setTextOnlyDetail] = useState<string | null>(null);
 
   // Track replays per stop — a replay signals confusion. A human guide
   // would rephrase; an audio guide replays the same track.
@@ -212,7 +223,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   const interruptedQueueRef = useRef<TTSChunk[]>([]);
   /** The stop index at the time of interruption — used to detect stale resume */
   const interruptedStopIndexRef = useRef(0);
-  /** Stable ref to speakCurrentStop — breaks circular dependency with resumeAfterQuestion */
+  /** Stable ref to the real speakCurrentStop implementation — updated after useCallback defines it */
   const speakCurrentStopRef = useRef<() => Promise<void>>(async () => {});
   const lastEmotionalPromptTimeRef = useRef(0);
   // Premium TTS audio cache
@@ -359,11 +370,13 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         const attemptPlay = () => {
           audio.play().catch((playErr) => {
             if (playErr.name === "NotAllowedError") {
-              console.warn("[Audio] Autoplay blocked — waiting for user gesture");
+              console.warn("[Audio] Autoplay blocked — showing recovery CTA");
+              autoplayBlockedAtRef.current = Date.now();
               setAutoplayBlocked(true);
-            } else {
-              console.warn("[Audio] play() failed:", playErr.message, "— continuing in text-only mode");
+              pendingAutoplayResolveRef.current = resolve;
+              return;
             }
+            console.warn("[Audio] play() failed:", playErr.message, "— continuing in text-only mode");
             resolve();
           });
         };
@@ -392,6 +405,49 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       }
     });
   }, []);
+
+  /**
+   * Retry audio playback after autoplay was blocked.
+   * Called explicitly by the recovery CTA or implicitly by the interaction listener.
+   */
+  const retryAutoplay = useCallback(() => {
+    if (!autoplayBlocked) return;
+    const audio = audioPlayerRef.current;
+    if (!audio || !audio.src) {
+      setAutoplayBlocked(false);
+      pendingAutoplayResolveRef.current?.();
+      pendingAutoplayResolveRef.current = null;
+      return;
+    }
+    audio.play().then(() => {
+      const blockedAt = autoplayBlockedAtRef.current;
+      const recoveryMs = blockedAt ? Date.now() - blockedAt : 0;
+      console.log(`[Audio] Autoplay recovered after ${recoveryMs}ms`);
+      setAutoplayBlocked(false);
+      autoplayBlockedAtRef.current = null;
+      pendingAutoplayResolveRef.current = null;
+    }).catch(() => {
+      // Still blocked — user gesture might not have been sufficient
+      console.warn("[Audio] Autoplay retry failed — CTA remains visible");
+    });
+  }, [autoplayBlocked]);
+
+  // Auto-retry on first user interaction (click, touch, keydown)
+  useEffect(() => {
+    if (!autoplayBlocked) return;
+    const handler = () => {
+      retryAutoplay();
+    };
+    const opts = { once: true, passive: true } as const;
+    window.addEventListener("click", handler, opts);
+    window.addEventListener("touchstart", handler, opts);
+    window.addEventListener("keydown", handler, opts);
+    return () => {
+      window.removeEventListener("click", handler);
+      window.removeEventListener("touchstart", handler);
+      window.removeEventListener("keydown", handler);
+    };
+  }, [autoplayBlocked, retryAutoplay]);
 
   /**
    * Stop audio playback
@@ -594,6 +650,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       if (data.audio && data.audioFormat) {
         console.log("[Tour] ✓ Playing premium TTS audio (neural)");
         premiumAudioRef.current = data.audio;
+        setTextOnlyReason(null);
+        setTextOnlyDetail(null);
         
         // Update TTS provider info (for dev banner)
         setTtsProviderInfo({
@@ -605,6 +663,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
           isForbidden: false,
           isPremium: true,
           lastUsed: new Date(),
+          ttsDegradedReason: data.ttsDegradedReason || null,
         });
         
         // Still set chunks for progress tracking
@@ -623,6 +682,10 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       // If neural audio was not returned, fall back to text-only mode.
       // Never fall back to browser speechSynthesis.
 
+      const outageDetail = data.ttsDegradedReason || "All voice providers exhausted — text-only mode active";
+      setTextOnlyReason("provider_outage");
+      setTextOnlyDetail(outageDetail);
+
       setTtsProviderInfo({
         provider: "browser",
         providerName: "NONE — Text-only mode",
@@ -630,6 +693,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         isForbidden: true,
         isPremium: false,
         lastUsed: new Date(),
+        ttsDegradedReason: outageDetail,
       });
 
       console.warn(
@@ -641,8 +705,12 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       const sfErr = err as SafeFetchError;
       if (sfErr.status === 429 && sfErr.retryAfterSec) {
         setRateLimitInfo({ isRateLimited: true, retryAfterSec: sfErr.retryAfterSec, message: sfErr.message, context: "tts" });
-        // Auto-clear rate limit after the retry window
         setTimeout(() => setRateLimitInfo({ isRateLimited: false, retryAfterSec: 0, message: "", context: "general" }), sfErr.retryAfterSec * 1000);
+        setTextOnlyReason("rate_limit");
+        setTextOnlyDetail(sfErr.message);
+      } else {
+        setTextOnlyReason("network_error");
+        setTextOnlyDetail(err instanceof Error ? err.message : "Unknown error");
       }
       console.warn("[Tour] TTS request failed — text-only mode:", err instanceof Error ? err.message : err);
       setState("ready");
@@ -737,7 +805,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
    * Speak the current stop's text with chunking (embodied, spatial guide)
    * Plays: arrival -> lookAt -> context -> (transition on next)
    */
-  const speakCurrentStop = useCallback(async () => {
+  const speakCurrentStopImpl = useCallback(async () => {
     if (!currentStop) return;
 
     // Stop any currently playing audio before starting new narration
@@ -765,11 +833,24 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       }
 
       // ── Choose the richest narration source ──
+      // Priority: 
+      //   1. narrative.spokenNarration (full composed script from scriptwriter)
+      //   2. shortSpokenText (fallback, same content for two-stage tours)
+      //   3. Individual fields (arrival + lookAt + context) as last resort
+      //   4. Generated fallback
       const fullNarration = (currentStop as any).narrative?.spokenNarration
         || currentStop.shortSpokenText
         || "";
 
       // ── Orientation text (first stop, first visit only) ──
+      // The scriptwriter's full narration for stop 1 already includes
+      // the orientation/opening content. Only prepend the separate
+      // orientationText when there is NO full narration (individual
+      // fields fallback), to avoid saying the introduction twice.
+      //
+      // CRITICAL: If this is a REPLAY (visitor navigated back to stop 1),
+      // skip the orientation/welcome entirely. A human guide wouldn't
+      // re-welcome someone who's been touring for 20 minutes.
       const hasFullNarration = fullNarration.trim().length > 0;
       if (currentStopIndex === 0 && visitPlan?.orientationText && !hasFullNarration && !isReplay) {
         segments.push(visitPlan.orientationText);
@@ -781,24 +862,35 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         currentStop.contextSpoken,
       ].filter(Boolean).join(" ");
 
+      // Prefer the full narration when it's substantially richer (2x+ words)
+      // The scriptwriter's composed narration includes hook, arc, conflict,
+      // vivid detail, reflection — far richer than individual fields.
       const fullWords = fullNarration.split(/\s+/).length;
       const individualWords = individualFields.split(/\s+/).length;
 
       if (fullNarration.trim() && fullWords > individualWords * 1.5) {
+        // Full composed narration already has its own hook — no presence intro needed
         segments.push(fullNarration);
 
+        // ── Adaptive depth: audio guides play one fixed track; we adapt ──
         const depthHint = getDepthHint?.() ?? "normal";
         const deeperLayer = (currentStop as any).narrative?.deeperLayerPlainText
           || (currentStop as any).deeperLayerPlainText;
         if (depthHint === "deep" && deeperLayer) {
+          // Visitor is lingering / asking questions → give them more
           segments.push(deeperLayer);
         }
+        // "surface" depth: the full narration already plays; trimming would
+        // require re-generating. Instead, surface-mode visitors benefit from
+        // faster pacing (handled by heartbeat → TTS rate) rather than
+        // content removal.
       } else if (currentStop.contextSpoken) {
+        // Individual fields need a warm-up presence intro
         const totalStops = visitPlan?.stops.length ?? 1;
         const presenceIntro = pickPresenceIntro(
           currentStopIndex,
           totalStops,
-          language as "en" | "es" | "he",
+          language as Language,
         );
         segments.push(presenceIntro);
         if (currentStop.arrivalSpoken) segments.push(currentStop.arrivalSpoken);
@@ -807,6 +899,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       } else if (fullNarration.trim()) {
         segments.push(fullNarration);
       } else {
+        // Fallback: a warm, observational invite — not a generic label.
+        // A real guide without notes would still invite you to look.
         const fallbacks: Record<string, string[]> = {
           en: [
             `This is ${currentStop.title}. Let it sit with you for a moment before I say anything.`,
@@ -828,8 +922,18 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         segments.push(pool[currentStopIndex % pool.length]);
       }
 
+      // Join segments with natural pauses.
+      // A short ellipsis + period creates a ~0.7s breath pause in neural TTS,
+      // which is the natural rhythm of a human guide arriving at a new piece.
       const fullText = segments.join("  ...  ");
 
+      // NOTE: Emotional prompts are disabled until real behavioral signals
+      // are wired in. The hardcoded defaults produced false prompts that
+      // interrupted the scriptwriter's carefully composed narration flow.
+      // TODO: Re-enable when useHeartbeat provides actual EmotionalSignals.
+
+      // Derive narrative phase from stop position for expressive voice modulation.
+      // This matches getPhaseVoiceModulation: orientation → rising → climax → reflection
       const totalStops = visitPlan?.stops.length ?? 1;
       const progress = currentStopIndex / Math.max(1, totalStops - 1);
       const narrativePhase: "orientation" | "rising" | "climax" | "reflection" =
@@ -838,6 +942,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         : progress < 0.75 ? "climax"
         : "reflection";
 
+      // Call TTS API — request premium neural audio (ElevenLabs)
       const { data } = await resilientFetchJSON<ExtendedTTSResponse>("/api/voice/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -859,16 +964,20 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         throw new Error(data.error || "TTS failed");
       }
 
+      // Set up chunk queue (for progress tracking even with premium audio)
       chunkQueueRef.current = data.chunks;
       setTotalChunks(data.chunks.length);
       setCurrentChunkIndex(0);
 
+      // If we got neural audio (ElevenLabs or Edge TTS), play it directly
       if (data.audio && data.audioFormat) {
         const providerName = data.ttsProvider === "edge-neural"
           ? "Edge Neural TTS"
           : "ElevenLabs Neural TTS";
         console.log(`[Tour] ✓ Playing ${providerName} audio for stop narration`);
         premiumAudioRef.current = data.audio;
+        setTextOnlyReason(null);
+        setTextOnlyDetail(null);
 
         setTtsProviderInfo({
           provider: data.ttsProvider || "elevenlabs",
@@ -879,12 +988,15 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
           isForbidden: false,
           isPremium: true,
           lastUsed: new Date(),
+          ttsDegradedReason: data.ttsDegradedReason || null,
         });
 
         await playAudioFromBase64(data.audio, data.audioFormat);
         setState("ready");
 
-        // ── Prefetch next stop's TTS (fire-and-forget) ──
+        // ── Prefetch next stop's TTS (fire-and-forget) ──────────────
+        // Warm the TTS cache while the visitor is still at this stop.
+        // This eliminates the 3-5s delay when advancing on slow WiFi.
         const nextIdx = currentStopIndex + 1;
         const nextStopForPrefetch = visitPlan?.stops[nextIdx];
         if (nextStopForPrefetch) {
@@ -912,6 +1024,11 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         return;
       }
 
+      // No premium audio returned — text-only mode
+      const stopOutageDetail = data.ttsDegradedReason || "All voice providers exhausted — text-only mode active";
+      setTextOnlyReason("provider_outage");
+      setTextOnlyDetail(stopOutageDetail);
+
       console.warn(
         "[Tour] No neural TTS audio for stop narration — text-only mode. " +
         "To enable voice: add ELEVENLABS_API_KEY to your .env file.",
@@ -923,21 +1040,30 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         isForbidden: true,
         isPremium: false,
         lastUsed: new Date(),
+        ttsDegradedReason: stopOutageDetail,
       });
       setState("ready");
     } catch (err) {
+      // FREE-ACCESS GUARANTEE: TTS failure never blocks the tour.
+      // The visitor still has full access to text transcripts, navigation,
+      // and all interactive prompts. Audio is an enhancement, not a gate.
       const sfErr = err as SafeFetchError;
       if (sfErr.status === 429 && sfErr.retryAfterSec) {
         setRateLimitInfo({ isRateLimited: true, retryAfterSec: sfErr.retryAfterSec, message: sfErr.message, context: "tts" });
         setTimeout(() => setRateLimitInfo({ isRateLimited: false, retryAfterSec: 0, message: "", context: "general" }), sfErr.retryAfterSec * 1000);
+        setTextOnlyReason("rate_limit");
+        setTextOnlyDetail(sfErr.message);
+      } else {
+        setTextOnlyReason("network_error");
+        setTextOnlyDetail(err instanceof Error ? err.message : "Unknown error");
       }
       console.error("[Tour] TTS error (tour remains accessible via text):", err);
       setState("ready");
     }
   }, [currentStop, visitPlan, currentStopIndex, language, voiceStyle, pacing, guideCharacter, speakText, playAudioFromBase64, stopAudioPlayback]);
 
-  // Keep the stable ref in sync so resumeAfterQuestion can call the latest version
-  speakCurrentStopRef.current = speakCurrentStop;
+  // Keep the stable ref in sync so all callers get the latest implementation
+  speakCurrentStopRef.current = speakCurrentStopImpl;
 
   /**
    * Resume tour after Q&A with smooth transition.
@@ -1170,29 +1296,6 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   }, [visitPlan, onStopIndexChange]);
 
   /**
-   * Cancel all pending navigation timeouts. Must be called before starting
-   * any new navigation to prevent orphaned callbacks from rapid taps.
-   */
-  const cancelPendingNavigation = useCallback(() => {
-    for (const t of navigationTimeoutsRef.current) {
-      clearTimeout(t);
-    }
-    navigationTimeoutsRef.current = [];
-  }, []);
-
-  /**
-   * Track a navigation timeout so it can be cancelled.
-   */
-  const trackTimeout = useCallback((cb: () => void, ms: number): NodeJS.Timeout => {
-    const t = setTimeout(() => {
-      navigationTimeoutsRef.current = navigationTimeoutsRef.current.filter(x => x !== t);
-      cb();
-    }, ms);
-    navigationTimeoutsRef.current.push(t);
-    return t;
-  }, []);
-
-  /**
    * Jump to a specific stop with auto-speak.
    *
    * Used by location-aware progression when the visitor physically moves
@@ -1300,6 +1403,30 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       }, 600);
     }
   }, [visitPlan, currentStopIndex, cancelPendingNavigation, stopSpeaking, speakText, speakCurrentStop, onStopIndexChange, language]);
+
+  /**
+   * Cancel all pending navigation timeouts. Must be called before starting
+   * any new navigation to prevent orphaned callbacks from rapid taps.
+   */
+  const cancelPendingNavigation = useCallback(() => {
+    for (const t of navigationTimeoutsRef.current) {
+      clearTimeout(t);
+    }
+    navigationTimeoutsRef.current = [];
+  }, []);
+
+  /**
+   * Track a navigation timeout so it can be cancelled.
+   */
+  const trackTimeout = useCallback((cb: () => void, ms: number): NodeJS.Timeout => {
+    const t = setTimeout(() => {
+      // Remove from tracking after it fires
+      navigationTimeoutsRef.current = navigationTimeoutsRef.current.filter(x => x !== t);
+      cb();
+    }, ms);
+    navigationTimeoutsRef.current.push(t);
+    return t;
+  }, []);
 
   /**
    * Go to next stop (with embodied transition).
@@ -1442,30 +1569,6 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     setVoiceStyleState(newStyle);
   }, []);
 
-  /**
-   * Retry autoplay after user gesture unlocks the audio context.
-   * Returns true if audio started successfully.
-   */
-  const retryAutoplay = useCallback(async (): Promise<boolean> => {
-    try {
-      if (audioPlayerRef.current && audioPlayerRef.current.src) {
-        await audioPlayerRef.current.play();
-        setAutoplayBlocked(false);
-        setState("speaking");
-        return true;
-      }
-      // No audio element ready — try speaking the current stop
-      if (currentStop) {
-        setAutoplayBlocked(false);
-        speakCurrentStop();
-        return true;
-      }
-      return false;
-    } catch {
-      return false;
-    }
-  }, [currentStop, speakCurrentStop]);
-
   return {
     state,
     visitPlan,
@@ -1483,6 +1586,14 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     ttsProviderInfo,
     /** Rate limit info for UI */
     rateLimitInfo,
+    /** Structured reason why tour is in text-only mode (null = audio working) */
+    textOnlyReason,
+    /** Detail string from TTS pipeline */
+    textOnlyDetail,
+    /** True when browser blocked audio.play() — show recovery CTA */
+    autoplayBlocked,
+    /** Retry audio playback after user gesture */
+    retryAutoplay,
     generateTour,
     loadPlan,
     nextStop,
@@ -1497,7 +1608,5 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     stopSpeaking,
     setStopIndex,
     jumpToStop,
-    autoplayBlocked,
-    retryAutoplay,
   };
 }

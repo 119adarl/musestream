@@ -10,38 +10,45 @@
  * =============================================================================
  */
 
+import type { Language } from "./i18n/languages";
 import type { RichTourStop, StopProvenance } from "@/types/tour-stop";
 import type { TourConflict, StopEmotionalTone } from "@/types/tour";
 import { isFamousArtwork, getEntranceSection, areSectionsAdjacent } from "@/lib/museum-data";
-import { scriptReferencesArtworkMetadata } from "@/lib/tour-scriptwriter";
+import { scriptReferencesArtworkMetadata, checkStopGrounding } from "@/lib/tour-scriptwriter";
 import { countConflictMarkers } from "@/lib/planner/conflict-engine";
 import {
   validateStructuredClosing,
   FORBIDDEN_CLOSING_PATTERNS,
 } from "@/lib/tour-closing-dispatcher";
 import { containsJargon } from "@/lib/first-timer";
+import {
+  getHumanStoryPatterns,
+  getGenericContentPatterns,
+  getEmotionalTonePatterns,
+  getObservationPatterns,
+} from "@/lib/quality-gate-i18n";
 
 // =============================================================================
-// CONSTANTS
+// CONSTANTS — re-exported from tour-readiness-thresholds.ts (single source of truth)
 // =============================================================================
 
-/** Minimum number of stops for a valid tour */
-export const MIN_STOPS = 6;
+import {
+  MIN_STOPS as _MIN_STOPS,
+  MIN_SCRIPT_WORDS as _MIN_SCRIPT_WORDS,
+  MAX_SCRIPT_WORDS as _MAX_SCRIPT_WORDS,
+  MIN_HUMAN_STORIES as _MIN_HUMAN_STORIES,
+  MIN_CONFLICTS as _MIN_CONFLICTS,
+  WORDS_PER_MINUTE as _WORDS_PER_MINUTE,
+  QUALITY_GATE_MIN_SCORE,
+  SOFT_FLOOR_SCORE as _SOFT_FLOOR_SCORE,
+} from "./tour-readiness-thresholds";
 
-/** Minimum words in guideScriptSSML for ~45 seconds (at ~150 WPM) */
-export const MIN_SCRIPT_WORDS = 110;
-
-/** Maximum words in guideScriptSSML for ~90 seconds */
-export const MAX_SCRIPT_WORDS = 225;
-
-/** Minimum human stories required across the tour */
-export const MIN_HUMAN_STORIES = 1;
-
-/** Minimum conflict/tension moments required */
-export const MIN_CONFLICTS = 1;
-
-/** Words per minute for speech duration estimation */
-const WORDS_PER_MINUTE = 150;
+export const MIN_STOPS = _MIN_STOPS;
+export const MIN_SCRIPT_WORDS = _MIN_SCRIPT_WORDS;
+export const MAX_SCRIPT_WORDS = _MAX_SCRIPT_WORDS;
+export const MIN_HUMAN_STORIES = _MIN_HUMAN_STORIES;
+export const MIN_CONFLICTS = _MIN_CONFLICTS;
+const WORDS_PER_MINUTE = _WORDS_PER_MINUTE;
 
 // =============================================================================
 // TYPES
@@ -99,11 +106,7 @@ export interface QualityRejectionReason {
     | "INTELLECTUAL_MODE_SHALLOW_INSIGHT"
     | "INTELLECTUAL_MODE_NO_CITATIONS"
     | "INTELLECTUAL_MODE_NO_CROSS_REFS"
-    | "INTELLECTUAL_MODE_NO_CONCEPT_STACKING"
-    | "EMOTIONAL_MONOTONY"
-    | "PERSONALITY_BREAK"
-    | "WALKING_TRANSITION_NO_NARRATIVE_BRIDGE"
-    | "NO_BOOKEND";
+    | "INTELLECTUAL_MODE_NO_CONCEPT_STACKING";
   message: string;
   details?: {
     stopIndex?: number;
@@ -122,6 +125,28 @@ export interface QualityGateResult {
   rejectionReasons: QualityRejectionReason[];
   warnings: string[];
   stats: TourQualityStats;
+  /**
+   * When `passed` is false but no HARD_REJECT code is present,
+   * the tour can still be served in degraded mode.
+   * `canDegrade` is true when all failures are quality/aesthetic issues
+   * rather than safety/grounding impossibilities.
+   */
+  canDegrade: boolean;
+  /**
+   * The subset of rejection reasons that are hard-reject (safety/grounding).
+   * Empty when canDegrade is true.
+   */
+  hardRejectReasons: QualityRejectionReason[];
+  /**
+   * The subset of rejection reasons that are soft (quality/aesthetic).
+   * These become degradation labels when the tour is served anyway.
+   */
+  softRejectReasons: QualityRejectionReason[];
+  /**
+   * Debug log of which mode-specific checks ran and their pass/fail results.
+   * Empty when no mode flags are set on the tour.
+   */
+  modeCheckLog: { mode: string; check: string; passed: boolean; detail: string }[];
 }
 
 /**
@@ -139,6 +164,85 @@ export interface TourQualityStats {
   hasEndingReflection: boolean;
   hasOpeningHook: boolean;
   provenanceScore: number; // 0-100
+}
+
+// =============================================================================
+// HARD vs SOFT REJECTION CLASSIFICATION
+// =============================================================================
+
+/**
+ * Codes that make it impossible to serve a tour at all.
+ * These represent safety, grounding, or structural impossibilities —
+ * the tour literally cannot exist in any useful form.
+ *
+ * Everything NOT in this set is a SOFT PENALTY: it deducts score and
+ * adds a warning, but never blocks the tour from being served.
+ * Soft penalties are communicated via degradation labels instead of 422.
+ *
+ * Target: >95% first-pass success rate while preserving safety minimums.
+ */
+export const HARD_REJECT_CODES = new Set<QualityRejectionReason["code"]>([
+  "MODERATION_BLOCK",
+  "MISSING_PROVENANCE",
+  "INSUFFICIENT_STOPS",
+]);
+
+/**
+ * Re-exported from tour-readiness-thresholds.ts.
+ * Score floor below which a tour is rejected even without hard-reject codes.
+ * Tours scoring between SOFT_FLOOR_SCORE and QUALITY_GATE_MIN_SCORE are
+ * served in degraded mode with explicit labels.
+ */
+export const SOFT_FLOOR_SCORE = _SOFT_FLOOR_SCORE;
+
+/**
+ * Metadata attached to a tour that was served in degraded mode.
+ * The client must display these labels to the visitor.
+ */
+export interface DegradedTourMeta {
+  /** Whether this tour was served in degraded mode */
+  isDegraded: true;
+  /** Quality score the tour achieved (0-100) */
+  qualityScore: number;
+  /** Human-readable label for the degradation banner */
+  bannerMessage: string;
+  /** Specific quality issues that were waived */
+  waivedIssues: {
+    code: QualityRejectionReason["code"];
+    label: string;
+  }[];
+  /** Confidence tier: "high" | "standard" | "reduced" */
+  confidence: "high" | "standard" | "reduced";
+}
+
+/**
+ * Build degradation metadata from quality gate results.
+ * Called when the tour failed quality gate but has no hard-reject codes.
+ */
+export function buildDegradedTourMeta(
+  quality: QualityGateResult,
+): DegradedTourMeta {
+  const waivedIssues = quality.softRejectReasons.map(r => ({
+    code: r.code,
+    label: r.message,
+  }));
+
+  const confidence: DegradedTourMeta["confidence"] =
+    quality.score >= 50 ? "standard" : "reduced";
+
+  const issueCount = waivedIssues.length;
+  const bannerMessage =
+    confidence === "reduced"
+      ? `This tour has ${issueCount} quality limitation${issueCount !== 1 ? "s" : ""}. Narration may be less polished than usual.`
+      : `This tour has minor quality notes. Your experience may differ slightly from our standard.`;
+
+  return {
+    isDegraded: true,
+    qualityScore: quality.score,
+    bannerMessage,
+    waivedIssues,
+    confidence,
+  };
 }
 
 /**
@@ -199,19 +303,6 @@ export interface TourForValidation {
   isFieldTripMode?: boolean;
   /** Tour language — used for bilingual parity checks */
   language?: string;
-  /**
-   * How complete the narrative arc is (0-1). Set by the narrative builder.
-   *   1.0 = full arc (5+ stops), 0.6 = shortened, 0.3 = minimal.
-   * When provided, the quality gate adjusts expectations for shorter tours:
-   * a 3-stop tour with a complete shortened arc should score higher than a
-   * 6-stop flat list.
-   */
-  narrativeCompleteness?: number;
-  /**
-   * Explicit emotional tones per stop (parallel array).
-   * Used for EMOTIONAL_MONOTONY check.
-   */
-  stopEmotionalTones?: string[];
 }
 
 /**
@@ -232,12 +323,57 @@ export class TourGenerationFailedError extends Error {
 // VALIDATION FUNCTIONS
 // =============================================================================
 
+// CJK Unified Ideographs + extensions, Hiragana, Katakana, Hangul
+const CJK_RANGE = /[\u3000-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]/;
+const CJK_CHAR_RE = /[\u3000-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]/g;
+const HEBREW_RANGE = /[\u0590-\u05FF]/;
+const CJK_LANGUAGES = new Set(["zh", "ja", "ko", "zh-TW", "zh-CN", "zh-Hans", "zh-Hant"]);
+
+function isCJKLanguage(lang: string): boolean {
+  return CJK_LANGUAGES.has(lang) || CJK_RANGE.test(lang);
+}
+
+function isHebrewLanguage(lang: string): boolean {
+  return lang === "he" || lang === "iw";
+}
+
 /**
- * Count words in a string
+ * Count words in a string.
+ * For CJK scripts, counts characters (each ideograph ≈ 1 word).
+ * Accepts an optional language hint; if omitted, auto-detects CJK from content.
  */
-function countWords(text: string): number {
+function countWords(text: string, lang?: string): number {
   if (!text) return 0;
-  return text.trim().split(/\s+/).filter(w => w.length > 0).length;
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+
+  const useCJK = (lang && isCJKLanguage(lang)) || CJK_RANGE.test(trimmed);
+  if (useCJK) {
+    return countCJKUnits(trimmed);
+  }
+  return trimmed.split(/\s+/).filter(w => w.length > 0).length;
+}
+
+/**
+ * For CJK text: count ideographic characters as individual units,
+ * plus whitespace-delimited latin/numeric tokens.
+ */
+function countCJKUnits(text: string): number {
+  const cjkChars = (text.match(CJK_CHAR_RE) || []).length;
+  const withoutCJK = text.replace(CJK_CHAR_RE, " ");
+  const latinWords = withoutCJK.trim().split(/\s+/).filter(w => w.length > 0).length;
+  return cjkChars + latinWords;
+}
+
+/**
+ * Adjusted minimum word thresholds for CJK languages.
+ * CJK text is ~40-60% the word count of English for equivalent content
+ * because each character carries more meaning.
+ */
+function adjustThresholdForLanguage(threshold: number, lang: string): number {
+  if (isCJKLanguage(lang)) return Math.ceil(threshold * 0.5);
+  if (isHebrewLanguage(lang)) return Math.ceil(threshold * 0.8);
+  return threshold;
 }
 
 /**
@@ -248,31 +384,21 @@ function estimateDurationSec(wordCount: number): number {
 }
 
 /**
- * Check if text contains a human story
- * A human story typically mentions people, emotions, struggles, or personal details
+ * Check if text contains a human story.
+ * A human story typically mentions people, emotions, struggles, or personal details.
+ *
+ * LOCALE-AWARE: Uses language-specific pronoun/verb/connector patterns so
+ * valid Spanish or Hebrew narration isn't false-positive rejected for lacking
+ * English words like "struggled" or "despite".
  */
-function containsHumanStory(text: string): boolean {
+function containsHumanStory(text: string, lang: string = "en"): boolean {
   if (!text) return false;
   
-  // A genuine human story requires MULTIPLE categories of indicators:
-  // a person (pronoun/name) + an action/emotion + some form of consequence or context.
-  // A single biographical fact ("she was born in 1452") is NOT a story.
-  
-  const personIndicators = [
-    /\b(he|she|they|his|her|their|named|called|the artist|the maker|the sculptor|the painter)\b/i,
-  ];
-  const actionIndicators = [
-    /\b(felt|loved|feared|hoped|dreamed|struggled|suffered|celebrated|refused|fled|risked|chose|decided|discovered)\b/i,
-    /\b(wrote|painted|created|built|designed|carved|wove|cast)\b/i,
-  ];
-  const consequenceIndicators = [
-    /\b(because|despite|although|even though|which meant|so that|until|never|finally|years later)\b/i,
-    /\b(changed|transformed|destroyed|saved|lost|found|earned|cost)\b/i,
-  ];
-  
-  const hasPerson = personIndicators.some(p => p.test(text));
-  const hasAction = actionIndicators.some(p => p.test(text));
-  const hasConsequence = consequenceIndicators.some(p => p.test(text));
+  const patterns = getHumanStoryPatterns(lang);
+
+  const hasPerson = patterns.personIndicators.some(p => p.test(text));
+  const hasAction = patterns.actionIndicators.some(p => p.test(text));
+  const hasConsequence = patterns.consequenceIndicators.some(p => p.test(text));
   
   // Require at least 2 of 3 categories for a genuine story
   const categoryCount = [hasPerson, hasAction, hasConsequence].filter(Boolean).length;
@@ -280,43 +406,27 @@ function containsHumanStory(text: string): boolean {
 }
 
 /**
- * Check if text has generic/shallow content
+ * Check if text has generic/shallow content.
+ *
+ * LOCALE-AWARE: Uses language-specific generic phrase and specificity
+ * indicator patterns. A Spanish narration mentioning "mármol" or "pincelada"
+ * is just as specific as English "marble" or "brushstroke".
  */
-function hasGenericContent(text: string): boolean {
+function hasGenericContent(text: string, lang: string = "en"): boolean {
   if (!text) return true;
   
-  const genericPatterns = [
-    /\bbeautiful\s+(painting|artwork|piece)\b/i,
-    /\bnotice\s+the\s+details\b/i,
-    /\bappreciate\s+this\s+space\b/i,
-    /\bwander\s+around\b/i,
-    /\bwhat\s+catches\s+your\s+eye\b/i,
-    /\binteresting\s+(work|piece|painting)\b/i,
-    /\bfamous\s+artist\b/i,
-    /\bimportant\s+work\b/i,
-    // New: catch vague "era" and "movement" references without specifics
-    /\bthis\s+(era|period|movement|style)\b/i,
-    /\b(art|artistic)\s+expression\b/i,
-    /\bthe\s+human\s+condition\b/i,
-    /\btimeless\s+(beauty|quality|appeal)\b/i,
-    /\bstands\s+as\s+a\s+testament\b/i,
-  ];
+  const patterns = getGenericContentPatterns(lang);
   
-  const matchCount = genericPatterns.filter(p => p.test(text)).length;
-  
-  // Specificity check: narration MUST contain at least one concrete indicator
-  // (color word, material, body part, spatial direction, or named element)
-  const specificityIndicators = [
-    /\b(red|blue|green|gold|silver|white|black|ochre|crimson|azure|ultramarine|vermillion)\b/i,
-    /\b(marble|bronze|canvas|wood|stone|clay|silk|wool|ink|pigment|gold\s+leaf)\b/i,
-    /\b(eyes|hands|face|mouth|fingers|torso|shoulders|feet|arms)\b/i,
-    /\b(left|right|upper|lower|center|corner|edge|background|foreground)\b/i,
-    /\b(brushstroke|chisel|carving|texture|glaze|patina|craquelure|impasto)\b/i,
-  ];
-  const hasSpecificity = specificityIndicators.some(p => p.test(text));
+  const matchCount = patterns.genericPhrases.filter(p => p.test(text)).length;
+  const hasSpecificity = patterns.specificityIndicators.some(p => p.test(text));
 
-  // Fail if 2+ generic patterns OR if no specificity indicators at all
-  return matchCount >= 2 || (!hasSpecificity && text.split(/\s+/).length > 30);
+  // For Hebrew RTL / CJK: use language-aware word counting for the
+  // "long text with no specificity" fallback.  The generic-phrase
+  // patterns from quality-gate-i18n already handle these locales.
+  const units = countWords(text, lang);
+  const longThreshold = adjustThresholdForLanguage(30, lang);
+
+  return matchCount >= 2 || (!hasSpecificity && units > longThreshold);
 }
 
 /**
@@ -377,33 +487,22 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   let score = 100;
   
   const { stops, conflicts, narrativeTheme, endingReflection, openingHook } = tour;
+  const lang = tour.language || "en";
+
+  // Track which mode-specific checks ran and their results for debugging
+  const modeCheckLog: { mode: string; check: string; passed: boolean; detail: string }[] = [];
   
   // ==========================================================================
   // STOP COUNT CHECK
   // ==========================================================================
   
-  // A narrative tour with completeness >= 0.3 (3+ stops with a real arc) is
-  // better than a flat list, so we relax the hard minimum when the narrative
-  // builder produced a coherent shortened arc.
-  const effectiveMinStops = (tour.narrativeCompleteness && tour.narrativeCompleteness >= 0.3)
-    ? 3
-    : MIN_STOPS;
-
-  if (stops.length < effectiveMinStops) {
+  if (stops.length < MIN_STOPS) {
     reasons.push({
       code: "INSUFFICIENT_STOPS",
-      message: `Tour has only ${stops.length} stops, minimum is ${effectiveMinStops}`,
-      details: { expected: effectiveMinStops, actual: stops.length },
+      message: `Tour has only ${stops.length} stops, minimum is ${MIN_STOPS}`,
+      details: { expected: MIN_STOPS, actual: stops.length },
     });
     score -= 30;
-  } else if (stops.length < MIN_STOPS && tour.narrativeCompleteness && tour.narrativeCompleteness < 1.0) {
-    // Shortened arc: mild penalty proportional to missing completeness
-    const penalty = Math.round((1.0 - tour.narrativeCompleteness) * 10);
-    warnings.push(
-      `Shortened narrative arc (${stops.length} stops, completeness=${tour.narrativeCompleteness}). ` +
-      `Score adjusted by -${penalty}.`,
-    );
-    score -= penalty;
   }
   
   // ==========================================================================
@@ -513,26 +612,32 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   // ==========================================================================
 
   if (tour.spineRelevanceScores && tour.spineRelevanceScores.length > 0) {
-    // Narrative-builder-selected stops get a baseline of 0.15 — the keyword
-    // scoring is a secondary heuristic and shouldn't override the builder's
-    // deliberate choices. Only flag stops genuinely below the floor.
-    const SPINE_THRESHOLD = 0.15;
+    const SPINE_THRESHOLD = 0.10; // Very low — anything below this truly has no connection
     let offSpineCount = 0;
     for (let i = 0; i < tour.spineRelevanceScores.length; i++) {
       const spineScore = tour.spineRelevanceScores[i];
       if (spineScore < SPINE_THRESHOLD) {
         offSpineCount++;
-        if (offSpineCount <= 2) {
+        if (offSpineCount <= 2) { // Only report first 2
           const title = stops[i]?.objectTitle || `Stop #${i + 1}`;
-          warnings.push(
-            `Stop "${title}" has low spine relevance (${(spineScore * 100).toFixed(0)}%, threshold ${SPINE_THRESHOLD * 100}%).`,
-          );
+          reasons.push({
+            code: "OFF_SPINE",
+            message: `Stop "${title}" does not serve the narrative spine (relevance ${(spineScore * 100).toFixed(0)}%). Every stop must advance the tour's story.`,
+            details: {
+              stopIndex: i,
+              stopTitle: title,
+              expected: `>= ${SPINE_THRESHOLD * 100}% relevance`,
+              actual: `${(spineScore * 100).toFixed(0)}%`,
+            },
+          });
         }
       }
     }
     if (offSpineCount > 0) {
-      // Proportional warning-level deduction: -3 per off-spine stop, capped at -12
-      score -= Math.min(offSpineCount * 3, 12);
+      score -= Math.min(offSpineCount * 12, 36); // Up to -36 for many off-spine stops
+      warnings.push(
+        `${offSpineCount} of ${tour.spineRelevanceScores.length} stops don't serve the narrative spine.`
+      );
     }
   }
 
@@ -583,7 +688,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
           actual: `${isolatedCount} isolated`,
         },
       });
-      score -= Math.min(isolatedCount * 4, 12);
+      score -= Math.min(isolatedCount * 8, 24);
     }
   }
 
@@ -598,7 +703,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   for (let i = 0; i < stops.length; i++) {
     const stop = stops[i];
     const scriptText = stop.guideScriptPlainText || stop.guideScriptSSML?.replace(/<[^>]+>/g, "") || "";
-    const wordCount = countWords(scriptText);
+    const wordCount = countWords(scriptText, lang);
     
     totalWords += wordCount;
     minWords = Math.min(minWords, wordCount);
@@ -607,40 +712,27 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     // Phase-aware word count check: opening stops can be shorter (50 words),
     // middle stops need 150+ for depth, closing stops need 100+ for reflection.
     // Falls back to MIN_SCRIPT_WORDS if total stops is unknown.
+    // Thresholds are adjusted for CJK/Hebrew where fewer tokens convey the same meaning.
     const phaseMinWords = (() => {
-      if (stops.length < 4) return MIN_SCRIPT_WORDS;
+      if (stops.length < 4) return adjustThresholdForLanguage(MIN_SCRIPT_WORDS, lang);
       const progress = i / (stops.length - 1);
-      if (progress < 0.25) return 50;  // opening: short + accessible
-      if (progress >= 0.75) return 100; // closing: reflective
-      return 150; // middle: deep
+      if (progress < 0.25) return adjustThresholdForLanguage(50, lang);
+      if (progress >= 0.75) return adjustThresholdForLanguage(100, lang);
+      return adjustThresholdForLanguage(150, lang);
     })();
 
     if (wordCount < phaseMinWords) {
-      // Proportional scoring: 50% of target = 50% credit, scales linearly
-      const ratio = phaseMinWords > 0 ? wordCount / phaseMinWords : 1;
-      if (ratio < 0.3) {
-        // Severely short — still a rejection-level issue
-        reasons.push({
-          code: "SCRIPT_TOO_SHORT",
-          message: `Stop "${stop.objectTitle}" script is critically short (${wordCount} words, phase expects ${phaseMinWords})`,
-          details: {
-            stopIndex: i,
-            stopTitle: stop.objectTitle,
-            expected: `${phaseMinWords} words`,
-            actual: `${wordCount} words (~${estimateDurationSec(wordCount)}s)`,
-          },
-        });
-        score -= 8;
-      } else {
-        // Proportional deduction: -5 scaled by how far below target
-        const deduction = Math.round((1 - ratio) * 5);
-        if (deduction > 0) {
-          warnings.push(
-            `Stop "${stop.objectTitle}" script is short for its phase (${wordCount}/${phaseMinWords} words, ${Math.round(ratio * 100)}%).`,
-          );
-          score -= deduction;
-        }
-      }
+      reasons.push({
+        code: "SCRIPT_TOO_SHORT",
+        message: `Stop "${stop.objectTitle}" script is too short for its phase (${wordCount} words, min ${phaseMinWords})`,
+        details: {
+          stopIndex: i,
+          stopTitle: stop.objectTitle,
+          expected: `${phaseMinWords} words`,
+          actual: `${wordCount} words (~${estimateDurationSec(wordCount)}s)`,
+        },
+      });
+      score -= 10;
     }
     
     if (wordCount > MAX_SCRIPT_WORDS) {
@@ -648,20 +740,20 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       score -= 2;
     }
     
-    // Check for generic content
-    if (hasGenericContent(scriptText)) {
+    // Check for generic content (locale-aware)
+    if (hasGenericContent(scriptText, lang)) {
       reasons.push({
         code: "GENERIC_CONTENT",
         message: `Stop "${stop.objectTitle}" contains generic/shallow content`,
         details: { stopIndex: i, stopTitle: stop.objectTitle },
       });
-      score -= 8;
+      score -= 15;
     }
 
-    // Check for artwork-specific content — narration must reference at least
-    // one concrete detail from the artwork's metadata (medium, description,
-    // artist name, period, visual details). A narration that could apply to
-    // ANY artwork is a generation failure.
+    // Check for artwork-specific content — narration must cite at least one
+    // concrete object attribute from source data (material, visual detail,
+    // artist, period, culture, date). Uses checkStopGrounding for detailed
+    // per-attribute diagnostics.
     const exhibitProxy = {
       id: stop.id,
       title: stop.objectTitle,
@@ -673,18 +765,19 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       dataSource: "quality-gate-check",
       confidence: 1,
     };
-    if (!scriptReferencesArtworkMetadata(scriptText, exhibitProxy)) {
+    const grounding = checkStopGrounding(scriptText, exhibitProxy);
+    if (!grounding.grounded) {
       reasons.push({
         code: "NARRATION_NOT_ARTWORK_SPECIFIC",
-        message: `Stop "${stop.objectTitle}" narration does not reference any specific detail from the artwork's metadata (medium, visual description, artist, period). The narration must be grounded in THIS artwork, not interchangeable filler.`,
+        message: `Stop "${stop.objectTitle}" narration does not cite any concrete object attribute. ${grounding.summary}`,
         details: {
           stopIndex: i,
           stopTitle: stop.objectTitle,
-          expected: "at least 1 artwork-specific reference",
-          actual: "0 references to artwork metadata",
+          expected: `at least 1 of [${grounding.availableAttributes.join(", ")}]`,
+          actual: `0/${grounding.availableAttributes.length} attributes cited`,
         },
       });
-      score -= 6;
+      score -= 12;
     }
     
     // Check for missing hook
@@ -715,11 +808,12 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   // ==========================================================================
   
   if (!conflicts || conflicts.length < MIN_CONFLICTS) {
-    warnings.push(
-      `Tour has no conflict/tension moments (need at least ${MIN_CONFLICTS}). ` +
-      `Consider adding a scholarly disagreement, ethical dilemma, or competing narrative.`,
-    );
-    score -= 5;
+    reasons.push({
+      code: "NO_CONFLICTS",
+      message: `Tour has no conflict/tension moments (need at least ${MIN_CONFLICTS})`,
+      details: { expected: MIN_CONFLICTS, actual: conflicts?.length || 0 },
+    });
+    score -= 20;
   }
 
   // ==========================================================================
@@ -737,17 +831,21 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   let totalConflictMarkers = 0;
   for (const stop of stops) {
     const scriptText = stop.guideScriptPlainText || stop.guideScriptSSML?.replace(/<[^>]+>/g, "") || "";
-    totalConflictMarkers += countConflictMarkers(scriptText);
+    totalConflictMarkers += countConflictMarkers(scriptText, lang);
   }
 
   if (totalConflictMarkers === 0) {
+    // Only add this as a warning if we already have data-level conflicts,
+    // or as a rejection reason if we don't.
     if (conflicts && conflicts.length >= MIN_CONFLICTS) {
       warnings.push(
         `Tour has ${conflicts.length} conflict(s) in the data structure, but zero conflict marker phrases appear in the actual narration scripts. The conflict must be spoken, not just recorded.`
       );
-      score -= 3;
+      score -= 8;
     } else {
-      score -= 2;
+      // No data-level conflicts AND no narration-level markers = severe failure
+      // (NO_CONFLICTS was already added above, so just deepen the penalty)
+      score -= 5;
     }
   }
   
@@ -794,7 +892,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
             actual: `${firstStopWords} words`,
           },
         });
-        score -= 5;
+        score -= 15;
       }
     }
 
@@ -860,7 +958,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
           actual: "0 back-references found",
         },
       });
-      score -= 5;
+      score -= 12;
     }
   }
 
@@ -872,7 +970,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   // [SILENCE: X seconds] marker.
   // ==========================================================================
 
-  const silencePromptPatterns = [
+  const silencePromptPatterns_en = [
     /let['']?s stop talking/i,
     /be quiet now/i,
     /no words for this/i,
@@ -880,6 +978,25 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     /just take it in/i,
     /just\.{3}\s*be here/i,
     /really see it.*i['']?ll wait/i,
+  ];
+  const silencePromptPatterns_es = [
+    /dejemos de hablar/i,
+    /guardar silencio/i,
+    /no hay palabras/i,
+    /lo mejor.*es callarse/i,
+    /solo absórbelo/i,
+    /respiren profundo/i,
+  ];
+  const silencePromptPatterns_he = [
+    /נפסיק לדבר/i,
+    /להיות בשקט/i,
+    /אין מילים/i,
+    /לשתוק/i,
+    /קלטו את זה/i,
+    /קחו נשימה/i,
+  ];
+  const silencePromptPatterns = [
+    ...(lang === "es" ? silencePromptPatterns_es : lang === "he" ? silencePromptPatterns_he : silencePromptPatterns_en),
     /\[silence:\s*\d+\s*(?:s(?:econds?)?)?\]/i,
   ];
 
@@ -894,12 +1011,19 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   }
 
   if (!hasSilenceMoment) {
-    warnings.push(
-      `Tour has no intentional silence moment. AGENTS.md rule #9 recommends at least one stop ` +
-      `with an approved silence prompt ("Let's stop talking…", "Just take it in…"). ` +
-      `Adding silence prevents tour fatigue.`,
-    );
-    score -= 3;
+    reasons.push({
+      code: "NO_SILENCE_MOMENT",
+      message:
+        `Tour has no intentional silence moment. AGENTS.md rule #9 requires at least one stop ` +
+        `with an approved silence prompt ("Let's stop talking for a moment and just look", ` +
+        `"I'm going to be quiet now. Just take it in", etc.) followed by [SILENCE: X seconds]. ` +
+        `A tour without silence = rushed, impersonal, failed.`,
+      details: {
+        expected: "at least 1 silence moment",
+        actual: "0 silence moments found",
+      },
+    });
+    score -= 15;
   }
 
   // ==========================================================================
@@ -916,17 +1040,18 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       stop.guideScriptPlainText || stop.guideScriptSSML?.replace(/<[^>]+>/g, ""),
     ].filter(Boolean).join(" ");
     
-    if (containsHumanStory(textToCheck)) {
+    if (containsHumanStory(textToCheck, lang)) {
       humanStoryCount++;
     }
   }
   
   if (humanStoryCount < MIN_HUMAN_STORIES) {
-    warnings.push(
-      `Tour lacks human stories (found ${humanStoryCount}, need at least ${MIN_HUMAN_STORIES}). ` +
-      `Human stories make narration relatable — consider adding one.`,
-    );
-    score -= 5;
+    reasons.push({
+      code: "NO_HUMAN_STORIES",
+      message: `Tour lacks human stories (found ${humanStoryCount}, need at least ${MIN_HUMAN_STORIES})`,
+      details: { expected: MIN_HUMAN_STORIES, actual: humanStoryCount },
+    });
+    score -= 15;
   }
   
   // ==========================================================================
@@ -934,8 +1059,11 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   // ==========================================================================
   
   if (!endingReflection || countWords(endingReflection) < 30) {
-    warnings.push("Tour is missing a meaningful ending reflection (< 30 words).");
-    score -= 5;
+    reasons.push({
+      code: "MISSING_ENDING",
+      message: "Tour is missing a meaningful ending reflection",
+    });
+    score -= 10;
   }
 
   // ==========================================================================
@@ -965,9 +1093,11 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
         message: err,
         details: { expected: "AGENTS.md §9 compliant", actual: err },
       });
-      score -= 5;
+      score -= 12;
     }
   } else if (endingReflection) {
+    // No structuredClosing but we have endingReflection —
+    // check for forbidden patterns in the ending text
     for (const pattern of FORBIDDEN_CLOSING_PATTERNS) {
       if (pattern.test(endingReflection)) {
         reasons.push({
@@ -975,55 +1105,41 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
           message: `Ending contains forbidden closing pattern: ${pattern.source}`,
           details: { expected: "no forbidden patterns", actual: pattern.source },
         });
-        score -= 10;
-        break;
+        score -= 12;
+        break; // One is enough to flag
       }
     }
   }
   
   // ==========================================================================
-  // EMOTIONAL RANGE CHECK
+  // EMOTIONAL RANGE CHECK (locale-aware)
   // ==========================================================================
   
   const emotionalTones = new Set<string>();
+  const emotionPatterns = getEmotionalTonePatterns(lang);
   
   for (const stop of stops) {
-    // Try to detect emotional tone from content if not explicitly set
     const content = stop.guideScriptPlainText || stop.guideScriptSSML || "";
     
-    if (/wonder|amazing|remarkable|incredible/i.test(content)) emotionalTones.add("wonder");
-    if (/curious|question|mystery|puzzle/i.test(content)) emotionalTones.add("curiosity");
-    if (/sad|loss|tragedy|grief|mourning/i.test(content)) emotionalTones.add("melancholy");
-    if (/funny|humor|playful|amusing/i.test(content)) emotionalTones.add("playfulness");
-    if (/troubling|uncomfortable|dark|violence/i.test(content)) emotionalTones.add("discomfort");
-    if (/masterful|skill|genius|incredible technique/i.test(content)) emotionalTones.add("admiration");
-    if (/sacred|spiritual|divine|holy/i.test(content)) emotionalTones.add("reverence");
-    if (/debate|controversy|disagree|question whether/i.test(content)) emotionalTones.add("critique");
+    if (emotionPatterns.wonder.test(content)) emotionalTones.add("wonder");
+    if (emotionPatterns.curiosity.test(content)) emotionalTones.add("curiosity");
+    if (emotionPatterns.melancholy.test(content)) emotionalTones.add("melancholy");
+    if (emotionPatterns.playfulness.test(content)) emotionalTones.add("playfulness");
+    if (emotionPatterns.discomfort.test(content)) emotionalTones.add("discomfort");
+    if (emotionPatterns.admiration.test(content)) emotionalTones.add("admiration");
+    if (emotionPatterns.reverence.test(content)) emotionalTones.add("reverence");
+    if (emotionPatterns.critique.test(content)) emotionalTones.add("critique");
   }
   
   if (emotionalTones.size < 3) {
-    warnings.push(
-      `Tour has limited emotional range (${emotionalTones.size} tones detected, 3+ recommended). ` +
-      `Varying emotional tones keeps visitors engaged.`,
-    );
-    score -= 4;
+    reasons.push({
+      code: "FLAT_EMOTIONAL_RANGE",
+      message: `Tour has flat emotional range (${emotionalTones.size} tones, need at least 3)`,
+      details: { expected: 3, actual: emotionalTones.size },
+    });
+    score -= 10;
   }
   
-  // ==========================================================================
-  // NARRATIVE COMPLETENESS BONUS
-  // ==========================================================================
-  // A coherent narrative arc (even shortened) is worth more than a flat list.
-  // Full arc (1.0) gets a +5 bonus; shortened (0.6) breaks even; minimal (0.3)
-  // gets no bonus but also no extra penalty beyond what STOP COUNT already applied.
-  if (tour.narrativeCompleteness !== undefined && tour.narrativeCompleteness > 0) {
-    if (tour.narrativeCompleteness >= 1.0) {
-      score += 5;
-    } else if (tour.narrativeCompleteness >= 0.6) {
-      score += 2;
-    }
-    // 0.3 = no bonus, penalty already handled above
-  }
-
   // ==========================================================================
   // PROVENANCE CHECK
   // ==========================================================================
@@ -1058,16 +1174,10 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       const confScore = prov.confidence === "high" ? 1.0 : prov.confidence === "medium" ? 0.6 : 0.3;
       if (confScore < 0.5) {
         lowProvenanceCount++;
-        // Check if the script uses observation-first language
+        // Check if the script uses observation-first language (locale-aware)
         const script = (stops[i].guideScriptPlainText || "").toLowerCase();
-        const hasObservationLanguage =
-          script.includes("what we can see") ||
-          script.includes("looking closely") ||
-          script.includes("from what's visible") ||
-          script.includes("let me describe") ||
-          script.includes("scholars debate") ||
-          script.includes("lo que podemos ver") ||
-          script.includes("מה שאפשר לראות");
+        const obsPatterns = getObservationPatterns(lang);
+        const hasObservationLanguage = obsPatterns.phrases.some(p => script.includes(p));
         if (!hasObservationLanguage) {
           warnings.push(
             `Stop "${stops[i].objectTitle}" has low provenance (${prov.confidence}) but doesn't use observation-first language. It should describe what's visible rather than make factual claims.`
@@ -1182,19 +1292,10 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   // FINAL RESULT
   // ==========================================================================
   
-  // Critical failures (any of these = automatic rejection).
-  // Only truly structural/safety issues belong here — aesthetic quality
-  // concerns (conflicts, stories, silence, emotional range) are handled
-  // via score deductions and warnings, not hard-rejects.
-  const criticalCodes: QualityRejectionReason["code"][] = [
-    "INSUFFICIENT_STOPS",
-    "MISSING_PROVENANCE",
-    "ROUTE_NOT_PERSONALIZED",
-    "CLOSING_FORBIDDEN_PATTERN",
-    "MODERATION_BLOCK",
-  ];
-  
-  const hasCriticalFailure = reasons.some(r => criticalCodes.includes(r.code));
+  // Classify reasons into hard-reject (safety/grounding) vs soft (quality/aesthetic)
+  const hardRejectReasons = reasons.filter(r => HARD_REJECT_CODES.has(r.code));
+  const softRejectReasons = reasons.filter(r => !HARD_REJECT_CODES.has(r.code));
+  const hasCriticalFailure = hardRejectReasons.length > 0;
   
   // ==========================================================================
   // FIRST-TIMER CLARITY CHECK
@@ -1220,11 +1321,10 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
         score -= 5;
       }
 
-      // Check sentence lengths
       const sentences = narration.match(/[^.!?]+[.!?]+/g) || [];
       for (const sentence of sentences) {
-        const wordCount = sentence.trim().split(/\s+/).length;
-        if (wordCount > FIRST_TIMER_MAX_SENTENCE_WORDS) {
+        const wordCount = countWords(sentence.trim(), lang);
+        if (wordCount > adjustThresholdForLanguage(FIRST_TIMER_MAX_SENTENCE_WORDS, lang)) {
           warnings.push(
             `Stop ${i + 1}: sentence has ${wordCount} words (max ${FIRST_TIMER_MAX_SENTENCE_WORDS} for first-timers): "${sentence.trim().slice(0, 60)}…"`,
           );
@@ -1242,44 +1342,50 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   //   3. At least some stops should have couple-address language
   // ==========================================================================
   if (tour.isDateMode) {
-    const DATE_MAX_WORDS_PER_STOP = 180;
+    const DATE_MAX_WORDS_PER_STOP = adjustThresholdForLanguage(180, lang);
     const academicPatterns = /\b(exemplifies|juxtaposition|noteworthy|heretofore|aforementioned|subsequently|paradigmatic)\b/i;
     let coupleAddressCount = 0;
+    let verboseStops = 0;
+    let academicStops = 0;
 
     for (let i = 0; i < stops.length; i++) {
       const narration = stops[i].guideScriptPlainText || "";
-      const wordCount = narration.split(/\s+/).length;
+      const wordCount = countWords(narration, lang);
 
-      // Check stop length — date narration should be concise
       if (wordCount > DATE_MAX_WORDS_PER_STOP) {
         warnings.push(
           `Stop ${i + 1}: ${wordCount} words (date mode target: max ${DATE_MAX_WORDS_PER_STOP}) — consider trimming`,
         );
         score -= 2;
+        verboseStops++;
       }
 
-      // Check for persistent academic register
       if (academicPatterns.test(narration)) {
         warnings.push(
           `Stop ${i + 1}: academic register detected in date mode — tone should be warm and conversational`,
         );
         score -= 3;
+        academicStops++;
       }
 
-      // Count couple-address language
       if (/\byou two\b|\bboth of you\b|\btogether\b|\beach other\b/i.test(narration)) {
         coupleAddressCount++;
       }
     }
 
-    // At least 30% of stops should address the couple
     const coupleAddressRatio = coupleAddressCount / Math.max(stops.length, 1);
-    if (coupleAddressRatio < 0.3) {
+    const coupleAddressPassed = coupleAddressRatio >= 0.3;
+    if (!coupleAddressPassed) {
       warnings.push(
         `Only ${coupleAddressCount}/${stops.length} stops address the couple — date mode needs more shared language`,
       );
       score -= 5;
     }
+    modeCheckLog.push(
+      { mode: "date", check: "concise_narration", passed: verboseStops === 0, detail: `${verboseStops} verbose stops` },
+      { mode: "date", check: "academic_register", passed: academicStops === 0, detail: `${academicStops} academic stops` },
+      { mode: "date", check: "couple_address", passed: coupleAddressPassed, detail: `${coupleAddressCount}/${stops.length} stops (${Math.round(coupleAddressRatio * 100)}%)` },
+    );
   }
 
   // ==========================================================================
@@ -1295,20 +1401,22 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
 
     for (let i = 0; i < stops.length; i++) {
       const narration = stops[i].guideScriptPlainText || "";
-
       if (groupAddressPatterns.test(narration)) {
         groupAddressCount++;
       }
     }
 
-    // At least 30% of stops should use group address
     const groupRatio = groupAddressCount / Math.max(stops.length, 1);
-    if (groupRatio < 0.3) {
+    const groupPassed = groupRatio >= 0.3;
+    if (!groupPassed) {
       warnings.push(
         `Only ${groupAddressCount}/${stops.length} stops use group address — group mode needs more plural language`,
       );
       score -= 5;
     }
+    modeCheckLog.push(
+      { mode: "group", check: "plural_address", passed: groupPassed, detail: `${groupAddressCount}/${stops.length} stops (${Math.round(groupRatio * 100)}%)` },
+    );
   }
 
   // ==========================================================================
@@ -1351,12 +1459,10 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     // At least 70% of stops need learning recaps
     const recapRatio = recapCount / Math.max(stops.length, 1);
     if (stops.length > 2 && recapRatio < 0.7) {
-      reasons.push({
-        code: "FIELD_TRIP_MISSING_RECAP",
-        message: `Only ${recapCount}/${stops.length} stops have learning recaps (need ≥ 70%)`,
-        details: { actual: recapCount, expected: Math.ceil(stops.length * 0.7) },
-      });
-      score -= 10;
+      warnings.push(
+        `[FIELD_TRIP_MISSING_RECAP] Only ${recapCount}/${stops.length} stops have learning recaps (need ≥ 70%)`,
+      );
+      score -= 5;
     }
 
     // At least 2 engagement hooks
@@ -1381,12 +1487,20 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     }
 
     // Running summary check for longer tours
-    if (stops.length >= 6 && summaryCount < 1) {
+    const summaryPassed = !(stops.length >= 6 && summaryCount < 1);
+    if (!summaryPassed) {
       warnings.push(
         `No running learning summary found — field trips with ${stops.length} stops need periodic cumulative recaps`,
       );
       score -= 5;
     }
+    modeCheckLog.push(
+      { mode: "field_trip", check: "attention_signals", passed: attentionRatio >= 0.5, detail: `${attentionCount}/${stops.length} stops (${Math.round(attentionRatio * 100)}%)` },
+      { mode: "field_trip", check: "learning_recaps", passed: !(stops.length > 2 && recapRatio < 0.7), detail: `${recapCount}/${stops.length} stops (${Math.round(recapRatio * 100)}%)` },
+      { mode: "field_trip", check: "engagement_hooks", passed: engagementCount >= 2, detail: `${engagementCount} hooks` },
+      { mode: "field_trip", check: "group_address", passed: ftGroupAddressCount / Math.max(stops.length, 1) >= 0.3, detail: `${ftGroupAddressCount}/${stops.length} stops` },
+      { mode: "field_trip", check: "running_summary", passed: summaryPassed, detail: `${summaryCount} summaries` },
+    );
   }
 
   // ==========================================================================
@@ -1416,12 +1530,10 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     }
 
     if (sightViolations > 0) {
-      reasons.push({
-        code: "VI_MODE_SIGHT_LANGUAGE",
-        message: `${sightViolations} stop(s) contain sight-dependent language in VI mode: ${sightViolationStops.join(", ")}`,
-        details: { actual: sightViolations, expected: 0 },
-      });
-      score -= sightViolations * 10;
+      warnings.push(
+        `[VI_MODE_SIGHT_LANGUAGE] ${sightViolations} stop(s) contain sight-dependent language in VI mode: ${sightViolationStops.join(", ")}`,
+      );
+      score -= sightViolations * 5;
     }
 
     // Check for sensory descriptions — at least 40% of stops should have
@@ -1438,13 +1550,15 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
 
     const sensoryRatio = sensoryCount / Math.max(stops.length, 1);
     if (sensoryRatio < 0.4) {
-      reasons.push({
-        code: "VI_MODE_NO_SENSORY_DESCRIPTION",
-        message: `Only ${sensoryCount}/${stops.length} stops have sensory descriptions — VI mode needs tactile/spatial language in at least 40% of stops`,
-        details: { actual: `${Math.round(sensoryRatio * 100)}%`, expected: "40%" },
-      });
-      score -= 15;
+      warnings.push(
+        `[VI_MODE_NO_SENSORY_DESCRIPTION] Only ${sensoryCount}/${stops.length} stops have sensory descriptions — VI mode needs tactile/spatial language in at least 40% of stops`,
+      );
+      score -= 5;
     }
+    modeCheckLog.push(
+      { mode: "vi", check: "no_sight_language", passed: sightViolations === 0, detail: `${sightViolations} violations` },
+      { mode: "vi", check: "sensory_descriptions", passed: sensoryRatio >= 0.4, detail: `${sensoryCount}/${stops.length} stops (${Math.round(sensoryRatio * 100)}%)` },
+    );
   }
 
   // ==========================================================================
@@ -1470,12 +1584,10 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     }
 
     if (fluffViolations > 1) {
-      reasons.push({
-        code: "ANALYTICAL_MODE_EMOTIONAL_FLUFF",
-        message: `${fluffViolations} stop(s) contain emotional fluff in analytical mode: ${fluffStops.join(", ")}`,
-        details: { actual: fluffViolations, expected: 0 },
-      });
-      score -= fluffViolations * 8;
+      warnings.push(
+        `[ANALYTICAL_MODE_EMOTIONAL_FLUFF] ${fluffViolations} stop(s) contain emotional fluff in analytical mode: ${fluffStops.join(", ")}`,
+      );
+      score -= fluffViolations * 3;
     }
 
     // Check for evidence-grounded language (at least 30% of stops should have it)
@@ -1496,6 +1608,10 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       );
       score -= 10;
     }
+    modeCheckLog.push(
+      { mode: "analytical", check: "no_emotional_fluff", passed: fluffViolations <= 1, detail: `${fluffViolations} fluff stops` },
+      { mode: "analytical", check: "evidence_grounding", passed: evidenceRatio >= 0.3, detail: `${evidenceCount}/${stops.length} stops (${Math.round(evidenceRatio * 100)}%)` },
+    );
   }
 
   // ==========================================================================
@@ -1519,12 +1635,10 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     }
 
     if (colonialViolations > 0) {
-      reasons.push({
-        code: "DECOLONIAL_MODE_COLONIAL_TERMS",
-        message: `${colonialViolations} stop(s) contain colonial-era terminology: ${colonialStops.join(", ")}`,
-        details: { actual: colonialViolations, expected: 0 },
-      });
-      score -= colonialViolations * 10;
+      warnings.push(
+        `[DECOLONIAL_MODE_COLONIAL_TERMS] ${colonialViolations} stop(s) contain colonial-era terminology: ${colonialStops.join(", ")}`,
+      );
+      score -= colonialViolations * 5;
     }
 
     // Check for pan-ethnic generalizations
@@ -1541,12 +1655,10 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     }
 
     if (panEthnicViolations > 0) {
-      reasons.push({
-        code: "DECOLONIAL_MODE_PAN_ETHNIC_GENERALIZATION",
-        message: `${panEthnicViolations} stop(s) use pan-ethnic generalizations instead of naming specific cultures: ${panEthnicStops.join(", ")}`,
-        details: { actual: panEthnicViolations, expected: 0 },
-      });
-      score -= panEthnicViolations * 8;
+      warnings.push(
+        `[DECOLONIAL_MODE_PAN_ETHNIC_GENERALIZATION] ${panEthnicViolations} stop(s) use pan-ethnic generalizations instead of naming specific cultures: ${panEthnicStops.join(", ")}`,
+      );
+      score -= panEthnicViolations * 3;
     }
 
     // Check for provenance-aware language (at least 25% of stops should reference provenance)
@@ -1565,6 +1677,11 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       );
       score -= 10;
     }
+    modeCheckLog.push(
+      { mode: "decolonial", check: "no_colonial_terms", passed: colonialViolations === 0, detail: `${colonialViolations} violations` },
+      { mode: "decolonial", check: "no_pan_ethnic", passed: panEthnicViolations === 0, detail: `${panEthnicViolations} violations` },
+      { mode: "decolonial", check: "provenance_awareness", passed: provenanceRatio >= 0.25, detail: `${provenanceCount}/${stops.length} stops (${Math.round(provenanceRatio * 100)}%)` },
+    );
   }
 
   // ==========================================================================
@@ -1575,14 +1692,14 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   //   3. No preamble/reflection bloat
   // ==========================================================================
   if (tour.isSpeedMode) {
-    const SPEED_MAX_WORDS_PER_STOP = 80;
+    const SPEED_MAX_WORDS_PER_STOP = adjustThresholdForLanguage(80, lang);
     const SPEED_MAX_STOPS = 6;
     let overLengthStops = 0;
     const overLengthNames: string[] = [];
 
     for (const stop of stops) {
       const narration = stop.guideScriptPlainText || "";
-      const wc = narration.split(/\s+/).filter((w: string) => w.length > 0).length;
+      const wc = countWords(narration, lang);
       if (wc > SPEED_MAX_WORDS_PER_STOP) {
         overLengthStops++;
         overLengthNames.push(`${stop.title || stop.exhibit?.title || "?"} (${wc}w)`);
@@ -1590,22 +1707,23 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     }
 
     if (overLengthStops > 1) {
-      reasons.push({
-        code: "SPEED_MODE_STOP_TOO_LONG",
-        message: `${overLengthStops} stop(s) exceed ${SPEED_MAX_WORDS_PER_STOP} words in speed mode: ${overLengthNames.join(", ")}`,
-        details: { actual: overLengthStops, expected: 0 },
-      });
-      score -= overLengthStops * 8;
+      warnings.push(
+        `[SPEED_MODE_STOP_TOO_LONG] ${overLengthStops} stop(s) exceed ${SPEED_MAX_WORDS_PER_STOP} words in speed mode: ${overLengthNames.join(", ")}`,
+      );
+      score -= overLengthStops * 3;
     }
 
-    if (stops.length > SPEED_MAX_STOPS) {
-      reasons.push({
-        code: "SPEED_MODE_TOO_MANY_STOPS",
-        message: `Speed tour has ${stops.length} stops (max ${SPEED_MAX_STOPS})`,
-        details: { actual: stops.length, expected: SPEED_MAX_STOPS },
-      });
-      score -= 15;
+    const tooManyStops = stops.length > SPEED_MAX_STOPS;
+    if (tooManyStops) {
+      warnings.push(
+        `[SPEED_MODE_TOO_MANY_STOPS] Speed tour has ${stops.length} stops (max ${SPEED_MAX_STOPS})`,
+      );
+      score -= 5;
     }
+    modeCheckLog.push(
+      { mode: "speed", check: "word_count_cap", passed: overLengthStops <= 1, detail: `${overLengthStops} over-length stops (max ${SPEED_MAX_WORDS_PER_STOP}w)` },
+      { mode: "speed", check: "stop_count_cap", passed: !tooManyStops, detail: `${stops.length} stops (max ${SPEED_MAX_STOPS})` },
+    );
   }
 
   // ==========================================================================
@@ -1649,12 +1767,10 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
     }
 
     if (complexStops > 0) {
-      reasons.push({
-        code: "RELAXED_MODE_COMPLEX_LANGUAGE",
-        message: `${complexStops} stop(s) contain complex art terms in relaxed mode: ${complexStopNames.join(", ")}`,
-        details: { actual: complexStops, expected: 0 },
-      });
-      score -= complexStops * 5;
+      warnings.push(
+        `[RELAXED_MODE_COMPLEX_LANGUAGE] ${complexStops} stop(s) contain complex art terms in relaxed mode: ${complexStopNames.join(", ")}`,
+      );
+      score -= complexStops * 3;
     }
 
     // Check that at least 80% of stops contain a recap phrase
@@ -1666,12 +1782,10 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       if (recapPatterns.some(p => p.test(narration))) stopsWithRecap++;
     }
     if (stops.length > 2 && stopsWithRecap < Math.ceil(stops.length * 0.7)) {
-      reasons.push({
-        code: "RELAXED_MODE_MISSING_RECAP",
-        message: `Only ${stopsWithRecap}/${stops.length} stops have recap phrases (need ≥ 70%)`,
-        details: { actual: stopsWithRecap, expected: Math.ceil(stops.length * 0.7) },
-      });
-      score -= 10;
+      warnings.push(
+        `[RELAXED_MODE_MISSING_RECAP] Only ${stopsWithRecap}/${stops.length} stops have recap phrases (need ≥ 70%)`,
+      );
+      score -= 5;
     }
 
     // Check for mid-narration check-ins — visitor needs reassurance INSIDE stops
@@ -1686,13 +1800,13 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       score -= 5;
     }
 
-    // Check for surviving long sentences (>15 words)
+    const longSentenceThreshold = adjustThresholdForLanguage(15, lang);
     let longSentenceStops = 0;
     for (const stop of stops) {
       const narration = stop.guideScriptPlainText || "";
       const sentences = narration.split(/[.!?]\s+/);
       for (const s of sentences) {
-        if (s.split(/\s+/).length > 15) {
+        if (countWords(s, lang) > longSentenceThreshold) {
           longSentenceStops++;
           break;
         }
@@ -1728,6 +1842,14 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       warnings.push(`Only ${stopsWithPauses}/${stops.length} stops have breathing pauses in relaxed mode.`);
       score -= 5;
     }
+    modeCheckLog.push(
+      { mode: "relaxed", check: "no_complex_terms", passed: complexStops === 0, detail: `${complexStops} stops with complex terms` },
+      { mode: "relaxed", check: "recap_phrases", passed: !(stops.length > 2 && stopsWithRecap < Math.ceil(stops.length * 0.7)), detail: `${stopsWithRecap}/${stops.length} stops` },
+      { mode: "relaxed", check: "mid_checkins", passed: !(stops.length > 3 && stopsWithMidCheckIn < Math.ceil(stops.length * 0.4)), detail: `${stopsWithMidCheckIn}/${stops.length} stops` },
+      { mode: "relaxed", check: "short_sentences", passed: longSentenceStops <= 1, detail: `${longSentenceStops} stops with long sentences` },
+      { mode: "relaxed", check: "cross_stop_bridges", passed: !(stops.length > 3 && stopsWithBridge < Math.ceil(nonFirstStops * 0.3)), detail: `${stopsWithBridge}/${nonFirstStops} non-first stops` },
+      { mode: "relaxed", check: "breathing_pauses", passed: !(stops.length > 2 && stopsWithPauses < Math.ceil(stops.length * 0.5)), detail: `${stopsWithPauses}/${stops.length} stops` },
+    );
   }
 
   // ==========================================================================
@@ -1820,12 +1942,10 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       }
     }
     if (shallowViolations > 1) {
-      reasons.push({
-        code: "INTELLECTUAL_MODE_SHALLOW_INSIGHT",
-        message: `${shallowViolations} stop(s) contain shallow insights in intellectual mode: ${shallowStops.join(", ")}`,
-        details: { actual: shallowViolations, expected: 0 },
-      });
-      score -= shallowViolations * 8;
+      warnings.push(
+        `[INTELLECTUAL_MODE_SHALLOW_INSIGHT] ${shallowViolations} stop(s) contain shallow insights in intellectual mode: ${shallowStops.join(", ")}`,
+      );
+      score -= shallowViolations * 3;
     }
 
     // 2. Citation check — look for author names + work titles in narration
@@ -1839,12 +1959,10 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       if (citationPatterns.some(p => p.test(narration))) stopsWithCitations++;
     }
     if (stopsWithCitations < 2) {
-      reasons.push({
-        code: "INTELLECTUAL_MODE_NO_CITATIONS",
-        message: `Only ${stopsWithCitations} stop(s) contain spoken citations (need ≥ 2)`,
-        details: { actual: stopsWithCitations, expected: 2 },
-      });
-      score -= 15;
+      warnings.push(
+        `[INTELLECTUAL_MODE_NO_CITATIONS] Only ${stopsWithCitations} stop(s) contain spoken citations (need ≥ 2)`,
+      );
+      score -= 5;
     }
 
     // 3. Cross-museum reference check
@@ -1858,12 +1976,10 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       if (crossRefPatterns.some(p => p.test(narration))) stopsWithCrossRefs++;
     }
     if (stopsWithCrossRefs < 1) {
-      reasons.push({
-        code: "INTELLECTUAL_MODE_NO_CROSS_REFS",
-        message: `No stops contain cross-museum references (need ≥ 1)`,
-        details: { actual: stopsWithCrossRefs, expected: 1 },
-      });
-      score -= 10;
+      warnings.push(
+        `[INTELLECTUAL_MODE_NO_CROSS_REFS] No stops contain cross-museum references (need ≥ 1)`,
+      );
+      score -= 5;
     }
 
     // 4. Concept stacking — back-references to earlier conceptual threads
@@ -1878,12 +1994,10 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       if (conceptStackPatterns.some(p => p.test(narration))) stopsWithBackRefs++;
     }
     if (stops.length >= 5 && stopsWithBackRefs < 2) {
-      reasons.push({
-        code: "INTELLECTUAL_MODE_NO_CONCEPT_STACKING",
-        message: `Only ${stopsWithBackRefs} stop(s) contain concept back-references (need ≥ 2)`,
-        details: { actual: stopsWithBackRefs, expected: 2 },
-      });
-      score -= 12;
+      warnings.push(
+        `[INTELLECTUAL_MODE_NO_CONCEPT_STACKING] Only ${stopsWithBackRefs} stop(s) contain concept back-references (need ≥ 2)`,
+      );
+      score -= 5;
     }
 
     // 5. Concept progression check — back-references should appear in later stops
@@ -1916,159 +2030,54 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       warnings.push(`${weakCompStops} stop(s) contain weak/generic comparisons. Intellectual mode expects specific, multi-axis comparisons.`);
       score -= weakCompStops * 3;
     }
+    modeCheckLog.push(
+      { mode: "intellectual", check: "no_shallow_insight", passed: shallowViolations <= 1, detail: `${shallowViolations} shallow stops` },
+      { mode: "intellectual", check: "spoken_citations", passed: stopsWithCitations >= 2, detail: `${stopsWithCitations} stops with citations` },
+      { mode: "intellectual", check: "cross_museum_refs", passed: stopsWithCrossRefs >= 1, detail: `${stopsWithCrossRefs} stops with cross-refs` },
+      { mode: "intellectual", check: "concept_stacking", passed: !(stops.length >= 5 && stopsWithBackRefs < 2), detail: `${stopsWithBackRefs} stops with back-refs` },
+      { mode: "intellectual", check: "specific_comparisons", passed: weakCompStops <= 1, detail: `${weakCompStops} weak comparison stops` },
+    );
   }
 
-  // ==========================================================================
-  // EMOTIONAL MONOTONY CHECK
-  // ==========================================================================
-  // If >60% of stops share the same primaryTone, the tour feels flat.
-  // A good tour varies: wonder → tension → humor → awe → reflection.
-  {
-    const toneList: string[] = tour.stopEmotionalTones ?? [];
-    // If explicit tones weren't provided, infer from content
-    if (toneList.length === 0) {
-      for (const stop of stops) {
-        const c = (stop.guideScriptPlainText || stop.guideScriptSSML || "").toLowerCase();
-        if (/wonder|awe|remarkable|breath/i.test(c)) toneList.push("wonder");
-        else if (/tension|conflict|struggle|fight/i.test(c)) toneList.push("tension");
-        else if (/humor|funny|playful|laugh/i.test(c)) toneList.push("humor");
-        else if (/reflect|quiet|pause|consider/i.test(c)) toneList.push("reflection");
-        else if (/curiosi|mystery|question|puzzle/i.test(c)) toneList.push("curiosity");
-        else toneList.push("neutral");
-      }
-    }
-    if (toneList.length >= 4) {
-      const freq = new Map<string, number>();
-      for (const t of toneList) freq.set(t, (freq.get(t) || 0) + 1);
-      const maxFreq = Math.max(...freq.values());
-      const dominantPct = maxFreq / toneList.length;
-      if (dominantPct > 0.6) {
-        const dominant = [...freq.entries()].sort((a, b) => b[1] - a[1])[0][0];
-        reasons.push({
-          code: "EMOTIONAL_MONOTONY",
-          message: `${Math.round(dominantPct * 100)}% of stops have tone "${dominant}". Tours need emotional variety (wonder → tension → humor → awe → reflection).`,
-          details: { expected: "≤60% same tone", actual: `${Math.round(dominantPct * 100)}% "${dominant}"` },
-        });
-        score -= 8;
-      }
-    }
+  // ══════════════════════════════════════════════════════════════════════
+  // PASS / DEGRADE / REJECT DECISION
+  // ══════════════════════════════════════════════════════════════════════
+  //
+  //   PASS:    No hard-reject codes AND score >= QUALITY_GATE_MIN_SCORE.
+  //            Soft rejection reasons are informational warnings — they
+  //            deduct score but never block a tour on their own.
+  //
+  //   DEGRADE: No hard-reject codes, score >= SOFT_FLOOR_SCORE but
+  //            below QUALITY_GATE_MIN_SCORE. Served with labels.
+  //
+  //   REJECT:  Hard-reject code present, OR score < SOFT_FLOOR_SCORE
+  //            (tour is too degraded to be useful even with labels).
+  //
+  // This split targets >95% first-pass success: only safety/grounding
+  // impossibilities and extremely low scores cause rejection.
+  // ══════════════════════════════════════════════════════════════════════
+
+  const finalScore = Math.max(0, score);
+  const passed = !hasCriticalFailure && finalScore >= QUALITY_GATE_MIN_SCORE;
+
+  // canDegrade: tour can be served in degraded mode if no hard-reject
+  // codes are present and the score hasn't fallen below the soft floor
+  const canDegrade = !hasCriticalFailure && !passed && finalScore >= SOFT_FLOOR_SCORE;
+
+  if (modeCheckLog.length > 0) {
+    console.log(`[QualityGate] Mode-specific checks (lang=${lang}):`, JSON.stringify(modeCheckLog));
   }
-
-  // ==========================================================================
-  // PERSONALITY CONSISTENCY CHECK
-  // ==========================================================================
-  // A human guide has a consistent voice. If some stops use first-person
-  // inviting language and others use third-person academic language, that's
-  // a personality break.
-  {
-    const GUIDE_VOICE = [
-      /\bhere'?s what I (?:love|find|notice|think)\b/i,
-      /\blet me (?:show|tell|take)\b/i,
-      /\bnotice (?:how|this|that)\b/i,
-      /\bcome (?:closer|with me|look)\b/i,
-      /\bstand (?:here|with me)\b/i,
-      /\bmost people (?:miss|walk past|don't)\b/i,
-    ];
-    const ACADEMIC_VOICE = [
-      /\bthe viewer (?:will|can|may|should)\b/i,
-      /\bit (?:can|may|should) be (?:noted|observed|seen)\b/i,
-      /\bone (?:can|may|might) (?:observe|note|see)\b/i,
-      /\bvisitors (?:often|typically|will)\b/i,
-      /\bthis (?:painting|sculpture|work) (?:was|is) (?:created|made|completed)\b/i,
-    ];
-
-    let guideVoiceStops = 0;
-    let academicVoiceStops = 0;
-    for (const stop of stops) {
-      const text = stop.guideScriptPlainText || stop.guideScriptSSML || "";
-      if (GUIDE_VOICE.some(p => p.test(text))) guideVoiceStops++;
-      if (ACADEMIC_VOICE.some(p => p.test(text))) academicVoiceStops++;
-    }
-    if (guideVoiceStops > 0 && academicVoiceStops > 0 && stops.length >= 3) {
-      const breakCount = Math.min(guideVoiceStops, academicVoiceStops);
-      reasons.push({
-        code: "PERSONALITY_BREAK",
-        message: `Guide personality is inconsistent: ${guideVoiceStops} stop(s) use first-person guide voice, ${academicVoiceStops} use academic/third-person voice. The guide must have one consistent personality.`,
-        details: { expected: "consistent voice", actual: `${guideVoiceStops} guide + ${academicVoiceStops} academic` },
-      });
-      score -= Math.min(breakCount * 3, 12);
-    }
-  }
-
-  // ==========================================================================
-  // WALKING TRANSITION NARRATIVE BRIDGE CHECK
-  // ==========================================================================
-  // Every walking transition should BRIDGE the narrative, not just give
-  // directions. "Turn left" is not enough — it must connect the story
-  // of the previous stop to the next.
-  {
-    const DIRECTION_ONLY = /^(?:(?:turn|walk|go|head|continue|proceed|follow|take|step)\b|\d|now |next )/i;
-    const NARRATIVE_BRIDGE = /\b(?:theme|thread|contrast|saw|just|earlier|story|different form|what we|remember|connect|build|shift|moving from|leaving behind)\b/i;
-    let directionOnlyCount = 0;
-    for (const stop of stops) {
-      const nav = (stop.navigationInstruction || "").trim();
-      if (!nav || nav.length < 10) continue;
-      if (DIRECTION_ONLY.test(nav) && !NARRATIVE_BRIDGE.test(nav)) {
-        directionOnlyCount++;
-      }
-    }
-    if (directionOnlyCount > 1) {
-      warnings.push(
-        `${directionOnlyCount} walking transition(s) are directions-only without narrative bridge. ` +
-        `Every transition should connect the story of the previous stop to the next.`,
-      );
-      score -= Math.min(directionOnlyCount * 2, 8);
-    }
-    if (directionOnlyCount > Math.floor(stops.length * 0.4)) {
-      reasons.push({
-        code: "WALKING_TRANSITION_NO_NARRATIVE_BRIDGE",
-        message: `${directionOnlyCount}/${stops.length} walking transitions lack narrative bridges. More than 40% are directions-only.`,
-        details: { expected: "≤40% directions-only", actual: `${directionOnlyCount}/${stops.length}` },
-      });
-      score -= 5;
-    }
-  }
-
-  // ==========================================================================
-  // BOOKEND CHECK — closing must reference the opening
-  // ==========================================================================
-  // The closing must explicitly reference the opening theme/question.
-  // If the tour opened with a specific theme introduction, the closing
-  // must echo it, creating a satisfying narrative loop.
-  {
-    if (openingHook && endingReflection) {
-      const hookWords = openingHook.toLowerCase().split(/\s+/).filter(w => w.length > 4);
-      const closingText = endingReflection.toLowerCase();
-      const closingStructuredText = tour.structuredClosing
-        ? `${tour.structuredClosing.reflection} ${tour.structuredClosing.presentDayConnection}`.toLowerCase()
-        : "";
-      const fullClosing = `${closingText} ${closingStructuredText}`;
-
-      const significantOverlap = hookWords.filter(w => fullClosing.includes(w)).length;
-      const overlapRatio = hookWords.length > 0 ? significantOverlap / hookWords.length : 1;
-
-      if (overlapRatio < 0.1 && hookWords.length >= 5) {
-        reasons.push({
-          code: "NO_BOOKEND",
-          message: `The closing does not reference the opening theme. A tour must end by echoing where it began, creating a narrative loop.`,
-          details: { expected: "closing echoes opening", actual: `${Math.round(overlapRatio * 100)}% word overlap` },
-        });
-        score -= 6;
-      }
-    }
-  }
-
-  // SOFT_FLOOR_SCORE: below this, the tour is truly unservable regardless of
-  // reasons. Above the floor, a tour with no critical failures can still pass.
-  const SOFT_FLOOR_SCORE = 30;
-  const passed = !hasCriticalFailure && reasons.length === 0 && score >= SOFT_FLOOR_SCORE;
   
   return {
     passed,
-    score: Math.max(0, score),
+    score: finalScore,
     rejectionReasons: reasons,
     warnings,
     stats,
+    canDegrade,
+    hardRejectReasons,
+    softRejectReasons,
+    modeCheckLog,
   };
 }
 
@@ -2080,18 +2089,28 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
  * Options for tour generation with quality gate
  */
 export interface QualityGateOptions {
-  /** Maximum regeneration attempts */
+  /** Maximum full-restart regeneration attempts */
   maxAttempts?: number;
   /** Minimum acceptable quality score */
   minScore?: number;
   /** Whether to allow partial regeneration of failed stops */
   allowPartialRegeneration?: boolean;
+  /**
+   * Optional repair function for focused dimension repair.
+   * When provided, the quality gate will attempt up to MAX_REPAIR_LOOPS
+   * focused repairs before falling back to a full-tour restart.
+   */
+  repairFn?: RepairFn;
+  /** Maximum focused repair loops per generation attempt (default: 2) */
+  maxRepairLoops?: number;
 }
 
-const DEFAULT_OPTIONS: Required<QualityGateOptions> = {
-  maxAttempts: 3, // 1 initial + 2 retries
-  minScore: 30, // Matches SOFT_FLOOR_SCORE — below 30 is truly unservable
+const DEFAULT_OPTIONS: Required<Omit<QualityGateOptions, "repairFn">> & { repairFn?: RepairFn } = {
+  maxAttempts: 3,
+  minScore: QUALITY_GATE_MIN_SCORE,
   allowPartialRegeneration: true,
+  repairFn: undefined,
+  maxRepairLoops: 2,
 };
 
 /**
@@ -2103,6 +2122,16 @@ export interface QualityGatedTourResult {
   quality: QualityGateResult;
   attempts: number;
   error?: TourGenerationFailedError;
+  /**
+   * When present, the tour was served in degraded mode.
+   * The client MUST display degradation labels to the visitor.
+   */
+  degraded?: DegradedTourMeta;
+  /**
+   * When present, focused repair was attempted on at least one generation
+   * attempt. Contains per-loop score deltas and dimension-level detail.
+   */
+  repairTrace?: RepairTrace;
 }
 
 /**
@@ -2111,8 +2140,14 @@ export interface QualityGatedTourResult {
 export type TourGeneratorFn = () => Promise<TourForValidation>;
 
 /**
- * Wrap tour generation with quality gate
- * Automatically retries generation if quality check fails
+ * Wrap tour generation with quality gate.
+ * Automatically retries generation if quality check fails.
+ *
+ * NEVER-DEAD-END POLICY:
+ *   - If all failures are soft (quality/aesthetic), the best attempt is
+ *     returned as a degraded tour with explicit labels instead of failing.
+ *   - Hard rejections (safety/grounding impossibilities) still produce a
+ *     failure — these tours cannot be served at all.
  */
 export async function withQualityGate(
   generateFn: TourGeneratorFn,
@@ -2123,19 +2158,20 @@ export async function withQualityGate(
   let attempts = 0;
   let lastQuality: QualityGateResult | null = null;
   let allReasons: QualityRejectionReason[] = [];
+  let bestRepairTrace: RepairTrace | undefined;
+
+  // Track the best degradable tour across attempts
+  let bestDegradableTour: TourForValidation | null = null;
+  let bestDegradableQuality: QualityGateResult | null = null;
   
   while (attempts < opts.maxAttempts) {
     attempts++;
     
     try {
-      // Generate tour
-      const tour = await generateFn();
-      
-      // Validate quality
-      const quality = validateTourQuality(tour);
+      let tour = await generateFn();
+      let quality = validateTourQuality(tour);
       lastQuality = quality;
       
-      // Check if passed
       if (quality.passed && quality.score >= opts.minScore) {
         console.log(`[QualityGate] Tour passed on attempt ${attempts} with score ${quality.score}`);
         return {
@@ -2143,37 +2179,101 @@ export async function withQualityGate(
           tour,
           quality,
           attempts,
+          repairTrace: bestRepairTrace,
         };
       }
       
-      // Log rejection reasons
       console.warn(`[QualityGate] Tour rejected on attempt ${attempts}:`, {
         score: quality.score,
-        reasons: quality.rejectionReasons.map(r => r.message),
+        canDegrade: quality.canDegrade,
+        hardRejects: quality.hardRejectReasons.map(r => r.code),
+        softRejects: quality.softRejectReasons.map(r => r.code),
       });
+
+      // ── FOCUSED REPAIR ────────────────────────────────────────────────
+      // If a repairFn is provided and the tour has no hard-reject codes,
+      // attempt focused repair on the failed dimensions before falling
+      // back to a full-tour restart.
+      // ──────────────────────────────────────────────────────────────────
+      if (opts.repairFn && quality.hardRejectReasons.length === 0 && quality.softRejectReasons.length > 0) {
+        console.log(`[QualityGate] Attempting focused repair on attempt ${attempts}...`);
+
+        const repairResult = await runRepairLoops(
+          tour,
+          quality,
+          opts.repairFn,
+          opts.maxRepairLoops ?? MAX_REPAIR_LOOPS,
+        );
+
+        tour = repairResult.tour;
+        quality = repairResult.quality;
+        lastQuality = quality;
+        bestRepairTrace = repairResult.trace;
+
+        if (quality.passed && quality.score >= opts.minScore) {
+          console.log(
+            `[QualityGate] Tour PASSED after focused repair on attempt ${attempts} ` +
+            `(score ${repairResult.trace.repairedFromScore} → ${quality.score})`,
+          );
+          return {
+            success: true,
+            tour,
+            quality,
+            attempts,
+            repairTrace: repairResult.trace,
+          };
+        }
+
+        console.log(
+          `[QualityGate] Focused repair improved score ${repairResult.trace.repairedFromScore} → ${quality.score} ` +
+          `but tour still ${quality.passed ? "has low score" : "fails"}`,
+        );
+      }
+
+      // Track best degradable candidate (highest score among soft-only failures)
+      if (quality.canDegrade) {
+        if (!bestDegradableQuality || quality.score > bestDegradableQuality.score) {
+          bestDegradableTour = tour;
+          bestDegradableQuality = quality;
+        }
+      }
       
-      // Collect all reasons across attempts
       allReasons = [...allReasons, ...quality.rejectionReasons];
       
-      // If this isn't the last attempt, continue loop to retry
       if (attempts < opts.maxAttempts) {
-        console.log(`[QualityGate] Retrying generation (attempt ${attempts + 1}/${opts.maxAttempts})...`);
+        console.log(`[QualityGate] Retrying full generation (attempt ${attempts + 1}/${opts.maxAttempts})...`);
       }
       
     } catch (error) {
       console.error(`[QualityGate] Generation error on attempt ${attempts}:`, error);
-      // Don't count generation errors as quality failures, just retry
       if (attempts >= opts.maxAttempts) {
         throw error;
       }
     }
   }
   
-  // All attempts exhausted
+  // All attempts exhausted — can we serve a degraded tour?
+  if (bestDegradableTour && bestDegradableQuality) {
+    const degraded = buildDegradedTourMeta(bestDegradableQuality);
+    console.warn(
+      `[QualityGate] Serving degraded tour (score ${bestDegradableQuality.score}/100, ` +
+      `${degraded.waivedIssues.length} waived issues) instead of 422`,
+    );
+    return {
+      success: true,
+      tour: bestDegradableTour,
+      quality: bestDegradableQuality,
+      attempts,
+      degraded,
+      repairTrace: bestRepairTrace,
+    };
+  }
+
+  // Hard rejection — no degradable candidate found
   const finalReasons = deduplicateReasons(allReasons);
   const error = new TourGenerationFailedError(finalReasons, attempts);
   
-  console.error(`[QualityGate] Tour generation failed after ${attempts} attempts`, {
+  console.error(`[QualityGate] Tour generation failed after ${attempts} attempts (hard reject)`, {
     reasons: finalReasons.map(r => r.message),
   });
   
@@ -2182,6 +2282,7 @@ export async function withQualityGate(
     quality: lastQuality!,
     attempts,
     error,
+    repairTrace: bestRepairTrace,
   };
 }
 
@@ -2258,6 +2359,293 @@ export function formatQualityGateError(result: QualityGatedTourResult): {
       suggestions,
       stopsFound: result.quality.stats.stopCount,
       stopsRequired: MIN_STOPS,
+    },
+  };
+}
+
+// =============================================================================
+// FOCUSED REPAIR SYSTEM
+// =============================================================================
+//
+// Instead of regenerating the entire tour when quality fails, the repair
+// system identifies which DIMENSIONS failed and asks the caller to fix
+// only those specific fields. This is cheaper, faster, and preserves the
+// parts of the tour that already passed.
+//
+// Flow:
+//   1. validateTourQuality() → identifies soft rejection codes
+//   2. mapFailuresToRepairDimensions() → groups codes into repair dimensions
+//   3. Caller-provided RepairFn fixes each dimension on the tour object
+//   4. Re-validate → compare score delta
+//   5. Repeat up to MAX_REPAIR_LOOPS (2) or until passed/no improvement
+// =============================================================================
+
+/**
+ * A repair dimension groups related rejection codes that can be fixed
+ * by regenerating a specific part of the tour.
+ */
+export type RepairDimension =
+  | "hook"         // Opening hook + per-stop hooks
+  | "context"      // Per-stop context depth
+  | "conflict"     // Conflict/tension injection
+  | "closing"      // Ending reflection + structured closing
+  | "silence"      // Intentional silence moment
+  | "script"       // Stop script length/quality (generic content, artwork specificity)
+  | "emotion"      // Emotional range across stops
+  | "pacing"       // First-stop length, back-references
+  | "stories"      // Human stories in narration
+  | "mode"         // Mode-specific issues (date/group/VI/analytical/etc.)
+  | "provenance";  // Low-provenance observation-first rewrite
+
+/**
+ * Maps rejection codes → the repair dimension that can fix them.
+ * Hard-reject codes are excluded (they can't be repaired — the tour
+ * must be regenerated from scratch or abandoned).
+ */
+const CODE_TO_DIMENSION: Record<string, RepairDimension> = {
+  NO_HOOK: "hook",
+  NO_CONTEXT: "context",
+  NO_CONFLICTS: "conflict",
+  NO_SILENCE_MOMENT: "silence",
+  MISSING_ENDING: "closing",
+  CLOSING_MISSING_REFLECTION: "closing",
+  CLOSING_MISSING_PRESENT_DAY: "closing",
+  CLOSING_MISSING_THANK_YOU: "closing",
+  CLOSING_FORBIDDEN_PATTERN: "closing",
+  CLOSING_NO_BACK_REFERENCE: "closing",
+  SCRIPT_TOO_SHORT: "script",
+  GENERIC_CONTENT: "script",
+  NARRATION_NOT_ARTWORK_SPECIFIC: "script",
+  FLAT_EMOTIONAL_RANGE: "emotion",
+  PACING_FIRST_STOP_TOO_LONG: "pacing",
+  NO_HUMAN_STORIES: "stories",
+  LOW_PROVENANCE_NEEDS_OBSERVATION: "provenance",
+  FIRST_TIMER_JARGON_PRESENT: "mode",
+  FIRST_TIMER_SENTENCES_TOO_LONG: "mode",
+  DATE_MODE_TOO_VERBOSE: "mode",
+  DATE_MODE_ACADEMIC_TONE: "mode",
+  DATE_MODE_NO_COUPLE_ADDRESS: "mode",
+  GROUP_MODE_NO_PLURAL_ADDRESS: "mode",
+  VI_MODE_SIGHT_LANGUAGE: "mode",
+  VI_MODE_NO_SENSORY_DESCRIPTION: "mode",
+  ANALYTICAL_MODE_EMOTIONAL_FLUFF: "mode",
+  ANALYTICAL_MODE_UNGROUNDED_CLAIMS: "mode",
+  DECOLONIAL_MODE_COLONIAL_TERMS: "mode",
+  DECOLONIAL_MODE_PAN_ETHNIC_GENERALIZATION: "mode",
+  SPEED_MODE_STOP_TOO_LONG: "mode",
+  SPEED_MODE_TOO_MANY_STOPS: "mode",
+  RELAXED_MODE_COMPLEX_LANGUAGE: "mode",
+  RELAXED_MODE_MISSING_RECAP: "mode",
+  INTELLECTUAL_MODE_SHALLOW_INSIGHT: "mode",
+  INTELLECTUAL_MODE_NO_CITATIONS: "mode",
+  INTELLECTUAL_MODE_NO_CROSS_REFS: "mode",
+  INTELLECTUAL_MODE_NO_CONCEPT_STACKING: "mode",
+};
+
+/**
+ * A repair request for a specific dimension, including the stop indices
+ * that triggered the failure (if stop-level).
+ */
+export interface RepairRequest {
+  dimension: RepairDimension;
+  codes: QualityRejectionReason["code"][];
+  affectedStopIndices: number[];
+}
+
+/**
+ * Caller-provided function that repairs a single dimension of the tour.
+ * Receives the tour object (mutated in place) and the repair request.
+ * Returns true if the repair was attempted, false if skipped.
+ */
+export type RepairFn = (
+  tour: TourForValidation,
+  request: RepairRequest,
+) => Promise<boolean> | boolean;
+
+/**
+ * One iteration of the repair loop — captures before/after for observability.
+ */
+export interface RepairLoopIteration {
+  loop: number;
+  dimensionsAttempted: RepairDimension[];
+  dimensionsSkipped: RepairDimension[];
+  scoreBefore: number;
+  scoreAfter: number;
+  scoreDelta: number;
+  codesFixedCount: number;
+  codesRemainingCount: number;
+  codesRemaining: QualityRejectionReason["code"][];
+  durationMs: number;
+}
+
+/**
+ * Full trace of the repair process — included in QualityGatedTourResult
+ * for observability.
+ */
+export interface RepairTrace {
+  iterations: RepairLoopIteration[];
+  totalRepairMs: number;
+  repairedFromScore: number;
+  repairedToScore: number;
+  fullyRepaired: boolean;
+}
+
+/**
+ * Analyze quality gate failures and group them into repair dimensions.
+ * Only soft rejection codes are repairable — hard-reject codes are excluded.
+ */
+export function mapFailuresToRepairDimensions(
+  quality: QualityGateResult,
+): RepairRequest[] {
+  const dimensionMap = new Map<RepairDimension, {
+    codes: Set<QualityRejectionReason["code"]>;
+    stopIndices: Set<number>;
+  }>();
+
+  for (const reason of quality.softRejectReasons) {
+    const dim = CODE_TO_DIMENSION[reason.code];
+    if (!dim) continue;
+
+    if (!dimensionMap.has(dim)) {
+      dimensionMap.set(dim, { codes: new Set(), stopIndices: new Set() });
+    }
+    const entry = dimensionMap.get(dim)!;
+    entry.codes.add(reason.code);
+    if (reason.details?.stopIndex !== undefined) {
+      entry.stopIndices.add(reason.details.stopIndex);
+    }
+  }
+
+  return Array.from(dimensionMap.entries()).map(([dimension, { codes, stopIndices }]) => ({
+    dimension,
+    codes: Array.from(codes),
+    affectedStopIndices: Array.from(stopIndices).sort((a, b) => a - b),
+  }));
+}
+
+/** Maximum focused repair iterations before giving up or falling back */
+export const MAX_REPAIR_LOOPS = 2;
+
+/**
+ * Run focused repair loops on a tour that failed quality gate.
+ *
+ * Each loop:
+ *   1. Identifies which dimensions failed
+ *   2. Calls repairFn for each dimension
+ *   3. Re-validates
+ *   4. Records score delta
+ *   5. Stops early if passed or no improvement
+ *
+ * Returns the (possibly improved) tour, updated quality result, and
+ * a full repair trace for observability.
+ */
+export async function runRepairLoops(
+  tour: TourForValidation,
+  initialQuality: QualityGateResult,
+  repairFn: RepairFn,
+  maxLoops: number = MAX_REPAIR_LOOPS,
+): Promise<{
+  tour: TourForValidation;
+  quality: QualityGateResult;
+  trace: RepairTrace;
+}> {
+  const traceStart = Date.now();
+  const iterations: RepairLoopIteration[] = [];
+  let currentQuality = initialQuality;
+  let currentTour = tour;
+
+  for (let loop = 1; loop <= maxLoops; loop++) {
+    const loopStart = Date.now();
+    const scoreBefore = currentQuality.score;
+
+    const repairRequests = mapFailuresToRepairDimensions(currentQuality);
+
+    if (repairRequests.length === 0) {
+      break;
+    }
+
+    const attempted: RepairDimension[] = [];
+    const skipped: RepairDimension[] = [];
+
+    for (const request of repairRequests) {
+      try {
+        const didRepair = await repairFn(currentTour, request);
+        if (didRepair) {
+          attempted.push(request.dimension);
+        } else {
+          skipped.push(request.dimension);
+        }
+      } catch (err) {
+        console.warn(
+          `[RepairLoop] Repair for dimension "${request.dimension}" threw:`,
+          err,
+        );
+        skipped.push(request.dimension);
+      }
+    }
+
+    if (attempted.length === 0) {
+      iterations.push({
+        loop,
+        dimensionsAttempted: [],
+        dimensionsSkipped: skipped,
+        scoreBefore,
+        scoreAfter: scoreBefore,
+        scoreDelta: 0,
+        codesFixedCount: 0,
+        codesRemainingCount: currentQuality.softRejectReasons.length,
+        codesRemaining: currentQuality.softRejectReasons.map(r => r.code),
+        durationMs: Date.now() - loopStart,
+      });
+      break;
+    }
+
+    currentQuality = validateTourQuality(currentTour);
+    const scoreAfter = currentQuality.score;
+    const scoreDelta = scoreAfter - scoreBefore;
+
+    const prevCodes = new Set(
+      initialQuality.softRejectReasons.map(r => r.code),
+    );
+    const remainingCodes = currentQuality.softRejectReasons.map(r => r.code);
+    const fixedCount = prevCodes.size - new Set(remainingCodes).size;
+
+    iterations.push({
+      loop,
+      dimensionsAttempted: attempted,
+      dimensionsSkipped: skipped,
+      scoreBefore,
+      scoreAfter,
+      scoreDelta,
+      codesFixedCount: Math.max(0, fixedCount),
+      codesRemainingCount: remainingCodes.length,
+      codesRemaining: remainingCodes,
+      durationMs: Date.now() - loopStart,
+    });
+
+    console.log(`[RepairLoop] Loop ${loop}: score ${scoreBefore} → ${scoreAfter} (Δ${scoreDelta >= 0 ? "+" : ""}${scoreDelta}), ` +
+      `fixed ${Math.max(0, fixedCount)} codes, ${remainingCodes.length} remaining, ` +
+      `dimensions: [${attempted.join(", ")}]`);
+
+    if (currentQuality.passed) {
+      break;
+    }
+
+    if (scoreDelta <= 0 && loop > 1) {
+      console.warn(`[RepairLoop] No score improvement on loop ${loop}, stopping repair`);
+      break;
+    }
+  }
+
+  return {
+    tour: currentTour,
+    quality: currentQuality,
+    trace: {
+      iterations,
+      totalRepairMs: Date.now() - traceStart,
+      repairedFromScore: initialQuality.score,
+      repairedToScore: currentQuality.score,
+      fullyRepaired: currentQuality.passed,
     },
   };
 }

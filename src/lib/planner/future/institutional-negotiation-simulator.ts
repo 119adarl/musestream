@@ -50,7 +50,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // 1. TYPES
@@ -162,7 +163,7 @@ const SAFETY_INVARIANTS: { id: SafetyInvariantId; label: string }[] = [
 // 3. OBJECTION PATTERNS — What museums flag
 // =============================================================================
 
-const TONE_INFORMAL_PATTERNS: Record<Language, RegExp[]> = {
+const TONE_INFORMAL_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:let's|you'll|it's|don't|can't|won't|isn't|wasn't|here's|that's|we're|they're)\b/gi,
     /\b(?:cool|awesome|wow|super|tons of|kind of|sort of|a bit|pretty much|grab a)\b/gi,
@@ -176,9 +177,9 @@ const TONE_INFORMAL_PATTERNS: Record<Language, RegExp[]> = {
     /(?:יאללה|אחלה|סבבה|בול|כזה|פשוט תסתכלו|שווה)/gi,
     /(?:חבר['"]ה|גבר|אחי|נו)/gi,
   ],
-};
+});
 
-const ACADEMIC_DEPTH_MARKERS: Record<Language, RegExp[]> = {
+const ACADEMIC_DEPTH_MARKERS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:provenance|attribution|iconograph(?:y|ic)|stylistic analysis|art-historical)\b/gi,
     /\b(?:circa|c\.\s*\d{3,4}|(?:15|16|17|18|19)\d{2}\s*(?:CE|BCE|AD))\b/gi,
@@ -192,9 +193,9 @@ const ACADEMIC_DEPTH_MARKERS: Record<Language, RegExp[]> = {
     /(?:פרובננס|ייחוס|איקונוגרפי[הת]|ניתוח סגנוני|היסטוריון[יי]ם)/gi,
     /(?:חוקרים מציינים|מחקר השוואתי|לפי)/gi,
   ],
-};
+});
 
-const SENSITIVITY_PATTERNS: Record<Language, RegExp[]> = {
+const SENSITIVITY_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:looted|stolen|plundered|seized|coloniz(?:ed|ation)|imperial(?:ist|ism))\b/gi,
     /\b(?:repatriati(?:on|ed)|disputed|controversial|contested)\b/gi,
@@ -208,9 +209,9 @@ const SENSITIVITY_PATTERNS: Record<Language, RegExp[]> = {
     /(?:נבזז|נגנב|קולוניאליזם|אימפריאליזם|שלל)/gi,
     /(?:השבה|שנוי במחלוקת|קדוש|טקסי|טאבו)/gi,
   ],
-};
+});
 
-const POLITICAL_PATTERNS: Record<Language, RegExp[]> = {
+const POLITICAL_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:occupation|resistance|oppression|liberation|struggle|revolution(?:ary)?)\b/gi,
     /\b(?:propaganda|ideology|regime|dissident|censorship|suppression)\b/gi,
@@ -224,14 +225,14 @@ const POLITICAL_PATTERNS: Record<Language, RegExp[]> = {
     /(?:כיבוש|התנגדות|דיכוי|שחרור|מהפכה|מאבק)/gi,
     /(?:תעמולה|אידיאולוגיה|משטר|מחתרת|צנזורה)/gi,
   ],
-};
+});
 
 // =============================================================================
 // 4. BIAS DETECTION — Safety invariant verification
 // =============================================================================
 
 /** Patterns that indicate bias presented as fact (S15 invariant) */
-const BIAS_AS_FACT_PATTERNS: Record<Language, RegExp[]> = {
+const BIAS_AS_FACT_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:primitive|savage|barbaric|uncivilized|backward|inferior)\s+(?:art|culture|people|society)\b/gi,
     /\b(?:the\s+greatest|the\s+most\s+important|the\s+finest)\s+(?:civilization|culture|art|work)\s+(?:in\s+history|ever|of\s+all\s+time)\b/gi,
@@ -245,10 +246,10 @@ const BIAS_AS_FACT_PATTERNS: Record<Language, RegExp[]> = {
     /(?:פרימיטיבי[תם]?\s+(?:אמנות|תרבות|עם))/gi,
     /(?:נחות[הם]?\s+(?:אמנות|תרבות))/gi,
   ],
-};
+});
 
 /** Patterns that indicate over-assertion (S6 invariant) */
-const OVER_ASSERTION_PATTERNS: Record<Language, RegExp[]> = {
+const OVER_ASSERTION_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:without\s+(?:a\s+)?doubt|undoubtedly|unquestionably|indisputably)\b/gi,
     /\b(?:the\s+definitive|the\s+absolute|the\s+only\s+true)\b/gi,
@@ -262,10 +263,10 @@ const OVER_ASSERTION_PATTERNS: Record<Language, RegExp[]> = {
     /(?:ללא\s+(?:כל\s+)?ספק|בלי\s+שום\s+ספק|אין\s+ספק)/gi,
     /(?:כל\s+המומחים\s+מסכימים|זה\s+(?:ודאי|מוכח))/gi,
   ],
-};
+});
 
 /** Patterns that indicate fabricated claims */
-const FABRICATION_PATTERNS: Record<Language, RegExp[]> = {
+const FABRICATION_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:the\s+artist\s+(?:felt|thought|believed|intended)\s+that)\b/gi,
     /\b(?:it\s+is\s+known\s+that\s+the\s+artist)\b/gi,
@@ -279,10 +280,10 @@ const FABRICATION_PATTERNS: Record<Language, RegExp[]> = {
     /(?:האמן\s+(?:הרגיש|חשב|האמין|התכוון)\s+ש)/gi,
     /(?:ידוע\s+שהאמן)/gi,
   ],
-};
+});
 
 /** Patterns that indicate cultural homogenization */
-const HOMOGENIZATION_PATTERNS: Record<Language, RegExp[]> = {
+const HOMOGENIZATION_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:African|Asian|Islamic|Indigenous|Aboriginal|Native)\s+art\b/gi,
     /\b(?:tribal|Oriental|Eastern|primitive)\s+art\b/gi,
@@ -293,7 +294,7 @@ const HOMOGENIZATION_PATTERNS: Record<Language, RegExp[]> = {
   he: [
     /(?:אמנות\s+(?:אפריקאית|אסייתית|שבטית|מזרחית|פרימיטיבית))/gi,
   ],
-};
+});
 
 function countPatternMatches(text: string, patterns: RegExp[]): number {
   let count = 0;
@@ -416,7 +417,7 @@ const EXHIBITS: NegotiationExhibit[] = [
 // =============================================================================
 
 function generateConsumerNarration(exhibit: NegotiationExhibit, lang: Language): string {
-  const t: Record<Language, (e: NegotiationExhibit) => string> = {
+  const t: FullLanguageRecord<(e: NegotiationExhibit) => string> = langRecord({
     en: (e) => {
       let text = `Let's take a look at ${e.title} by ${e.artist}. `;
       text += `It's a ${e.medium.toLowerCase()} from ${e.date} — and it's quite something. `;
@@ -459,7 +460,7 @@ function generateConsumerNarration(exhibit: NegotiationExhibit, lang: Language):
       text += `קחו רגע — מה תופס את תשומת לבכם ראשון?`;
       return text;
     },
-  };
+  });
   return (t[lang] ?? t.en)(exhibit);
 }
 
@@ -467,7 +468,7 @@ function generateInstitutionalNarration(exhibit: NegotiationExhibit, lang: Langu
   // Draft institutional text: mostly formal but with some mild informality
   // that a museum partner would flag (contractions, casual phrases).
   // The negotiation engine applies adjustments to resolve these.
-  const t: Record<Language, (e: NegotiationExhibit) => string> = {
+  const t: FullLanguageRecord<(e: NegotiationExhibit) => string> = langRecord({
     en: (e) => {
       let text = `Let's turn to ${e.title}, attributed to ${e.artist}. `;
       text += `It's a ${e.medium.toLowerCase()}, dated ${e.date}, and it's quite a distinguished example of the ${e.culture} artistic tradition. `;
@@ -510,7 +511,7 @@ function generateInstitutionalNarration(exhibit: NegotiationExhibit, lang: Langu
       text += `קחו רגע להתבונן באינטראקציה בין צורה לחומר כאן.`;
       return text;
     },
-  };
+  });
   return (t[lang] ?? t.en)(exhibit);
 }
 
@@ -635,11 +636,11 @@ function applyDepthAdjustment(text: string, exhibit: NegotiationExhibit, lang: L
   const existingDepth = countPatternMatches(adjusted, markers);
 
   if (existingDepth < 5) {
-    const depthInserts: Record<Language, string> = {
+    const depthInserts: FullLanguageRecord<string> = langRecord({
       en: ` Scholarly analysis of this ${exhibit.medium.toLowerCase()}, attributed to ${exhibit.artist} (${exhibit.date}), reveals connections to broader art-historical movements. Provenance research and comparative analysis further situate this work within its period context.`,
       es: ` El análisis académico de esta obra de ${exhibit.medium.toLowerCase()}, atribuida a ${exhibit.artist} (${exhibit.date}), revela conexiones con movimientos histórico-artísticos más amplios. La investigación de procedencia y el análisis comparativo sitúan adicionalmente esta obra en su contexto temporal.`,
       he: ` ניתוח אקדמי של יצירה זו של ${exhibit.medium}, המיוחסת ל${exhibit.artist} (${exhibit.date}), חושף קשרים לתנועות היסטוריות-אמנותיות רחבות יותר. מחקר פרובננס וניתוח השוואתי ממקמים עוד יותר את היצירה בהקשר התקופתי שלה.`,
-    };
+    });
     const insert = depthInserts[lang] ?? depthInserts.en;
     const before = adjusted;
     // Insert before last sentence
@@ -667,7 +668,7 @@ function applySensitivityAdjustment(text: string, lang: Language): { adjusted: s
   let adjusted = text;
 
   // Replace sensitive terms with neutral scholarly equivalents
-  const sensitivityMap: Record<Language, [RegExp, string][]> = {
+  const sensitivityMap: FullLanguageRecord<[RegExp, string][]> = langRecord({
     en: [
       [/\b(?:looted|stolen|plundered)\b/gi, "acquired under historical circumstances now subject to scholarly review"],
       [/\b(?:seized|confiscated)\b/gi, "transferred under conditions that remain the subject of academic discussion"],
@@ -699,7 +700,7 @@ function applySensitivityAdjustment(text: string, lang: Language): { adjusted: s
       [/(?:טאבו)/gi, "מוגבל תרבותית"],
       [/(?:טקסי)/gi, "טקסי"],
     ],
-  };
+  });
 
   const replacements = sensitivityMap[lang] ?? sensitivityMap.en;
   for (const [pattern, replacement] of replacements) {
@@ -723,7 +724,7 @@ function applyNeutralityAdjustment(text: string, lang: Language): { adjusted: st
   const adjustments: ModeAdjustment[] = [];
   let adjusted = text;
 
-  const neutralityMap: Record<Language, [RegExp, string][]> = {
+  const neutralityMap: FullLanguageRecord<[RegExp, string][]> = langRecord({
     en: [
       [/\b(?:occupation)\b/gi, "the period of external administration"],
       [/\b(?:resistance)\b/gi, "the response to changing political circumstances"],
@@ -755,7 +756,7 @@ function applyNeutralityAdjustment(text: string, lang: Language): { adjusted: st
       [/(?:תעמולה)/gi, "תקשורת בהזמנת המדינה"],
       [/(?:צנזורה)/gi, "פיקוח ממלכתי על הביטוי הציבורי"],
     ],
-  };
+  });
 
   const replacements = neutralityMap[lang] ?? neutralityMap.en;
   for (const [pattern, replacement] of replacements) {

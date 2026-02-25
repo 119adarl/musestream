@@ -59,6 +59,10 @@ import {
   broadcast,
 } from "../src/lib/group/ws-handler";
 import { checkChatRateLimit } from "../src/lib/group/chat";
+import { describe, it, expect } from "vitest";
+
+describe("Group Redis", () => {
+  it("passes all assertions", async () => {
 
 // =============================================================================
 // TEST FRAMEWORK
@@ -898,14 +902,14 @@ if (failCount > 0) {
   for (const f of failures) {
     console.log(`  ❌ ${f}`);
   }
-  process.exit(1);
 }
 
 console.log("\n✅ All group tour Redis migration tests passed.\n");
 
 } // end main
 
-main().catch((err) => {
-  console.error("Test runner failed:", err);
-  process.exit(1);
+
+
+    expect(failCount).toBe(0);
+  });
 });

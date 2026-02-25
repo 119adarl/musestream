@@ -32,7 +32,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // 1. TYPES
@@ -296,65 +297,65 @@ const CONCEPT_LIBRARY: ConceptDefinition[] = [
 interface SkillScaffold {
   skill: LiteracySkill;
   /** Marker patterns in narration text indicating this skill is being practiced */
-  markers: Record<Language, RegExp[]>;
+  markers: FullLanguageRecord<RegExp[]>;
 }
 
 const SKILL_SCAFFOLDS: SkillScaffold[] = [
   {
     skill: "close-looking",
-    markers: {
+    markers: langRecord({
       en: [/\b(?:look\s+(?:closely|carefully)|examine|inspect|notice\s+(?:the|how))\b/gi],
       es: [/\b(?:observ(?:en|a)\s+(?:de\s+cerca|con\s+detalle)|examin(?:en|a)|inspecccion(?:en|a))\b/gi],
       he: [/(?:התבוננו מקרוב|בחנו|שימו לב ל)/gi],
-    },
+    }),
   },
   {
     skill: "compositional-reading",
-    markers: {
+    markers: langRecord({
       en: [/\b(?:composition|how\s+(?:the\s+)?(?:eye|gaze)\s+(?:moves|travels)|visual\s+structure|arranged|framing)\b/gi],
       es: [/\b(?:composici[oó]n(?:al)?|(?:mirada|vista)\s+(?:se\s+mueve|viaja)|viaja\s+(?:su\s+)?(?:mirada|vista)|estructura\s+visual|compuesto)\b/gi],
       he: [/(?:קומפוזיציה|מבנה חזותי|כיצד המבט נע)/gi],
-    },
+    }),
   },
   {
     skill: "material-identification",
-    markers: {
+    markers: langRecord({
       en: [/\b(?:oil\s+on|canvas|panel|marble|bronze|pigment|brushwork|surface\s+texture|medium)\b/gi],
       es: [/\b(?:óleo\s+sobre|lienzo|tabla|mármol|bronce|pigmento|pincelada|textura\s+de\s+la\s+superficie|medio|oil\s+on|canvas|panel|marble|bronze|pigment|brushwork|surface\s+texture|medium|materiales?|textura)\b/gi],
       he: [/(?:שמן על|בד|לוח|שיש|ארד|פיגמנט|מכחול|מרקם)/gi],
-    },
+    }),
   },
   {
     skill: "contextual-reasoning",
-    markers: {
+    markers: langRecord({
       en: [/\b(?:historical\s+context|at\s+(?:the|this)\s+time|during\s+(?:the|this)\s+period|cultural\s+(?:moment|context)|society|political)\b/gi],
       es: [/\b(?:contexto\s+histórico|en\s+(?:esta|aquella)\s+época|durante\s+(?:el|este)\s+período|contexto\s+cultural|sociedad|político)\b/gi],
       he: [/(?:הקשר היסטורי|בתקופה (?:זו|ההיא)|חברה|פוליטי|תרבותי)/gi],
-    },
+    }),
   },
   {
     skill: "comparative-thinking",
-    markers: {
+    markers: langRecord({
       en: [/\b(?:compare|contrast|similar\s+to|differs?\s+from|like\s+(?:the|what\s+we)|unlike|parallels?|whereas)\b/gi],
       es: [/\b(?:compar(?:en|a)|contrast(?:en|a)|similar\s+a|difiere\s+de|como\s+(?:lo|el)\s+que|a\s+diferencia\s+de)\b/gi],
       he: [/(?:השוו|בניגוד ל|דומה ל|שונה מ|בדומה ל|בהשוואה ל)/gi],
-    },
+    }),
   },
   {
     skill: "iconographic-decoding",
-    markers: {
+    markers: langRecord({
       en: [/\b(?:symbol(?:s|izes?|ism|ic)|represents?|allegory|iconograph|stands\s+for|signif(?:ies|ied|icance))\b/gi],
       es: [/\b(?:símbolo|simboliza|represent(?:a|an)|alegoría|iconograf|significa)\b/gi],
       he: [/(?:סמל|מסמל|מייצג|אלגוריה|איקונוגרפיה|משמעות)/gi],
-    },
+    }),
   },
   {
     skill: "critical-evaluation",
-    markers: {
+    markers: langRecord({
       en: [/\b(?:why\s+(?:does|did|might)|what\s+makes\s+this|the\s+(?:choice|decision)\s+to|deliberately|intentional|question\s+whether)\b/gi],
       es: [/\b(?:por\s+qué|qué\s+hace\s+(?:que\s+)?est[oa]|la\s+(?:elección|decisión)\s+de|deliberadamente|intencional)\b/gi],
       he: [/(?:מדוע|מה הופך את|הבחירה ל|בכוונה|מכוון|לשאול אם)/gi],
-    },
+    }),
   },
 ];
 
@@ -421,7 +422,7 @@ function generateCarryoverNarration(
   refType: "callback" | "deepening" | "new-application",
   lang: Language,
 ): string {
-  const templates: Record<Language, Record<typeof refType, (c: TransferableConcept) => string>> = {
+  const templates: FullLanguageRecord<Record<typeof refType, (c: TransferableConcept) => string>> = langRecord({
     en: {
       callback: (c) => `Remember the ${c.name} we explored at the ${fromMuseum}? Here at the ${toMuseum}, notice how this same technique appears — compare how the effect differs in this cultural context.`,
       deepening: (c) => `You've seen ${c.name} before at the ${fromMuseum}. Now look closely at how this artist pushes the technique further — examine the surface texture and see what's new.`,
@@ -437,7 +438,7 @@ function generateCarryoverNarration(
       deepening: (c) => `כבר ראיתם ${c.name} ב${fromMuseum}. עכשיו בחנו כיצד האמן דוחף את הטכניקה הלאה — שימו לב למרקם ולמה שחדש כאן.`,
       "new-application": (c) => `ה${c.name} שלמדתם לזהות ב${fromMuseum} מופיע כאן בהקשר מפתיע ב${toMuseum}. בהשוואה למה שראינו קודם — הקומפוזיציה עובדת אחרת.`,
     },
-  };
+  });
   return (templates[lang] ?? templates.en)[refType](concept);
 }
 
@@ -540,7 +541,7 @@ function computeSharedMetadata(a: AnalogizedExhibit, b: AnalogizedExhibit): Shar
 
 function generateDivergenceAcknowledgments(a: AnalogizedExhibit, b: AnalogizedExhibit, lang: Language): string[] {
   const divs: string[] = [];
-  const t: Record<Language, { culture: (ca: string, cb: string) => string; period: (pa: string, pb: string) => string; medium: (ma: string, mb: string) => string }> = {
+  const t: FullLanguageRecord<{ culture: (ca: string, cb: string) => string; period: (pa: string, pb: string) => string; medium: (ma: string, mb: string) => string }> = langRecord({
     en: {
       culture: (ca, cb) => `While both works share common ground, they emerge from distinct traditions — ${ca} and ${cb} — each with its own historical context and visual vocabulary.`,
       period: (pa, pb) => `These works span different eras — ${pa} and ${pb} — meaning the shared technique carries different cultural weight in each context.`,
@@ -556,7 +557,7 @@ function generateDivergenceAcknowledgments(a: AnalogizedExhibit, b: AnalogizedEx
       period: (pa, pb) => `יצירות אלו משתרעות על פני תקופות שונות — ${pa} ו-${pb} — כלומר הטכניקה המשותפת נושאת משקל תרבותי שונה בכל הקשר.`,
       medium: (ma, mb) => `ההבדל החומרי חשוב: ${ma} לעומת ${mb} מעצב באופן מהותי כיצד הצופה חווה כל יצירה.`,
     },
-  };
+  });
 
   const templates = t[lang] ?? t.en;
 
@@ -581,7 +582,7 @@ function generateAnalogyText(
   lang: Language,
 ): string {
   const sharedDesc = shared.map(s => s.field + ": " + s.valueA).join(", ");
-  const templates: Record<Language, (ea: AnalogizedExhibit, eb: AnalogizedExhibit, desc: string, div: string[]) => string> = {
+  const templates: FullLanguageRecord<(ea: AnalogizedExhibit, eb: AnalogizedExhibit, desc: string, div: string[]) => string> = langRecord({
     en: (ea, eb, desc, div) => {
       let text = `Compare ${ea.title} (${ea.museum}) with ${eb.title} (${eb.museum}). `;
       text += `These works share grounded parallels in ${desc}. `;
@@ -609,7 +610,7 @@ function generateAnalogyText(
       text += `השוואה זו מעמיקה את החשיבה ההשוואתית וההיגיון ההקשרי שלכם.`;
       return text;
     },
-  };
+  });
 
   return (templates[lang] ?? templates.en)(a, b, sharedDesc, divergences);
 }
@@ -647,7 +648,7 @@ export function buildCrossCulturalAnalogy(
 // =============================================================================
 
 function generateSkillPrompt(skill: LiteracySkill, exhibit: AnalogizedExhibit, isReinforcement: boolean, lang: Language): string {
-  const templates: Record<Language, Record<LiteracySkill, (e: AnalogizedExhibit, r: boolean) => string>> = {
+  const templates: FullLanguageRecord<Record<LiteracySkill, (e: AnalogizedExhibit, r: boolean) => string>> = langRecord({
     en: {
       "close-looking": (e, r) => r
         ? `You've practiced close-looking before. Now look closely at ${e.title} — notice the details the artist embedded in the surface texture.`
@@ -717,7 +718,7 @@ function generateSkillPrompt(skill: LiteracySkill, exhibit: AnalogizedExhibit, i
         ? `מדוע האמן בחר בבחירה מכוונת זו? ההערכה הביקורתית שלכם עוזרת לשאול אם הפרשנות המקובלת שלמה.`
         : `נבנה הערכה ביקורתית: מדוע ${e.title} בוחר ב${e.medium}? מה הופך יצירה זו לשונה בכוונה?`,
     },
-  };
+  });
 
   return (templates[lang] ?? templates.en)[skill](exhibit, isReinforcement);
 }

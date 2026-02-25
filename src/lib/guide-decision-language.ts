@@ -21,7 +21,8 @@
  * =============================================================================
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 import type { ExhibitCandidate, NarrativeStop, NarrativePhase } from "./narrative-first-builder";
 
 // =============================================================================
@@ -114,8 +115,8 @@ export interface DecisionLanguageResult {
 // Each reason has 6-8 templates per language. Templates use {placeholders}
 // that get replaced with context-specific data.
 
-const TEMPLATES: Record<DecisionReason, Record<Language, string[]>> = {
-  skipping_gallery: {
+const TEMPLATES: Record<DecisionReason, FullLanguageRecord<string[]>> = langRecordMap({
+  skipping_gallery: langRecord({
     en: [
       "We could go through {skipped} here, but I think you'll get more from what's ahead.",
       "There's a whole section of {skipped} to our left — worth seeing another time, but not today. Today we have something better for you.",
@@ -140,9 +141,9 @@ const TEMPLATES: Record<DecisionReason, Record<Language, string[]>> = {
       "מדריכים אחרים היו עוצרים ב{skipped}. אני לא — אני יודע מה בא אחר כך.",
       "אנחנו עוברים ליד {skipped} — ואני רואה שזה מפתה. אבל סמוך עליי בזה.",
     ],
-  },
+  }),
 
-  detour_for_interest: {
+  detour_for_interest: langRecord({
     en: [
       "Okay, small detour. {chosen} isn't on the usual route, but I have a feeling you'll love it.",
       "I'm going to take us slightly off the beaten path here. There's something in {chosen} I think you need to see.",
@@ -167,9 +168,9 @@ const TEMPLATES: Record<DecisionReason, Record<Language, string[]>> = {
       "סבלנות — אני לוקח סטייה קצרה. {chosen} זה בדיוק הדבר שלך.",
       "אני מקבל החלטה כאן. בוא נעבור דרך {chosen}. תראה למה בעוד רגע.",
     ],
-  },
+  }),
 
-  chose_over_alternative: {
+  chose_over_alternative: langRecord({
     en: [
       "There's also {alternative} nearby, and it's lovely. But {current} tells a better story for where we're headed.",
       "I thought about taking you to {alternative} instead. But honestly? {current} is the one that'll stay with you.",
@@ -194,9 +195,9 @@ const TEMPLATES: Record<DecisionReason, Record<Language, string[]>> = {
       "בחרתי ב{current} על פני {alternative} בכוונה. יש כאן משהו שמתחבר למה שתפס אותך קודם.",
       "הייתה לנו בחירה כאן. {alternative} מפורסם, בטח. אבל {current}? {current} מיוחד.",
     ],
-  },
+  }),
 
-  directional_choice: {
+  directional_choice: langRecord({
     en: [
       "We could go {opposite} here — and most people do. But let's go {direction}. Trust the detour.",
       "See that corridor to the {opposite}? Good stuff down there. But our story goes {direction}.",
@@ -218,9 +219,9 @@ const TEMPLATES: Record<DecisionReason, Record<Language, string[]>> = {
       "רגע של שמאל או ימין. אני הולך {direction}. הנה למה תשמח.",
       "{direction} יהיה. האגף ב{opposite} יפה, אבל הוא ישבור לנו את הקצב.",
     ],
-  },
+  }),
 
-  callback_to_liked: {
+  callback_to_liked: langRecord({
     en: [
       "Remember what we saw at {previous}? This next piece is going to make you think about that differently.",
       "Based on how you responded to {previous}, I have a feeling about what's next. Let me show you.",
@@ -242,9 +243,9 @@ const TEMPLATES: Record<DecisionReason, Record<Language, string[]>> = {
       "יש סיבה שאני מביא אותך לכאן אחרי {previous}. תרגיש את החיבור.",
       "בחרתי את התחנה הבאה בגלל {previous}. השניים מנהלים שיחה ביניהם.",
     ],
-  },
+  }),
 
-  time_compression: {
+  time_compression: langRecord({
     en: [
       "We're going to pick up the pace through here. There's good art on both sides, but I want to save our time for what's ahead.",
       "Normally I'd slow down in this section. But with our schedule, I'm going to walk you through briskly — and I promise the payoff is worth it.",
@@ -266,9 +267,9 @@ const TEMPLATES: Record<DecisionReason, Record<Language, string[]>> = {
       "קצב מהיר דרך המסדרון הזה. אני יודע שזה נראה מעניין, אבל אני מגן על הזמן שלך למשהו טוב יותר.",
       "אנחנו חותכים דרך כאן ביעילות. לא כי זה לא טוב — זה כן — אלא כי מה שבא אחר כך הוא הסיבה האמיתית.",
     ],
-  },
+  }),
 
-  interest_slowdown: {
+  interest_slowdown: langRecord({
     en: [
       "I want to take our time here. This section has something I think you'll really connect with.",
       "Let's slow down for a moment. I can tell this is your kind of territory.",
@@ -290,9 +291,9 @@ const TEMPLATES: Record<DecisionReason, Record<Language, string[]>> = {
       "כאן הסיור הופך לאישי. בוא ניתן לזה את תשומת הלב שמגיעה לו.",
       "אני הולך להתעכב כאן קצת יותר מהרגיל. תבין למה בעוד שנייה.",
     ],
-  },
+  }),
 
-  spontaneous_addition: {
+  spontaneous_addition: langRecord({
     en: [
       "Okay, this wasn't on my plan, but I just noticed something I can't let you walk past. Quick stop.",
       "Change of plans for a second. See this? I wasn't going to stop here, but it's too good right now.",
@@ -314,9 +315,9 @@ const TEMPLATES: Record<DecisionReason, Record<Language, string[]>> = {
       "עצירה לא מתוכננת — אבל הרגעים הכי טובים בסיורים קורים ככה.",
       "זה אני יוצא מהתסריט לרגע. לפעמים המוזיאון אומר לך מה להראות.",
     ],
-  },
+  }),
 
-  skipping_famous: {
+  skipping_famous: langRecord({
     en: [
       "I know everyone talks about {alternative}. And it's good — it really is. But for what we're exploring today, {current} is the one that matters.",
       "You might wonder why we're not stopping at {alternative}. Here's the thing — {current} will give you something {alternative} won't.",
@@ -338,9 +339,9 @@ const TEMPLATES: Record<DecisionReason, Record<Language, string[]>> = {
       "{alternative} מקבל את כל הגלויות. אבל {current}? זה זה שהאוצרים היו רוצים שאנשים יראו.",
       "רוב הסיורים היו מעמידים אותך מול {alternative} עשר דקות. אנחנו עושים משהו אחר. משהו טוב יותר.",
     ],
-  },
+  }),
 
-  hidden_gem: {
+  hidden_gem: langRecord({
     en: [
       "Most people walk right past this. That's exactly why I'm stopping you here.",
       "This is one of those pieces that rewards attention. Almost nobody pauses for it — their loss.",
@@ -362,9 +363,9 @@ const TEMPLATES: Record<DecisionReason, Record<Language, string[]>> = {
       "אני אוהב להביא אנשים לזו. אין לה פוסטר בחנות המתנות, וזה בדיוק העניין.",
       "הקהל תמיד שם. אנחנו כאן. וסמוך עליי — יש לנו את העסקה הטובה יותר.",
     ],
-  },
+  }),
 
-  contrast_ahead: {
+  contrast_ahead: langRecord({
     en: [
       "What's coming next is going to feel completely different. That's on purpose — I want you to feel the shift.",
       "Brace yourself a little. We're about to go from one world to another. The contrast is part of the experience.",
@@ -383,9 +384,9 @@ const TEMPLATES: Record<DecisionReason, Record<Language, string[]>> = {
       "החדר הבא הולך להפתיע אותך אחרי מה שרגע ראינו. בחרתי את הסדר הזה בכוונה.",
       "מוכן לשינוי הילוך? מה שלפנינו הוא ההפך ממה שרגע חווינו — וזה בדיוק העניין.",
     ],
-  },
+  }),
 
-  save_for_next_time: {
+  save_for_next_time: langRecord({
     en: [
       "See that gallery over there? That's a whole visit by itself. Next time. Today we stay focused.",
       "I want to be upfront — there's amazing stuff we're skipping. But a great tour isn't about seeing everything. It's about seeing the right things.",
@@ -404,9 +405,9 @@ const TEMPLATES: Record<DecisionReason, Record<Language, string[]>> = {
       "שמור את הסעיף הזה לביקור הבא שלך. אני אסטרטגי עם הזמן שלך, אני מבטיח.",
       "האגף הזה? יום אחר. אני מעדיף שתלך עם זיכרון עמוק של חמישה דברים מאשר זיכרון מעורפל של עשרים.",
     ],
-  },
+  }),
 
-  pacing_adjustment: {
+  pacing_adjustment: langRecord({
     en: [
       "Let me adjust our pace here. We've been covering a lot of ground — let's breathe for a second.",
       "I'm going to slow us down. Not because we're behind schedule — because the next piece deserves it.",
@@ -425,8 +426,8 @@ const TEMPLATES: Record<DecisionReason, Record<Language, string[]>> = {
       "התקדמנו טוב. בוא ננצל את זה ונבלה קצת יותר זמן עם מה שבא.",
       "חדשות טובות — אנחנו לפני הזמנים. זה אומר שאני יכול להראות לך משהו שכמעט נאלצתי לדלג עליו.",
     ],
-  },
-};
+  }),
+});
 
 // =============================================================================
 // GENERATION

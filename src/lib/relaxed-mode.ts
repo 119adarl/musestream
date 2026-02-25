@@ -20,7 +20,8 @@
  * 8. FK GRADE ≤ 6 — aim for 5th-6th grade reading level throughout
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 // =============================================================================
 // VOCABULARY SIMPLIFICATION
@@ -241,7 +242,7 @@ export function splitLongSentences(text: string, maxWords: number = 12): string 
 // RECAP ENGINE — "So what we just saw was..."
 // =============================================================================
 
-const RECAP_BRIDGES: Record<Language, string[]> = {
+const RECAP_BRIDGES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "So, to sum up what we just saw:",
     "Let me just go over that again, simply:",
@@ -277,7 +278,7 @@ const RECAP_BRIDGES: Record<Language, string[]> = {
     "הדבר העיקרי כאן:",
     "מה שבאמת רציתי שתראה:",
   ],
-};
+});
 
 /**
  * Generate a one-sentence recap for a stop.
@@ -310,7 +311,7 @@ export function generateStopRecap(
 // RUNNING RECAP — "So far we've seen..."
 // =============================================================================
 
-const RUNNING_RECAP_BRIDGES: Record<Language, string[]> = {
+const RUNNING_RECAP_BRIDGES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "So far, we've looked at {count} things.",
     "Let me quickly remind you what we've seen.",
@@ -328,7 +329,7 @@ const RUNNING_RECAP_BRIDGES: Record<Language, string[]> = {
     "בואו אזכיר לכם מה ראינו.",
     "לפני שנמשיך — הנה איפה אנחנו.",
   ],
-};
+});
 
 /**
  * Generate a running recap that names 2-3 previous stops by title.
@@ -362,7 +363,7 @@ export function generateRunningRecap(
 // GENTLE TRANSITIONS
 // =============================================================================
 
-export const RELAXED_TRANSITIONS: Record<Language, string[]> = {
+export const RELAXED_TRANSITIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Take your time. The next one is just a short walk from here.",
     "No rush at all. When you're ready, we'll head to the next piece.",
@@ -403,7 +404,7 @@ export const RELAXED_TRANSITIONS: Record<Language, string[]> = {
     "בוא ניגש בנחת לבא. הוא ממש מעבר לפינה.",
     "רוצה לשבת רגע? אין בעיה בכלל.",
   ],
-};
+});
 
 export function selectRelaxedTransition(language: Language, index: number): string {
   const pool = RELAXED_TRANSITIONS[language] || RELAXED_TRANSITIONS.en;
@@ -414,7 +415,7 @@ export function selectRelaxedTransition(language: Language, index: number): stri
 // GENTLE CHECK-INS
 // =============================================================================
 
-export const RELAXED_CHECKINS: Record<Language, string[]> = {
+export const RELAXED_CHECKINS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "How are you doing? Would you like me to go over anything again?",
     "Are you comfortable? We can take a break whenever you like.",
@@ -447,7 +448,7 @@ export const RELAXED_CHECKINS: Record<Language, string[]> = {
     "רוצה לשמוע את זה שוב? בכיף.",
     "רוצה לשבת? יש ספסל ממש פה.",
   ],
-};
+});
 
 export function selectRelaxedCheckIn(language: Language, index: number): string {
   const pool = RELAXED_CHECKINS[language] || RELAXED_CHECKINS.en;
@@ -464,20 +465,20 @@ export function buildRelaxedWelcome(
   durationMinutes: number,
   language: Language,
 ): string {
-  const welcomes: Record<Language, string> = {
+  const welcomes: FullLanguageRecord<string> = langRecord({
     en: `Welcome to ${museumName}. I'm your guide today. We're going to take our time. There's no rush at all. We'll look at just ${stopCount} things together — nice and easy. It should take about ${durationMinutes} minutes. But really, there's no clock. We go at your pace. If you need to stop and rest, just say so. If you want me to repeat something, that's fine too. If something isn't clear, tell me and I'll explain it differently. I'm here for you. Let's begin whenever you're ready.`,
     es: `Bienvenido ${museumName.match(/^[Ee]l\s/) ? "al" : "a"} ${museumName.replace(/^[Ee]l\s/, "")}. Soy tu guía hoy. Vamos con calma. No hay prisa. Veremos solo ${stopCount} cosas juntos — con calma. Debería tomar unos ${durationMinutes} minutos. Pero no hay reloj. Vamos a tu ritmo. Si necesitas parar y descansar, solo dime. Si quieres que repita algo, no hay problema. Si algo no queda claro, dime y lo explico de otra forma. Estoy aquí para ti. Empezamos cuando quieras.`,
     he: `ברוכים הבאים ל${museumName}. אני המדריך שלכם היום. הולכים לאט. אין לחץ בכלל. נסתכל על ${stopCount} דברים ביחד — בנחת. זה אמור לקחת בערך ${durationMinutes} דקות. אבל אין שעון. הולכים בקצב שלכם. אם תרצו לעצור ולנוח, רק תגידו. אם תרצו שאחזור על משהו, אין בעיה. אם משהו לא ברור, ספרו לי ואני אסביר אחרת. אני כאן בשבילכם. מתחילים כשנוח לכם.`,
-  };
+  });
   return welcomes[language] || welcomes.en;
 }
 
 export function buildRelaxedClosing(language: Language): string {
-  const closings: Record<Language, string> = {
+  const closings: FullLanguageRecord<string> = langRecord({
     en: "And that's our tour. We did it. We took our time. We went slowly. And I hope it felt comfortable. Let me just say: every single thing we looked at today is still here. You can come back and see them again. They're not going anywhere. And you don't need to remember everything. The feelings you had — that's what matters. Thank you for walking with me today. It was a real pleasure. Take care of yourself.",
     es: "Y ese es nuestro recorrido. Lo hicimos. Fuimos despacio. Y espero que haya sido cómodo. Solo quiero decir: todo lo que vimos hoy sigue aquí. Puedes volver a verlo. No va a ningún lado. Y no necesitas recordar todo. Los sentimientos que tuviste — eso es lo que importa. Gracias por caminar conmigo. Fue un verdadero placer. Cuídate.",
     he: "וזה הסיור שלנו. עשינו את זה. הלכנו לאט. ואני מקווה שהיה נוח. רק רציתי להגיד: כל מה שראינו היום עדיין כאן. תמיד אפשר לחזור. הם לא הולכים לשום מקום. ולא צריך לזכור הכל. הרגשות שהיו לך — זה מה שחשוב. תודה שהלכת איתי היום. היה לי תענוג אמיתי. תשמור על עצמך.",
-  };
+  });
   return closings[language] || closings.en;
 }
 
@@ -485,7 +486,7 @@ export function buildRelaxedClosing(language: Language): string {
 // RELAXED Q&A
 // =============================================================================
 
-export const RELAXED_QA_ACKS: Record<Language, string[]> = {
+export const RELAXED_QA_ACKS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "That's a lovely question. Let me explain simply.",
     "Good question. Let me answer that clearly.",
@@ -505,9 +506,9 @@ export const RELAXED_QA_ACKS: Record<Language, string[]> = {
     "שאלה טובה. הנה תשובה ברורה.",
     "שמח שאת/ה שואל/ת. בוא נעבור על זה.",
   ],
-};
+});
 
-export const RELAXED_NARRATIVE_RETURNS: Record<Language, string[]> = {
+export const RELAXED_NARRATIVE_RETURNS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Alright. Let's carry on at our own pace.",
     "Good. Now, back to where we were.",
@@ -525,7 +526,7 @@ export const RELAXED_NARRATIVE_RETURNS: Record<Language, string[]> = {
     "בסדר. חזרה למקום שהיינו.",
     "אין לחץ. בואו נמשיך.",
   ],
-};
+});
 
 export function selectRelaxedQAAck(language: Language): string {
   const pool = RELAXED_QA_ACKS[language] || RELAXED_QA_ACKS.en;
@@ -546,7 +547,7 @@ export function selectRelaxedNarrativeReturn(language: Language): string {
  * gently restate the main idea in different words — reinforcing
  * comprehension without sounding condescending.
  */
-export const REPETITION_MARKERS: Record<Language, string[]> = {
+export const REPETITION_MARKERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "In other words,",
     "Put simply,",
@@ -571,7 +572,7 @@ export const REPETITION_MARKERS: Record<Language, string[]> = {
     "מה שזה באמת אומר,",
     "בעצם,",
   ],
-};
+});
 
 export function selectRepetitionMarker(language: Language): string {
   const pool = REPETITION_MARKERS[language] || REPETITION_MARKERS.en;
@@ -604,7 +605,7 @@ export const RELAXED_MAX_FK_GRADE = 6;
 // CROSS-STOP REPETITION — Reference the previous stop's key idea
 // =============================================================================
 
-const CROSS_STOP_BRIDGES: Record<Language, string[]> = {
+const CROSS_STOP_BRIDGES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Remember what we said about {prev}? Good. Now let's look at something different.",
     "So we just talked about {prev}. This next one is different, but just as interesting.",
@@ -626,7 +627,7 @@ const CROSS_STOP_BRIDGES: Record<Language, string[]> = {
     "דיברנו על {prev}. הבא שונה, אבל לא פחות מעניין.",
     "תזכור/י שראינו {prev}. עכשיו, הנה משהו חדש.",
   ],
-};
+});
 
 /**
  * Generate a cross-stop bridge that references the previous stop's key idea.
@@ -946,7 +947,7 @@ export function splitLongSentencesDeep(text: string, maxWords: number = 12): str
 // MID-NARRATION CHECK-IN — Insert reassurance inside the narration
 // =============================================================================
 
-const MID_NARRATION_CHECKINS: Record<Language, string[]> = {
+const MID_NARRATION_CHECKINS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Are you with me so far?",
     "Does that make sense?",
@@ -977,7 +978,7 @@ const MID_NARRATION_CHECKINS: Record<Language, string[]> = {
     "רוצה שאחזור על זה?",
     "הכל ברור? מצוין.",
   ],
-};
+});
 
 /**
  * Insert a mid-narration check-in after the first main idea in a stop.

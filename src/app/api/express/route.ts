@@ -10,6 +10,7 @@
  * =============================================================================
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getClosingTimeInfo,
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
   const sectionId = searchParams.get("section");
   const timeParam = searchParams.get("time");
   const maxStopsParam = searchParams.get("maxStops");
-  const language = (searchParams.get("language") || "en") as "en" | "es" | "he";
+  const language = (searchParams.get("language") || "en") as Language;
 
   if (!museumId) {
     return NextResponse.json({ error: "museumId is required" }, { status: 400 });

@@ -33,7 +33,8 @@
  */
 
 import type { VisitPlanStop } from "@/types/tour";
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 
 // =============================================================================
 // 1. VOICEOVER FLOW — Step-by-step validation of the eyes-free user journey
@@ -190,7 +191,7 @@ export function buildVoiceOverFlow(
   return steps;
 }
 
-const FLOW_LABELS: Record<Language, {
+const FLOW_LABELS: FullLanguageRecord<{
   museumConfirm: (name: string) => string;
   preferences: string;
   generating: string;
@@ -201,7 +202,7 @@ const FLOW_LABELS: Record<Language, {
   narrationFinished: string;
   walkingTransition: (dir: string) => string;
   tourComplete: string;
-}> = {
+}> = langRecord({
   en: {
     museumConfirm: (name) => `Museum selected: ${name}. Double-tap to confirm.`,
     preferences: "Tour preferences. Choose your interests to personalize your tour.",
@@ -238,7 +239,7 @@ const FLOW_LABELS: Record<Language, {
     walkingTransition: (dir) => `כיוון הליכה: ${dir}`,
     tourComplete: "הסיור הסתיים. תודה שביקרת.",
   },
-};
+});
 
 // =============================================================================
 // 2. FOCUS MANAGEMENT — Programmatic focus for every state change
@@ -291,7 +292,7 @@ export const FOCUS_DIRECTIVES: Record<string, FocusDirective> = {
  * Aria labels for tour control buttons, designed for screen reader users.
  * These describe what each button DOES, not just what it's called.
  */
-export const TOUR_CONTROL_LABELS: Record<Language, Record<string, string>> = {
+export const TOUR_CONTROL_LABELS: Record<string, Record<string, string>> = langRecord({
   en: {
     "play-pause":     "Play or pause narration. Currently the guide is speaking about {stopTitle}.",
     "next-stop":      "Go to next stop. This will end the current narration and move you to stop {nextN} of {total}.",
@@ -335,7 +336,7 @@ export const TOUR_CONTROL_LABELS: Record<Language, Record<string, string>> = {
     "scan":           "סרוק יצירה. צלם תמונה והמדריך יזהה מה מולך.",
     "progress":       "התקדמות: תחנה {current} מתוך {total}. בערך {minutes} דקות נותרו.",
   },
-};
+});
 
 /**
  * Get a formatted aria label for a tour control.
@@ -509,14 +510,14 @@ export interface DetailCallout {
  * Step-by-step voice guidance for using the scan/photo feature without vision.
  * The system provides audio feedback at each stage.
  */
-export const SCAN_GUIDANCE: Record<Language, {
+export const SCAN_GUIDANCE: FullLanguageRecord<{
   beforeScan: string;
   aiming: string;
   captured: string;
   processing: string;
   noMatch: string;
   multipleMatches: string;
-}> = {
+}> = langRecord({
   en: {
     beforeScan: "Point your phone straight ahead, at about chest height, toward the wall where the artwork is. Hold it steady. I'll tell you when I've captured the image.",
     aiming: "Hold still... I'm trying to capture the artwork. If I don't get it in a few seconds, try moving the phone slightly left or right.",
@@ -541,7 +542,7 @@ export const SCAN_GUIDANCE: Record<Language, {
     noMatch: "לא הצלחתי לזהות את זה. רוצה לנסות שוב?",
     multipleMatches: "מצאתי כמה התאמות אפשריות. אני קורא לך ותגיד מה נשמע נכון.",
   },
-};
+});
 
 export function buildArtworkAudioDescription(
   stop: VisitPlanStop,
@@ -671,7 +672,7 @@ function buildDetailCallouts(stop: VisitPlanStop, l: typeof AD_LABELS.en): Detai
   return callouts;
 }
 
-const AD_LABELS: Record<Language, {
+const AD_LABELS: FullLanguageRecord<{
   spatialTemplate: (section: string, arrival: string) => string;
   spatialSectionOnly: (section: string) => string;
   spatialDefault: string;
@@ -683,7 +684,7 @@ const AD_LABELS: Record<Language, {
   scaleCallout: (scale: string) => string;
   hiddenDetail: (detail: string) => string;
   transitionToNarration: string;
-}> = {
+}> = langRecord({
   en: {
     spatialTemplate: (section, arrival) =>
       `You are in ${section}. ${arrival}. The piece is directly in front of you.`,
@@ -756,7 +757,7 @@ const AD_LABELS: Record<Language, {
     transitionToNarration:
       "עכשיו, הרשה לי לספר לך את הסיפור מאחורי היצירה הזו.",
   },
-};
+});
 
 // =============================================================================
 // 5. ANNOUNCEMENT QUEUE — Ordered, non-overlapping screen reader messages

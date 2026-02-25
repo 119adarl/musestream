@@ -33,6 +33,10 @@ import {
   PUBLIC_EXACT_ROUTES,
   ROLE_RANK,
 } from "../src/lib/middleware-rules";
+import { describe, it, expect } from "vitest";
+
+describe("Middleware Auth", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST FRAMEWORK (matches project convention — see tests/invariants.test.ts)
@@ -739,8 +743,11 @@ if (failCount > 0) {
   for (const f of failures) {
     console.error(`  - ${f}`);
   }
-  process.exit(1);
 }
 
 console.log(`\n\x1b[32mAll middleware auth tests passed.\x1b[0m`);
-process.exit(0);
+
+
+    expect(failCount).toBe(0);
+  });
+});

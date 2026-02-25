@@ -13,6 +13,7 @@ import {
   Sparkles,
   Loader2,
   Check,
+  ChevronLeft,
   ChevronRight,
   Play,
   X,
@@ -22,6 +23,10 @@ import {
   History,
   Compass,
   WifiOff,
+  Plus,
+  Search,
+  Volume2,
+  Square,
 } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { useVisitorMemory } from "@/hooks/use-visitor-memory";
@@ -44,9 +49,12 @@ import { DEFAULT_FAMILY_OPTIONS, saveFamilyOptions, type FamilyOptions } from "@
 import { AccessibilityPanel, saveAccessibilityProfile, loadAccessibilityProfile } from "@/components/accessibility-panel";
 import { DEFAULT_ACCESSIBILITY, type AccessibilityProfile } from "@/lib/institutional-config";
 import type { Language } from "@/lib/i18n/languages";
+import { langRecord, LANGUAGE_NAMES } from "@/lib/i18n/languages";
 import type { UILanguage } from "@/lib/i18n/languages";
 import type { VisitPlan } from "@/types/tour";
 import { extractPipelineFailure, type PipelineFailure } from "@/lib/tour-pipeline";
+import { buildClientFailure, extractFailureEvent, FAILURE_CODES, type FailureEvent } from "@/lib/pipeline-telemetry";
+import { resolveFailure, type ResolvedError } from "@/lib/errors/error-contract";
 import { OnboardingDisclosure, useOnboardingGate } from "@/components/onboarding-disclosure";
 import { isFirstTimeVisitor } from "@/lib/first-timer-experience";
 import { ExhibitionBanner } from "@/components/exhibition-banner";
@@ -57,7 +65,6 @@ import { useResilientFetch } from "@/hooks/use-resilient-fetch";
 import { ReconnectingIndicator } from "@/components/reconnecting-indicator";
 import { RateLimitBanner } from "@/components/rate-limit-banner";
 import { useOffline } from "@/hooks/use-offline";
-import { cacheFloorPlan } from "@/lib/offline/floor-plan-store";
 import { useReturnVisitor } from "@/hooks/use-return-visitor";
 import type { ReturnVisitMode } from "@/lib/return-visit-digest";
 import { LanguagePicker } from "@/components/multilingual-picker";
@@ -120,10 +127,13 @@ interface Museum {
   name: string;
   city: string;
   country?: string;
+  hasLocalData?: boolean;
+  dataAvailability?: "data-available" | "quick-setup" | "general-tour";
+  dataAvailabilityLabel?: string;
 }
 
 interface BuildState {
-  step: "idle" | "resolving" | "syncing" | "generating" | "done" | "error";
+  step: "idle" | "resolving" | "generating" | "done" | "error";
   message: string;
   visitPlan?: VisitPlan;
   sessionId?: string;
@@ -131,55 +141,82 @@ interface BuildState {
   failedReason?: string;
   /** Set when a 429 rate limit caused the error — enables countdown banner */
   rateLimitRetryAfterSec?: number;
+  /** Structured telemetry for every pipeline failure */
+  failureEvent?: FailureEvent;
+  /** Resolved error contract entry — drives user-facing copy + actions */
+  resolvedError?: ResolvedError;
+  /** Quality tier of the generated tour */
+  tourQuality?: { tier: string; label: string; description: string };
 }
 
 // ── Preflight types ──────────────────────────────────────────────────────────
-type PreflightStatus = "idle" | "checking" | "ready" | "failed";
+/**
+ * Preflight status machine:
+ *   idle     → No museum selected
+ *   checking → Verification in progress
+ *   ready    → Server confirmed museum data is available
+ *   blocked  → Server explicitly rejected (missing data, etc.) — NOT recoverable by retry
+ *   unknown  → Network/server error prevented verification — blocks start, allows "force try"
+ */
+type PreflightStatus = "idle" | "checking" | "ready" | "blocked" | "unknown";
 interface PreflightIssue { code: string; message: string }
 interface PreflightState {
   status: PreflightStatus;
   issues: PreflightIssue[];
   museumName?: string;
+  /** When status is "unknown", explains why verification couldn't complete */
+  unknownReason?: string;
+  /** User chose "force try anyway" — overrides unknown to allow start */
+  forceTry?: boolean;
 }
 
 // ── Step indicator ───────────────────────────────────────────────────────────
-function StepIndicator({ currentStep }: { currentStep: Step }) {
+function StepIndicator({ currentStep, onStepTap }: { currentStep: Step; onStepTap?: (step: Step) => void }) {
   const steps = [
-    { num: 1, label: "Museum" },
-    { num: 2, label: "Style" },
-    { num: 3, label: "Go" },
+    { num: 1 as Step, label: "Museum" },
+    { num: 2 as Step, label: "Style" },
+    { num: 3 as Step, label: "Go" },
   ];
   return (
     <div className="flex items-center justify-center gap-1 mb-8 px-2">
-      {steps.map((step, idx) => (
-        <div key={step.num} className="flex items-center shrink-0">
-          <div
-            className={`flex items-center justify-center w-8 h-8 rounded-full text-xs font-semibold transition-colors ${
-              currentStep >= step.num
-                ? "bg-[var(--terracotta)] text-white"
-                : "bg-muted text-muted-foreground"
-            }`}
-          >
-            {currentStep > step.num ? <Check className="w-4 h-4" /> : step.num}
+      {steps.map((step, idx) => {
+        const isCompleted = currentStep > step.num;
+        const canTap = isCompleted && onStepTap;
+        return (
+          <div key={step.num} className="flex items-center shrink-0">
+            <button
+              type="button"
+              disabled={!canTap}
+              onClick={() => canTap && onStepTap(step.num)}
+              className={`flex items-center justify-center w-8 h-8 rounded-full text-xs font-semibold transition-colors ${
+                currentStep >= step.num
+                  ? "bg-[var(--terracotta)] text-white"
+                  : "bg-muted text-muted-foreground"
+              } ${canTap ? "cursor-pointer hover:ring-2 hover:ring-[var(--terracotta)]/40 active:scale-95" : ""}`}
+              aria-label={isCompleted ? `Go back to ${step.label}` : undefined}
+            >
+              {isCompleted ? <Check className="w-4 h-4" /> : step.num}
+            </button>
+            <span
+              className={`ml-1.5 text-xs ${
+                currentStep >= step.num
+                  ? "text-foreground font-medium"
+                  : "text-muted-foreground"
+              } ${canTap ? "cursor-pointer" : ""}`}
+              onClick={() => canTap && onStepTap(step.num)}
+            >
+              {step.label}
+            </span>
+            {idx < steps.length - 1 && (
+              <div
+                className={`w-6 h-0.5 mx-2 transition-colors ${
+                  currentStep > step.num ? "bg-[var(--terracotta)]" : "bg-muted"
+                }`}
+              />
+            )}
           </div>
-          <span
-            className={`ml-1.5 text-xs ${
-              currentStep >= step.num
-                ? "text-foreground font-medium"
-                : "text-muted-foreground"
-            }`}
-          >
-            {step.label}
-          </span>
-          {idx < steps.length - 1 && (
-            <div
-              className={`w-6 h-0.5 mx-2 transition-colors ${
-                currentStep > step.num ? "bg-[var(--terracotta)]" : "bg-muted"
-              }`}
-            />
-          )}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -205,49 +242,49 @@ function StepIndicator({ currentStep }: { currentStep: Step }) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const LAUNCH_GREETINGS: Record<string, Record<string, string>> = {
-  warm: {
+  warm: langRecord({
     en: "I know just where to start. Give me a moment.",
     es: "Sé justo por dónde empezar. Dame un momento.",
     he: "אני יודע בדיוק מאיפה להתחיל. רגע אחד.",
-  },
-  professional: {
+  }),
+  professional: langRecord({
     en: "I\u2019m putting together a route based on what\u2019s on view today.",
     es: "Estoy preparando una ruta según lo que está en exhibición hoy.",
     he: "אני מרכיב מסלול לפי מה שמוצג היום.",
-  },
-  storyteller: {
+  }),
+  storyteller: langRecord({
     en: "There\u2019s a story here I\u2019ve been wanting to tell. One moment.",
     es: "Hay una historia aquí que quiero contarte. Un momento.",
     he: "יש כאן סיפור שחיכיתי לספר. רגע אחד.",
-  },
-  enthusiastic: {
+  }),
+  enthusiastic: langRecord({
     en: "Oh, you picked a good day. Hang on — this is going to be fun.",
     es: "Elegiste un buen día. Espera — esto va a ser divertido.",
     he: "בחרת יום טוב. חכה — זה הולך להיות כיף.",
-  },
+  }),
 };
 
 const LAUNCH_CONFIRMATIONS: Record<string, Record<string, (title: string) => string>> = {
-  warm: {
+  warm: langRecord({
     en: (t) => `We\u2019re all set. First stop: ${t}.`,
     es: (t) => `Todo listo. Primera parada: ${t}.`,
     he: (t) => `מוכנים. תחנה ראשונה: ${t}.`,
-  },
-  professional: {
+  }),
+  professional: langRecord({
     en: (t) => `Your route is ready. We begin at ${t}.`,
     es: (t) => `Su ruta está lista. Comenzamos en ${t}.`,
     he: (t) => `המסלול מוכן. מתחילים ב${t}.`,
-  },
-  storyteller: {
+  }),
+  storyteller: langRecord({
     en: (t) => `The story starts at ${t}. Follow me.`,
     es: (t) => `La historia comienza en ${t}. Sígueme.`,
     he: (t) => `הסיפור מתחיל ב${t}. בוא אחריי.`,
-  },
-  enthusiastic: {
+  }),
+  enthusiastic: langRecord({
     en: (t) => `Ready! First up — ${t}. Let\u2019s go.`,
     es: (t) => `\u00a1Listo! Primero — ${t}. \u00a1Vamos!`,
     he: (t) => `מוכן! ראשון — ${t}. יאללה.`,
-  },
+  }),
 };
 
 const THINKING_PHRASES: Record<string, string[]> = {
@@ -288,8 +325,6 @@ interface TourLaunchOverlayProps {
   onDismissError: () => void;
   /** Clear the rate-limit countdown — must be called from the parent where setBuildState is in scope */
   onRateLimitExpired: () => void;
-  /** Pre-cache floorplan images for offline map access */
-  onDownloadMap?: () => Promise<number>;
 }
 
 function TourLaunchOverlay({
@@ -300,7 +335,6 @@ function TourLaunchOverlay({
   onNavigate,
   onDismissError,
   onRateLimitExpired,
-  onDownloadMap,
 }: TourLaunchOverlayProps) {
   type Phase = "greeting" | "building" | "reveal" | "error";
   const [phase, setPhase] = useState<Phase>("greeting");
@@ -309,9 +343,6 @@ function TourLaunchOverlay({
   const hasSpokenConfirmation = useRef(false);
   const onNavigateRef = useRef(onNavigate);
   onNavigateRef.current = onNavigate;
-
-  // Download map state
-  const [mapDownloadState, setMapDownloadState] = useState<"idle" | "downloading" | "done" | "error">("idle");
 
   // Offline detection — for calming WiFi error copy in the overlay
   const { isOffline, isDegraded } = useOffline();
@@ -475,7 +506,7 @@ function TourLaunchOverlay({
             </Button>
           </>
         ) : (
-          /* ── Generic error (not connectivity) ───────────────────── */
+          /* ── Generic error — uses error contract for copy ──────── */
           <>
             <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mb-6">
               <AlertCircle className="w-7 h-7 text-destructive" />
@@ -486,10 +517,10 @@ function TourLaunchOverlay({
               </p>
             )}
             <h2 className="font-serif text-2xl text-foreground mb-2 text-center">
-              {oErr.genericTitle}
+              {buildState.resolvedError?.userMessage || oErr.genericTitle}
             </h2>
             <p className="text-muted-foreground text-center max-w-xs leading-relaxed mb-2">
-              {buildState.failedReason || buildState.message}
+              {buildState.resolvedError?.nextAction || buildState.failedReason || buildState.message}
             </p>
             <p className="text-xs text-muted-foreground/80 text-center max-w-xs mb-6">
               {oErr.notYourFault}
@@ -551,6 +582,33 @@ function TourLaunchOverlay({
             </motion.div>
           )}
 
+          {buildState.tourQuality && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.5 }}
+              className="mt-4 w-full max-w-sm"
+            >
+              <div className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${
+                buildState.tourQuality.tier === "premium"
+                  ? "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300"
+                  : buildState.tourQuality.tier === "standard"
+                  ? "bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300"
+                  : buildState.tourQuality.tier === "basic"
+                  ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300"
+                  : "bg-orange-50 dark:bg-orange-950/30 text-orange-700 dark:text-orange-300"
+              }`}>
+                <span className="font-medium">{buildState.tourQuality.label}</span>
+                <span className="text-xs opacity-75 ml-auto">
+                  {buildState.tourQuality.tier === "premium" ? "Verified data" :
+                   buildState.tourQuality.tier === "standard" ? "Mixed sources" :
+                   buildState.tourQuality.tier === "basic" ? "General knowledge" :
+                   "Quality labels applied"}
+                </span>
+              </div>
+            </motion.div>
+          )}
+
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -581,7 +639,7 @@ function TourLaunchOverlay({
             transition={{ delay: 0.2 }}
             className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-3"
           >
-            {charInfo.name[language as "en" | "es" | "he"] || charInfo.name.en}
+            {charInfo.name[language as Language] || charInfo.name.en}
           </motion.p>
 
           <AnimatePresence mode="wait">
@@ -630,59 +688,93 @@ function TourLaunchOverlay({
               />
             ))}
           </motion.div>
-
-          {/* Download map for offline use */}
-          {phase === "building" && onDownloadMap && (
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 1.5 }}
-              className="mt-6"
-            >
-              <button
-                onClick={async () => {
-                  if (mapDownloadState !== "idle") return;
-                  setMapDownloadState("downloading");
-                  try {
-                    const cached = await onDownloadMap();
-                    setMapDownloadState(cached > 0 ? "done" : "error");
-                  } catch {
-                    setMapDownloadState("error");
-                  }
-                }}
-                disabled={mapDownloadState !== "idle"}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 disabled:opacity-60"
-              >
-                {mapDownloadState === "idle" && (
-                  <>
-                    <MapPin className="w-4 h-4" />
-                    {language === "es" ? "Descargar mapa" : language === "he" ? "הורד מפה" : "Download map"}
-                  </>
-                )}
-                {mapDownloadState === "downloading" && (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    {language === "es" ? "Descargando…" : language === "he" ? "…מוריד" : "Downloading…"}
-                  </>
-                )}
-                {mapDownloadState === "done" && (
-                  <>
-                    <Check className="w-4 h-4 text-green-600 dark:text-green-400" />
-                    {language === "es" ? "Mapa guardado" : language === "he" ? "המפה נשמרה" : "Map saved"}
-                  </>
-                )}
-                {mapDownloadState === "error" && (
-                  <>
-                    <AlertCircle className="w-4 h-4 text-amber-600" />
-                    {language === "es" ? "No disponible" : language === "he" ? "לא זמין" : "Not available"}
-                  </>
-                )}
-              </button>
-            </motion.div>
-          )}
         </>
       )}
     </motion.div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// LANGUAGE VOICE PREVIEW — 3-second sample when user selects a language
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function LanguageVoicePreview({ language }: { language: Language }) {
+  const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const cacheRef = useRef<Map<string, string>>(new Map());
+
+  const stop = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    setState("idle");
+  }, []);
+
+  useEffect(() => () => stop(), [stop]);
+
+  const play = useCallback(async () => {
+    if (state === "playing") { stop(); return; }
+
+    const cached = cacheRef.current.get(language);
+    if (cached) {
+      const audio = new Audio(cached);
+      audioRef.current = audio;
+      audio.onended = () => setState("idle");
+      audio.onerror = () => setState("idle");
+      setState("playing");
+      await audio.play().catch(() => setState("idle"));
+      return;
+    }
+
+    setState("loading");
+    try {
+      const res = await fetch("/api/voice/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ character: "warm", language }),
+      });
+      const data = await res.json();
+      if (!data.success || !data.audio) { setState("idle"); return; }
+
+      const blob = new Blob(
+        [Uint8Array.from(atob(data.audio), c => c.charCodeAt(0))],
+        { type: `audio/${data.format || "mp3"}` },
+      );
+      const url = URL.createObjectURL(blob);
+      cacheRef.current.set(language, url);
+
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      audio.onended = () => setState("idle");
+      audio.onerror = () => setState("idle");
+      setState("playing");
+      await audio.play().catch(() => setState("idle"));
+    } catch {
+      setState("idle");
+    }
+  }, [language, state, stop]);
+
+  return (
+    <motion.button
+      type="button"
+      onClick={play}
+      className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium
+                 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300
+                 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors"
+      whileTap={{ scale: 0.95 }}
+    >
+      {state === "loading" ? (
+        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+      ) : state === "playing" ? (
+        <Square className="w-3.5 h-3.5 fill-current" />
+      ) : (
+        <Volume2 className="w-3.5 h-3.5" />
+      )}
+      {state === "playing"
+        ? `Playing ${LANGUAGE_NAMES[language]}...`
+        : `Preview ${LANGUAGE_NAMES[language]} voice`}
+    </motion.button>
   );
 }
 
@@ -707,6 +799,22 @@ export default function StartPage() {
 
   // Step state
   const [currentStep, setCurrentStep] = useState<Step>(1);
+
+  // Warmup sync — fire-and-forget when a museum is selected.
+  // /api/tour/generate is the single authority for freshness; this just
+  // pre-populates the cache so generation is faster.
+  const warmupFiredRef = useRef<string | null>(null);
+  const fireWarmupSync = useCallback((museumId: string) => {
+    if (warmupFiredRef.current === museumId) return;
+    warmupFiredRef.current = museumId;
+    fetch("/api/museum/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ museumId, warmup: true }),
+    }).catch(() => {
+      // Warmup failure is intentionally swallowed — generation handles its own refresh
+    });
+  }, []);
 
   // Step 1: Museum
   const [museumInput, setMuseumInput] = useState("");
@@ -774,7 +882,7 @@ export default function StartPage() {
     setSelectedMode: setReturnMode,
     digest: returnDigest,
     visitCount: returnVisitCount,
-  } = useReturnVisitor(selectedMuseum?.id || null, language as "en" | "es" | "he");
+  } = useReturnVisitor(selectedMuseum?.id || null, language as Language);
 
   const [returnBannerDismissed, setReturnBannerDismissed] = useState(false);
 
@@ -828,23 +936,56 @@ export default function StartPage() {
   const runPreflight = useCallback(async (museum: Museum, dur: TourDuration, v: TourVibe) => {
     setPreflight({ status: "checking", issues: [] });
     try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
       const res = await fetch("/api/tour/preflight", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ museumId: museum.id, preferences: { duration: dur, vibe: v } }),
+        signal: controller.signal,
       });
-      if (!res.ok) throw new Error("preflight failed");
+      clearTimeout(timeoutId);
+
+      if (!res.ok) {
+        const statusText = `HTTP ${res.status}`;
+        if (res.status >= 400 && res.status < 500) {
+          const body = await res.json().catch(() => ({})) as { issues?: PreflightIssue[] };
+          setPreflight({
+            status: "blocked",
+            issues: body.issues || [{ code: "SERVER_REJECTED", message: statusText }],
+            museumName: museum.name,
+          });
+        } else {
+          setPreflight({
+            status: "unknown",
+            issues: [],
+            museumName: museum.name,
+            unknownReason: `Server returned ${statusText}. This is usually temporary.`,
+          });
+        }
+        return;
+      }
+
       const data = await res.json() as { ready: boolean; issues?: PreflightIssue[]; museumName?: string };
       setPreflight({
-        status: data.ready ? "ready" : "failed",
+        status: data.ready ? "ready" : "blocked",
         issues: data.issues || [],
         museumName: data.museumName,
       });
-    } catch {
+    } catch (err) {
+      const isTimeout = err instanceof DOMException && err.name === "AbortError";
+      const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
+      const reason = isTimeout
+        ? "Verification timed out. Museum WiFi may be slow."
+        : isOffline
+        ? "You appear to be offline. Verification needs a connection."
+        : "Could not reach the server to verify museum data.";
+
       setPreflight({
-        status: "ready",
+        status: "unknown",
         issues: [],
         museumName: museum.name,
+        unknownReason: reason,
       });
     }
   }, []);
@@ -862,8 +1003,12 @@ export default function StartPage() {
     return () => { cancelled = true; };
   }, [selectedMuseum?.id, duration, vibe, runPreflight]);
 
-  const allIssues = [...clientIssues, ...(preflight.status === "failed" ? preflight.issues : [])];
-  const preflightReady = preflight.status === "ready" && clientIssues.length === 0;
+  const allIssues = [...clientIssues, ...(preflight.status === "blocked" ? preflight.issues : [])];
+  const preflightReady = (preflight.status === "ready" || preflight.forceTry === true) && clientIssues.length === 0;
+
+  const handleForceTry = useCallback(() => {
+    setPreflight((prev) => ({ ...prev, forceTry: true }));
+  }, []);
 
   // ── Museum search ───────────────────────────────────────────────────────
   const [museumSearchError, setMuseumSearchError] = useState<string | null>(null);
@@ -931,6 +1076,8 @@ export default function StartPage() {
     setMuseumInput(`${museum.name}, ${museum.city}`);
     setShowSuggestions(false);
     setCurrentStep(2);
+    // Fire optional warmup — never blocks generation
+    fireWarmupSync(museum.id);
   };
 
   // ── Museum coordinates for geolocation matching ──────────────────────────
@@ -1019,13 +1166,17 @@ export default function StartPage() {
     setSessionBannerDismissed(true);
   }, [activeSession, abandonSession]);
 
-  const failBuild = (failure: PipelineFailure | null, fallbackMessage: string) => {
+  const failBuild = (failure: PipelineFailure | null, fallbackMessage: string, fe?: FailureEvent | null) => {
+    const resolved = fe
+      ? resolveFailure(fe.failureCode, language as Language)
+      : undefined;
     setBuildState({
       step: "error", message: fallbackMessage,
       failedStep: failure?.stepLabel,
-      failedReason: failure?.reason || fallbackMessage,
+      failedReason: resolved?.userMessage || failure?.reason || fallbackMessage,
+      failureEvent: fe || undefined,
+      resolvedError: resolved,
     });
-    // No auto-dismiss — the overlay shows a "Try again" button instead
   };
 
   /** Called by the TourLaunchOverlay after the reveal animation finishes. */
@@ -1049,47 +1200,6 @@ export default function StartPage() {
     setBuildState({ step: "idle", message: "" });
   }, []);
 
-  const handleDownloadMap = useCallback(async (): Promise<number> => {
-    if (!selectedMuseum) return 0;
-    try {
-      const res = await fetch(`/api/museum/floorplan?museumId=${encodeURIComponent(selectedMuseum.id)}`);
-      if (!res.ok) return 0;
-      const data = await res.json();
-      if (!data.success || !data.floorplans?.length) return 0;
-
-      let cached = 0;
-      for (const fp of data.floorplans) {
-        try {
-          let svgData: string;
-          if (fp.imageUrl.startsWith("data:")) {
-            const b64 = fp.imageUrl.match(/^data:[^;]+;base64,(.+)$/);
-            svgData = b64 ? atob(b64[1]) : decodeURIComponent(fp.imageUrl.split(",")[1] || "");
-          } else {
-            const imgRes = await fetch(fp.imageUrl);
-            if (!imgRes.ok) continue;
-            svgData = await imgRes.text();
-          }
-          await cacheFloorPlan(selectedMuseum.id, fp.floor, svgData, fp.imageUrl);
-          if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
-            navigator.serviceWorker.controller.postMessage({
-              type: "CACHE_FLOORPLAN",
-              url: fp.imageUrl.startsWith("data:")
-                ? `/floorplans/${selectedMuseum.id}/${fp.floor}.svg`
-                : fp.imageUrl,
-              svgData,
-            });
-          }
-          cached++;
-        } catch {
-          // Individual floorplan failed
-        }
-      }
-      return cached;
-    } catch {
-      return 0;
-    }
-  }, [selectedMuseum]);
-
   const handleStartTour = async () => {
     if (!selectedMuseum || !preflightReady) return;
 
@@ -1098,40 +1208,14 @@ export default function StartPage() {
     buildAbortRef.current = ac;
 
     try {
-      setBuildState({ step: "resolving", message: "" });
-      console.log("[Pipeline 1/5 →] Preferences received", { museum: selectedMuseum.id, duration, vibe, language });
+      // ONE SYNC SOURCE OF TRUTH: /api/tour/generate is the single authority
+      // for freshness checks. The sync warmup already fired when the museum
+      // was selected — we skip straight to generation.
+      setBuildState({ step: "generating", message: "" });
+      console.log("[Pipeline →] Generating tour (single authority)", { museum: selectedMuseum.id, duration, vibe, language });
       await new Promise((r) => setTimeout(r, 200)); // let overlay render
       if (ac.signal.aborted) return;
 
-      setBuildState({ step: "syncing", message: "" });
-      let syncData: { success: boolean; error?: string };
-      try {
-        const syncRes = await fetch("/api/museum/sync", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: true }),
-          signal: ac.signal,
-        });
-        syncData = await syncRes.json();
-      } catch (syncErr) {
-        if (ac.signal.aborted) return;
-        try {
-          const retryRes = await fetch("/api/museum/sync", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ museumId: selectedMuseum.id, forceRefresh: false }),
-            signal: ac.signal,
-          });
-          syncData = await retryRes.json();
-        } catch {
-          syncData = { success: false, error: "Could not connect to the server." };
-        }
-      }
-      if (ac.signal.aborted) return;
-      if (!syncData.success) {
-        failBuild(extractPipelineFailure(syncData), syncData.error || "Museum data could not be loaded.");
-        return;
-      }
-
-      setBuildState({ step: "generating", message: "" });
       const visitorId = getVisitorId();
       const generateRes = await fetch("/api/tour/generate", {
         method: "POST",
@@ -1160,36 +1244,44 @@ export default function StartPage() {
         visitPlan?: VisitPlan;
         sessionId?: string;
         error?: string;
+        tourQuality?: { tier: string; label: string; description: string };
       };
       if (ac.signal.aborted) return;
       if (!generateData.success || !generateData.visitPlan) {
-        failBuild(extractPipelineFailure(generateData), generateData.error || "Tour generation did not produce a valid plan.");
+        const serverFe = extractFailureEvent(generateData as Record<string, unknown>);
+        const clientFe = serverFe || buildClientFailure(FAILURE_CODES.CLIENT_GENERATE_FAILED, "tour_generate", generateData.error || "Tour generation did not produce a valid plan.");
+        failBuild(extractPipelineFailure(generateData), generateData.error || "Tour generation did not produce a valid plan.", clientFe);
         return;
       }
 
       // Hand the plan to the overlay — it shows the first-stop reveal,
       // speaks confirmation, then calls handleLaunchNavigate.
       sessionIdRef.current = generateData.sessionId || null;
-      setBuildState({ step: "done", message: "", visitPlan: generateData.visitPlan });
+      setBuildState({
+        step: "done",
+        message: "",
+        visitPlan: generateData.visitPlan,
+        tourQuality: generateData.tourQuality,
+      });
     } catch (err) {
       if (ac.signal.aborted) return; // User cancelled — don't show error
       const sfErr = err as SafeFetchError;
       if (sfErr.status === 429) {
-        // Rate-limited: show dedicated countdown banner, not a generic error
+        const fe = buildClientFailure(FAILURE_CODES.CLIENT_RATE_LIMITED, "tour_generate", sfErr.message, { retryAfterSec: sfErr.retryAfterSec });
+        const resolved = resolveFailure(fe.failureCode, language as Language);
         setBuildState({
           step: "error",
           message: sfErr.message,
-          failedReason: sfErr.message,
+          failedReason: resolved.userMessage,
           rateLimitRetryAfterSec: sfErr.retryAfterSec || 30,
+          failureEvent: fe,
+          resolvedError: resolved,
         });
       } else {
         const isOff = typeof navigator !== "undefined" && !navigator.onLine;
-        const errCopy = NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang];
-        const detail = err instanceof Error ? err.message : "";
-        const human = isOff
-          ? `${errCopy.museumList} ${errCopy.offlineHint}`
-          : `${detail || errCopy.serverHint}`;
-        failBuild(null, human);
+        const code = isOff ? FAILURE_CODES.CLIENT_NETWORK_OFFLINE : FAILURE_CODES.CLIENT_GENERATE_FAILED;
+        const fe = buildClientFailure(code, "tour_generate", err instanceof Error ? err.message : "");
+        failBuild(null, err instanceof Error ? err.message : "", fe);
       }
     }
   };
@@ -1228,7 +1320,6 @@ export default function StartPage() {
             onCancel={handleCancelBuild}
             onDismissError={() => setBuildState({ step: "idle", message: "" })}
             onRateLimitExpired={() => setBuildState((prev) => ({ ...prev, rateLimitRetryAfterSec: 0 }))}
-            onDownloadMap={handleDownloadMap}
           />
         )}
       </AnimatePresence>
@@ -1253,6 +1344,16 @@ export default function StartPage() {
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
+            {currentStep > 1 && (
+              <button
+                type="button"
+                onClick={() => setCurrentStep((currentStep - 1) as Step)}
+                className="p-2 -ml-2 mr-1 min-w-[44px] min-h-[44px] flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-xl hover:bg-muted/60 active:scale-95"
+                aria-label="Go back"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+            )}
             <Sparkles className="w-5 h-5 text-[var(--terracotta)]" />
             <span className="text-sm font-medium text-muted-foreground tracking-wide uppercase">
               MuseStream
@@ -1329,7 +1430,7 @@ export default function StartPage() {
 
       {/* Step indicator */}
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 }} className="px-6">
-        <StepIndicator currentStep={currentStep} />
+        <StepIndicator currentStep={currentStep} onStepTap={(s) => setCurrentStep(s)} />
       </motion.div>
 
       {/* ═══ Step content ═══ */}
@@ -1428,22 +1529,49 @@ export default function StartPage() {
                       <motion.div
                         initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -10 }}
-                        className="absolute top-full left-0 right-0 mt-2 bg-card border border-border rounded-xl shadow-lg overflow-hidden z-50 max-h-80 overflow-y-auto"
+                        className="absolute top-full left-0 right-0 mt-2 bg-card border border-border rounded-xl shadow-lg overflow-hidden z-50 max-h-96 overflow-y-auto"
                       >
                         <div className="p-2 space-y-1">
-                          {museumSuggestions.slice(0, 8).map((museum) => (
-                            <MuseumProfileCard
-                              key={museum.id} museumId={museum.id}
-                              fallbackName={museum.name} fallbackCity={museum.city}
-                              compact onSelect={() => selectMuseum(museum)}
-                            />
+                          {museumSuggestions.slice(0, 10).map((museum) => (
+                            <button
+                              key={museum.id}
+                              onClick={() => selectMuseum(museum)}
+                              className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-muted/60 transition-colors flex items-center gap-3"
+                            >
+                              <div className="flex-1 min-w-0">
+                                <div className="font-medium text-sm text-foreground truncate">{museum.name}</div>
+                                <div className="text-xs text-muted-foreground truncate">{museum.city}{museum.country ? `, ${museum.country}` : ""}</div>
+                              </div>
+                              {museum.dataAvailability && (
+                                <span className={`shrink-0 text-[10px] font-medium px-2 py-0.5 rounded-full whitespace-nowrap ${
+                                  museum.dataAvailability === "data-available"
+                                    ? "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300"
+                                    : museum.dataAvailability === "quick-setup"
+                                    ? "bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300"
+                                    : "bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300"
+                                }`}>
+                                  {museum.dataAvailabilityLabel || museum.dataAvailability.replace("-", " ")}
+                                </span>
+                              )}
+                            </button>
                           ))}
                         </div>
-                        {museumSuggestions.length > 8 && (
+                        {museumSuggestions.length > 10 && (
                           <div className="px-4 py-2 text-xs text-muted-foreground text-center border-t border-border bg-muted/30">
-                            +{museumSuggestions.length - 8} {language === "es" ? "museos más\u2026" : language === "he" ? "\u2026\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05e0\u05d9\u05dd \u05e0\u05d5\u05e1\u05e4\u05d9\u05dd" : "more museums\u2026"}
+                            +{museumSuggestions.length - 10} {language === "es" ? "museos más\u2026" : language === "he" ? "\u2026\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05e0\u05d9\u05dd \u05e0\u05d5\u05e1\u05e4\u05d9\u05dd" : "more museums\u2026"}
                           </div>
                         )}
+
+                        {/* ── "Can't find your museum?" — integrated into search results ── */}
+                        <div className="px-3 py-2.5 border-t border-border bg-muted/20">
+                          <button
+                            onClick={() => { setShowSuggestions(false); setShowMuseumRequest(true); }}
+                            className="w-full text-left text-xs text-muted-foreground hover:text-foreground flex items-center gap-2 transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            {language === "es" ? "¿No encuentras tu museo? Solicítalo" : language === "he" ? "לא מוצא? בקש מוזיאון" : "Can\u2019t find your museum? Request it"}
+                          </button>
+                        </div>
                       </motion.div>
                     </>
                   )}
@@ -1462,7 +1590,7 @@ export default function StartPage() {
                 </motion.p>
               )}
 
-              {/* ── "Request this museum" — shown when search has no results ── */}
+              {/* ── "Request this museum" — shown when search has no results OR user clicked request ── */}
               <AnimatePresence>
                 {museumInput.length >= 2 && museumSuggestions.length === 0 && !selectedMuseum && !showMuseumRequest && (
                   <motion.div
@@ -1471,7 +1599,11 @@ export default function StartPage() {
                     exit={{ opacity: 0, y: 8 }}
                     className="text-center space-y-2"
                   >
-                    <p className="text-sm text-muted-foreground">
+                    <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground mb-1">
+                      <Search className="w-4 h-4" />
+                      {language === "es" ? "Buscando en todo el mundo\u2026" : language === "he" ? "\u2026\u05de\u05d7\u05e4\u05e9\u05d9\u05dd \u05d1\u05db\u05dc \u05d4\u05e2\u05d5\u05dc\u05dd" : "Searching worldwide\u2026"}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
                       {language === "es" ? "¿No encuentras tu museo?" : language === "he" ? "לא מוצא את המוזיאון שלך?" : "Can\u2019t find your museum?"}
                     </p>
                     <Button
@@ -1719,18 +1851,21 @@ export default function StartPage() {
 
               {/* ── Expanded language picker (museum-aware) ─────────── */}
               {selectedMuseum && (
-                <LanguagePicker
-                  museumId={selectedMuseum.id}
-                  currentLanguage={language}
-                  onSelectLanguage={(lang: ExpandedLanguage) => {
-                    const readiness = LANGUAGE_READINESS[lang];
-                    if (readiness && typeof window !== "undefined") {
-                      sessionStorage.setItem("tour_language", lang);
-                      sessionStorage.setItem("tour_language_mode", readiness.level);
-                    }
-                    setLanguage(lang as UILanguage);
-                  }}
-                />
+                <>
+                  <LanguagePicker
+                    museumId={selectedMuseum.id}
+                    currentLanguage={language}
+                    onSelectLanguage={(lang: ExpandedLanguage) => {
+                      const readiness = LANGUAGE_READINESS[lang];
+                      if (readiness && typeof window !== "undefined") {
+                        sessionStorage.setItem("tour_language", lang);
+                        sessionStorage.setItem("tour_language_mode", readiness.level);
+                      }
+                      setLanguage(lang as UILanguage);
+                    }}
+                  />
+                  <LanguageVoicePreview language={language as Language} />
+                </>
               )}
 
               {/* ── Who are you with? ─────────────────────────────── */}
@@ -1920,24 +2055,56 @@ export default function StartPage() {
                   className="flex items-center justify-center gap-2 py-2 text-[var(--sage)]"
                 >
                   <Check className="w-4 h-4" />
-                  <p className="text-sm">{s.ready}</p>
+                  <p className="text-sm">
+                    {preflight.forceTry
+                      ? (language === "es" ? "Comenzando sin verificación completa." : language === "he" ? "מתחיל ללא אימות מלא." : "Starting without full verification.")
+                      : s.ready}
+                  </p>
                 </motion.div>
               )}
-              {preflight.status === "failed" && allIssues.length > 0 && (
+              {preflight.status === "unknown" && !preflight.forceTry && (
+                <motion.div
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="flex flex-col items-center gap-2 p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200/50 dark:border-amber-800/30 rounded-xl"
+                >
+                  <div className="flex items-center gap-2">
+                    <WifiOff className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <p className="text-sm text-amber-700 dark:text-amber-300">
+                      {preflight.unknownReason || (language === "es" ? "No se pudo verificar." : language === "he" ? "לא ניתן לאמת." : "Verification incomplete.")}
+                    </p>
+                  </div>
+                  <p className="text-xs text-amber-600/80 dark:text-amber-400/80 text-center leading-relaxed">
+                    {language === "es"
+                      ? "No pudimos confirmar que los datos del museo estén disponibles. Puedes reintentar o comenzar de todos modos."
+                      : language === "he"
+                      ? "לא הצלחנו לאשר שנתוני המוזיאון זמינים. אפשר לנסות שוב או להתחיל בכל זאת."
+                      : "We couldn\u2019t confirm museum data is available. You can retry or start anyway."}
+                  </p>
+                  <div className="flex items-center gap-3 mt-1">
+                    {selectedMuseum && (
+                      <button
+                        onClick={() => runPreflight(selectedMuseum, duration, vibe)}
+                        className="text-xs font-medium text-amber-700 dark:text-amber-300 underline underline-offset-2 hover:text-amber-900 dark:hover:text-amber-200 transition-colors min-h-[36px] px-3"
+                      >
+                        {NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang].retry}
+                      </button>
+                    )}
+                    <button
+                      onClick={handleForceTry}
+                      className="text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/40 px-4 py-2 rounded-lg hover:bg-amber-200 dark:hover:bg-amber-900/60 transition-colors min-h-[36px]"
+                    >
+                      {language === "es" ? "Comenzar de todos modos" : language === "he" ? "התחל בכל זאת" : "Force try anyway"}
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+              {preflight.status === "blocked" && allIssues.length > 0 && (
                 <div className="flex flex-col items-center gap-2 p-3 bg-destructive/10 rounded-xl">
                   <div className="flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 text-destructive shrink-0" />
                     <p className="text-sm text-destructive">{allIssues[0].message}</p>
                   </div>
-                  {/* Only show retry when the failure is a network issue */}
-                  {allIssues.some((i) => i.code === "NETWORK") && selectedMuseum && (
-                    <button
-                      onClick={() => runPreflight(selectedMuseum, duration, vibe)}
-                      className="text-xs font-medium text-destructive underline underline-offset-2 hover:text-destructive/80 transition-colors min-h-[36px] px-3"
-                    >
-                      {NET_ERR[(language in NET_ERR ? language : "en") as NetErrLang].retry}
-                    </button>
-                  )}
                 </div>
               )}
             </motion.div>
@@ -1984,6 +2151,8 @@ export default function StartPage() {
                   <Play className="w-5 h-5 group-hover:scale-110 transition-transform" />
                 ) : preflight.status === "checking" ? (
                   <Loader2 className="w-5 h-5 animate-spin" />
+                ) : preflight.status === "unknown" ? (
+                  <WifiOff className="w-5 h-5" />
                 ) : allIssues.length > 0 ? (
                   <AlertCircle className="w-5 h-5" />
                 ) : (
@@ -1993,6 +2162,8 @@ export default function StartPage() {
                   ? t.start.startTour
                   : preflight.status === "checking"
                     ? (language === "es" ? "Comprobando…" : language === "he" ? "…בודק" : "Checking…")
+                    : preflight.status === "unknown" && !preflight.forceTry
+                      ? (language === "es" ? "Verificación pendiente" : language === "he" ? "ממתין לאימות" : "Verification pending")
                     : allIssues.length > 0
                       ? (language === "es" ? "Aún no se puede iniciar" : language === "he" ? "עדיין לא ניתן להתחיל" : "Can\u2019t start yet")
                       : (language === "es" ? "Preparando…" : language === "he" ? "…מכין" : "Preparing…")}
@@ -2003,9 +2174,9 @@ export default function StartPage() {
             </Button>
             <button
               onClick={() => setCurrentStep(1)}
-              className="w-full py-3 min-h-[48px] text-base text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1"
+              className="w-full py-3 min-h-[48px] text-base text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 rounded-xl hover:bg-muted/50 active:scale-[0.98]"
             >
-              <ChevronRight className="w-5 h-5 rotate-180" />
+              <ChevronLeft className="w-5 h-5" />
               {t.common.back}
             </button>
           </div>

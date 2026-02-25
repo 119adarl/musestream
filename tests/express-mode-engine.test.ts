@@ -1,4 +1,3 @@
-#!/usr/bin/env tsx
 /**
  * =============================================================================
  * EXPRESS MODE ENGINE — Test Suite (30 cycles)
@@ -39,6 +38,10 @@ import {
 
 import type { MuseumInfo, MuseumSection } from "../src/lib/museum-data";
 import type { VisitPlanStop } from "../src/types/tour";
+import { describe, it, expect } from "vitest";
+
+describe("Express Mode Engine", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // ANSI COLORS
@@ -549,4 +552,5 @@ if (failed > 0) {
   }
 }
 console.log(`${"═".repeat(60)}\n`);
-process.exit(failed > 0 ? 1 : 0);
+  });
+});

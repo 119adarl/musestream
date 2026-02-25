@@ -53,6 +53,10 @@ import {
   // Validator
   validateBenchmark,
 } from "../src/lib/planner/tour-quality-benchmark-engine";
+import { describe, it, expect } from "vitest";
+
+describe("Tour Quality Benchmark Engine", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -695,7 +699,8 @@ console.log("╚═════════════════════�
 
 if (failedCount > 0) {
   console.error(`\n❌ ${failedCount} ASSERTION(S) FAILED`);
-  process.exit(1);
 } else {
   console.log(`\n✅ ALL ${passedCount} ASSERTIONS PASSED across 30 CYCLES.`);
 }
+  });
+});

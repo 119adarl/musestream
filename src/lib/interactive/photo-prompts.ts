@@ -10,7 +10,8 @@
  * Photo moments are stored in visit history for the post-tour summary.
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -48,7 +49,7 @@ export interface PhotoMomentState {
 // PHOTO PROMPTS — Natural, not forced
 // =============================================================================
 
-const PHOTO_PROMPTS: Record<Language, string[]> = {
+const PHOTO_PROMPTS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "This is one of the most photographed views in the museum. If you want a photo, I'll wait.",
     "If you want to capture this, now's a good time. No flash, though.",
@@ -70,9 +71,9 @@ const PHOTO_PROMPTS: Record<Language, string[]> = {
     "אני יודע שהטלפונים יוצאים עכשיו. קדימה — צלמו. אני פה.",
     "הפסקת צילום מהירה אם רוצים. הזווית הזו היא הכסף.",
   ],
-};
+});
 
-const PHOTO_TIPS: Record<Language, string[]> = {
+const PHOTO_TIPS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "The best angle is from slightly to the left.",
     "Step back a bit — you'll get more of the context.",
@@ -100,9 +101,9 @@ const PHOTO_TIPS: Record<Language, string[]> = {
     "מצב אופקי. תודו לי אחר כך.",
     "עמדו בדיוק פה. כאן הקומפוזיציה עובדת הכי טוב.",
   ],
-};
+});
 
-const PHOTO_RESUMES: Record<Language, string[]> = {
+const PHOTO_RESUMES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Got it? Great. Now let me tell you what you're actually looking at...",
     "Good. Now put the phone away and really look at it. Because here's the thing...",
@@ -124,7 +125,7 @@ const PHOTO_RESUMES: Record<Language, string[]> = {
     "סיימתם? נפלא. עכשיו אספר לכם למה התמונה הזו תהיה משמעותית יותר מאוחר...",
     "אוקיי, טלפונים למטה. עכשיו החוויה האמיתית מתחילה...",
   ],
-};
+});
 
 // =============================================================================
 // STATE MANAGEMENT

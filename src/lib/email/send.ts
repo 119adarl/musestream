@@ -22,6 +22,7 @@
  * =============================================================================
  */
 
+import type { Language } from "../i18n/languages";
 import type { EmailLocale } from "./templates";
 import { verificationEmail, passwordResetEmail } from "./templates";
 import { sendEmailWithRetry } from "./provider";

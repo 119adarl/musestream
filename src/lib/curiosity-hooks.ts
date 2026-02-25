@@ -4,7 +4,8 @@
  * Used sparingly for authentic engagement
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 /**
  * Hook types - different ways to create anticipation
@@ -32,7 +33,7 @@ export interface CuriosityHook {
 /**
  * Generic hooks that work for any stop
  */
-const GENERIC_HOOKS: Record<Language, Record<HookType, string[]>> = {
+const GENERIC_HOOKS: FullLanguageRecord<Record<HookType, string[]>> = langRecord({
   en: {
     contrast: [
       "But here's the thing... what you're about to see next? Complete opposite.",
@@ -159,12 +160,12 @@ const GENERIC_HOOKS: Record<Language, Record<HookType, string[]>> = {
       "יש משהו שמגיע שאני חושב שיהדהד אצלכם ספציפית.",
     ],
   },
-};
+});
 
 /**
  * Contextual hooks based on what's being discussed
  */
-const CONTEXTUAL_HOOKS: Record<Language, Record<string, string[]>> = {
+const CONTEXTUAL_HOOKS: FullLanguageRecord<Record<string, string[]>> = langRecord({
   en: {
     art: [
       "The artist we're about to meet made this one look like a warm-up.",
@@ -246,12 +247,12 @@ const CONTEXTUAL_HOOKS: Record<Language, Record<string, string[]>> = {
       "עכשיו אתם יודעים את ההתחלה. הגיע הזמן לראות איך זה נגמר.",
     ],
   },
-};
+});
 
 /**
  * Climax hooks for building to the highlight
  */
-const CLIMAX_HOOKS: Record<Language, string[]> = {
+const CLIMAX_HOOKS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Everything we've seen so far has been leading to what's next.",
     "I've saved the best for... well, right now. Follow me.",
@@ -270,12 +271,12 @@ const CLIMAX_HOOKS: Record<Language, string[]> = {
     "היצירה הבאה היא הסיבה שאנשים באים מכל העולם. תראו.",
     "מוכנים לשיא הסיור? הוא מחכה.",
   ],
-};
+});
 
 /**
  * Ending hooks (for the stop before the last)
  */
-const FINAL_HOOKS: Record<Language, string[]> = {
+const FINAL_HOOKS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "One more stop. And I've saved something special for the end.",
     "We're almost done — but the last piece might be the most memorable.",
@@ -294,7 +295,7 @@ const FINAL_HOOKS: Record<Language, string[]> = {
     "תחנה אחרונה לפנינו. בואו נעשה אותה חשובה.",
     "עוד אחת. וזה הסיום המושלם לסיפור שלנו.",
   ],
-};
+});
 
 /**
  * Determine if we should add a hook at this stop

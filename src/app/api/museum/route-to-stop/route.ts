@@ -10,6 +10,7 @@
  * GET /api/museum/route-to-stop?museumId=xxx&fromAnchorId=yyy&toSection=zzz
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { handleDbError } from "@/lib/db-errors";
@@ -61,7 +62,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<RouteRespo
     const fromAnchorCode = searchParams.get("fromAnchorCode");
     const toSection = searchParams.get("toSection");
     const toAnchorId = searchParams.get("toAnchorId");
-    const language = (searchParams.get("language") as "en" | "es" | "he") || "en";
+    const language = (searchParams.get("language") as Language) || "en";
     
     // Validate required params
     if (!museumId) {

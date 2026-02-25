@@ -10,6 +10,7 @@
  * - Places and historical terms
  */
 
+import type { Language } from "../i18n/languages";
 import type { SupportedLanguage, PronunciationRule } from "./types";
 
 // =============================================================================

@@ -4258,10 +4258,6 @@ export interface VisitPlanStop {
   
   /** Walking instruction to reach this stop */
   walkingInstruction: string;
-  /** Walking commentary — brief pass-by narration spoken while walking to this stop */
-  walkingCommentaryText?: string;
-  /** What kind of walking commentary was generated */
-  walkingCommentaryKind?: "thematic-transition" | "ambient-atmosphere" | "nearby-object" | "generic";
   /** Transition to next stop - spatial movement */
   transitionSpoken?: string;
   
@@ -4578,19 +4574,30 @@ export interface VisitPlan {
   unresolvedThread?: UnresolvedThread;
 
   /**
-   * Floorplan image URLs for offline caching.
-   * Each entry maps a floor identifier to its image URL (or data URI).
-   * Included in the tour response so the client can pre-cache maps.
+   * Present when the tour was served in degraded mode (quality gate failed
+   * on non-safety issues). The client MUST display the banner and labels.
    */
-  floorplanUrls?: FloorplanUrlEntry[];
-}
+  degraded?: {
+    isDegraded: true;
+    qualityScore: number;
+    bannerMessage: string;
+    confidence: "high" | "standard" | "reduced";
+    waivedIssues: { code: string; label: string }[];
+  };
 
-export interface FloorplanUrlEntry {
-  floor: string;
-  floorLabel: string;
-  imageUrl: string;
-  imageWidth: number;
-  imageHeight: number;
+  /**
+   * True when the tour was generated from a template due to insufficient
+   * museum-specific data. Template tours use general-context content
+   * appropriate for the detected museum type and have a lower quality
+   * gate threshold.
+   */
+  isTemplateTour?: boolean;
+
+  /**
+   * Banner message displayed to the visitor when isTemplateTour is true.
+   * The client MUST render this prominently.
+   */
+  templateTourBanner?: string;
 }
 
 // =============================================================================
@@ -5104,9 +5111,20 @@ export interface TourGenerationErrorDetails {
   suggestions?: string[];
 }
 
+/**
+ * Tour quality tier — describes how much verified data backs the tour.
+ *   "premium"  — Museum-verified data (live API + curated profile)
+ *   "standard" — Mixed data (some verified, some general-context)
+ *   "basic"    — Template/general-context only
+ *   "degraded" — Quality gate soft-fail, served with labels
+ */
+export type TourQualityTier = "premium" | "standard" | "basic" | "degraded";
+
 export interface GenerateTourResponse {
   success: boolean;
   visitPlan?: VisitPlan;
+  /** Alias for visitPlan — used by template tour responses */
+  plan?: VisitPlan;
   sessionId?: string;
   /** Error code for programmatic handling */
   error?: TourGenerationErrorCode | string;
@@ -5114,6 +5132,30 @@ export interface GenerateTourResponse {
   message?: string;
   /** Additional error context */
   details?: TourGenerationErrorDetails;
+  /** True when the response is a template tour (general-context) */
+  isTemplateTour?: boolean;
+
+  /**
+   * Quality tier of the generated tour. Clients should display this
+   * so visitors know what level of verified data backs their experience.
+   */
+  tourQuality?: {
+    tier: TourQualityTier;
+    label: string;
+    description: string;
+  };
+
+  /**
+   * When resilience recovery was used, this lists every strategy attempted
+   * and whether it succeeded. Useful for debugging and observability.
+   */
+  recoveryPath?: {
+    failureCode: string;
+    strategy: string;
+    succeeded: boolean;
+    durationMs: number;
+    detail: string;
+  }[];
 
   /** Data freshness certificate — proves the tour is based on live data */
   freshness?: {
@@ -5123,10 +5165,6 @@ export interface GenerateTourResponse {
     hasStaleData: boolean;
     label: string;
     oldestSourceAgeMs: number;
-    /** Staleness classification: "fresh" (<24h), "aging" (24h-7d), "stale" (>7d) */
-    staleness?: "fresh" | "aging" | "stale";
-    /** Warning shown when data is stale */
-    staleDataWarning?: string;
   };
   /** Currently active exhibitions at the museum */
   exhibitions?: {
@@ -5140,6 +5178,19 @@ export interface GenerateTourResponse {
     reason: string;
     reopenDate?: string;
   }[];
+
+  /**
+   * Present when the tour was served in degraded mode.
+   * When true, the client MUST display the degradation banner and labels
+   * so visitors know the tour quality is below standard.
+   */
+  degraded?: {
+    isDegraded: true;
+    qualityScore: number;
+    bannerMessage: string;
+    confidence: "high" | "standard" | "reduced";
+    waivedIssues: { code: string; label: string }[];
+  };
 }
 
 /**
@@ -5211,4 +5262,11 @@ export interface TTSResponse {
   voiceStyle: VoiceStyle;
   /** Error message if failed */
   error?: string;
+  /**
+   * Human-readable explanation of why voice quality is degraded or unavailable.
+   * null / absent = optimal provider succeeded, no degradation.
+   * Present = a higher-quality provider failed and the system fell back.
+   * UI can display this to the visitor.
+   */
+  ttsDegradedReason?: string | null;
 }

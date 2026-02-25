@@ -130,7 +130,7 @@ async function generateAnswer(
   currentStop: VisitPlanStop | null,
   visitPlan: VisitPlan | null,
   conversationHistory: Array<{ role: "user" | "assistant"; content: string }> = [],
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): Promise<string> {
   const lowerQuestion = question.toLowerCase();
   
@@ -350,9 +350,9 @@ async function generateAnswer(
 /** Pick the correct language string. */
 function i18nAnswer(
   language: string,
-  texts: Record<"en" | "es" | "he", string>,
+  texts: Record<string, string>,
 ): string {
-  return texts[language as "en" | "es" | "he"] || texts.en;
+  return texts[language as Language] || texts.en;
 }
 
 /** Prefix an authoritative-source phrase when available. */
@@ -766,7 +766,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
       currentStop,
       visitPlan,
       safeConversationHistory,
-      validatedLanguage as "en" | "es"
+      validatedLanguage as Language
     );
 
     commitRateLimitTicket(rateLimitTicket);

@@ -4,7 +4,8 @@
  * Limited to 1-2 per tour to avoid decision fatigue
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 /**
  * Types of choices visitors can make
@@ -100,7 +101,7 @@ export function createInitialChoiceState(maxChoices: number = 2): ChoiceState {
 /**
  * Pre-defined choice moments by type
  */
-const CHOICE_TEMPLATES: Record<Language, Record<ChoiceType, ChoiceMoment[]>> = {
+const CHOICE_TEMPLATES: FullLanguageRecord<Record<ChoiceType, ChoiceMoment[]>> = langRecord({
   en: {
     path: [
       {
@@ -517,12 +518,12 @@ const CHOICE_TEMPLATES: Record<Language, Record<ChoiceType, ChoiceMoment[]>> = {
     pace: [],
     style: [],
   },
-};
+});
 
 /**
  * Acknowledgment phrases after a choice is made
  */
-const CHOICE_ACKNOWLEDGMENTS: Record<Language, Record<string, string[]>> = {
+const CHOICE_ACKNOWLEDGMENTS: Record<string, Record<string, string[]>> = langRecord({
   en: {
     art: ["Great choice. Let's follow the beauty.", "Art it is. This way..."],
     history: ["Stories it is. I love this path.", "Let's dive into the drama..."],
@@ -559,7 +560,7 @@ const CHOICE_ACKNOWLEDGMENTS: Record<Language, Record<string, string[]>> = {
     contemplative: ["משהו שקט. אני מבין.", "בואו נמצא יופי רגוע."],
     lively: ["אנרגיה! אני אוהב את זה.", "בואו נמצא משהו שבולט."],
   },
-};
+});
 
 /**
  * Get available choices for a tour
@@ -683,11 +684,11 @@ export function getChoiceAcknowledgment(
   }
   
   // Fallback
-  const fallbacks: Record<Language, string> = {
+  const fallbacks: FullLanguageRecord<string> = langRecord({
     en: "Good choice. Let's go!",
     es: "Buena elección. ¡Vamos!",
     he: "בחירה טובה. קדימה!",
-  };
+  });
   return fallbacks[language];
 }
 
@@ -700,11 +701,11 @@ export function generateChoicePrompt(
 ): string {
   const [optionA, optionB] = choice.options;
   
-  const connectors: Record<Language, string> = {
+  const connectors: FullLanguageRecord<string> = langRecord({
     en: "or",
     es: "o",
     he: "או",
-  };
+  });
   
   return `${choice.spokenIntro} ${optionA.label}... ${connectors[language]} ${optionB.label}. ${choice.prompt}`;
 }

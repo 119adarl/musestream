@@ -21,7 +21,8 @@
  *   5. Report to pacing engine so future stops adapt
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -297,7 +298,7 @@ export function classifyQuestion(
 // ACKNOWLEDGMENT PHRASES
 // =============================================================================
 
-const ACKNOWLEDGMENTS: Record<Language, Record<QuestionCategory, string[]>> = {
+const ACKNOWLEDGMENTS: FullLanguageRecord<Record<QuestionCategory, string[]>> = langRecord({
   en: {
     "current-object": [
       "Great question.",
@@ -396,7 +397,7 @@ const ACKNOWLEDGMENTS: Record<Language, Record<QuestionCategory, string[]>> = {
     general: ["שאלה טובה.", "תנו לי לחשוב על זה."],
     repeat: ["בטח, תנו לי לחזור.", "אין בעיה."],
   },
-};
+});
 
 // =============================================================================
 // NARRATIVE RECONNECTION PHRASES
@@ -405,14 +406,14 @@ const ACKNOWLEDGMENTS: Record<Language, Record<QuestionCategory, string[]>> = {
 interface ReconnectionPhrase {
   /** When to use this phrase */
   condition: (ctx: InterruptionContext, category: QuestionCategory) => boolean;
-  phrases: Record<Language, string[]>;
+  phrases: FullLanguageRecord<string[]>;
 }
 
 const RECONNECTION_STRATEGIES: ReconnectionPhrase[] = [
   {
     // Short detour — reconnect to where we were
     condition: (ctx) => ctx.narrationProgress < 0.5,
-    phrases: {
+    phrases: langRecord({
       en: [
         "Now, back to what I was showing you…",
         "Alright, where were we? Right —",
@@ -429,12 +430,12 @@ const RECONNECTION_STRATEGIES: ReconnectionPhrase[] = [
         "טוב, איפה היינו? נכון —",
         "טוב, תנו לי להמשיך…",
       ],
-    },
+    }),
   },
   {
     // Near the end — wrap up gracefully
     condition: (ctx) => ctx.narrationProgress >= 0.8,
-    phrases: {
+    phrases: langRecord({
       en: [
         "We were almost done with this one. Let me finish the thought —",
         "Just one more thing about this piece —",
@@ -448,14 +449,14 @@ const RECONNECTION_STRATEGIES: ReconnectionPhrase[] = [
         "כמעט סיימנו עם זה. תנו לי לסיים את המחשבה —",
         "עוד דבר אחד על היצירה הזו —",
       ],
-    },
+    }),
   },
   {
     // Question was related to the object → weave the answer INTO the narrative
     condition: (_, cat) =>
       cat === "current-object" || cat === "technique" || cat === "artist" ||
       cat === "provenance" || cat === "controversial",
-    phrases: {
+    phrases: langRecord({
       en: [
         "That's actually connected to what I was about to say —",
         "And that ties right into the story —",
@@ -470,12 +471,12 @@ const RECONNECTION_STRATEGIES: ReconnectionPhrase[] = [
         "זה בעצם קשור למה שעמדתי לומר —",
         "וזה מתחבר ישירות לסיפור —",
       ],
-    },
+    }),
   },
   {
     // Default
     condition: () => true,
-    phrases: {
+    phrases: langRecord({
       en: [
         "Now, as I was saying…",
         "Alright, let me get back to the tour…",
@@ -489,7 +490,7 @@ const RECONNECTION_STRATEGIES: ReconnectionPhrase[] = [
         "עכשיו, כמו שאמרתי…",
         "טוב, נחזור לסיור…",
       ],
-    },
+    }),
   },
 ];
 
@@ -497,7 +498,7 @@ const RECONNECTION_STRATEGIES: ReconnectionPhrase[] = [
 // DEEPER OFFERS
 // =============================================================================
 
-const DEEPER_OFFERS: Record<Language, string[]> = {
+const DEEPER_OFFERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Want to know more about this?",
     "There's a deeper story here if you're curious.",
@@ -514,13 +515,13 @@ const DEEPER_OFFERS: Record<Language, string[]> = {
     "יש סיפור עמוק יותר אם אתם סקרנים.",
     "אני יכול להמשיך — מעוניינים?",
   ],
-};
+});
 
 // =============================================================================
 // TOO MANY FOLLOW-UPS
 // =============================================================================
 
-const TOO_DEEP_PHRASES: Record<Language, string[]> = {
+const TOO_DEEP_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Great curiosity! Let's save the rest for later and keep exploring.",
     "We could talk about this all day — but there's more to see. Shall we move on?",
@@ -534,7 +535,7 @@ const TOO_DEEP_PHRASES: Record<Language, string[]> = {
     "אני אוהב את הסקרנות! בואו נשמור את השאר ונמשיך לחקור.",
     "אפשר לדבר על זה כל היום — אבל יש עוד מה לראות. נמשיך?",
   ],
-};
+});
 
 // =============================================================================
 // VOICE Q&A ENGINE
@@ -718,28 +719,28 @@ export class VoiceQAEngine {
     // Provenance questions — anchor to the piece's journey
     if (category === "provenance") {
       const title = context.stopTitle;
-      const bridges: Record<Language, string[]> = {
+      const bridges: FullLanguageRecord<string[]> = langRecord({
         en: [`About the history of "${title}" —`, `Regarding its provenance —`],
         es: [`Sobre la historia de "${title}" —`, `Respecto a su procedencia —`],
         he: [`\u05e2\u05dc \u05d4\u05d4\u05d9\u05e1\u05d8\u05d5\u05e8\u05d9\u05d4 \u05e9\u05dc "${title}" \u2014`, `\u05dc\u05d2\u05d1\u05d9 \u05d4\u05de\u05d5\u05e6\u05d0 \u05e9\u05dc\u05d4 \u2014`],
-      };
+      });
       return randomChoice(bridges[language] || bridges.en);
     }
 
     // Controversial questions — acknowledge the weight
     if (category === "controversial") {
-      const bridges: Record<Language, string[]> = {
+      const bridges: FullLanguageRecord<string[]> = langRecord({
         en: [`You're raising an important point —`, `That's a real question —`],
         es: [`Est\u00e1s planteando un punto importante —`, `Esa es una pregunta real —`],
         he: [`\u05d0\u05ea\u05d4 \u05de\u05e2\u05dc\u05d4 \u05e0\u05e7\u05d5\u05d3\u05d4 \u05d7\u05e9\u05d5\u05d1\u05d4 \u2014`, `\u05d6\u05d5 \u05e9\u05d0\u05dc\u05d4 \u05d0\u05de\u05d9\u05ea\u05d9\u05ea \u2014`],
-      };
+      });
       return randomChoice(bridges[language] || bridges.en);
     }
 
     // If asking about the current object, reference it
     if (category === "current-object" || category === "technique") {
       const title = context.stopTitle;
-      const bridges: Record<Language, string[]> = {
+      const bridges: FullLanguageRecord<string[]> = langRecord({
         en: [
           `You're asking about "${title}" —`,
           `Regarding this piece —`,
@@ -753,18 +754,18 @@ export class VoiceQAEngine {
           `שואלים על "${title}" —`,
           `לגבי היצירה הזו —`,
         ],
-      };
+      });
       return randomChoice(bridges[language] || bridges.en);
     }
 
     // Artist questions
     if (category === "artist" && context.stopArtist) {
       const artist = context.stopArtist;
-      const bridges: Record<Language, string[]> = {
+      const bridges: FullLanguageRecord<string[]> = langRecord({
         en: [`About ${artist} —`, `Regarding the artist —`],
         es: [`Sobre ${artist} —`, `Sobre el artista —`],
         he: [`על ${artist} —`, `על האמן —`],
-      };
+      });
       return randomChoice(bridges[language] || bridges.en);
     }
 
@@ -829,11 +830,11 @@ export class VoiceQAEngine {
       }
     }
     // Fallback
-    const fallbacks: Record<Language, string> = {
+    const fallbacks: FullLanguageRecord<string> = langRecord({
       en: "Now, where were we…",
       es: "Ahora, ¿dónde estábamos?",
       he: "עכשיו, איפה היינו…",
-    };
+    });
     return fallbacks[language] || fallbacks.en;
   }
 

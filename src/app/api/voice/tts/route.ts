@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_TTS, checkTTSCharBudget } from "@/lib/rate-limit";
+import { emitFailure, FAILURE_CODES } from "@/lib/pipeline-telemetry";
 import type { TTSResponse } from "@/types/tour";
 import {
   chunkText,
@@ -79,8 +80,8 @@ interface ExtendedTTSResponse extends TTSResponse {
   costUSD?: number;
   /** Cost tracking: user tier that handled this request */
   userTier?: string;
-  /** User-facing reason when audio could not be generated */
-  audioUnavailableReason?: string;
+  /** Structured failover trace for observability */
+  failoverTrace?: import("@/lib/tts/provider-health").FailoverTrace;
 }
 
 /**
@@ -133,6 +134,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
     } = body;
 
     if (!text) {
+      const fe = emitFailure(FAILURE_CODES.TTS_MISSING_TEXT, "tts_synthesize", 400, "text is required");
       return NextResponse.json(
         {
           success: false,
@@ -142,6 +144,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
           pacing: "normal",
           voiceStyle: "normal",
           error: "text is required",
+          failureEvent: fe,
         },
         { status: 400 }
       );
@@ -155,6 +158,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
     if (budgetExceeded) return budgetExceeded as NextResponse<ExtendedTTSResponse>;
 
     if (text.length > MAX_TTS_CHARS) {
+      const fe = emitFailure(FAILURE_CODES.TTS_TEXT_TOO_LONG, "tts_synthesize", 400, `Text exceeds maximum length of ${MAX_TTS_CHARS} characters`, { charCount: text.length, maxChars: MAX_TTS_CHARS });
       return NextResponse.json(
         {
           success: false,
@@ -164,6 +168,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
           pacing: "normal",
           voiceStyle: "normal",
           error: `Text exceeds maximum length of ${MAX_TTS_CHARS} characters`,
+          failureEvent: fe,
         },
         { status: 400 }
       );
@@ -360,10 +365,15 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
     });
 
     if (tierResult.success && tierResult.audio) {
+      const degradedReason = tierResult.ttsDegradedReason || null;
+      if (degradedReason) {
+        console.warn(`[TTS] Degraded: ${degradedReason}`);
+      }
       console.log(
         `[TTS] Tier synthesis success: provider=${tierResult.provider}, ` +
         `tier=${tierResult.tier}, cached=${tierResult.cached}, ` +
-        `cost=$${tierResult.costUSD.toFixed(4)}, latency=${Date.now() - requestStartMs}ms`
+        `cost=$${tierResult.costUSD.toFixed(4)}, latency=${Date.now() - requestStartMs}ms` +
+        (degradedReason ? ` [DEGRADED]` : "")
       );
 
       // Build chunk data for the response
@@ -400,15 +410,16 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
         chunkingMode: useLongform ? "longform" : "short",
         costUSD: tierResult.costUSD,
         userTier: tierResult.tier,
+        ttsDegradedReason: degradedReason,
+        failoverTrace: tierResult.failoverTrace,
       });
     }
 
     // ══════════════════════════════════════════════════════════════════════
-    // ALL PROVIDERS EXHAUSTED — text-only fallback with clear reason
+    // ALL PROVIDERS EXHAUSTED — text-only fallback
     // ══════════════════════════════════════════════════════════════════════
-    const audioUnavailableReason = tierResult.audioUnavailableReason ||
-      "All voice providers are temporarily unavailable. Your tour continues in reading mode.";
-    console.log(`[TTS] All providers exhausted (tier=${userTier}) — text-only mode: ${audioUnavailableReason}`);
+    const allDownReason = tierResult.ttsDegradedReason || "All voice providers exhausted — text-only mode active";
+    const feAllDown = emitFailure(FAILURE_CODES.TTS_ALL_PROVIDERS_DOWN, "tts_synthesize", 200, allDownReason, { userTier, provider: tierResult.provider });
 
     const textChunks = chunkText(finalText, pacing as VoicePacing);
     const chunks = textChunks.map((chunkText, index) => ({
@@ -430,10 +441,13 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
       chunkingMode: "short",
       costUSD: 0,
       userTier,
-      audioUnavailableReason,
+      failureEvent: feAllDown,
+      ttsDegradedReason: allDownReason,
+      failoverTrace: tierResult.failoverTrace,
     });
   } catch (error) {
     console.error("[TTS] Error:", error);
+    const fe = emitFailure(FAILURE_CODES.TTS_INTERNAL_ERROR, "tts_synthesize", 500, "Failed to generate speech", { reason: error instanceof Error ? error.message : "Unknown" });
     return NextResponse.json(
       {
         success: false,
@@ -443,6 +457,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
         pacing: "normal",
         voiceStyle: "normal",
         error: "Failed to generate speech",
+        failureEvent: fe,
       },
       { status: 500 }
     );
@@ -495,8 +510,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     });
   } catch (error) {
     console.error("[TTS] Error fetching voices:", error);
+    const fe = emitFailure(FAILURE_CODES.TTS_VOICES_FETCH_FAILED, "tts_synthesize", 500, "Failed to fetch voices");
     return NextResponse.json(
-      { success: false, error: "Failed to fetch voices" },
+      { success: false, error: "Failed to fetch voices", failureEvent: fe },
       { status: 500 }
     );
   }

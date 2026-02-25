@@ -1,6 +1,20 @@
 import type { NextConfig } from "next";
 import { buildHeaderRules } from "./src/lib/security-headers";
 
+// =============================================================================
+// ENV VALIDATION — crash at startup if required variables are missing
+// =============================================================================
+// Importing env.ts triggers Zod validation of ALL environment variables.
+// If any required var is missing, the process exits with a clear error listing
+// every problem — not one at a time.
+//
+// This runs at:
+//   - `next dev` startup
+//   - `next build` (build time)
+//   - `npm run env:check` (CI)
+// =============================================================================
+import "./src/lib/env";
+
 const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
@@ -25,6 +39,24 @@ const nextConfig: NextConfig = {
       {
         protocol: "https",
         hostname: "commons.wikimedia.org",
+        port: "",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "images.metmuseum.org",
+        port: "",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "www.artic.edu",
+        port: "",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "lh3.googleusercontent.com",
         port: "",
         pathname: "/**",
       },

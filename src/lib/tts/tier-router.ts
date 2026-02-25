@@ -8,9 +8,9 @@
  *   ┌─────────────────┬──────────────────────────────────────────────────────┐
  *   │ Tier            │ Provider Chain                                       │
  *   ├─────────────────┼──────────────────────────────────────────────────────┤
- *   │ premium         │ ElevenLabs → Edge TTS → text-only                   │
- *   │ standard        │ Edge TTS → HuggingFace → text-only                  │
- *   │ free            │ Edge TTS → Browser TTS (dev only) → text-only       │
+ *   │ premium         │ ElevenLabs → HuggingFace → Edge TTS → text-only     │
+ *   │ standard        │ HuggingFace → Edge TTS → text-only                  │
+ *   │ free            │ Edge TTS → text-only                                │
  *   │ pre-generated   │ Cache only (no live synthesis) → text-only          │
  *   └─────────────────┴──────────────────────────────────────────────────────┘
  *
@@ -39,7 +39,17 @@ import type {
 } from "./types";
 import { generateRedisCacheKey, redisTTSCache } from "./redis-cache";
 import { audioCDN, hashTextForCDN } from "./audio-cdn";
-import { isProviderHealthy, ensureHealthChecked, type ProviderName } from "./provider-health";
+import {
+  isHealthy,
+  getSkipReason,
+  getTimeoutBudget,
+  recordSuccess,
+  recordFailure,
+  buildDegradedReason,
+  type ProviderName,
+  type FailoverStep,
+  type FailoverTrace,
+} from "./provider-health";
 
 // =============================================================================
 // TYPES
@@ -64,7 +74,7 @@ export interface RoutingDecision {
   costMultiplier: number;
 }
 
-type ProviderType = "elevenlabs" | "edge" | "huggingface" | "browser" | "text-only";
+type ProviderType = "elevenlabs" | "huggingface" | "edge" | "text-only";
 
 export interface TierSynthesisRequest {
   text: string;
@@ -104,8 +114,10 @@ export interface TierSynthesisResult {
   charCount: number;
   /** Error message if failed */
   error?: string;
-  /** User-facing explanation when audio is unavailable */
-  audioUnavailableReason?: string;
+  /** Detailed failover trace for observability */
+  failoverTrace?: FailoverTrace;
+  /** Human-readable degradation reason (null when optimal provider succeeded) */
+  ttsDegradedReason?: string | null;
 }
 
 // =============================================================================
@@ -141,7 +153,7 @@ export function getRoutingDecision(
     case "premium":
       return {
         tier: "premium",
-        providerChain: ["elevenlabs", "edge", "text-only"],
+        providerChain: ["elevenlabs", "huggingface", "edge", "text-only"],
         shouldCache: true,
         shouldUploadCDN: true,
         premiumVoicesAllowed: true,
@@ -152,12 +164,12 @@ export function getRoutingDecision(
       return {
         tier: "standard",
         providerChain: isPremiumVoice
-          ? ["edge", "huggingface", "text-only"] // Downgrade premium voice requests
-          : ["edge", "huggingface", "text-only"],
+          ? ["huggingface", "edge", "text-only"]  // No ElevenLabs premium voices
+          : ["huggingface", "edge", "text-only"],
         shouldCache: true,
         shouldUploadCDN: false,
         premiumVoicesAllowed: false,
-        costMultiplier: 0.0, // Edge TTS is free
+        costMultiplier: 0.0,
       };
 
     case "free":
@@ -193,19 +205,20 @@ export function getRoutingDecision(
  * Synthesize audio using the tiered provider chain.
  *
  * 1. Check Redis/CDN cache first (all tiers)
- * 2. Walk provider chain based on tier
+ * 2. Walk provider chain based on tier — with health checks + timeout budgets
  * 3. Cache successful results
  * 4. Track costs
+ * 5. Build FailoverTrace so callers get structured degradation data
  */
 export async function synthesizeWithTier(
   request: TierSynthesisRequest
 ): Promise<TierSynthesisResult> {
-  // Ensure health checks have run at least once
-  await ensureHealthChecked();
-
   const tier = request.userTier || DEFAULT_TIER;
   const routing = getRoutingDecision(tier, request.voiceId);
   const charCount = request.text.length;
+  const traceStart = Date.now();
+  const steps: FailoverStep[] = [];
+  const optimalProvider = routing.providerChain[0];
 
   // ── Step 1: Check cache (all tiers benefit from cache) ────────────────
   const cacheKey = generateRedisCacheKey(
@@ -218,6 +231,7 @@ export async function synthesizeWithTier(
   const cached = await redisTTSCache.get(cacheKey);
   if (cached) {
     console.log(`[Tier Router] Cache HIT for tier=${tier}, key=${cacheKey.substring(0, 20)}...`);
+    recordSuccess("cache" as ProviderName, Date.now() - traceStart);
     return {
       success: true,
       audio: cached.audioBase64,
@@ -229,74 +243,37 @@ export async function synthesizeWithTier(
       tier,
       costUSD: 0,
       charCount,
+      ttsDegradedReason: null,
     };
   }
 
-  // ── Step 2: Walk provider chain, skipping unhealthy providers ─────────
-  const result = await walkProviderChain(routing, request, tier, charCount, cacheKey);
-  if (result) return result;
-
-  // ── Step 3: All providers failed — retry ONCE with simplified text ────
-  const simplifiedText = simplifyTextForRetry(request.text);
-  if (simplifiedText !== request.text) {
-    console.log("[Tier Router] Retrying with simplified text (first sentence, no SSML)");
-    const retryResult = await walkProviderChain(
-      routing,
-      { ...request, text: simplifiedText },
-      tier,
-      simplifiedText.length,
-      generateRedisCacheKey(
-        simplifiedText,
-        request.voiceId || `default_${request.language}`,
-        request.language,
-        request.pacing || "normal",
-      ),
-    );
-    if (retryResult) return retryResult;
-  }
-
-  // ── All providers exhausted even after retry ──────────────────────────
-  return {
-    success: false,
-    provider: "none",
-    cached: false,
-    tier,
-    costUSD: 0,
-    charCount,
-    error: `All providers exhausted for tier=${tier}. Tried ${routing.providerChain.join(" → ")}.`,
-    audioUnavailableReason: buildAudioUnavailableReason(routing.providerChain),
-  };
-}
-
-/**
- * Walk the provider chain and return the first successful result, or null.
- */
-async function walkProviderChain(
-  routing: RoutingDecision,
-  request: TierSynthesisRequest,
-  tier: UserTier,
-  charCount: number,
-  cacheKey: string,
-): Promise<TierSynthesisResult | null> {
-  const HEALTH_MAP: Record<string, ProviderName | null> = {
-    elevenlabs: "elevenlabs",
-    huggingface: "huggingface",
-    edge: "edge",
-    browser: null,
-    "text-only": null,
-  };
+  // ── Step 2: Walk provider chain with health + timeout ─────────────────
+  let winningProvider: string | null = null;
 
   for (const providerType of routing.providerChain) {
-    // Skip providers that failed the health check
-    const healthName = HEALTH_MAP[providerType];
-    if (healthName && !isProviderHealthy(healthName)) {
-      console.log(`[Tier Router] Skipping ${providerType} (health check failed)`);
+    const providerName = providerType as ProviderName;
+
+    // Health gate
+    if (providerType !== "text-only" && !isHealthy(providerName)) {
+      const reason = getSkipReason(providerName) || "unhealthy";
+      steps.push({ provider: providerType, attempted: false, succeeded: false, skippedReason: reason });
+      console.log(`[Tier Router] SKIP ${providerType}: ${reason}`);
       continue;
     }
 
+    const stepStart = Date.now();
+
     try {
-      const result = await synthesizeWithProvider(providerType, request, routing);
+      const budget = providerType === "text-only" ? 0 : getTimeoutBudget(providerName);
+      const result = await synthesizeWithTimeout(providerType, request, routing, budget);
+
       if (result && result.success && result.audio) {
+        const latencyMs = Date.now() - stepStart;
+        recordSuccess(providerName, latencyMs);
+        steps.push({ provider: providerType, attempted: true, succeeded: true, latencyMs });
+        winningProvider = providerType;
+
+        // Cache the result
         if (routing.shouldCache) {
           let cdnUrl: string | undefined;
 
@@ -333,6 +310,18 @@ async function walkProviderChain(
           ? Math.round(charCount * ELEVENLABS_COST_PER_CHAR * 10000) / 10000
           : 0;
 
+        const degraded = providerType !== optimalProvider;
+        const trace: FailoverTrace = {
+          steps,
+          finalProvider: providerType,
+          totalLatencyMs: Date.now() - traceStart,
+          degraded,
+          ttsDegradedReason: null,
+        };
+        if (degraded) {
+          trace.ttsDegradedReason = buildDegradedReason(trace);
+        }
+
         return {
           success: true,
           audio: result.audio,
@@ -344,52 +333,86 @@ async function walkProviderChain(
           tier,
           costUSD,
           charCount,
+          failoverTrace: trace,
+          ttsDegradedReason: trace.ttsDegradedReason,
         };
       }
+
+      // Provider returned null / non-success
+      const errMsg = "returned null or non-success response";
+      if (providerType !== "text-only") recordFailure(providerName, errMsg);
+      steps.push({
+        provider: providerType,
+        attempted: true,
+        succeeded: false,
+        latencyMs: Date.now() - stepStart,
+        error: errMsg,
+      });
     } catch (error) {
-      console.warn(
-        `[Tier Router] Provider ${providerType} failed for tier=${tier}:`,
-        error instanceof Error ? error.message : error,
-      );
+      const errMsg = error instanceof Error ? error.message : String(error);
+      if (providerType !== "text-only") recordFailure(providerName, errMsg);
+      steps.push({
+        provider: providerType,
+        attempted: true,
+        succeeded: false,
+        latencyMs: Date.now() - stepStart,
+        error: errMsg,
+      });
+      console.warn(`[Tier Router] Provider ${providerType} failed for tier=${tier}: ${errMsg}`);
     }
   }
 
-  return null;
+  // ── All providers exhausted ───────────────────────────────────────────
+  const trace: FailoverTrace = {
+    steps,
+    finalProvider: winningProvider || "none",
+    totalLatencyMs: Date.now() - traceStart,
+    degraded: true,
+    ttsDegradedReason: null,
+  };
+  trace.ttsDegradedReason = buildDegradedReason(trace);
+
+  return {
+    success: false,
+    provider: "none",
+    cached: false,
+    tier,
+    costUSD: 0,
+    charCount,
+    error: `All providers exhausted for tier=${tier}`,
+    failoverTrace: trace,
+    ttsDegradedReason: trace.ttsDegradedReason,
+  };
 }
 
-/**
- * Strip SSML and reduce to first sentence for a last-ditch synthesis attempt.
- */
-function simplifyTextForRetry(text: string): string {
-  let plain = text
-    .replace(/<[^>]+>/g, "")         // strip SSML/XML tags
-    .replace(/\[SILENCE[^\]]*\]/g, "") // strip silence markers
-    .replace(/\s+/g, " ")
-    .trim();
+// =============================================================================
+// TIMEOUT WRAPPER
+// =============================================================================
 
-  // Extract first sentence
-  const sentenceEnd = plain.search(/[.!?]\s/);
-  if (sentenceEnd > 10) {
-    plain = plain.substring(0, sentenceEnd + 1);
-  } else if (plain.length > 200) {
-    plain = plain.substring(0, 200);
+async function synthesizeWithTimeout(
+  providerType: ProviderType,
+  request: TierSynthesisRequest,
+  routing: RoutingDecision,
+  budgetMs: number,
+): Promise<TTSSynthesisResponse | null> {
+  if (budgetMs <= 0) return synthesizeWithProvider(providerType, request, routing);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), budgetMs);
+
+  try {
+    const result = await Promise.race([
+      synthesizeWithProvider(providerType, request, routing),
+      new Promise<null>((_, reject) => {
+        controller.signal.addEventListener("abort", () =>
+          reject(new Error(`TIMEOUT: ${providerType} exceeded ${budgetMs}ms budget`))
+        );
+      }),
+    ]);
+    return result;
+  } finally {
+    clearTimeout(timer);
   }
-
-  return plain;
-}
-
-/**
- * Build a user-facing reason why audio is unavailable.
- */
-function buildAudioUnavailableReason(chain: ProviderType[]): string {
-  if (chain.length === 0) {
-    return "No TTS providers are configured. The tour will continue in reading mode.";
-  }
-  return (
-    "All voice providers are temporarily unavailable. " +
-    "This is usually caused by network issues or high demand. " +
-    "Your tour will continue in reading mode — you can retry audio later."
-  );
 }
 
 // =============================================================================
@@ -518,18 +541,18 @@ export function getTierCostProfile(): Record<UserTier, {
   return {
     premium: {
       description: "ElevenLabs neural voices with CDN delivery",
-      providerChain: ["ElevenLabs", "Edge TTS", "Text-only"],
+      providerChain: ["ElevenLabs", "HuggingFace", "Edge TTS", "Text-only"],
       estimatedCostPerTourUSD: 0.08,
       voiceQuality: "Highest (ElevenLabs Turbo v2.5 / Multilingual v2)",
     },
     standard: {
-      description: "Edge TTS neural voices (Azure-quality, free)",
-      providerChain: ["Edge TTS", "HuggingFace", "Text-only"],
+      description: "HuggingFace / Edge TTS neural voices (free)",
+      providerChain: ["HuggingFace", "Edge TTS", "Text-only"],
       estimatedCostPerTourUSD: 0.0,
-      voiceQuality: "High (Azure Neural / HuggingFace)",
+      voiceQuality: "High (HuggingFace open-source / Azure Neural)",
     },
     free: {
-      description: "Edge TTS with basic voice selection",
+      description: "Edge TTS neural voices (Azure-quality, free)",
       providerChain: ["Edge TTS", "Text-only"],
       estimatedCostPerTourUSD: 0.0,
       voiceQuality: "Good (Azure Neural subset)",

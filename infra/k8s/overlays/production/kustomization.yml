@@ -1,0 +1,18 @@
+# =============================================================================
+# D17 Kubernetes — Production Overlay
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: museum-platform
+
+resources:
+  - ../../base
+
+configMapGenerator:
+  - name: museum-config
+    behavior: merge
+    literals:
+      - ENVIRONMENT=production
+      - LOG_LEVEL=warning
+      - WORKER_CONCURRENCY=8

@@ -30,11 +30,8 @@ import { requireCron, isGuardError } from "@/lib/auth/route-guards";
 // =============================================================================
 
 export async function POST(request: NextRequest) {
-  const guard = await requireCron(request);
-  if (isGuardError(guard)) return guard;
-  if (!isAuthorized(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const cronAuth = await requireCron(request);
+  if (isGuardError(cronAuth)) return cronAuth;
 
   const startTime = Date.now();
 
@@ -124,7 +121,7 @@ export async function POST(request: NextRequest) {
 
 async function sendAlerts(alerts: DataFreshnessAlert[]): Promise<void> {
   // ── Slack webhook ───────────────────────────────────────────────────
-  if (process.env.SLACK_WEBHOOK_URL) {
+  if (env.SLACK_WEBHOOK_URL) {
     try {
       await sendSlackAlert(alerts);
     } catch (err) {
@@ -133,7 +130,7 @@ async function sendAlerts(alerts: DataFreshnessAlert[]): Promise<void> {
   }
 
   // ── Email alert ─────────────────────────────────────────────────────
-  if (process.env.ALERT_EMAIL) {
+  if (env.ALERT_EMAIL) {
     try {
       await sendEmailAlert(alerts);
     } catch (err) {
@@ -150,7 +147,7 @@ async function sendAlerts(alerts: DataFreshnessAlert[]): Promise<void> {
 }
 
 async function sendSlackAlert(alerts: DataFreshnessAlert[]): Promise<void> {
-  const webhookUrl = process.env.SLACK_WEBHOOK_URL;
+  const webhookUrl = env.SLACK_WEBHOOK_URL;
   if (!webhookUrl) return;
 
   const blocks = [
@@ -184,7 +181,7 @@ async function sendSlackAlert(alerts: DataFreshnessAlert[]): Promise<void> {
       elements: [
         {
           type: "mrkdwn",
-          text: `Checked at ${new Date().toISOString()} | <${process.env.NEXT_PUBLIC_BASE_URL || "https://musestream.app"}/admin/data-quality|View Dashboard>`,
+          text: `Checked at ${new Date().toISOString()} | <${env.NEXT_PUBLIC_BASE_URL}/admin/data-quality|View Dashboard>`,
         },
       ],
     },
@@ -198,11 +195,11 @@ async function sendSlackAlert(alerts: DataFreshnessAlert[]): Promise<void> {
 }
 
 async function sendEmailAlert(alerts: DataFreshnessAlert[]): Promise<void> {
-  const email = process.env.ALERT_EMAIL;
+  const email = env.ALERT_EMAIL;
   if (!email) return;
 
   // Use a generic email API endpoint if configured
-  const emailApiUrl = process.env.EMAIL_API_URL;
+  const emailApiUrl = env.EMAIL_API_URL;
   if (!emailApiUrl) {
     console.log(
       `[DataFreshness] Would email ${email}: ${alerts.length} museum(s) need attention`,
@@ -220,7 +217,7 @@ async function sendEmailAlert(alerts: DataFreshnessAlert[]): Promise<void> {
       ...a.reasons.map((r) => `  - ${r}`),
       "",
     ]),
-    `Dashboard: ${process.env.NEXT_PUBLIC_BASE_URL || "https://musestream.app"}/admin/data-quality`,
+    `Dashboard: ${env.NEXT_PUBLIC_BASE_URL}/admin/data-quality`,
   ].join("\n");
 
   await fetch(emailApiUrl, {
