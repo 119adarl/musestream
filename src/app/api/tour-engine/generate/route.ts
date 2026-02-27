@@ -131,20 +131,40 @@ export async function POST(req: NextRequest) {
     // Generate the tour
     const tour = await engine.generate(tourRequest);
     
-    // Persist to database
-    const session = await prisma.visitSession.create({
+    // Persist VisitPlan + stops + session in one transaction
+    const dbPlan = await prisma.visitPlan.create({
       data: {
-        visitorId,
         museumId: tourRequest.museumId,
-        visitPlan: tour as object,
-        status: "active",
-        language,
+        museumName: tour.museum.name,
+        estimatedDurationMin: tour.estimatedDurationMin,
+        preferences: tourRequest.preferences as object,
+        stops: {
+          create: tour.stops.map(stop => ({
+            order: stop.order,
+            title: stop.object.title,
+            sectionHint: stop.location.sectionHint,
+            durationMin: Math.ceil(stop.scripts.durationSeconds / 60),
+            shortSpokenText: stop.scripts.preview,
+            walkingInstruction: stop.location.walkingInstruction || "Follow the signs.",
+            dataProvenance: "web-sourced",
+            provenanceConfidence: 0.7,
+          })),
+        },
+        sessions: {
+          create: {
+            visitorId,
+            status: "active",
+          },
+        },
       },
+      include: { sessions: true },
     });
+
+    const session = dbPlan.sessions[0];
     
     // Convert to VisitPlan format for frontend compatibility
     const visitPlan = {
-      id: tour.id,
+      id: dbPlan.id,
       museumId: tour.museum.id,
       museumName: tour.museum.name,
       estimatedDurationMin: tour.estimatedDurationMin,

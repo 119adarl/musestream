@@ -76,7 +76,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<VoiceSamp
         language,
         personality: "warm",
         gender: "female",
-        pacing: "calm",
+        pacing: "slow",
       });
       
       if (result.audio) {
@@ -84,7 +84,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<VoiceSamp
         const wordCount = previewText.split(/\s+/).length;
         const durationSec = Math.round((wordCount / 150) * 60);
         
-        console.log(`[VoiceSample] Generated ${result.audioFormat} audio, ~${durationSec}s`);
+        console.log(`[VoiceSample] Generated ${result.format} audio, ~${durationSec}s`);
         
         // Return as base64 or URL depending on what we got
         commitRateLimitTicket(rateLimitTicket);

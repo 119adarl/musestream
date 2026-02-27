@@ -77,7 +77,7 @@ interface FeedbackCopy {
 // - "Meh" is English slang — use universally understood sentiment instead.
 // - "Too long" → "Move on" (less judgmental, still tells the system to shorten).
 // - Spanish tú form. Hebrew present-tense natural phrasing.
-const FEEDBACK_COPY: Record<UILanguage, FeedbackCopy> = {
+const FEEDBACK_COPY: Partial<Record<UILanguage, FeedbackCopy>> = {
   en: {
     heading: "How was that?", loved: "Great", meh: "It was okay", tooLong: "Move on", notNow: "not now",
     coupleHeading: "How was that for both of you?", bothLoved: "We both loved it", splitOpinion: "We disagreed", bothMoveOn: "Let\u2019s move on",
@@ -202,7 +202,7 @@ const COUPLE_OPTIONS: RatingOption[] = [
 export function StopFeedback({ visible, onRate, onDismiss, isCoupleMode = false, isKidsMode = false, isFriendsMode = false, isScholarlyMode = false }: StopFeedbackProps) {
   const [selected, setSelected] = useState<FeedbackRating | null>(null);
   const { language } = useI18n();
-  const copy = FEEDBACK_COPY[language as UILanguage] ?? FEEDBACK_COPY.en;
+  const copy = FEEDBACK_COPY[language as UILanguage] ?? FEEDBACK_COPY.en!;
 
   const handleRate = (rating: FeedbackRating) => {
     setSelected(rating);

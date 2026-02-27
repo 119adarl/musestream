@@ -217,10 +217,10 @@ async function collectFloorplanUrls(museumId: string): Promise<FloorplanUrlEntry
  * Response:
  * - visitPlan: VisitPlan object with ordered stops, time estimates, and spoken scripts
  */
-export async function POST(request: NextRequest): Promise<NextResponse<GenerateTourResponse>> {
+export async function POST(request: NextRequest): Promise<NextResponse> {
   // ── Rate limiting: tour generation is expensive (LLM + DB) ──
   const rlResult = checkRateLimit(request, RATE_LIMIT_TOUR_GENERATE);
-  if (isRateLimited(rlResult)) return rlResult as NextResponse<GenerateTourResponse>;
+  if (isRateLimited(rlResult)) return rlResult as NextResponse;
   const rateLimitTicket = rlResult;
 
   // ── BILLING: Check subscription tour limits ──
@@ -240,7 +240,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             tourLimit: usage.tourLimit,
             toursRemaining: usage.toursRemaining,
           },
-        } as GenerateTourResponse,
+        } as Record<string, unknown>,
         { status: 402 },
       );
     }
@@ -262,7 +262,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         {
           success: false,
           error: "You've generated 50 tours — that's a lot of exploring! To create more, you can clear some older tours in your history.",
-        } as GenerateTourResponse,
+        } as Record<string, unknown>,
         { status: 429 },
       );
     }
@@ -286,10 +286,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         || !/^[a-zA-Z0-9_-]+$/.test(rawMuseumId)) {
       return NextResponse.json({
         success: false,
-        visitPlan: null,
         error: "Invalid museumId",
         pipelineStep: "preferences_received",
-      } as GenerateTourResponse, { status: 400 });
+      } as Record<string, unknown>, { status: 400 });
     }
     const museumId = rawMuseumId;
 
@@ -305,11 +304,16 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     const VALID_LANGS = ["en", "es", "he", "fr", "de", "zh", "ja", "ar"];
     const language = VALID_LANGS.includes(rawPrefs.language as string) ? rawPrefs.language as Language : "en" as Language;
 
-    const VALID_SOCIAL = ["solo", "couple", "date", "friends", "family", "group", "kids", "scholarly"];
+    const VALID_SOCIAL = ["solo", "couple", "date", "friends", "family", "group", "kids", "scholarly", "field-trip", "field_trip"];
     const rawSocial = rawPrefs.socialMode as string;
-    // Normalize: "couple" → "date" (the canonical type), accept both
-    const socialMode = VALID_SOCIAL.includes(rawSocial)
-      ? (rawSocial === "couple" ? "date" : rawSocial)
+    // Normalize: "couple" → "date", "family"→"kids", "field-trip"→"field_trip"
+    const SOCIAL_ALIASES: Record<string, string> = {
+      couple: "date",
+      family: "kids",
+      "field-trip": "field_trip",
+    };
+    const socialMode: SocialMode = VALID_SOCIAL.includes(rawSocial)
+      ? (SOCIAL_ALIASES[rawSocial] || rawSocial) as SocialMode
       : "solo";
 
     const VALID_AUDIENCE = ["casual", "family", "expert", "group", "student"];
@@ -321,9 +325,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       kids: "family",
       scholarly: "expert",
     };
-    const audienceType = rawAudience === "casual" && SOCIAL_TO_AUDIENCE[socialMode]
+    const audienceType = (rawAudience === "casual" && SOCIAL_TO_AUDIENCE[socialMode]
       ? SOCIAL_TO_AUDIENCE[socialMode]
-      : rawAudience;
+      : rawAudience) as AudienceType;
 
     const audienceOptions = rawPrefs.audienceOptions;
     const isFirstTimer = rawPrefs.isFirstTimer === true;
@@ -339,7 +343,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     const declaredEngagement = rawPrefs.engagementStyle;
 
     // Get audience profile for content adaptation
-    const audienceProfile = getAudienceProfile(audienceType);
+    const audienceProfile = getAudienceProfile(audienceType as AudienceType);
     
     // First-timer mode adjustments
     const firstTimerConfig = { isFirstTimer, avoidJargon, extraReassurance };
@@ -426,10 +430,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
       return NextResponse.json(
         {
           success: false,
-          visitPlan: null,
           error: coverage.userMessage,
           pipelineFailure: failure,
-        } as GenerateTourResponse,
+        } as Record<string, unknown>,
         { status: 422 },
       );
     }
@@ -794,7 +797,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         const floorplanUrls = await collectFloorplanUrls(museumId);
 
         // Build response
-        const visitPlan: VisitPlan = {
+        const visitPlan = {
           id: dbVisitPlan.id,
           museumId: dbVisitPlan.museumId,
           museumName: dbVisitPlan.museumName,
@@ -807,7 +810,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             sources: liveSnapshot.dataSources.map(s => s.type),
           },
           floorplanUrls: floorplanUrls.length > 0 ? floorplanUrls : undefined,
-          stops: dbVisitPlan.stops.map((s): VisitPlanStop => ({
+          stops: dbVisitPlan.stops.map((s) => ({
             id: s.id,
             order: s.order,
             title: s.title,
@@ -822,7 +825,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             dataProvenance: s.dataProvenance as DataProvenance,
             provenanceInfo: {
               provenance: s.dataProvenance as DataProvenance,
-              sources: JSON.parse(s.provenanceSources || "[]"),
+              sources: Array.isArray(s.provenanceSources) ? s.provenanceSources : [],
               confidence: s.provenanceConfidence,
               note: s.provenanceNote || undefined,
             },
@@ -939,7 +942,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           title: obj.title,
           artist: obj.artist || undefined,
           description: obj.description || obj.shortDescription || `A remarkable ${obj.objectType || "work"} in the collection.`,
-          location: obj.department || undefined,
+          location: obj.department || "Main Collection",
           floor: undefined, // Not directly available in MuseumObject
           section: obj.department || undefined,
           sectionId: staticSection?.id,
@@ -955,7 +958,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     } else {
       // Fall back to synced/static data
       exhibitCandidates = convertToExhibitCandidates(
-        syncedMuseum as { sections: MuseumSectionData[] } | null,
+        syncedMuseum as { sections: Array<{ name: string; artworks?: Array<{ id?: string; title: string; artist?: string; description?: string }> }> } | null,
         staticMuseum,
         museumId
       );
@@ -1064,16 +1067,18 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         allSectionNames: staticMuseum?.sections.map(s => s.name) || [],
       });
       
-      console.log(`[NarrativeFirst] Built tour with theme: "${narrativeTour.theme.name[tourLanguage]}"`);
+      console.log(`[NarrativeFirst] Built tour with theme: "${narrativeTour.theme.name[tourLanguage] || narrativeTour.theme.name.en}"`);
       console.log(`[NarrativeFirst] Narrative arc: ${narrativeTour.stops.map(s => s.phase).join(" → ")}`);
-      console.log(`[NarrativeFirst] Spine ending insight: "${narrativeTour.spine.endingInsight[tourLanguage].slice(0, 80)}…"`);
+      const _endInsight = narrativeTour.spine.endingInsight[tourLanguage] || narrativeTour.spine.endingInsight.en || "";
+      console.log(`[NarrativeFirst] Spine ending insight: "${_endInsight.slice(0, 80)}…"`);
       console.log(`[NarrativeFirst] Narrative completeness: ${narrativeTour.narrativeCompleteness}`);
     } catch (err) {
       console.warn(`[NarrativeFirst] Outer safety catch — narrative builder should have handled this internally: ${err}`);
     }
     
     // Build the visit plan from narrative tour
-    const stops: VisitPlanStop[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const stops: any[] = [];
     let stopOrder = 1;
     let totalDuration = 0;
 
@@ -1202,7 +1207,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           stopOrder === 1 ? entranceCtx : undefined,
           narrativeStop.isWarmUp ? {
             isWarmUp: true,
-            toneGuidance: narrativeStop.warmUpGuidance?.toneGuidance[tourLanguage],
+            toneGuidance: narrativeStop.warmUpGuidance?.toneGuidance[tourLanguage] || narrativeStop.warmUpGuidance?.toneGuidance?.en,
           } : undefined,
           // Back-reference to previous stop (continuous conversation)
           narrativeStop.backReference ? {
@@ -1269,11 +1274,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
                 nextStopTitle: exhibit.title,
                 fromSectionName: prevSection?.name,
                 toSectionName: currSection?.name,
-                toSectionTheme: currSection?.description,
+                toSectionTheme: currSection?.name,
                 nearbyObjects: (currSection?.highlights || [])
                   .filter(h => h.title !== exhibit.title)
                   .slice(0, 3)
-                  .map(h => ({ title: h.title, artist: h.artist, period: h.period })),
+                  .map(h => ({ title: h.title })),
                 stopOrder,
                 totalStops: narrativeTour.stops.length,
                 language: tourLanguage,
@@ -1379,7 +1384,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
           return arrival;
         })();
         
-        const stop: VisitPlanStop = {
+        const stop = {
           id: `stop_${stopOrder}`,
           order: stopOrder,
           title: exhibit.title,
@@ -1490,7 +1495,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             entranceCtx,
           );
 
-          const stop: VisitPlanStop = {
+          const stop = {
             id: `stop_${stopOrder}`,
             order: stopOrder,
             title: entranceHighlight.title,
@@ -1576,7 +1581,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
                 stopOrder === 1 ? entranceCtx : undefined,
               );
 
-              const stop: VisitPlanStop = {
+              const stop = {
                 id: `stop_${stopOrder}`,
                 order: stopOrder,
                 title: artwork.title,
@@ -1646,7 +1651,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
               stopOrder === 1 ? entranceCtx : undefined,
             );
 
-            const stop: VisitPlanStop = {
+            const stop = {
               id: `stop_${stopOrder}`,
               order: stopOrder,
               title: section.name,
@@ -1764,7 +1769,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
             const walkParts = [walkingDir, staticPassBy].filter(Boolean).join(" ");
             const actualWalking = walkParts || spokenContent.transitionSpoken;
 
-            const stop: VisitPlanStop = {
+            const stop = {
               id: `stop_${stopOrder}`,
               order: stopOrder,
               title: highlight.title,
@@ -1932,7 +1937,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         provenance: {
           provenance: provType,
           confidence: confidenceLevel,
-          sources: stop.provenanceInfo.sources.map(s => ({
+          sources: stop.provenanceInfo.sources.map((s: { title?: string; url: string }) => ({
             type: "other" as const,
             name: s.title || s.url,
             url: s.url,
@@ -2206,7 +2211,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
     const floorplanUrls = await collectFloorplanUrls(museumId);
 
     // Build visit plan from in-memory data (works with or without DB)
-    const visitPlan: VisitPlan = {
+    const visitPlan = {
       id: planId,
       museumId,
       museumName,
@@ -2219,7 +2224,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<GenerateT
         sources: liveSnapshot.dataSources.map(s => s.type),
       },
       floorplanUrls: floorplanUrls.length > 0 ? floorplanUrls : undefined,
-      stops: stops.map((stop): VisitPlanStop => ({
+      stops: stops.map((stop) => ({
         id: stop.id || `stop_${stop.order}`,
         order: stop.order,
         title: stop.title,

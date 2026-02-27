@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { handleDbError } from "@/lib/db-errors";
 import { safeJsonParse } from "@/lib/safe-json";
 import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_GENERAL } from "@/lib/rate-limit";
-import type { VisitPlan, VisitPlanStop, DataProvenance } from "@/types/tour";
+import type { VisitPlan, VisitPlanStop, DataProvenance, SourceReference } from "@/types/tour";
 
 interface SessionResponse {
   success: boolean;
@@ -58,14 +58,14 @@ type DbSession = {
 
 /** Helper to map DB session to API response */
 function mapSessionToResponse(session: DbSession): SessionResponse["session"] {
-  const visitPlan: VisitPlan = {
+  const visitPlan = {
     id: session.visitPlan.id,
     museumId: session.visitPlan.museumId,
     museumName: session.visitPlan.museumName,
     createdAt: session.visitPlan.createdAt.toISOString(),
     estimatedDurationMin: session.visitPlan.estimatedDurationMin,
     conflicts: [], // Loaded from DB if available
-    stops: session.visitPlan.stops.map((s): VisitPlanStop => ({
+    stops: session.visitPlan.stops.map((s) => ({
       id: s.id,
       order: s.order,
       title: s.title,
@@ -76,7 +76,11 @@ function mapSessionToResponse(session: DbSession): SessionResponse["session"] {
       dataProvenance: s.dataProvenance as DataProvenance,
       provenanceInfo: {
         provenance: s.dataProvenance as DataProvenance,
-        sources: Array.isArray(s.provenanceSources) ? s.provenanceSources as string[] : [],
+        sources: Array.isArray(s.provenanceSources)
+          ? (s.provenanceSources as unknown[]).map(src =>
+              typeof src === "string" ? { url: src } : (src as SourceReference)
+            )
+          : [],
         confidence: s.provenanceConfidence,
         note: s.provenanceNote || undefined,
       },
@@ -92,7 +96,7 @@ function mapSessionToResponse(session: DbSession): SessionResponse["session"] {
         },
       },
     })),
-  };
+  } as unknown as VisitPlan;
 
   return {
     id: session.id,

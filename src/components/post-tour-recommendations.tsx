@@ -56,13 +56,13 @@ export function PostTourRecommendations({
 
   const getCategoryLabel = (key: string): string => {
     const catLabel = CATEGORY_LABELS[key as keyof typeof CATEGORY_LABELS];
-    if (catLabel) return catLabel[language];
+    if (catLabel) return (catLabel as any)[language] || catLabel.en;
     
     const periodLabel = PERIOD_LABELS[key as keyof typeof PERIOD_LABELS];
-    if (periodLabel) return periodLabel[language];
+    if (periodLabel) return (periodLabel as any)[language] || periodLabel.en;
     
     const movementLabel = MOVEMENT_LABELS[key as keyof typeof MOVEMENT_LABELS];
-    if (movementLabel) return movementLabel[language];
+    if (movementLabel) return (movementLabel as any)[language] || movementLabel.en;
     
     return key.replace(/-/g, " ").replace(/\b\w/g, l => l.toUpperCase());
   };

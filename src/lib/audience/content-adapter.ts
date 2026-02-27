@@ -757,7 +757,7 @@ export function adaptComplexity(
   const shaping = getAudienceShapingConfig(profile.type);
 
   // Split into sentences
-  let sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
+  let sentences: string[] = text.match(/[^.!?]+[.!?]+/g) || [text];
 
   // For low-jargon modes: simplify parenthetical asides
   if (!shaping.allowJargon) {

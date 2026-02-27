@@ -32,9 +32,6 @@ import { requireCron, isGuardError } from "@/lib/auth/route-guards";
 export async function POST(request: NextRequest) {
   const guard = await requireCron(request);
   if (isGuardError(guard)) return guard;
-  if (!isAuthorized(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
 
   const startTime = Date.now();
 

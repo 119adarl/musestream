@@ -8,6 +8,14 @@
 import type { VoicePacing } from "./voice-config";
 import type { ProvenanceInfo, DataProvenance } from "@/types/tour";
 import type { Language } from "./i18n/languages";
+
+/**
+ * Safely resolve a language key with fallback to English.
+ * Many template objects only have en/es/he — for other languages we fall back to English.
+ */
+function langFb<T>(map: Record<string, T>, lang: Language): T {
+  return map[lang] ?? map["en"];
+}
 import { getPersonalityMoment, formatPersonalityMoment } from "./personality-moments";
 import { getBehindScenesInsight, formatBehindScenesInsight } from "./behind-scenes";
 import type { SocialMode } from "./social-context";
@@ -1179,7 +1187,7 @@ function generateFallbackVisualDescription(description: string, language: Langua
     he: "כשמסתכלים על היצירה הזו, תבחינו",
   };
   
-  return `${prefixes[language]} ${visualSentence.toLowerCase().trim()}`;
+  return `${langFb(prefixes, language)} ${visualSentence.toLowerCase().trim()}`;
 }
 
 /**
@@ -1215,7 +1223,7 @@ function generateFallbackWhyItExists(title: string, description: string, languag
     ],
   };
   
-  const options = templates[language];
+  const options = langFb(templates, language);
   return options[stopIndex % options.length];
 }
 
@@ -1252,7 +1260,7 @@ function generateFallbackWhyItSurvived(title: string, language: Language, stopIn
     ],
   };
   
-  const options = templates[language];
+  const options = langFb(templates, language);
   return options[stopIndex % options.length];
 }
 
@@ -1289,7 +1297,7 @@ function generateFallbackWhyItIsHere(title: string, museumName: string, language
     ],
   };
   
-  const options = templates[language];
+  const options = langFb(templates, language);
   return options[stopIndex % options.length];
 }
 
@@ -1334,7 +1342,7 @@ export function generateFallbackPassBy(
     ],
   };
 
-  const options = templates[language];
+  const options = langFb(templates, language);
   return options[Math.floor(Math.random() * options.length)];
 }
 
@@ -1554,7 +1562,7 @@ function generateEntranceOrientation(
     ].join(" "),
   };
 
-  return templates[language];
+  return langFb(templates, language);
 }
 
 /**
@@ -1584,14 +1592,14 @@ function buildScholarlyAdditions(
         es: `La atribuci\u00f3n a ${artist} no es universalmente aceptada. Algunos acad\u00e9micos han propuesto atribuciones alternativas, y la cuesti\u00f3n sigue abierta.`,
         he: `\u05d4\u05d9\u05d9\u05d7\u05d5\u05e1 \u05dc${artist} \u05d0\u05d9\u05e0\u05d5 \u05de\u05d5\u05e1\u05db\u05dd \u05e2\u05dc\u05d9\u05d5. \u05d7\u05d5\u05e7\u05e8\u05d9\u05dd \u05d0\u05d7\u05d3\u05d9\u05dd \u05d4\u05e6\u05d9\u05e2\u05d5 \u05d9\u05d9\u05d7\u05d5\u05e1\u05d9\u05dd \u05d7\u05dc\u05d5\u05e4\u05d9\u05d9\u05dd, \u05d5\u05d4\u05e9\u05d0\u05dc\u05d4 \u05e0\u05d5\u05ea\u05e8\u05d4 \u05e4\u05ea\u05d5\u05d7\u05d4.`,
       };
-      parts.push(hedges[language]);
+      parts.push(langFb(hedges, language));
     } else {
-      const attributions: Record<Language, string> = {
+      const attributions: Record<string, string> = {
         en: `This work is attributed to ${artist}${year ? `, dating to approximately ${year}` : ""}. The attribution is considered well-supported by current scholarship.`,
         es: `Esta obra se atribuye a ${artist}${year ? `, fechada aproximadamente en ${year}` : ""}. La atribuci\u00f3n est\u00e1 bien respaldada por la investigaci\u00f3n actual.`,
         he: `\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d6\u05d5 \u05de\u05d9\u05d5\u05d7\u05e1\u05ea \u05dc${artist}${year ? `, \u05de\u05ea\u05d5\u05d0\u05e8\u05db\u05ea \u05dc\u05e1\u05d1\u05d9\u05d1\u05d5\u05ea ${year}` : ""}. \u05d4\u05d9\u05d9\u05d7\u05d5\u05e1 \u05e0\u05d7\u05e9\u05d1 \u05de\u05d1\u05d5\u05e1\u05e1 \u05d4\u05d9\u05d8\u05d1 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05d4\u05de\u05d7\u05e7\u05e8 \u05d4\u05e0\u05d5\u05db\u05d7\u05d9.`,
       };
-      parts.push(attributions[language]);
+      parts.push(langFb(attributions, language));
     }
   }
 
@@ -1602,7 +1610,7 @@ function buildScholarlyAdditions(
       es: "Una nota sobre la procedencia:",
       he: "\u05d4\u05e2\u05e8\u05d4 \u05dc\u05d2\u05d1\u05d9 \u05de\u05e7\u05d5\u05e8:",
     };
-    parts.push(`${sourceLabels[language]} ${provenanceInfo.note}`);
+    parts.push(`${langFb(sourceLabels, language)} ${provenanceInfo.note}`);
   }
 
   // Source reference
@@ -1619,7 +1627,8 @@ function buildScholarlyAdditions(
         he: "\u05d6\u05d4 \u05de\u05d1\u05d5\u05e1\u05e1 \u05e2\u05dc \u05de\u05e7\u05d5\u05e8\u05d5\u05ea \u05d0\u05e7\u05d3\u05de\u05d9\u05d9\u05dd \u05de\u05d0\u05e6\u05e8\u05d9\u05dd, \u05dc\u05d0 \u05de\u05de\u05e1\u05d3 \u05d4\u05e0\u05ea\u05d5\u05e0\u05d9\u05dd \u05e9\u05dc \u05d4\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df.",
       },
     };
-    const desc = sourceDescriptions[provenanceInfo.source]?.[language];
+    const srcDesc = sourceDescriptions[provenanceInfo.source];
+    const desc = srcDesc ? langFb(srcDesc, language) : undefined;
     if (desc) parts.push(desc);
   }
 
@@ -1639,7 +1648,7 @@ function buildScholarlyAdditions(
         "\u05db\u05de\u05d5 \u05d1\u05d4\u05e8\u05d1\u05d4 \u05de\u05d4\u05d9\u05e1\u05d8\u05d5\u05e8\u05d9\u05d4 \u05e9\u05dc \u05d4\u05d0\u05de\u05e0\u05d5\u05ea, \u05d4\u05d4\u05d1\u05e0\u05d4 \u05e9\u05dc\u05e0\u05d5 \u05de\u05de\u05e9\u05d9\u05db\u05d4 \u05dc\u05d4\u05ea\u05e4\u05ea\u05d7 \u05e2\u05dd \u05de\u05d7\u05e7\u05e8\u05d9\u05dd \u05d7\u05d3\u05e9\u05d9\u05dd.",
       ],
     };
-    const hedgeSet = generalHedges[language];
+    const hedgeSet = langFb(generalHedges, language);
     // Add a general hedge every other stop
     if (stopIndex % 2 === 1 && hedgeSet.length > 0) {
       parts.push(hedgeSet[Math.floor(Math.random() * hedgeSet.length)]);
@@ -1688,10 +1697,10 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   const cleanDesc = cleanForSpeech(description);
   
   // Get language-specific patterns
-  const langOpeners = OPENERS[language];
-  const arrivalPhrases = ARRIVAL_PHRASES[language];
-  const lookAtPhrases = LOOK_AT_PHRASES[language];
-  const transitionPhrases = TRANSITION_PHRASES[language];
+  const langOpeners = langFb(OPENERS, language);
+  const arrivalPhrases = langFb(ARRIVAL_PHRASES, language);
+  const lookAtPhrases = langFb(LOOK_AT_PHRASES, language);
+  const transitionPhrases = langFb(TRANSITION_PHRASES, language);
   
   // Build attribution string (language-specific)
   let attribution = "";
@@ -1783,7 +1792,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
       ],
     };
     // Back-reference first (connects to previous stop), then warm-up arrival
-    const warmUpArrival = randomFrom(warmUpArrivals[language]);
+    const warmUpArrival = randomFrom(langFb(warmUpArrivals, language));
     arrivalSpoken = data.backReference
       ? `${data.backReference} ${warmUpArrival}`
       : warmUpArrival;
@@ -1859,7 +1868,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
         "\u05e2\u05d5\u05d3 \u05de\u05e9\u05d4\u05d5 \u05de\u05d3\u05d4\u05d9\u05dd \u05dc\u05e8\u05d0\u05d5\u05ea.",
       ],
     };
-    arrivalSpoken = randomFrom(kidsArrivals[language]);
+    arrivalSpoken = randomFrom(langFb(kidsArrivals, language));
   }
 
   if (socialMode === "intellectual" && !isFirstStop) {
@@ -1885,7 +1894,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
         "היצירה הזו הולכת לבחון את המסגרת שבנינו.",
       ],
     };
-    arrivalSpoken = randomFrom(intellectualArrivals[language]);
+    arrivalSpoken = randomFrom(langFb(intellectualArrivals, language));
   }
 
   if (socialMode === "scholarly" && !isFirstStop) {
@@ -1913,7 +1922,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
         "\u05db\u05d0\u05df \u05d9\u05e9 \u05d9\u05e6\u05d9\u05e8\u05d4 \u05e9\u05e9\u05d5\u05d5\u05d4 \u05dc\u05d4\u05ea\u05d1\u05d5\u05e0\u05df \u05d1\u05d4 \u05d1\u05e7\u05e4\u05d9\u05d3\u05d4.",
       ],
     };
-    arrivalSpoken = randomFrom(scholarlyArrivals[language]);
+    arrivalSpoken = randomFrom(langFb(scholarlyArrivals, language));
   }
 
   // 2. LOOK AT SPOKEN - Directing attention spatially
@@ -2008,7 +2017,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
       es: `Este es el tipo de pieza que recompensa una mirada más cercana. La mayoría pasa de largo, pero tiene una historia que vale la pena escuchar.`,
       he: `זה סוג היצירה שמתגמלת מבט מקרוב. רוב האנשים ממהרים לעבור, אבל יש לה סיפור ששווה לשמוע.`,
     };
-    contextSpoken = `${warmUpFraming[language]} ${contextSpoken}`;
+    contextSpoken = `${langFb(warmUpFraming, language)} ${contextSpoken}`;
   }
 
   // Add periodic encouragement for first-timers
@@ -2245,7 +2254,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   
   // Add disclaimer if needed (after personality moment)
   if (needsDisclaimer) {
-    const disclaimer = randomFrom(LOW_CONFIDENCE_DISCLAIMERS[language]);
+    const disclaimer = randomFrom(langFb(LOW_CONFIDENCE_DISCLAIMERS, language));
     contextSpoken = `${disclaimer} ${contextSpoken}`;
   }
   
@@ -2420,8 +2429,8 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
     };
 
     const briefArrival = data.backReference
-      ? `${data.backReference} ${randomFrom(briefTemplates[language])}`
-      : randomFrom(briefTemplates[language]);
+      ? `${data.backReference} ${randomFrom(langFb(briefTemplates, language))}`
+      : randomFrom(langFb(briefTemplates, language));
 
     // For brief stops, skip the deep content — just arrival + transition
     const briefContent = replaceSystemPhrases(briefArrival, language);
@@ -2523,7 +2532,7 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
         "אבל מעבר להיסטוריה, חשוב על זה.",
       ],
     };
-    const intro = randomFrom(resonanceIntro[language]);
+    const intro = randomFrom(langFb(resonanceIntro, language));
     finalContext = `${finalContext} ${intro} ${data.masterpieceResonance}`;
   }
 
@@ -2745,7 +2754,7 @@ function generateWalkingDirection(sectionName: string, floor?: string, language:
     return verifiedDirection;
   }
 
-  const templates = WALKING_TEMPLATES[language];
+  const templates = langFb(WALKING_TEMPLATES, language);
   
   // Floor changes are safe to infer — they require stairs/elevator regardless of layout.
   if (floor && sourceFloor && floor !== sourceFloor) {
@@ -2839,7 +2848,7 @@ function generateDeeperContent(
       es: { created: "fue creado", is: "es", notice: "Tómate tu tiempo para notar los detalles que llamen tu atención." },
       he: { created: "נוצר", is: "הוא", notice: "קח את הזמן שלך לשים לב לפרטים שמושכים את עינך." },
     };
-    const ctx = shortContexts[language];
+    const ctx = langFb(shortContexts, language);
     return `${title} ${attribution ? `${ctx.created} ${attribution}. ` : `${ctx.is} `}${description} ${ctx.notice}`;
   }
   
@@ -2847,7 +2856,8 @@ function generateDeeperContent(
   const deepContent = sentences.slice(0, Math.min(4, sentences.length)).join(" ");
   
   // Add a reflective ending based on vibe
-  const ending = randomFrom(endings[language][vibe] || endings[language].highlights);
+  const langEndings = langFb(endings, language);
+  const ending = randomFrom(langEndings[vibe] || langEndings.highlights);
   return `${deepContent} ${ending}`;
 }
 

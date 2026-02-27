@@ -10,8 +10,7 @@
 //   - Timestamps: @db.Timestamptz for timezone-aware timestamps
 
 generator client {
-  provider   = "prisma-client-js"
-  engineType = "library"
+  provider = "prisma-client-js"
 }
 
 datasource db {

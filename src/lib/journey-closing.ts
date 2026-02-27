@@ -19,6 +19,11 @@
  */
 
 import type { Language } from "./i18n/languages";
+
+/** Safely resolve a language key with fallback to English. */
+function langFb<T>(map: Record<string, T>, lang: Language): T {
+  return map[lang] ?? map["en"];
+}
 import type { TourTheme, NarrativeSpine } from "./narrative-first-builder";
 
 // =============================================================================
@@ -348,7 +353,7 @@ export function generateJourneyClosing(ctx: JourneyClosingContext): JourneyClosi
   const { language, theme, spine } = ctx;
 
   // ── JOURNEY REFLECTION ──
-  const reflectionTemplate = pickRandom(JOURNEY_REFLECTION[language]);
+  const reflectionTemplate = pickRandom(langFb(JOURNEY_REFLECTION, language));
   const journeyReflection = reflectionTemplate
     .replace(/\{first\}/g, ctx.firstStopTitle)
     .replace(/\{climax\}/g, ctx.climaxStopTitle)
@@ -359,12 +364,12 @@ export function generateJourneyClosing(ctx: JourneyClosingContext): JourneyClosi
   // ── TRANSFORMATION ──
   const themeTransformations = TRANSFORMATION[theme.id];
   const transformation = themeTransformations
-    ? pickRandom(themeTransformations[language])
-    : pickRandom(GENERIC_TRANSFORMATION[language]);
+    ? pickRandom(langFb(themeTransformations, language))
+    : pickRandom(langFb(GENERIC_TRANSFORMATION, language));
 
   // ── CARRY-WITH-YOU ──
-  const endingInsight = spine.endingInsight[language];
-  const carryTemplate = pickRandom(CARRY_WITH_YOU[language]);
+  const endingInsight = langFb(spine.endingInsight, language);
+  const carryTemplate = pickRandom(langFb(CARRY_WITH_YOU, language));
   const carryWithYou = carryTemplate.replace(/\{endingInsight\}/g, endingInsight);
 
   // ── WANDER SUGGESTION ──
@@ -373,19 +378,19 @@ export function generateJourneyClosing(ctx: JourneyClosingContext): JourneyClosi
     const sectionNames = ctx.unvisitedSections.slice(0, 2).join(
       language === "he" ? " ו" : language === "es" ? " y " : " and "
     );
-    wanderSuggestion = pickRandom(WANDER_WITH_SECTIONS[language])
+    wanderSuggestion = pickRandom(langFb(WANDER_WITH_SECTIONS, language))
       .replace(/\{sections\}/g, sectionNames)
       .replace(/\{museum\}/g, ctx.museumName);
   } else {
-    wanderSuggestion = pickRandom(WANDER_NO_SECTIONS[language]);
+    wanderSuggestion = pickRandom(langFb(WANDER_NO_SECTIONS, language));
   }
   // Add a future visit suggestion
-  const futureVisit = pickRandom(FUTURE_VISIT[language])
+  const futureVisit = pickRandom(langFb(FUTURE_VISIT, language))
     .replace(/\{museum\}/g, ctx.museumName);
   wanderSuggestion = `${wanderSuggestion} ${futureVisit}`;
 
   // ── FAREWELL ──
-  const farewell = pickRandom(FAREWELL[language])
+  const farewell = pickRandom(langFb(FAREWELL, language))
     .replace(/\{museum\}/g, ctx.museumName);
 
   // ── ASSEMBLE ──

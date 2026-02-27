@@ -37,6 +37,7 @@ import {
   Globe,
   X,
 } from "lucide-react";
+import { buildBibliography } from "@/lib/scholarly-engine";
 import type {
   ArtworkCitationData,
   CitationStyle,

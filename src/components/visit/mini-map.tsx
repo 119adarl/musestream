@@ -158,6 +158,8 @@ export function MiniMap({
             floorplan={activeFloorplan}
             stopsOnFloor={stopsOnFloor}
             currentStopIndex={currentStopIndex}
+            userPosition={userPosition}
+            currentFloor={currentFloor}
           />
         ) : hasPins ? (
           <SchematicView
@@ -191,10 +193,14 @@ function FloorplanView({
   floorplan,
   stopsOnFloor,
   currentStopIndex,
+  userPosition,
+  currentFloor,
 }: {
   floorplan: FloorplanData;
   stopsOnFloor: MiniStop[];
   currentStopIndex: number;
+  userPosition?: { x: number; y: number; floor: string } | null;
+  currentFloor: string;
 }) {
   return (
     <motion.div

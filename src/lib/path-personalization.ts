@@ -845,7 +845,7 @@ export function generatePersonalizedOpening(options: {
 
   // ── 1. Interest-based opening ──
   if (interests.length > 0) {
-    const interestNames = interests.slice(0, 2).map(i => INTEREST_DISPLAY_NAMES[i]?.[language] || i);
+    const interestNames = interests.slice(0, 2).map(i => INTEREST_DISPLAY_NAMES[i]?.[language] ?? INTEREST_DISPLAY_NAMES[i]?.["en"] ?? i);
     const interestPhrase = interestNames.length === 2
       ? (language === "he" ? `${interestNames[0]} ו${interestNames[1]}` : language === "es" ? `${interestNames[0]} y ${interestNames[1]}` : `${interestNames[0]} and ${interestNames[1]}`)
       : interestNames[0];
@@ -869,7 +869,7 @@ export function generatePersonalizedOpening(options: {
       ],
     };
 
-    parts.push(pickRandom(templates[language]));
+    parts.push(pickRandom(templates[language] ?? templates["en"]));
   }
 
   // ── 2. Time-budget acknowledgment ──
@@ -890,7 +890,7 @@ export function generatePersonalizedOpening(options: {
         `עם ${durationMinutes} דקות, צריך להיות ממוקדים. בחרתי ${totalStops} תחנות שנותנות לך את המהות בלי לבזבז צעד.`,
       ],
     };
-    parts.push(pickRandom(timeTemplates[language]));
+    parts.push(pickRandomLang(timeTemplates, language));
     timeAcknowledged = true;
   } else if (durationMinutes <= 45) {
     const timeTemplates: Record<Language, string[]> = {
@@ -904,7 +904,7 @@ export function generatePersonalizedOpening(options: {
         `יש לנו בערך ${durationMinutes} דקות ביחד — מספיק לסיור ממוקד עם ${totalStops} תחנות משמעותיות.`,
       ],
     };
-    parts.push(pickRandom(timeTemplates[language]));
+    parts.push(pickRandomLang(timeTemplates, language));
     timeAcknowledged = true;
   } else if (durationMinutes >= 90) {
     const timeTemplates: Record<Language, string[]> = {
@@ -919,7 +919,7 @@ export function generatePersonalizedOpening(options: {
         `יש לנו את הפריבילגיה של ${durationMinutes} דקות. זה אומר שנוכל לקחת את הזמן שלנו, לחקור פינות נסתרות, ובאמת לתת ליצירות החשובות לנשום.`,
       ],
     };
-    parts.push(pickRandom(timeTemplates[language]));
+    parts.push(pickRandomLang(timeTemplates, language));
     timeAcknowledged = true;
   }
 
@@ -936,7 +936,7 @@ export function generatePersonalizedOpening(options: {
         "אשמור על זה תמציתי — רק ההיילייטים, מוסברים היטב.",
       ],
     };
-    parts.push(pickRandom(quickTemplates[language]));
+    parts.push(pickRandomLang(quickTemplates, language));
   } else if (engagementStyle === "deep") {
     const deepTemplates: Record<Language, string[]> = {
       en: [
@@ -949,7 +949,7 @@ export function generatePersonalizedOpening(options: {
         "אני יודע שאתה רוצה עומק, לא רוחב. אז נשהה איפה שזה חשוב — פחות תחנות, אבל כל אחת תיתן לך משהו אמיתי.",
       ],
     };
-    parts.push(pickRandom(deepTemplates[language]));
+    parts.push(pickRandomLang(deepTemplates, language));
   } else if (engagementStyle === "family") {
     const familyTemplates: Record<Language, string[]> = {
       en: [
@@ -962,7 +962,7 @@ export function generatePersonalizedOpening(options: {
         "תכננתי את זה עם המשפחה שלך בראש — נישאר בגלריות נוחות לכולם, עם הרבה סיפורים שגם ילדים יאהבו.",
       ],
     };
-    parts.push(pickRandom(familyTemplates[language]));
+    parts.push(pickRandomLang(familyTemplates, language));
   }
 
   // ── 4. First-stop reason (if provided) ──
@@ -982,6 +982,12 @@ export function generatePersonalizedOpening(options: {
 
 function pickRandom<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
+}
+
+/** Pick a random element from a language-indexed record, with fallback to English. */
+function pickRandomLang(map: Record<string, string[]>, lang: string): string {
+  const arr = map[lang] ?? map["en"];
+  return arr ? pickRandom(arr) : "";
 }
 
 // =============================================================================

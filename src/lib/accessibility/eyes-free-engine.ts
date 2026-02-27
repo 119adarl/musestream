@@ -168,7 +168,7 @@ export function buildVoiceOverFlow(
     if (!isLast) {
       steps.push({
         id: "walking_transition",
-        announcement: l.walkingTransition(stop.walkingDirection || "Continue to the next stop"),
+        announcement: l.walkingTransition(stop.walkingInstruction || "Continue to the next stop"),
         priority: "assertive",
         focusTarget: "[data-focus='walking-direction']",
         hapticPattern: "turn_direction",
@@ -587,7 +587,7 @@ export function buildArtworkAudioDescription(
 
 function buildSpatialOrientation(stop: VisitPlanStop, l: typeof AD_LABELS.en): string {
   const section = stop.sectionHint;
-  const arrival = stop.walkingDirection || "";
+  const arrival = stop.walkingInstruction || "";
 
   // Extract directional cues from the narration
   const narrative = stop.narrative;
@@ -616,8 +616,8 @@ function buildVisualOverview(stop: VisitPlanStop, l: typeof AD_LABELS.en): strin
   }
 
   // Sensory cue adds texture
-  if (narrative?.sensoryCue) {
-    parts.push(narrative.sensoryCue);
+  if ((narrative as any)?.sensoryCue) {
+    parts.push((narrative as any).sensoryCue);
   }
 
   return parts.join(" ");
@@ -625,7 +625,7 @@ function buildVisualOverview(stop: VisitPlanStop, l: typeof AD_LABELS.en): strin
 
 function buildDetailCallouts(stop: VisitPlanStop, l: typeof AD_LABELS.en): DetailCallout[] {
   const callouts: DetailCallout[] = [];
-  const description = `${stop.spokenNarration || ""} ${stop.narrative?.whatToNotice || ""}`.toLowerCase();
+  const description = `${stop.narrative?.spokenNarration || stop.shortSpokenText || ""} ${stop.narrative?.whatToNotice || ""}`.toLowerCase();
 
   // Color analysis
   const colorWords = ["red", "blue", "green", "yellow", "orange", "purple", "gold", "silver",
@@ -661,10 +661,10 @@ function buildDetailCallouts(stop: VisitPlanStop, l: typeof AD_LABELS.en): Detai
   }
 
   // Composition from hidden detail
-  if (stop.narrative?.hiddenDetailMoment) {
+  if ((stop.narrative as any)?.hiddenDetailMoment) {
     callouts.push({
       aspect: "composition",
-      description: l.hiddenDetail(stop.narrative.hiddenDetailMoment),
+      description: l.hiddenDetail((stop.narrative as any).hiddenDetailMoment),
     });
   }
 

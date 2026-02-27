@@ -71,7 +71,7 @@ interface ExtendedTTSResponse extends TTSResponse {
   audio?: string;
   /** CDN URL for pre-cached audio (preferred over base64 when available) */
   cdnUrl?: string;
-  audioFormat?: "mp3" | "wav" | "ogg" | "pcm";
+  audioFormat?: "mp3" | "wav" | "ogg" | "pcm" | "opus";
   isAudioUrl?: boolean;
   voices?: VoiceProfile[];
   isPremiumVoice?: boolean;
@@ -148,7 +148,10 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
     }
 
     // ── Input size cap: prevent abuse of TTS as a free speech service ──
-    const MAX_TTS_CHARS = 5000;
+    // Narration can be long (up to ~10K chars for rich stops). Hard cap at 15K
+    // to prevent abuse while allowing real narration through.
+    const MAX_TTS_CHARS = 15_000;
+    const SINGLE_REQUEST_LIMIT = 5000; // Individual TTS API call limit
 
     // ── SECURITY: Daily character budget to prevent denial-of-wallet ──
     const budgetExceeded = checkTTSCharBudget(request, text.length);
@@ -168,6 +171,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
         { status: 400 }
       );
     }
+
+    // Auto-truncate to SINGLE_REQUEST_LIMIT for now (chunking handled client-side)
+    const effectiveText = text.length > SINGLE_REQUEST_LIMIT
+      ? text.slice(0, SINGLE_REQUEST_LIMIT - 3) + "..."
+      : text;
 
     const requestStartMs = Date.now();
 
@@ -222,7 +230,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
 
         // Build chunk data for the response
         const textChunks = useLongform
-          ? chunkForLongform(text, pacing as VoicePacing)
+          ? chunkForLongform(effectiveText, pacing as VoicePacing)
           : null;
 
         commitRateLimitTicket(rateLimitTicket);
@@ -240,7 +248,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ExtendedT
                 isFirst: chunk.isFirst,
                 isLast: chunk.isLast,
               }))
-            : chunkText(text, pacing as VoicePacing).map((ct, i) => ({
+            : chunkText(effectiveText, pacing as VoicePacing).map((ct, i) => ({
                 text: ct,
                 durationSec: estimateDuration(ct, pacing as VoicePacing),
                 index: i,

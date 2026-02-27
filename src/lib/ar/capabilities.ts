@@ -38,7 +38,7 @@ async function probeWebXR(): Promise<boolean> {
   if (!("xr" in navigator)) return false;
 
   try {
-    const xr = (navigator as Navigator & { xr?: XRSystem }).xr;
+    const xr = (navigator as any).xr;
     if (!xr) return false;
     return await xr.isSessionSupported("immersive-ar");
   } catch {

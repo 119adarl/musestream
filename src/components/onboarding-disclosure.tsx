@@ -39,7 +39,7 @@ interface OnboardingCopy {
 
 // Tone: A confident, friendly guide introducing itself. Not a legal disclaimer.
 // The visitor should think "this is cool" not "this is a robot".
-const COPY: Record<UILanguage, OnboardingCopy> = {
+const COPY: Partial<Record<UILanguage, OnboardingCopy>> = {
   en: {
     badge: "AI Guide",
     headline: "Hi \u2014 I\u2019m your guide today.",
@@ -185,7 +185,7 @@ export function OnboardingDisclosure({
   language,
   onComplete,
 }: OnboardingDisclosureProps) {
-  const copy = COPY[language] || COPY.en;
+  const copy = COPY[language] ?? COPY.en!;
   const isRTL = language === "he";
 
   return (

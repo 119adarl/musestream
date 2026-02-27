@@ -53,7 +53,7 @@ interface RouteResponse {
 // GET - Calculate route
 // =============================================================================
 
-export async function GET(request: NextRequest): Promise<NextResponse<RouteResponse>> {
+export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const { searchParams } = new URL(request.url);
     const museumId = searchParams.get("museumId");

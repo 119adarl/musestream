@@ -9,6 +9,7 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { Clock, Play, FastForward, MoreHorizontal } from "lucide-react";
 import type { Language } from "@/lib/i18n/languages";
+import { langRecord } from "@/lib/i18n/languages";
 import type { TimeAdjustmentType } from "@/lib/time-adjustment";
 
 interface TimeCheckModalProps {
@@ -25,46 +26,46 @@ interface TimeCheckModalProps {
  * Localized text
  */
 const TEXT: Record<string, Record<Language, string>> = {
-  wrapUp: {
+  wrapUp: langRecord({
     en: "Wrap it up",
     es: "Terminemos",
     he: "בואו נסיים",
-  },
-  wrapUpSub: {
+  }),
+  wrapUpSub: langRecord({
     en: "~10 more minutes",
     es: "~10 minutos más",
     he: "~10 דקות נוספות",
-  },
-  keepGoing: {
+  }),
+  keepGoing: langRecord({
     en: "Keep going",
     es: "Seguir",
     he: "להמשיך",
-  },
-  keepGoingSub: {
+  }),
+  keepGoingSub: langRecord({
     en: "See everything",
     es: "Ver todo",
     he: "לראות הכל",
-  },
-  moreTime: {
+  }),
+  moreTime: langRecord({
     en: "I have more time",
     es: "Tengo más tiempo",
     he: "יש לי יותר זמן",
-  },
-  moreTimeSub: {
+  }),
+  moreTimeSub: langRecord({
     en: "Add extra stops",
     es: "Agregar paradas",
     he: "להוסיף תחנות",
-  },
-  stopsLeft: {
+  }),
+  stopsLeft: langRecord({
     en: "stops left",
     es: "paradas restantes",
     he: "תחנות נותרו",
-  },
-  minutesLeft: {
+  }),
+  minutesLeft: langRecord({
     en: "min remaining",
     es: "min restantes",
     he: "דקות נותרו",
-  },
+  }),
 };
 
 export function TimeCheckModal({

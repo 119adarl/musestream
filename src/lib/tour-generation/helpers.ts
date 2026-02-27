@@ -196,7 +196,7 @@ export function getEmotionalExpression(
     },
   };
   
-  return expressions[tone][language];
+  return (expressions[tone]?.[language] ?? expressions[tone]?.["en"]) || "";
 }
 
 /**

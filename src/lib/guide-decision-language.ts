@@ -446,7 +446,8 @@ export function generateDecisionLanguage(
   context: DecisionContext,
   language: Language,
 ): DecisionLanguageResult | null {
-  const templates = TEMPLATES[context.reason]?.[language];
+  const reasonTemplates = TEMPLATES[context.reason];
+  const templates = reasonTemplates?.[language] ?? reasonTemplates?.["en"];
   if (!templates || templates.length === 0) return null;
 
   let spoken = selectTemplate(templates);

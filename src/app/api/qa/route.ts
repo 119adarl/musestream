@@ -538,7 +538,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
                 expressionPhrase: "",
               },
             },
-          };
+          } as unknown as VisitPlanStop;
 
           visitPlan = {
             id: dbPlan.id,
@@ -657,7 +657,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<QARespons
             country: dbMuseum.country || undefined,
             address: dbMuseum.address || undefined,
             officialWebsite: dbMuseum.officialWebsite || undefined,
-            openingHours: dbMuseum.openingHours ? JSON.parse(dbMuseum.openingHours) : undefined,
+            openingHours: (dbMuseum.openingHours as Record<string, string> | null) ?? undefined,
             layoutNotes: dbMuseum.layoutNotes || undefined,
             floorCount: dbMuseum.floorCount || undefined,
             entranceInfo: dbMuseum.entranceInfo || undefined,

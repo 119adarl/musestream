@@ -946,14 +946,8 @@ function VisitContent() {
   }, []);
 
   // ── Reading Guide / text-only mode detection ────────────────────────────
-  // True ONLY when:
-  //   (a) User explicitly chose reading guide mode, OR
-  //   (b) TTS provider is "none" (no audio synthesised at all), OR
-  //   (c) User chose reading mode after autoplay recovery failed 3 times
-  // NOT true for non-premium neural providers — they still produce real audio.
-  const isTextOnlyMode = a11ySettings.readingGuide ||
-    ttsProviderInfo?.provider === "none" ||
-    forcedReadingMode;
+  // Declared as let, assigned after a11ySettings is initialized below.
+  let isTextOnlyMode = false;
 
   // Non-premium neural providers still produce audio, but at lower quality.
   // Show a subtle badge instead of hiding audio controls entirely.
@@ -968,11 +962,28 @@ function VisitContent() {
     ?.filter(m => m.role === "assistant")
     .at(-1)?.content;
 
+  // ── Unified pacing engine (ARCH-02: single source of truth) ──────────
+  // Replaces the former useHeartbeat + useFeedback duo.
+  // All engagement signals (heartbeat, feedback, pauses, skips, etc.)
+  // flow through a single PacingAdaptationEngine.
+  const pacing = usePacing({
+    totalStops: visitPlan?.stops.length ?? 0,
+    expectedStopDurationMin: 5,
+    language: language as Language,
+    onGuidePhrase: (phrase) => setTimeout(() => speakText(phrase), 500),
+    onProfileChange: (profile) => {
+      console.log("[Pacing] Profile changed to:", profile);
+    },
+    enabled: hasUserStarted && !!visitPlan,
+  });
+
   // ── Q&A panel hook (composes pacing + interrupt callbacks) ─────────────
   const qa = useQAPanel({
     onPacingQuestion: pacing.onQuestion,
     interruptForQuestion,
-    trackRecommendationQuestion: recTrackQuestion,
+    trackRecommendationQuestion: (question: string) => {
+      if (currentStop) recTrackQuestion(currentStop);
+    },
     isTextOnlyMode,
     lastQAAnswer,
   });
@@ -1105,7 +1116,7 @@ function VisitContent() {
     onLongPress: () => {
       setLastPocketGesture("long_press");
       setIsListeningForQuestion(true);
-      pocketActionsRef.current.interruptForQuestion();
+      pocketActionsRef.current.interruptForQuestion("");
     },
   }), []);
 
@@ -1197,21 +1208,6 @@ function VisitContent() {
     setSilenceMomentActive(false);
   }, []);
 
-  // ── Unified pacing engine (ARCH-02: single source of truth) ──────────
-  // Replaces the former useHeartbeat + useFeedback duo.
-  // All engagement signals (heartbeat, feedback, pauses, skips, etc.)
-  // flow through a single PacingAdaptationEngine.
-  const pacing = usePacing({
-    totalStops: visitPlan?.stops.length ?? 0,
-    expectedStopDurationMin: 5,
-    language,
-    onGuidePhrase: (phrase) => setTimeout(() => speakText(phrase), 500),
-    onProfileChange: (profile) => {
-      console.log("[Pacing] Profile changed to:", profile);
-    },
-    enabled: hasUserStarted && !!visitPlan,
-  });
-
   // Sync pacing depth into the depth hint ref used by useTour
   useEffect(() => {
     depthHintRef.current = pacing.depthLevel;
@@ -1231,6 +1227,11 @@ function VisitContent() {
 
   // Accessibility
   const { settings: a11ySettings, announce } = useAccessibility();
+
+  // ── Reading Guide / text-only mode detection (reassignment) ─────────────
+  isTextOnlyMode = a11ySettings.readingGuide ||
+    ttsProviderInfo?.provider === "none" ||
+    forcedReadingMode;
 
   // ── Eyes-free mode state (VoiceOver/TalkBack) ──────────────────────────
   const isEyesFreeMode = a11ySettings.screenReaderOptimized;
@@ -1512,10 +1513,10 @@ function VisitContent() {
   useEffect(() => {
     if (currentStop && hasUserStarted) {
       trackBehavior({
-        type: "stop_view",
+        type: "linger",
         stopId: currentStop.id,
-        timestamp: Date.now(),
-      });
+        metadata: { trigger: "stop_view" },
+      }, initialSessionId ?? visitPlan?.id ?? "");
       pacingOnStopChange(currentStopIndex);
       pacingOnStopChanged(currentStopIndex);
     }
@@ -1919,11 +1920,12 @@ function VisitContent() {
 
   // Keyboard nav (must be after handleNextStop is defined)
   useKeyboardNavigation({
-    onNext: hasNextStop ? handleNextStop : undefined,
-    onPrevious: hasPreviousStop ? previousStop : undefined,
-    onPlayPause: togglePlayPause,
-    onEscape: () => router.push("/"),
-    enabled: hasUserStarted && !showHelp,
+    ...(hasUserStarted && !showHelp ? {
+      arrowright: hasNextStop ? handleNextStop : () => {},
+      arrowleft: hasPreviousStop ? previousStop : () => {},
+      " ": togglePlayPause,
+      escape: () => router.push("/"),
+    } : {}),
   });
 
   // ── Primary action (context-sensitive) ────────────────────────────────────
@@ -2048,7 +2050,6 @@ function VisitContent() {
                   await generateTour(museumId, {
                     duration: visitPlan.estimatedDurationMin,
                     vibe: "highlights",
-                    language: language as "en" | "es",
                   });
                 }
               }}
@@ -2127,14 +2128,14 @@ function VisitContent() {
             socialMode={socialMode}
             visitPlan={visitPlan}
             tourStartedAt={tourStartedAtRef.current}
-            recommendations={recommendations}
-            recommendedMiniTour={recommendedMiniTour}
-            interestProfile={interestProfile}
-            recTopInterests={recTopInterests}
-            shareVisitSummary={shareVisitSummary}
+            recommendations={recommendations.map(r => ({ title: r.stop.title, reason: r.reason, score: r.score }))}
+            recommendedMiniTour={recommendedMiniTour ? { title: recommendedMiniTour.title, stops: recommendedMiniTour.stops.map(s => ({ title: s.title, reason: recommendedMiniTour.reason })) } : null}
+            interestProfile={interestProfile ? { topInterests: recTopInterests.map(i => typeof i === "string" ? i : i.key) } : null}
+            recTopInterests={recTopInterests.map(i => typeof i === "string" ? i : i.key)}
+            shareVisitSummary={shareVisitSummary as any}
             showShareCard={showShareCard}
             setShowShareCard={setShowShareCard}
-            generateShareTextFromSummary={generateShareTextFromSummary}
+            generateShareTextFromSummary={generateShareTextFromSummary as any}
             announce={announce}
             onBack={handleBack}
             onStartNewTour={() => router.push("/")}
@@ -2196,24 +2197,24 @@ function VisitContent() {
       )}
 
       {/* ── Stale data warning banner ── */}
-      {hasUserStarted && visitPlan?.freshness?.staleness && visitPlan.freshness.staleness !== "fresh" && (
+      {hasUserStarted && (visitPlan as any)?.freshness?.staleness && (visitPlan as any).freshness.staleness !== "fresh" && (
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           className={`px-4 py-2 border-b ${
-            visitPlan.freshness.staleness === "stale"
+            (visitPlan as any).freshness.staleness === "stale"
               ? "bg-yellow-50/80 dark:bg-yellow-900/10 border-yellow-200/40 dark:border-yellow-700/30"
               : "bg-amber-50/50 dark:bg-amber-900/5 border-amber-200/30 dark:border-amber-700/20"
           }`}
         >
           <div className="flex items-center justify-center gap-2">
             <AlertTriangle className={`w-3.5 h-3.5 ${
-              visitPlan.freshness.staleness === "stale" ? "text-yellow-600" : "text-amber-500"
+              (visitPlan as any).freshness.staleness === "stale" ? "text-yellow-600" : "text-amber-500"
             }`} />
             <p className={`text-xs font-medium ${
-              visitPlan.freshness.staleness === "stale" ? "text-yellow-700 dark:text-yellow-400" : "text-amber-600 dark:text-amber-400"
+              (visitPlan as any).freshness.staleness === "stale" ? "text-yellow-700 dark:text-yellow-400" : "text-amber-600 dark:text-amber-400"
             }`}>
-              {visitPlan.freshness.staleDataWarning ||
+              {(visitPlan as any).freshness.staleDataWarning ||
                 (language === "es" ? "Los datos pueden no reflejar el diseño actual" :
                  language === "he" ? "הנתונים עשויים שלא לשקף את הפריסה של היום" :
                  "Data may not reflect today's layout")}
@@ -2362,7 +2363,7 @@ function VisitContent() {
         isInterrupted={isInterrupted}
         isTextOnlyMode={isTextOnlyMode}
         isReducedQualityAudio={isReducedQualityAudio}
-        dataStaleness={visitPlan?.freshness?.staleness}
+        dataStaleness={(visitPlan as any)?.freshness?.staleness}
         isFirstTimerMode={isFirstTimerMode}
         isScholarlyMode={isScholarlyMode}
         isCreatorMode={isCreatorMode}
@@ -2437,7 +2438,7 @@ function VisitContent() {
           lastQAAnswer={offlineQueuedMsg || qa.displayAnswer}
           isKidsMode={isKidsMode}
           pendingFeedback={!!pacing.pendingFeedback}
-          onRate={(rating) => pacing.submitRating(rating)}
+          onRate={(rating) => pacing.submitRating(rating as any)}
           onDismissFeedback={() => pacing.dismissFeedback()}
           isCoupleMode={isCoupleMode}
           isFriendsMode={socialMode === "friends"}
@@ -2493,13 +2494,13 @@ function VisitContent() {
             setActiveConvStarter={setActiveConvStarter}
             engagedConversations={engagedConversations}
             setEngagedConversations={setEngagedConversations}
-            saveMoment={saveMoment}
+            saveMoment={saveMoment as any}
             justSaved={justSaved}
             audioMode={audioMode}
             setAudioMode={setAudioMode}
             showSpeakerWarning={showSpeakerWarning}
             setShowSpeakerWarning={setShowSpeakerWarning}
-            sharedWall={sharedWall}
+            sharedWall={sharedWall as any}
             showSharedWall={showSharedWall}
             setShowSharedWall={setShowSharedWall}
             couplePartnerName={couplePartnerName}

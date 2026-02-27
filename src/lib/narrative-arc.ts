@@ -7,6 +7,14 @@
 import type { Language } from "./i18n/languages";
 
 /**
+ * Safely resolve a language key from a Record<Language, T>.
+ * Falls back to "en" if the given language has no entry.
+ */
+function resolveLang<T>(map: Record<string, T>, lang: Language): T {
+  return map[lang] ?? map["en"];
+}
+
+/**
  * Story arc phases
  */
 export type ArcPhase = 
@@ -394,7 +402,7 @@ export function getPhaseTransition(
   phase: ArcPhase,
   language: Language
 ): string {
-  const phrases = PHASE_TRANSITIONS[language][phase];
+  const phrases = resolveLang(PHASE_TRANSITIONS, language)[phase];
   return phrases[Math.floor(Math.random() * phrases.length)];
 }
 
@@ -405,7 +413,7 @@ export function getBigPictureReminder(
   bigIdea: string,
   language: Language
 ): string {
-  const reminders = BIG_PICTURE_REMINDERS[language];
+  const reminders = resolveLang(BIG_PICTURE_REMINDERS, language);
   const template = reminders[Math.floor(Math.random() * reminders.length)];
   return template.replace("{bigIdea}", bigIdea);
 }
@@ -417,7 +425,7 @@ export function getCallbackPhrase(
   previousStopTitle: string,
   language: Language
 ): string {
-  const phrases = CALLBACK_PHRASES[language];
+  const phrases = resolveLang(CALLBACK_PHRASES, language);
   const template = phrases[Math.floor(Math.random() * phrases.length)];
   return template.replace("{previous}", previousStopTitle);
 }
@@ -490,7 +498,7 @@ export function generateNarrativeStructure(
   tourVibe: "highlights" | "deep" | "chill" = "highlights"
 ): NarrativeStructure {
   const theme = selectThemeForMuseum(museumName, undefined, tourVibe);
-  const themeNarrative = THEME_NARRATIVES[language][theme];
+  const themeNarrative = resolveLang(THEME_NARRATIVES, language)[theme];
   
   // Create tension elements distributed through the tour
   const tensions: TensionElement[] = [];

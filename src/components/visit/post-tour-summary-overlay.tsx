@@ -131,10 +131,10 @@ export function PostTourSummaryOverlay({
           {(recommendations.length > 0 || recommendedMiniTour) && (
             <div className="w-full max-w-md mt-6">
               <PostTourRecommendations
-                recommendations={recommendations}
-                miniTour={recommendedMiniTour}
-                profile={interestProfile}
-                topInterests={recTopInterests}
+                recommendations={recommendations as any}
+                miniTour={recommendedMiniTour as any}
+                profile={interestProfile as any}
+                topInterests={recTopInterests as any}
                 museumName={visitPlan.museumName}
                 onExploreMore={onExploreMore}
               />
@@ -173,7 +173,7 @@ export function PostTourSummaryOverlay({
               </div>
               <div className="flex justify-center">
                 <BibliographyExport
-                  stops={visitPlan.stops}
+                  stops={visitPlan.stops as any}
                   museumName={visitPlan.museumName || museumId}
                   museumId={museumId}
                   museumCity=""
@@ -256,7 +256,7 @@ export function PostTourSummaryOverlay({
         >
           <div className="min-h-dvh flex flex-col items-center px-4 py-8 safe-area-top safe-area-bottom">
             <ShareableCard
-              summary={shareVisitSummary}
+              summary={shareVisitSummary as any}
               onClose={() => setShowShareCard(false)}
             />
           </div>

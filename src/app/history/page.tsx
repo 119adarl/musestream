@@ -43,6 +43,7 @@ import {
 import { getVisitHistory, type VisitSummaryData } from "@/lib/visit-summary";
 import { useI18n } from "@/lib/i18n/context";
 import type { UILanguage } from "@/lib/i18n/languages";
+import { langRecord } from "@/lib/i18n/languages";
 
 // =============================================================================
 // LOCALISED COPY
@@ -67,7 +68,7 @@ interface HistoryCopy {
   oldestLabel: string;
 }
 
-const COPY: Record<UILanguage, HistoryCopy> = {
+const COPY: Partial<Record<UILanguage, HistoryCopy>> & Record<"en", HistoryCopy> = {
   en: {
     title: "My Tours",
     empty: "No tours yet",
@@ -134,9 +135,9 @@ const COPY: Record<UILanguage, HistoryCopy> = {
 // =============================================================================
 
 const LANG_NAMES: Record<string, Record<string, string>> = {
-  en: { en: "English", es: "Spanish", he: "Hebrew" },
-  es: { en: "Inglés", es: "Español", he: "Hebreo" },
-  he: { en: "אנגלית", es: "ספרדית", he: "עברית" },
+  en: langRecord({ en: "English", es: "Spanish", he: "Hebrew" }),
+  es: langRecord({ en: "Inglés", es: "Español", he: "Hebreo" }),
+  he: langRecord({ en: "אנגלית", es: "ספרדית", he: "עברית" }),
 };
 
 function getLangName(tourLang: string, uiLang: string): string {

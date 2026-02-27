@@ -33,7 +33,7 @@ function createStripeClient(): Stripe {
   }
 
   return new Stripe(secretKey, {
-    apiVersion: "2025-01-27.acacia",
+    apiVersion: "2025-02-24.acacia",
     typescript: true,
     appInfo: {
       name: "MuseStream",

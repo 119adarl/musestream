@@ -131,7 +131,7 @@ export async function setupTwoFactor(
 
   // Generate a random secret
   const secretBytes = randomBytes(20); // 160 bits (standard for TOTP)
-  const secret = new OTPAuth.Secret({ buffer: secretBytes });
+  const secret = new OTPAuth.Secret({ buffer: secretBytes.buffer.slice(secretBytes.byteOffset, secretBytes.byteOffset + secretBytes.byteLength) });
 
   const totp = new OTPAuth.TOTP({
     issuer: ISSUER,

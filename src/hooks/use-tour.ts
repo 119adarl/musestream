@@ -90,6 +90,7 @@ interface ExtendedTTSResponse extends TTSResponse {
   audioFormat?: "mp3" | "wav" | "ogg" | "pcm";
   isAudioUrl?: boolean;
   isPremiumVoice?: boolean;
+  ttsProvider?: string;
 }
 
 export type TourState = "idle" | "generating" | "ready" | "speaking" | "paused" | "error";
@@ -871,7 +872,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         premiumAudioRef.current = data.audio;
 
         setTtsProviderInfo({
-          provider: data.ttsProvider || "elevenlabs",
+          provider: (data.ttsProvider || "elevenlabs") as any,
           providerName,
           format: data.audioFormat,
           sampleRate: data.audioFormat === "mp3" ? 44100 : 22050,
@@ -1097,7 +1098,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
 
       if (!data.success || !data.visitPlan) {
         // Extract structured pipeline failure if the server returned one
-        const pf = extractPipelineFailure(data as Record<string, unknown>);
+        const pf = extractPipelineFailure(data as unknown as Record<string, unknown>);
         if (pf) {
           throw new Error(formatPipelineError(pf));
         }

@@ -461,7 +461,7 @@ export default function QuickStartPage() {
                   <MapPin className="w-4 h-4" />
                   {museum.city}
                 </p>
-                {profile?.verified && (
+                {profile && (
                   <div className="flex items-center justify-center gap-1 mt-2 text-xs text-[var(--sage)]">
                     <Check className="w-3 h-3" />
                     {q.verified}

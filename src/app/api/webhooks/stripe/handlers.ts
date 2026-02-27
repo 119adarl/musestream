@@ -113,10 +113,11 @@ async function handleCheckoutCompleted(event: Stripe.Event): Promise<string> {
   );
 
   // Sync payment method metadata
+  const rawPaymentMethod = (session as unknown as Record<string, unknown>).payment_method;
   const paymentMethodId =
-    typeof session.payment_method === "string"
-      ? session.payment_method
-      : session.payment_method?.id;
+    typeof rawPaymentMethod === "string"
+      ? rawPaymentMethod
+      : (rawPaymentMethod as { id?: string } | null)?.id;
   if (paymentMethodId) {
     await syncPaymentMethod(userId, paymentMethodId);
   }

@@ -342,8 +342,8 @@ export async function listInvoices(params: {
     amountPaid: inv.amount_paid,
     status: inv.status,
     created: new Date(inv.created * 1000),
-    pdfUrl: inv.invoice_pdf,
-    hostedUrl: inv.hosted_invoice_url,
+    pdfUrl: inv.invoice_pdf ?? null,
+    hostedUrl: inv.hosted_invoice_url ?? null,
   }));
 }
 

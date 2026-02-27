@@ -21,6 +21,11 @@
  */
 
 import type { Language } from "./i18n/languages";
+
+/** Safely resolve a language key with fallback to English. */
+function langFb<T>(map: Record<string, T>, lang: Language): T {
+  return map[lang] ?? map["en"];
+}
 import type { VisitPlanStop, TourConflict, ConflictType, EmotionalTone, NarrativeRole, StopThreadLink, CuriositySetup, SensoryCue, EmotionalIntent, GuideAside, AgencyMoment, RhythmProfile, GuidePresenceMoment, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, ExistentialContext, TemporalModulation, StopPersonalization, NegativeGuidance, GuideVulnerability, VisitorMirroring, TourActNumber, GuideMemoryReference, MicroStory, InflectionMoment, SpatialNarrative, AttentionReset, GuideConfidence, TemporalImmediacy, ImaginationPrompt, CognitiveLoadProfile } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles } from "@/types/tour";
 import type { VisitorPathProfile } from "./path-personalization";
@@ -1213,7 +1218,7 @@ export function getPhaseGuidance(phase: NarrativePhase, language: Language): {
     },
   };
   
-  return guidance[phase][language];
+  return langFb(guidance[phase], language);
 }
 
 // =============================================================================
@@ -1244,7 +1249,7 @@ export function generateTransition(
       return selectRandom(transitions.orientationToRising)
         .replace("{previous}", fromStop.exhibit.title)
         .replace("{next}", toStop.exhibit.title)
-        .replace("{theme}", theme.name[language]);
+        .replace("{theme}", langFb(theme.name, language));
         
     case "rising->rising":
       return selectRandom(transitions.risingToRising)
@@ -1296,13 +1301,13 @@ function generateOpeningTransition(
     ],
   };
   
-  return selectRandom(templates[language])
+  return selectRandom(langFb(templates, language))
     .replace("{title}", firstStop.exhibit.title)
-    .replace("{theme}", theme.name[language]);
+    .replace("{theme}", langFb(theme.name, language));
 }
 
 function getTransitionTemplates(language: Language): Record<string, string[]> {
-  const templates: Record<Language, Record<string, string[]>> = {
+  const templates: Record<string, Record<string, string[]>> = {
     en: {
       orientationToRising: [
         "Now that we've found our footing with {previous}, let's go deeper. {next} takes our theme further.",
@@ -1389,7 +1394,7 @@ function getTransitionTemplates(language: Language): Record<string, string[]> {
     },
   };
   
-  return templates[language];
+  return langFb(templates, language);
 }
 
 // =============================================================================
@@ -1533,15 +1538,15 @@ function _buildDegradedTour(
     threads: [],
     threadClosing: "",
     opening: {
-      hook: theme.openingHook[language],
+      hook: langFb(theme.openingHook, language),
       promise: `We'll visit ${stops.length} stops together.`,
-      themeIntroduction: theme.centralQuestion[language],
+      themeIntroduction: langFb(theme.centralQuestion, language),
     },
     closing: {
-      reflection: theme.closingReflection[language],
-      presentDayConnection: theme.relevance[language],
+      reflection: langFb(theme.closingReflection, language),
+      presentDayConnection: langFb(theme.relevance, language),
       humanThankYou: generateThankYou(language),
-      endingInsight: spine.endingInsight[language],
+      endingInsight: langFb(spine.endingInsight, language),
     },
     journeyClosing: generateJourneyClosing({
       theme, spine,
@@ -1600,7 +1605,7 @@ function _buildNarrativeFirstTourInner(
     `[NarrativeFirst] Spine generated for theme "${theme.id}"`,
     `| emotional: ${spine.emotionalArc.map(b => b.feeling).join(" → ")}`,
     `| intellectual: ${spine.intellectualArc.map(s => s.idea.slice(0, 40)).join(" → ")}`,
-    `| ending: "${spine.endingInsight[language].slice(0, 60)}…"`,
+    `| ending: "${langFb(spine.endingInsight, language).slice(0, 60)}…"`,
   );
 
   // =========================================================================
@@ -2203,15 +2208,15 @@ function _buildNarrativeFirstTourInner(
     threads: tourThreads,
     threadClosing: threadClosingText,
     opening: {
-      hook: theme.openingHook[language],
+      hook: langFb(theme.openingHook, language),
       promise: generatePromise(theme, stops.length, language),
-      themeIntroduction: theme.centralQuestion[language],
+      themeIntroduction: langFb(theme.centralQuestion, language),
     },
     closing: {
-      reflection: `${theme.closingReflection[language]}${threadClosingText ? ` ${threadClosingText}` : ""}`,
-      presentDayConnection: theme.relevance[language],
+      reflection: `${langFb(theme.closingReflection, language)}${threadClosingText ? ` ${threadClosingText}` : ""}`,
+      presentDayConnection: langFb(theme.relevance, language),
       humanThankYou: generateThankYou(language),
-      endingInsight: spine.endingInsight[language],
+      endingInsight: langFb(spine.endingInsight, language),
     },
     journeyClosing,
     estimatedDurationMin,
@@ -2273,13 +2278,13 @@ function getSpineAwareNarrativeRole(
     return getNarrativeRole(exhibit, phase, spine.theme, language);
   }
 
-  const roles: Record<Language, string> = {
+  const roles: Record<string, string> = {
     en: `Evokes ${emotionalBeat.feeling} while exploring: "${intellectualStep.idea}"`,
     es: `Evoca ${emotionalBeat.feeling} mientras explora: "${intellectualStep.idea}"`,
     he: `מעורר ${emotionalBeat.feeling} תוך חקירה של: "${intellectualStep.idea}"`,
   };
 
-  return roles[language];
+  return langFb(roles, language);
 }
 
 /**
@@ -2295,20 +2300,20 @@ function getWarmUpNarrativeRole(
   // Stop index 1 = first warm-up (introduces time period)
   // Stop index 2 = second warm-up (introduces people)
   if (stopIndex <= 1) {
-    const roles: Record<Language, string> = {
+    const roles: Record<string, string> = {
       en: `Warm-up: introduces the time period and setting through "${exhibit.title}" — a small, curious piece most visitors walk past`,
       es: `Calentamiento: introduce la época y el entorno a través de "${exhibit.title}" — una pieza pequeña y curiosa que la mayoría de los visitantes pasan de largo`,
       he: `חימום: מציג את התקופה והסביבה דרך "${exhibit.title}" — יצירה קטנה וסקרנית שרוב המבקרים עוברים לידה`,
     };
-    return roles[language];
+    return langFb(roles, language);
   }
 
-  const roles: Record<Language, string> = {
+  const roles: Record<string, string> = {
     en: `Warm-up: introduces the people and mindset behind the collection through "${exhibit.title}" — building empathy before the big names`,
     es: `Calentamiento: presenta a las personas y la mentalidad detrás de la colección a través de "${exhibit.title}" — construyendo empatía antes de los grandes nombres`,
     he: `חימום: מציג את האנשים והמנטליות מאחורי האוסף דרך "${exhibit.title}" — בונה אמפתיה לפני השמות הגדולים`,
   };
-  return roles[language];
+  return langFb(roles, language);
 }
 
 // =============================================================================
@@ -2374,7 +2379,7 @@ function getNarrativeRole(
     },
   };
   
-  return roles[phase][language];
+  return langFb(roles[phase], language);
 }
 
 function shouldHaveConflict(stopIndex: number, totalStops: number): boolean {
@@ -2409,8 +2414,8 @@ function generateConflict(
   return {
     type,
     label: `The ${type} dimension of ${exhibit.title}`,
-    narration: templates[language].narration,
-    uncertaintyAcknowledgment: templates[language].uncertainty,
+    narration: langFb(templates, language).narration,
+    uncertaintyAcknowledgment: langFb(templates, language).uncertainty,
     stopId: exhibit.id,
   };
 }
@@ -2607,7 +2612,7 @@ function generateBackReference(
     },
   };
 
-  const options = templates[type][language];
+  const options = langFb(templates[type], language);
   const text = options[Math.floor(Math.random() * options.length)];
 
   return { text, type };
@@ -2637,7 +2642,7 @@ function generateForwardTransition(
     ],
   };
   
-  return selectRandom(templates[language]).replace("{next}", next.exhibit.title);
+  return selectRandom(langFb(templates, language)).replace("{next}", next.exhibit.title);
 }
 
 function generatePromise(theme: TourTheme, stopCount: number, language: Language): string {
@@ -2647,7 +2652,7 @@ function generatePromise(theme: TourTheme, stopCount: number, language: Language
     he: `במהלך ${stopCount} התחנות הבאות, נחקור את ${theme.name.he} — ובסוף, תראה את המוזיאון הזה באופן חדש לגמרי. אם בכל שלב תרצה לשנות כיוון, לדלג קדימה, או להתעמק במשהו, פשוט תשאל. זה הסיור שלך — אני כאן ללכת איתך.`,
   };
   
-  return templates[language];
+  return langFb(templates, language);
 }
 
 function generateThankYou(language: Language): string {
@@ -2669,7 +2674,7 @@ function generateThankYou(language: Language): string {
     ],
   };
   
-  return selectRandom(templates[language]);
+  return selectRandom(langFb(templates, language));
 }
 
 // =============================================================================

@@ -17,28 +17,89 @@
  */
 
 import { PrismaClient, Prisma } from "@prisma/client";
-import { env } from "@/lib/env";
+import { PrismaPg } from "@prisma/adapter-pg";
+import pg from "pg";
 
 // =============================================================================
 // CONFIGURATION
 // =============================================================================
 
-const POOL_SIZE = env.DATABASE_POOL_SIZE;
-const CONNECT_TIMEOUT_MS = env.DATABASE_TIMEOUT_MS;
-const QUERY_TIMEOUT_MS = env.DATABASE_QUERY_TIMEOUT_MS;
+const DATABASE_URL = process.env.DATABASE_URL || "";
 
 /** Log levels by environment */
 const LOG_LEVELS: Prisma.LogLevel[] =
   process.env.NODE_ENV === "production"
     ? ["error", "warn"]
-    : ["query", "error", "warn"];
+    : ["error", "warn"];
+
+// =============================================================================
+// ADAPTER FACTORY
+// =============================================================================
+
+function createPgAdapter(connectionString: string): PrismaPg | undefined {
+  // Only create adapter for actual PostgreSQL URLs
+  if (
+    !connectionString ||
+    connectionString.startsWith("file:") ||
+    !connectionString.startsWith("postgres")
+  ) {
+    console.warn(
+      "[DB] DATABASE_URL is not a valid PostgreSQL connection string.",
+      "Database features will not be available.",
+      "Set DATABASE_URL to a postgresql:// or postgres:// URL."
+    );
+    return undefined;
+  }
+
+  const pool = new pg.Pool({ connectionString });
+  return new PrismaPg(pool);
+}
 
 // =============================================================================
 // PRIMARY CLIENT (Read/Write — via PgBouncer)
 // =============================================================================
 
 function createPrismaClient(): PrismaClient {
+  const adapter = createPgAdapter(DATABASE_URL);
+
+  if (!adapter) {
+    // Create a PrismaClient that will fail gracefully on queries
+    // but won't crash the application at startup
+    return new Proxy({} as PrismaClient, {
+      get(_target, prop: string | symbol) {
+        // Allow $disconnect and other lifecycle methods
+        if (prop === "$disconnect" || prop === "$connect") {
+          return () => Promise.resolve();
+        }
+        if (prop === "then" || prop === Symbol.toPrimitive || prop === Symbol.toStringTag) {
+          return undefined;
+        }
+
+        // For model access (e.g., prisma.user), return a proxy that
+        // throws a clear error on any operation
+        return new Proxy(
+          {},
+          {
+            get(_modelTarget, modelProp: string | symbol) {
+              if (typeof modelProp === "string") {
+                return (..._args: unknown[]) => {
+                  throw new Prisma.PrismaClientInitializationError(
+                    `Database not configured. Set DATABASE_URL to a valid PostgreSQL connection string.`,
+                    "7.2.0",
+                    "P1001"
+                  );
+                };
+              }
+              return undefined;
+            },
+          }
+        );
+      },
+    });
+  }
+
   return new PrismaClient({
+    adapter,
     log: LOG_LEVELS,
   });
 }
@@ -66,12 +127,18 @@ export const prisma = new Proxy({} as PrismaClient, {
 // =============================================================================
 
 function createReadReplicaClient(): PrismaClient {
-  const readUrl = env.READ_DATABASE_URL;
+  const readUrl = process.env.READ_DATABASE_URL;
   if (!readUrl) {
     return getPrisma();
   }
 
+  const adapter = createPgAdapter(readUrl);
+  if (!adapter) {
+    return getPrisma();
+  }
+
   return new PrismaClient({
+    adapter,
     log: LOG_LEVELS,
   });
 }

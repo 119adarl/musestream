@@ -252,7 +252,7 @@ export function findShortestPath(
   let cumulativeTime = targetNode.distance;
   
   while (currentId !== null) {
-    const node = distances.get(currentId)!;
+    const node: DijkstraNode = distances.get(currentId)!;
     const anchor = graph.nodes.get(currentId)!;
     
     if (node.previousEdge) {

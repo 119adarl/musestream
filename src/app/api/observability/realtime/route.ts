@@ -51,8 +51,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000);
     const activeTours = await prisma.visitSession.count({
       where: {
-        updatedAt: { gte: fiveMinAgo },
-        endedAt: null,
+        lastActiveAt: { gte: fiveMinAgo },
+        completedAt: null,
+        status: "active",
       },
     });
 

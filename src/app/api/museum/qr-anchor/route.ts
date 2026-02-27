@@ -13,6 +13,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { handleDbError } from "@/lib/db-errors";
 
@@ -250,8 +251,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         locationHint: anchor.locationHint,
         pinX: anchor.pinX,
         pinY: anchor.pinY,
-        nearbyGalleries: anchor.nearbyGalleries ?? null,
-        directions: anchor.directions ?? null,
+        nearbyGalleries: anchor.nearbyGalleries ?? Prisma.DbNull,
+        directions: anchor.directions ?? Prisma.DbNull,
         isActive: anchor.isActive ?? true,
       },
       update: {
@@ -260,8 +261,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         locationHint: anchor.locationHint,
         pinX: anchor.pinX,
         pinY: anchor.pinY,
-        nearbyGalleries: anchor.nearbyGalleries ?? null,
-        directions: anchor.directions ?? null,
+        nearbyGalleries: anchor.nearbyGalleries ?? Prisma.DbNull,
+        directions: anchor.directions ?? Prisma.DbNull,
         isActive: anchor.isActive ?? true,
       },
     });

@@ -29,6 +29,7 @@ import { iiifProviders } from "./iiif-provider";
 import { WORLD_MUSEUMS, searchWorldMuseums, getMuseumById } from "./world-museums";
 import { TTLCache } from "./ttl-cache";
 import { prisma } from "@/lib/db";
+import { getMuseum } from "@/lib/museum-data";
 
 // Re-export types
 export * from "./types";
@@ -238,38 +239,71 @@ export async function syncMuseum(
   if (provider) {
     const result = await provider.sync(museumId, forceRefresh);
     if (result.success && result.museum) {
-      museumCache.set(museumId, result.museum);
-      // The provider is responsible for persisting its own data to Postgres
-      // (see aic-provider.ts persistToDatabase).
+      // If provider returned data with sections, use it
+      if (result.museum.sections.length > 0) {
+        museumCache.set(museumId, result.museum);
+        return result;
+      }
+      // Provider succeeded but returned no sections — fall through to static data
+      console.warn(
+        `[ProviderRegistry] Provider sync for "${museumId}" returned 0 sections, checking static data...`,
+      );
+    } else if (!result.success) {
+      // Provider failed — fall through to caches / static data
+      console.warn(
+        `[ProviderRegistry] Provider sync failed for "${museumId}": ${result.error}`,
+      );
     }
-    return result;
   }
 
   // ── No provider — check L1 cache ──
   if (!forceRefresh) {
     const cached = museumCache.get(museumId);
-    if (cached) return { success: true, museum: cached };
+    if (cached && cached.sections.length > 0) return { success: true, museum: cached };
   }
 
   // ── Check L2 (Postgres) ──
   if (!forceRefresh) {
     const dbData = await loadMuseumFromDb(museumId);
-    if (dbData) {
+    if (dbData && dbData.sections.length > 0) {
       museumCache.set(museumId, dbData);
       return { success: true, museum: dbData };
     }
   }
 
+  // ── Static museum data fallback (museum-data.ts) ──
+  // Check if we have curated static data with sections/highlights
+  const staticMuseum = getMuseum(museumId);
+  if (staticMuseum && staticMuseum.sections.length > 0) {
+    const museumData: MuseumData = {
+      id: staticMuseum.id,
+      name: staticMuseum.name,
+      city: staticMuseum.city,
+      sections: staticMuseum.sections,
+      syncMeta: {
+        lastSyncedAt: new Date().toISOString(),
+        sources: [
+          { type: "manual", name: "Curated static museum data" },
+        ],
+        artworkCount: staticMuseum.sections.reduce(
+          (sum, s) => sum + (s.highlights?.length || 0), 0
+        ),
+        sectionCount: staticMuseum.sections.length,
+        isStale: false,
+      },
+    };
+
+    museumCache.set(museumId, museumData);
+    persistMuseumToDb(museumData).catch(() => {});
+
+    console.log(
+      `[ProviderRegistry] Using curated static data for "${staticMuseum.name}" (${museumId}): ${staticMuseum.sections.length} sections`,
+    );
+
+    return { success: true, museum: museumData };
+  }
+
   // ── World museums metadata-only fallback ──
-  // =========================================================================
-  // ROOT CAUSE OF SHALLOW TOURS (DOCUMENTED):
-  // =========================================================================
-  // Previously, this code created synthetic MuseumData with sections: []
-  // (empty sections). This caused the tour generator to produce filler stops.
-  //
-  // FIX: We now return a clear error indicating the museum lacks data,
-  // rather than pretending we have content when we don't.
-  // =========================================================================
   const worldMuseum = getMuseumById(museumId);
   if (worldMuseum) {
     const museumData: MuseumData = {
@@ -289,7 +323,6 @@ export async function syncMuseum(
       },
     };
 
-    // Persist to L1 + L2 so subsequent reads don't re-compute
     museumCache.set(museumId, museumData);
     persistMuseumToDb(museumData).catch(() => {});
 

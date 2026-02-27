@@ -14,7 +14,10 @@
  * @param fallback  The value to return if parsing fails
  * @returns The parsed value or the fallback
  */
-export function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
+export function safeJsonParse<T>(raw: unknown, fallback: T): T {
+  if (raw === null || raw === undefined) return fallback;
+  // If it's already a parsed object/array (e.g. from Prisma JSON fields), return it directly
+  if (typeof raw !== "string") return raw as T;
   if (!raw) return fallback;
   try {
     return JSON.parse(raw) as T;

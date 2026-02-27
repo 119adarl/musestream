@@ -24,6 +24,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Check, Volume2, Mic2, Play, Square, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/context";
+import type { Language } from "@/lib/i18n/languages";
 import { 
   type GuideCharacter, 
   GUIDE_CHARACTERS,
@@ -67,7 +68,7 @@ export function GuideCharacterSelector({
     
     try {
       // Get character-specific preview text
-      const previewText = getPreviewTextForCharacter(character, language);
+      const previewText = getPreviewTextForCharacter(character, language as Language);
       
       // Request a short sample from the TTS API
       const response = await fetch("/api/voice/preview", {
@@ -160,7 +161,7 @@ export function GuideCharacterSelector({
                     <h3 className={`font-semibold ${
                       isSelected ? "text-[var(--terracotta)]" : "text-foreground"
                     }`}>
-                      {char.name[language]}
+                      {char.name[language as Language] || char.name.en}
                     </h3>
                     {isSelected && (
                       <motion.div
@@ -176,13 +177,13 @@ export function GuideCharacterSelector({
                   
                   {/* Tagline */}
                   <p className="text-sm text-muted-foreground">
-                    {char.tagline[language]}
+                    {char.tagline[language as Language] || char.tagline.en}
                   </p>
                   
                   {/* Full description (expanded view) */}
                   {expanded && (
                     <p className="text-sm text-muted-foreground mt-2 line-clamp-2">
-                      {char.description[language]}
+                      {char.description[language as Language] || char.description.en}
                     </p>
                   )}
                   
@@ -301,10 +302,10 @@ export function GuideCharacterSelectorCompact({
             <p className={`text-sm font-medium mt-1 ${
               isSelected ? "text-[var(--terracotta)]" : "text-foreground"
             }`}>
-              {char.name[language]}
+              {char.name[language as Language] || char.name.en}
             </p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              {char.tagline[language]}
+              {char.tagline[language as Language] || char.tagline.en}
             </p>
           </button>
         );
@@ -333,7 +334,7 @@ export function CurrentGuideIndicator({
     >
       <span className="text-sm">{charInfo.emoji}</span>
       <span className="text-xs font-medium text-foreground">
-        {charInfo.name[language]}
+        {charInfo.name[language as Language] || charInfo.name.en}
       </span>
       <Volume2 className="w-3 h-3 text-muted-foreground" />
     </button>

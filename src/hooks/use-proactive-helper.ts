@@ -49,7 +49,7 @@ export function useProactiveHelper(): UseProactiveHelperReturn {
       const suggestion = getNextSuggestion(
         context,
         lastSuggestionTimeRef.current,
-        language
+        language as "en" | "es" | "he"
       );
 
       if (!suggestion) {
@@ -66,7 +66,7 @@ export function useProactiveHelper(): UseProactiveHelperReturn {
       }
 
       // Format and trigger the suggestion
-      const formatted = formatSuggestion(suggestion, language);
+      const formatted = formatSuggestion(suggestion, language as "en" | "es" | "he");
       onSuggestion(formatted);
 
       // Mark as shown

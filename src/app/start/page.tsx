@@ -22,6 +22,7 @@ import {
   History,
   Compass,
   WifiOff,
+  Plus,
 } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { useVisitorMemory } from "@/hooks/use-visitor-memory";
@@ -44,6 +45,7 @@ import { DEFAULT_FAMILY_OPTIONS, saveFamilyOptions, type FamilyOptions } from "@
 import { AccessibilityPanel, saveAccessibilityProfile, loadAccessibilityProfile } from "@/components/accessibility-panel";
 import { DEFAULT_ACCESSIBILITY, type AccessibilityProfile } from "@/lib/institutional-config";
 import type { Language } from "@/lib/i18n/languages";
+import { langRecord } from "@/lib/i18n/languages";
 import type { UILanguage } from "@/lib/i18n/languages";
 import type { VisitPlan } from "@/types/tour";
 import { extractPipelineFailure, type PipelineFailure } from "@/lib/tour-pipeline";
@@ -102,11 +104,90 @@ type NetErrLang = keyof typeof NET_ERR;
 
 // ── Supported museums (shown upfront on landing) ─────────────────────────────
 const SUPPORTED_MUSEUMS: Museum[] = [
-  { id: "met", name: "The Metropolitan Museum of Art", city: "New York" },
-  { id: "aic", name: "Art Institute of Chicago", city: "Chicago" },
-  { id: "louvre", name: "Musée du Louvre", city: "Paris" },
-  { id: "rijksmuseum", name: "Rijksmuseum", city: "Amsterdam" },
-  { id: "smithsonian", name: "Smithsonian American Art Museum", city: "Washington D.C." },
+  // === USA ===
+  { id: "met", name: "The Metropolitan Museum of Art", city: "New York", country: "USA" },
+  { id: "aic", name: "Art Institute of Chicago", city: "Chicago", country: "USA" },
+  { id: "smithsonian", name: "Smithsonian American Art Museum", city: "Washington D.C.", country: "USA" },
+  { id: "moma", name: "Museum of Modern Art (MoMA)", city: "New York", country: "USA" },
+  { id: "guggenheim-nyc", name: "Solomon R. Guggenheim Museum", city: "New York", country: "USA" },
+  { id: "nga", name: "National Gallery of Art", city: "Washington D.C.", country: "USA" },
+  { id: "lacma", name: "Los Angeles County Museum of Art (LACMA)", city: "Los Angeles", country: "USA" },
+  { id: "getty", name: "The Getty Center", city: "Los Angeles", country: "USA" },
+  { id: "mfa-boston", name: "Museum of Fine Arts, Boston", city: "Boston", country: "USA" },
+  { id: "sfmoma", name: "San Francisco Museum of Modern Art", city: "San Francisco", country: "USA" },
+  { id: "pma", name: "Philadelphia Museum of Art", city: "Philadelphia", country: "USA" },
+  { id: "whitney", name: "Whitney Museum of American Art", city: "New York", country: "USA" },
+  { id: "amnh", name: "American Museum of Natural History", city: "New York", country: "USA" },
+  { id: "broad", name: "The Broad", city: "Los Angeles", country: "USA" },
+  { id: "cleveland-museum", name: "Cleveland Museum of Art", city: "Cleveland", country: "USA" },
+  { id: "dia", name: "Detroit Institute of Arts", city: "Detroit", country: "USA" },
+  { id: "mfah", name: "Museum of Fine Arts, Houston", city: "Houston", country: "USA" },
+  // === FRANCE ===
+  { id: "louvre", name: "Musée du Louvre", city: "Paris", country: "France" },
+  { id: "orsay", name: "Musée d'Orsay", city: "Paris", country: "France" },
+  { id: "pompidou", name: "Centre Pompidou", city: "Paris", country: "France" },
+  { id: "orangerie", name: "Musée de l'Orangerie", city: "Paris", country: "France" },
+  { id: "rodin", name: "Musée Rodin", city: "Paris", country: "France" },
+  // === UK ===
+  { id: "british-museum", name: "British Museum", city: "London", country: "UK" },
+  { id: "national-gallery", name: "National Gallery", city: "London", country: "UK" },
+  { id: "tate-modern", name: "Tate Modern", city: "London", country: "UK" },
+  { id: "v-and-a", name: "Victoria and Albert Museum", city: "London", country: "UK" },
+  { id: "natural-history-london", name: "Natural History Museum", city: "London", country: "UK" },
+  // === NETHERLANDS ===
+  { id: "rijks", name: "Rijksmuseum", city: "Amsterdam", country: "Netherlands" },
+  { id: "van-gogh", name: "Van Gogh Museum", city: "Amsterdam", country: "Netherlands" },
+  { id: "mauritshuis", name: "Mauritshuis", city: "The Hague", country: "Netherlands" },
+  // === ITALY ===
+  { id: "uffizi", name: "Galleria degli Uffizi", city: "Florence", country: "Italy" },
+  { id: "vatican-museums", name: "Vatican Museums", city: "Vatican City", country: "Italy" },
+  { id: "borghese", name: "Galleria Borghese", city: "Rome", country: "Italy" },
+  { id: "accademia-florence", name: "Galleria dell'Accademia", city: "Florence", country: "Italy" },
+  // === SPAIN ===
+  { id: "prado", name: "Museo del Prado", city: "Madrid", country: "Spain" },
+  { id: "reina-sofia", name: "Museo Reina Sofía", city: "Madrid", country: "Spain" },
+  { id: "guggenheim-bilbao", name: "Guggenheim Museum Bilbao", city: "Bilbao", country: "Spain" },
+  { id: "picasso-barcelona", name: "Museu Picasso", city: "Barcelona", country: "Spain" },
+  // === GERMANY ===
+  { id: "pergamon", name: "Pergamon Museum", city: "Berlin", country: "Germany" },
+  { id: "neues-museum", name: "Neues Museum", city: "Berlin", country: "Germany" },
+  { id: "alte-pinakothek", name: "Alte Pinakothek", city: "Munich", country: "Germany" },
+  // === AUSTRIA ===
+  { id: "kunsthistorisches", name: "Kunsthistorisches Museum", city: "Vienna", country: "Austria" },
+  { id: "belvedere", name: "Belvedere Museum", city: "Vienna", country: "Austria" },
+  // === RUSSIA ===
+  { id: "hermitage", name: "State Hermitage Museum", city: "Saint Petersburg", country: "Russia" },
+  { id: "tretyakov", name: "Tretyakov Gallery", city: "Moscow", country: "Russia" },
+  // === ASIA ===
+  { id: "national-museum-tokyo", name: "Tokyo National Museum", city: "Tokyo", country: "Japan" },
+  { id: "national-palace-taipei", name: "National Palace Museum", city: "Taipei", country: "Taiwan" },
+  { id: "forbidden-city", name: "Palace Museum (Forbidden City)", city: "Beijing", country: "China" },
+  // === MIDDLE EAST ===
+  { id: "louvre-abu-dhabi", name: "Louvre Abu Dhabi", city: "Abu Dhabi", country: "UAE" },
+  { id: "israel-museum", name: "Israel Museum", city: "Jerusalem", country: "Israel" },
+  { id: "museum-islamic-art", name: "Museum of Islamic Art", city: "Doha", country: "Qatar" },
+  // === SCANDINAVIA ===
+  { id: "munch", name: "Munch Museum", city: "Oslo", country: "Norway" },
+  { id: "louisiana", name: "Louisiana Museum of Modern Art", city: "Humlebæk", country: "Denmark" },
+  // === MEXICO ===
+  { id: "museo-nacional-antropologia", name: "Museo Nacional de Antropología", city: "Mexico City", country: "Mexico" },
+  { id: "museo-frida-kahlo", name: "Museo Frida Kahlo (Casa Azul)", city: "Mexico City", country: "Mexico" },
+  // === AUSTRALIA ===
+  { id: "ngv", name: "National Gallery of Victoria", city: "Melbourne", country: "Australia" },
+  { id: "mona", name: "Museum of Old and New Art (MONA)", city: "Hobart", country: "Australia" },
+  // === SOUTH AMERICA ===
+  { id: "masp", name: "Museu de Arte de São Paulo (MASP)", city: "São Paulo", country: "Brazil" },
+  // === CANADA ===
+  { id: "ago", name: "Art Gallery of Ontario", city: "Toronto", country: "Canada" },
+  { id: "rom", name: "Royal Ontario Museum", city: "Toronto", country: "Canada" },
+  // === BELGIUM ===
+  { id: "magritte", name: "Magritte Museum", city: "Brussels", country: "Belgium" },
+  // === SWITZERLAND ===
+  { id: "kunsthaus-zurich", name: "Kunsthaus Zürich", city: "Zurich", country: "Switzerland" },
+  { id: "fondation-beyeler", name: "Fondation Beyeler", city: "Basel", country: "Switzerland" },
+  // === AFRICA ===
+  { id: "zeitz-mocaa", name: "Zeitz Museum of Contemporary Art Africa", city: "Cape Town", country: "South Africa" },
+  { id: "grand-egyptian-museum", name: "Grand Egyptian Museum", city: "Giza", country: "Egypt" },
 ];
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -205,49 +286,49 @@ function StepIndicator({ currentStep }: { currentStep: Step }) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const LAUNCH_GREETINGS: Record<string, Record<string, string>> = {
-  warm: {
+  warm: langRecord({
     en: "I know just where to start. Give me a moment.",
     es: "Sé justo por dónde empezar. Dame un momento.",
     he: "אני יודע בדיוק מאיפה להתחיל. רגע אחד.",
-  },
-  professional: {
+  }),
+  professional: langRecord({
     en: "I\u2019m putting together a route based on what\u2019s on view today.",
     es: "Estoy preparando una ruta según lo que está en exhibición hoy.",
     he: "אני מרכיב מסלול לפי מה שמוצג היום.",
-  },
-  storyteller: {
+  }),
+  storyteller: langRecord({
     en: "There\u2019s a story here I\u2019ve been wanting to tell. One moment.",
     es: "Hay una historia aquí que quiero contarte. Un momento.",
     he: "יש כאן סיפור שחיכיתי לספר. רגע אחד.",
-  },
-  enthusiastic: {
+  }),
+  enthusiastic: langRecord({
     en: "Oh, you picked a good day. Hang on — this is going to be fun.",
     es: "Elegiste un buen día. Espera — esto va a ser divertido.",
     he: "בחרת יום טוב. חכה — זה הולך להיות כיף.",
-  },
+  }),
 };
 
 const LAUNCH_CONFIRMATIONS: Record<string, Record<string, (title: string) => string>> = {
-  warm: {
+  warm: langRecord({
     en: (t) => `We\u2019re all set. First stop: ${t}.`,
     es: (t) => `Todo listo. Primera parada: ${t}.`,
     he: (t) => `מוכנים. תחנה ראשונה: ${t}.`,
-  },
-  professional: {
+  }),
+  professional: langRecord({
     en: (t) => `Your route is ready. We begin at ${t}.`,
     es: (t) => `Su ruta está lista. Comenzamos en ${t}.`,
     he: (t) => `המסלול מוכן. מתחילים ב${t}.`,
-  },
-  storyteller: {
+  }),
+  storyteller: langRecord({
     en: (t) => `The story starts at ${t}. Follow me.`,
     es: (t) => `La historia comienza en ${t}. Sígueme.`,
     he: (t) => `הסיפור מתחיל ב${t}. בוא אחריי.`,
-  },
-  enthusiastic: {
+  }),
+  enthusiastic: langRecord({
     en: (t) => `Ready! First up — ${t}. Let\u2019s go.`,
     es: (t) => `\u00a1Listo! Primero — ${t}. \u00a1Vamos!`,
     he: (t) => `מוכן! ראשון — ${t}. יאללה.`,
-  },
+  }),
 };
 
 const THINKING_PHRASES: Record<string, string[]> = {
@@ -286,6 +367,8 @@ interface TourLaunchOverlayProps {
   museumName: string;
   onNavigate: () => void;
   onDismissError: () => void;
+  /** Called when the user cancels the tour build */
+  onCancel?: () => void;
   /** Clear the rate-limit countdown — must be called from the parent where setBuildState is in scope */
   onRateLimitExpired: () => void;
   /** Pre-cache floorplan images for offline map access */
@@ -299,6 +382,7 @@ function TourLaunchOverlay({
   museumName,
   onNavigate,
   onDismissError,
+  onCancel: _onCancel,
   onRateLimitExpired,
   onDownloadMap,
 }: TourLaunchOverlayProps) {
@@ -427,7 +511,7 @@ function TourLaunchOverlay({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-background z-50 flex flex-col items-center justify-center p-6"
+      className="fixed inset-0 bg-background z-50 flex flex-col items-center justify-center p-6 overflow-hidden"
     >
       {phase === "error" ? (
         /* ── Error state ───────────────────────────────────────────── */
@@ -734,7 +818,7 @@ export default function StartPage() {
   //   kids    → family    (shorter, playful, interactive)
   //   friends → casual    (debate prompts via socialMode adjustments)
   //   scholarly → expert  (citations, provenance, careful language)
-  const SOCIAL_TO_AUDIENCE: Record<SocialMode, "casual" | "family" | "expert" | "group" | "student"> = {
+  const SOCIAL_TO_AUDIENCE: Partial<Record<SocialMode, "casual" | "family" | "expert" | "group" | "student">> = {
     solo: "casual",
     date: "casual",
     kids: "family",
@@ -742,7 +826,7 @@ export default function StartPage() {
     scholarly: "expert",
     field_trip: "student",
   };
-  const audienceConfig = { type: SOCIAL_TO_AUDIENCE[socialMode] };
+  const audienceConfig = { type: SOCIAL_TO_AUDIENCE[socialMode] || "casual" };
   const firstTimerConfig = DEFAULT_FIRST_TIMER_CONFIG;
 
   // Step 3: Building + launch
@@ -935,11 +1019,90 @@ export default function StartPage() {
 
   // ── Museum coordinates for geolocation matching ──────────────────────────
   const MUSEUM_COORDS: { id: string; name: string; city: string; lat: number; lng: number }[] = [
-    { id: "met",          name: "The Metropolitan Museum of Art",       city: "New York",        lat: 40.7794, lng: -73.9632 },
-    { id: "aic",          name: "Art Institute of Chicago",             city: "Chicago",         lat: 41.8796, lng: -87.6237 },
-    { id: "louvre",       name: "Musée du Louvre",                      city: "Paris",           lat: 48.8606, lng:   2.3376 },
-    { id: "rijksmuseum",  name: "Rijksmuseum",                         city: "Amsterdam",       lat: 52.3600, lng:   4.8852 },
-    { id: "smithsonian",  name: "Smithsonian American Art Museum",     city: "Washington D.C.", lat: 38.8983, lng: -77.0228 },
+    // USA
+    { id: "met",              name: "The Metropolitan Museum of Art",       city: "New York",        lat: 40.7794,  lng: -73.9632 },
+    { id: "aic",              name: "Art Institute of Chicago",             city: "Chicago",         lat: 41.8796,  lng: -87.6237 },
+    { id: "smithsonian",      name: "Smithsonian American Art Museum",      city: "Washington D.C.", lat: 38.8983,  lng: -77.0228 },
+    { id: "moma",             name: "Museum of Modern Art (MoMA)",          city: "New York",        lat: 40.7614,  lng: -73.9776 },
+    { id: "guggenheim-nyc",   name: "Solomon R. Guggenheim Museum",         city: "New York",        lat: 40.7830,  lng: -73.9590 },
+    { id: "nga",              name: "National Gallery of Art",              city: "Washington D.C.", lat: 38.8913,  lng: -77.0200 },
+    { id: "lacma",            name: "LACMA",                                city: "Los Angeles",     lat: 34.0639,  lng: -118.3592 },
+    { id: "getty",            name: "The Getty Center",                     city: "Los Angeles",     lat: 34.0780,  lng: -118.4741 },
+    { id: "mfa-boston",       name: "Museum of Fine Arts, Boston",          city: "Boston",          lat: 42.3394,  lng: -71.0940 },
+    { id: "sfmoma",           name: "SFMOMA",                               city: "San Francisco",   lat: 37.7857,  lng: -122.4011 },
+    { id: "pma",              name: "Philadelphia Museum of Art",           city: "Philadelphia",    lat: 39.9656,  lng: -75.1810 },
+    { id: "whitney",          name: "Whitney Museum of American Art",       city: "New York",        lat: 40.7396,  lng: -74.0089 },
+    { id: "amnh",             name: "American Museum of Natural History",   city: "New York",        lat: 40.7813,  lng: -73.9740 },
+    { id: "broad",            name: "The Broad",                            city: "Los Angeles",     lat: 34.0545,  lng: -118.2508 },
+    { id: "cleveland-museum", name: "Cleveland Museum of Art",              city: "Cleveland",       lat: 41.5090,  lng: -81.6120 },
+    { id: "dia",              name: "Detroit Institute of Arts",            city: "Detroit",         lat: 42.3594,  lng: -83.0645 },
+    { id: "mfah",             name: "Museum of Fine Arts, Houston",         city: "Houston",         lat: 29.7256,  lng: -95.3906 },
+    // France
+    { id: "louvre",           name: "Musée du Louvre",                      city: "Paris",           lat: 48.8606,  lng:   2.3376 },
+    { id: "orsay",            name: "Musée d'Orsay",                       city: "Paris",           lat: 48.8600,  lng:   2.3266 },
+    { id: "pompidou",         name: "Centre Pompidou",                     city: "Paris",           lat: 48.8607,  lng:   2.3524 },
+    { id: "orangerie",        name: "Musée de l'Orangerie",                city: "Paris",           lat: 48.8638,  lng:   2.3225 },
+    { id: "rodin",            name: "Musée Rodin",                         city: "Paris",           lat: 48.8553,  lng:   2.3160 },
+    // UK
+    { id: "british-museum",       name: "British Museum",                  city: "London",          lat: 51.5194,  lng:  -0.1270 },
+    { id: "national-gallery",     name: "National Gallery",                city: "London",          lat: 51.5089,  lng:  -0.1283 },
+    { id: "tate-modern",          name: "Tate Modern",                     city: "London",          lat: 51.5076,  lng:  -0.0994 },
+    { id: "v-and-a",              name: "Victoria and Albert Museum",       city: "London",          lat: 51.4966,  lng:  -0.1722 },
+    { id: "natural-history-london", name: "Natural History Museum",         city: "London",          lat: 51.4967,  lng:  -0.1764 },
+    // Netherlands
+    { id: "rijks",            name: "Rijksmuseum",                         city: "Amsterdam",       lat: 52.3600,  lng:   4.8852 },
+    { id: "van-gogh",         name: "Van Gogh Museum",                     city: "Amsterdam",       lat: 52.3584,  lng:   4.8811 },
+    { id: "mauritshuis",      name: "Mauritshuis",                         city: "The Hague",       lat: 52.0804,  lng:   4.3142 },
+    // Italy
+    { id: "uffizi",           name: "Galleria degli Uffizi",               city: "Florence",        lat: 43.7687,  lng:  11.2558 },
+    { id: "vatican-museums",  name: "Vatican Museums",                     city: "Vatican City",    lat: 41.9065,  lng:  12.4536 },
+    { id: "borghese",         name: "Galleria Borghese",                   city: "Rome",            lat: 41.9142,  lng:  12.4922 },
+    { id: "accademia-florence", name: "Galleria dell'Accademia",           city: "Florence",        lat: 43.7769,  lng:  11.2588 },
+    // Spain
+    { id: "prado",            name: "Museo del Prado",                    city: "Madrid",          lat: 40.4138,  lng:  -3.6921 },
+    { id: "reina-sofia",      name: "Museo Reina Sofía",                  city: "Madrid",          lat: 40.4084,  lng:  -3.6943 },
+    { id: "guggenheim-bilbao", name: "Guggenheim Museum Bilbao",          city: "Bilbao",          lat: 43.2687,  lng:  -2.9340 },
+    { id: "picasso-barcelona", name: "Museu Picasso",                     city: "Barcelona",       lat: 41.3852,  lng:   2.1808 },
+    // Germany
+    { id: "pergamon",         name: "Pergamon Museum",                    city: "Berlin",          lat: 52.5213,  lng:  13.3969 },
+    { id: "neues-museum",     name: "Neues Museum",                       city: "Berlin",          lat: 52.5209,  lng:  13.3981 },
+    { id: "alte-pinakothek",  name: "Alte Pinakothek",                    city: "Munich",          lat: 48.1483,  lng:  11.5700 },
+    // Austria
+    { id: "kunsthistorisches", name: "Kunsthistorisches Museum",          city: "Vienna",          lat: 48.2039,  lng:  16.3616 },
+    { id: "belvedere",        name: "Belvedere Museum",                   city: "Vienna",          lat: 48.1915,  lng:  16.3808 },
+    // Russia
+    { id: "hermitage",        name: "State Hermitage Museum",             city: "Saint Petersburg", lat: 59.9398, lng:  30.3146 },
+    { id: "tretyakov",        name: "Tretyakov Gallery",                  city: "Moscow",          lat: 55.7415,  lng:  37.6208 },
+    // Asia
+    { id: "national-museum-tokyo", name: "Tokyo National Museum",         city: "Tokyo",           lat: 35.7189,  lng: 139.7766 },
+    { id: "national-palace-taipei", name: "National Palace Museum",       city: "Taipei",          lat: 25.1024,  lng: 121.5485 },
+    { id: "forbidden-city",   name: "Palace Museum (Forbidden City)",     city: "Beijing",         lat: 39.9163,  lng: 116.3972 },
+    // Middle East
+    { id: "louvre-abu-dhabi",  name: "Louvre Abu Dhabi",                   city: "Abu Dhabi",       lat: 24.5338,  lng:  54.3983 },
+    { id: "israel-museum",    name: "Israel Museum",                      city: "Jerusalem",       lat: 31.7741,  lng:  35.2041 },
+    { id: "museum-islamic-art", name: "Museum of Islamic Art",            city: "Doha",            lat: 25.2959,  lng:  51.5394 },
+    // Scandinavia
+    { id: "munch",            name: "Munch Museum",                       city: "Oslo",            lat: 59.9065,  lng:  10.7541 },
+    { id: "louisiana",        name: "Louisiana Museum of Modern Art",     city: "Humlebæk",        lat: 55.9714,  lng:  12.5420 },
+    // Mexico
+    { id: "museo-nacional-antropologia", name: "Museo Nacional de Antropología", city: "Mexico City", lat: 19.4260, lng: -99.1861 },
+    { id: "museo-frida-kahlo", name: "Museo Frida Kahlo (Casa Azul)",    city: "Mexico City",     lat: 19.3554,  lng: -99.1626 },
+    // Australia
+    { id: "ngv",              name: "National Gallery of Victoria",       city: "Melbourne",       lat: -37.8226, lng: 144.9689 },
+    { id: "mona",             name: "Museum of Old and New Art (MONA)",   city: "Hobart",          lat: -42.8490, lng: 147.2890 },
+    // South America
+    { id: "masp",             name: "MASP",                               city: "São Paulo",       lat: -23.5614, lng: -46.6559 },
+    // Canada
+    { id: "ago",              name: "Art Gallery of Ontario",             city: "Toronto",         lat: 43.6536,  lng: -79.3925 },
+    { id: "rom",              name: "Royal Ontario Museum",               city: "Toronto",         lat: 43.6677,  lng: -79.3948 },
+    // Belgium
+    { id: "magritte",         name: "Magritte Museum",                    city: "Brussels",        lat: 50.8424,  lng:   4.3597 },
+    // Switzerland
+    { id: "kunsthaus-zurich",  name: "Kunsthaus Zürich",                  city: "Zurich",          lat: 47.3702,  lng:   8.5487 },
+    { id: "fondation-beyeler", name: "Fondation Beyeler",                 city: "Basel",           lat: 47.5908,  lng:   7.6561 },
+    // Africa
+    { id: "zeitz-mocaa",       name: "Zeitz MOCAA",                       city: "Cape Town",       lat: -33.9084, lng:  18.4178 },
+    { id: "grand-egyptian-museum", name: "Grand Egyptian Museum",         city: "Giza",            lat: 29.9948,  lng:  31.1166 },
   ];
 
   /** Haversine distance in km between two lat/lng points */
@@ -1205,7 +1368,7 @@ export default function StartPage() {
   // RENDER
   // ═══════════════════════════════════════════════════════════════════════════
   return (
-    <main className="min-h-dvh bg-background flex flex-col">
+    <main className={`min-h-dvh bg-background flex flex-col ${buildState.step !== "idle" ? "h-dvh overflow-hidden" : ""}`}>
       {/* ── Onboarding AI disclosure — shown once, gates everything ── */}
       <AnimatePresence>
         {!onboardingLoading && needsOnboarding && (
@@ -1895,10 +2058,10 @@ export default function StartPage() {
                         <p className={`text-sm font-medium mt-2 ${
                           isSelected ? "text-[var(--terracotta)]" : "text-foreground"
                         }`}>
-                          {char.name[language]}
+                          {char.name[language as Language] ?? char.name.en}
                         </p>
                         <p className="text-xs text-muted-foreground mt-0.5">
-                          {char.tagline[language]}
+                          {char.tagline[language as Language] ?? char.tagline.en}
                         </p>
                       </button>
                     );

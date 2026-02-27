@@ -992,6 +992,10 @@ export function searchWorldMuseums(query: string): MuseumSearchResult[] {
   }
   
   return WORLD_MUSEUMS.filter(museum => {
+    // Also match against museum ID (e.g. "met", "aic", "british-museum")
+    if (museum.id.toLowerCase() === normalizedQuery) return true;
+    if (museum.id.toLowerCase().startsWith(normalizedQuery)) return true;
+    
     const searchText = `${museum.name} ${museum.city} ${museum.country || ""} ${museum.address}`.toLowerCase();
     
     // Split query into words for better matching

@@ -831,10 +831,535 @@ export const MUSEUMS: Record<string, MuseumInfo> = {
       },
     ],
   },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // BRITISH MUSEUM
+  // ═══════════════════════════════════════════════════════════════════════════
+  "british-museum": {
+    id: "british-museum",
+    name: "British Museum",
+    city: "London",
+    character: "spans over two million years of human history — from stone tools to the Rosetta Stone, the Parthenon marbles to Hokusai prints.",
+    sections: [
+      {
+        id: "entrance-great-court",
+        name: "The Great Court",
+        floor: "Ground Floor",
+        isEntrance: true,
+        walkingOrder: 0,
+        adjacentTo: ["egyptian-sculpture"],
+        walkingDirections: { "*": "You're in the Great Court — the largest covered public square in Europe." },
+        highlights: [
+          {
+            title: "The Queen Elizabeth II Great Court",
+            description: "Norman Foster's spectacular glass-roofed courtyard surrounds the original Reading Room. Over 3,000 individual panes of glass, no two the same, create a cathedral of light.",
+          },
+        ],
+      },
+      {
+        id: "egyptian-sculpture",
+        name: "Egyptian Sculpture",
+        floor: "Ground Floor",
+        walkingOrder: 1,
+        adjacentTo: ["entrance-great-court", "assyrian"],
+        walkingDirections: {
+          "entrance-great-court": "Head left from the Great Court entrance into the Egyptian galleries. The Rosetta Stone is the first thing you'll see — there's usually a crowd.",
+          "*": "Head to the Egyptian Sculpture galleries on the ground floor.",
+        },
+        highlights: [
+          {
+            title: "The Rosetta Stone",
+            description: "The key that unlocked ancient Egyptian hieroglyphics — three scripts, same decree, issued in 196 BC. Without this stone, the entire civilization of ancient Egypt would remain silent.",
+            isFamous: true,
+          },
+          {
+            title: "Bust of Ramesses II",
+            description: "This colossal granite head inspired Shelley's poem Ozymandias. It weighs over seven tons and was dragged across the desert by Giovanni Belzoni in 1816.",
+          },
+        ],
+      },
+      {
+        id: "assyrian",
+        name: "Assyrian Galleries",
+        floor: "Ground Floor",
+        walkingOrder: 2,
+        adjacentTo: ["egyptian-sculpture", "parthenon"],
+        walkingDirections: {
+          "egyptian-sculpture": "Continue deeper into the ground floor. The space opens up dramatically — massive winged bulls and carved reliefs line the walls. You've stepped from Egypt into ancient Mesopotamia.",
+          "*": "Head to the Assyrian Galleries on the ground floor.",
+        },
+        highlights: [
+          {
+            title: "The Lamassu (Human-Headed Winged Bulls)",
+            description: "These colossal guardians once flanked the gates of Nineveh. Five-legged so they appear to stride forward from any angle — ancient engineering brilliance.",
+          },
+          {
+            title: "Royal Lion Hunt Reliefs",
+            description: "Arguably the greatest relief sculptures ever made. King Ashurbanipal hunting lions — the dying lioness, arrows in her spine, dragging herself forward. Raw, violent, heartbreaking, 2,700 years old.",
+          },
+        ],
+      },
+      {
+        id: "parthenon",
+        name: "The Parthenon Galleries",
+        floor: "Ground Floor",
+        walkingOrder: 3,
+        adjacentTo: ["assyrian", "enlightenment"],
+        walkingDirections: {
+          "assyrian": "Continue through the ground floor toward Room 18. The tone changes completely — from raw Assyrian power to the idealized beauty of Classical Greece.",
+          "*": "Head to the Parthenon Galleries (Room 18) on the ground floor.",
+        },
+        highlights: [
+          {
+            title: "The Parthenon Sculptures (Elgin Marbles)",
+            description: "These sculptures once adorned the Parthenon in Athens — the frieze, metopes, and pediment figures. They raise profound questions about cultural heritage, ownership, and who gets to keep the past.",
+            isFamous: true,
+          },
+        ],
+      },
+      {
+        id: "enlightenment",
+        name: "The Enlightenment Gallery",
+        floor: "Ground Floor",
+        walkingOrder: 4,
+        adjacentTo: ["parthenon", "asia"],
+        walkingDirections: {
+          "parthenon": "From the Parthenon galleries, circle back through the Great Court toward Room 1 — the Enlightenment Gallery, the museum's oldest room, restored to how it looked in 1827.",
+          "*": "Head to the Enlightenment Gallery (Room 1) on the ground floor.",
+        },
+        highlights: [
+          {
+            title: "The King's Library",
+            description: "King George III's personal book collection fills floor-to-ceiling shelves. This room is a time capsule of how 18th-century scholars classified the world — minerals next to manuscripts next to mummies.",
+          },
+        ],
+      },
+      {
+        id: "asia",
+        name: "Asian Art",
+        floor: "Upper Floor",
+        walkingOrder: 5,
+        adjacentTo: ["enlightenment"],
+        walkingDirections: {
+          "enlightenment": "Take the north staircase up to the upper floor. The Asian galleries span Chinese ceramics, Indian sculpture, and the incomparable Japanese collection.",
+          "*": "Head upstairs to the Asian Art galleries.",
+        },
+        highlights: [
+          {
+            title: "The Great Wave by Hokusai",
+            description: "Katsushika Hokusai's iconic woodblock print — the towering wave, tiny boats, and Mount Fuji in the background. Made around 1831, it became the most recognized image in Japanese art.",
+          },
+          {
+            title: "Seated Buddha from Gandhara",
+            description: "A masterpiece of Gandharan art blending Greek and Buddhist traditions. Alexander the Great's influence reached all the way to the Buddha's robes.",
+          },
+        ],
+      },
+    ],
+  },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // MUSEO DEL PRADO
+  // ═══════════════════════════════════════════════════════════════════════════
+  prado: {
+    id: "prado",
+    name: "Museo del Prado",
+    city: "Madrid",
+    character: "holds the world's deepest collection of Spanish painting — Velázquez, Goya, El Greco — alongside Bosch, Titian, and Rubens in a neoclassical palace.",
+    sections: [
+      {
+        id: "entrance-jeronimos",
+        name: "Jerónimos Entrance",
+        floor: "Level 0",
+        isEntrance: true,
+        walkingOrder: 0,
+        adjacentTo: ["velazquez-rooms"],
+        walkingDirections: { "*": "You're at the Jerónimos entrance — the modern glass addition by Rafael Moneo." },
+        highlights: [
+          {
+            title: "The Prado Facade",
+            description: "Juan de Villanueva designed this neoclassical palace in 1785 as a natural science museum. It became an art museum in 1819 — Spain's gift to itself.",
+          },
+        ],
+      },
+      {
+        id: "velazquez-rooms",
+        name: "Velázquez Gallery",
+        floor: "Level 1",
+        walkingOrder: 1,
+        adjacentTo: ["entrance-jeronimos", "goya-rooms"],
+        walkingDirections: {
+          "entrance-jeronimos": "Head upstairs to Level 1 and follow the main gallery toward Room 12. This is where Velázquez holds court.",
+          "*": "Head to the Velázquez rooms on Level 1.",
+        },
+        highlights: [
+          {
+            title: "Las Meninas",
+            description: "Velázquez painted himself painting the king and queen — but we see only their reflection. It's a painting about looking, about who has the power in a room. Picasso made 58 variations trying to solve it.",
+            isFamous: true,
+          },
+          {
+            title: "The Surrender of Breda (Las Lanzas)",
+            description: "The Spanish general accepts the Dutch city's keys with grace and dignity. A painting about mercy in war — almost unheard of in 17th-century art.",
+          },
+        ],
+      },
+      {
+        id: "goya-rooms",
+        name: "Goya Galleries",
+        floor: "Level 1",
+        walkingOrder: 2,
+        adjacentTo: ["velazquez-rooms", "italian-renaissance"],
+        walkingDirections: {
+          "velazquez-rooms": "Continue through Level 1 toward the Goya rooms. The mood shifts — from Velázquez's cool perfection to Goya's raw, unflinching emotion.",
+          "*": "Head to the Goya galleries on Level 1.",
+        },
+        highlights: [
+          {
+            title: "The Third of May 1808",
+            description: "A man in white faces a firing squad. Goya invented modern political art with this painting — it influenced every war painting that came after, from Manet to Picasso.",
+            isFamous: true,
+          },
+          {
+            title: "Saturn Devouring His Son",
+            description: "Goya painted this on his dining room wall. Let that sink in. A titan eating his own child — wild eyes, blood-streaked hands. The most disturbing painting in Western art, made for an audience of one.",
+          },
+        ],
+      },
+      {
+        id: "italian-renaissance",
+        name: "Italian Renaissance",
+        floor: "Level 1",
+        walkingOrder: 3,
+        adjacentTo: ["goya-rooms", "bosch-room"],
+        walkingDirections: {
+          "goya-rooms": "Continue along Level 1 past the central gallery. The Spanish intensity gives way to Italian grace — Raphael, Titian, Tintoretto.",
+          "*": "Head to the Italian Renaissance galleries on Level 1.",
+        },
+        highlights: [
+          {
+            title: "The Annunciation (Fra Angelico)",
+            description: "Fra Angelico painted this as a devotional image — pale pinks, soft golds, an angel and the Virgin on a portico. It's so serene it almost vibrates.",
+          },
+          {
+            title: "Emperor Charles V at Mühlberg (Titian)",
+            description: "Titian painted the most powerful man in Europe riding into battle. This equestrian portrait defined how rulers wanted to be seen for the next 300 years.",
+          },
+        ],
+      },
+      {
+        id: "bosch-room",
+        name: "Hieronymus Bosch Gallery",
+        floor: "Level 1",
+        walkingOrder: 4,
+        adjacentTo: ["italian-renaissance", "el-greco"],
+        walkingDirections: {
+          "italian-renaissance": "Continue to Room 56A. The Prado has the world's largest collection of Bosch — and it culminates in a single triptych that changes everyone who stands before it.",
+          "*": "Head to the Bosch gallery (Room 56A) on Level 1.",
+        },
+        highlights: [
+          {
+            title: "The Garden of Earthly Delights",
+            description: "The most mysterious painting in existence. Paradise on the left, Hell on the right, and in the center — hundreds of nude figures in surreal landscapes. Made around 1500, it looks like it was painted yesterday.",
+            isFamous: true,
+          },
+        ],
+      },
+      {
+        id: "el-greco",
+        name: "El Greco Gallery",
+        floor: "Level 1",
+        walkingOrder: 5,
+        adjacentTo: ["bosch-room"],
+        walkingDirections: {
+          "bosch-room": "From Bosch's dreamworld, continue to the El Greco rooms. His elongated figures and electric colors were so radical they weren't fully appreciated until the 20th century.",
+          "*": "Head to the El Greco galleries on Level 1.",
+        },
+        highlights: [
+          {
+            title: "The Nobleman with his Hand on his Chest",
+            description: "A man looks directly at you and swears an oath. El Greco's most famous portrait — the hand gesture, the dark background, the piercing gaze. Spain's Mona Lisa.",
+          },
+          {
+            title: "The Holy Trinity",
+            description: "El Greco's first major Spanish commission. God holds the dead Christ — the elongation, the unearthly colors. Critics called him mad. Now we call him a visionary.",
+          },
+        ],
+      },
+    ],
+  },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // GALLERIA DEGLI UFFIZI
+  // ═══════════════════════════════════════════════════════════════════════════
+  uffizi: {
+    id: "uffizi",
+    name: "Galleria degli Uffizi",
+    city: "Florence",
+    character: "traces the birth of the Renaissance in the city where it happened — Botticelli, Leonardo, Michelangelo, Raphael, all under one Medici roof.",
+    sections: [
+      {
+        id: "entrance-loggia",
+        name: "Entrance & Vasari Corridor View",
+        floor: "Floor 1",
+        isEntrance: true,
+        walkingOrder: 0,
+        adjacentTo: ["medieval-giotto"],
+        walkingDirections: { "*": "You're at the Uffizi entrance. The building itself was designed by Giorgio Vasari in 1560 as Medici offices — 'uffizi' literally means 'offices.'" },
+        highlights: [
+          {
+            title: "The Uffizi Colonnade",
+            description: "Vasari's U-shaped building frames a view of the Arno. The niches hold statues of Tuscany's greatest: Dante, Machiavelli, Leonardo, Galileo. A stone hall of fame.",
+          },
+        ],
+      },
+      {
+        id: "medieval-giotto",
+        name: "Medieval Masters — Giotto & Cimabue",
+        floor: "Floor 2",
+        walkingOrder: 1,
+        adjacentTo: ["entrance-loggia", "early-renaissance"],
+        walkingDirections: {
+          "entrance-loggia": "Head up to Floor 2 and begin in Rooms 2-4. This is where painting as we know it begins — the moment flat gold backgrounds gave way to real human emotion.",
+          "*": "Head to the Medieval galleries on Floor 2.",
+        },
+        highlights: [
+          {
+            title: "Ognissanti Madonna (Giotto)",
+            description: "Giotto made the Virgin Mary sit on a real throne, in real space, with real weight. For the first time in a thousand years, painting described three-dimensional reality. This single painting launched the Renaissance.",
+          },
+        ],
+      },
+      {
+        id: "early-renaissance",
+        name: "Early Renaissance — Filippo Lippi & Fra Angelico",
+        floor: "Floor 2",
+        walkingOrder: 2,
+        adjacentTo: ["medieval-giotto", "botticelli-hall"],
+        walkingDirections: {
+          "medieval-giotto": "Continue through Floor 2. Each room advances time by a few decades — the figures become more natural, the colors richer, the stories more human.",
+          "*": "Continue to the Early Renaissance rooms on Floor 2.",
+        },
+        highlights: [
+          {
+            title: "Madonna and Child with Two Angels (Filippo Lippi)",
+            description: "Lippi used his lover — a nun he helped escape from a convent — as his model for the Madonna. The most scandalous painting of the 15th century, and one of the most beautiful.",
+          },
+          {
+            title: "The Battle of San Romano (Paolo Uccello)",
+            description: "Uccello was so obsessed with perspective that his wife complained he loved geometry more than her. This chaotic battle scene is a mathematical puzzle disguised as a painting.",
+          },
+        ],
+      },
+      {
+        id: "botticelli-hall",
+        name: "Botticelli Hall",
+        floor: "Floor 2",
+        walkingOrder: 3,
+        adjacentTo: ["early-renaissance", "leonardo-room"],
+        walkingDirections: {
+          "early-renaissance": "Now you enter the cathedral of Botticelli — Rooms 10-14. Two of the most iconic paintings in Western art live here, and they deserve time.",
+          "*": "Head to the Botticelli Hall on Floor 2.",
+        },
+        highlights: [
+          {
+            title: "The Birth of Venus",
+            description: "Venus arrives on a shell, blown by the wind gods, caught by a nymph. Botticelli revived the pagan goddess for a Christian culture and made the most beautiful painting of the human body ever created.",
+            isFamous: true,
+          },
+          {
+            title: "Primavera (Allegory of Spring)",
+            description: "Over 500 individual plant species, painted with botanical precision. The most analyzed painting in art history — scholars have spent centuries arguing about what it means. Maybe it just means: spring is beautiful.",
+            isFamous: true,
+          },
+        ],
+      },
+      {
+        id: "leonardo-room",
+        name: "Leonardo da Vinci Room",
+        floor: "Floor 2",
+        walkingOrder: 4,
+        adjacentTo: ["botticelli-hall", "tribune"],
+        walkingDirections: {
+          "botticelli-hall": "Continue from the Botticelli Hall into Room 15. Leonardo left Florence young, but what he left behind changed everything.",
+          "*": "Head to the Leonardo room on Floor 2.",
+        },
+        highlights: [
+          {
+            title: "The Annunciation (Leonardo da Vinci)",
+            description: "Leonardo was barely 20 when he painted this. You can already see it — the sfumato, the distant landscape, the scientific observation of wing feathers. A genius announcing himself.",
+          },
+          {
+            title: "Adoration of the Magi (Leonardo, unfinished)",
+            description: "Leonardo abandoned this painting when he left Florence for Milan. The underdrawing is visible — chaotic, experimental, revolutionary. You can see his mind working in real time.",
+          },
+        ],
+      },
+      {
+        id: "tribune",
+        name: "The Tribune & High Renaissance",
+        floor: "Floor 2",
+        walkingOrder: 5,
+        adjacentTo: ["leonardo-room"],
+        walkingDirections: {
+          "leonardo-room": "Enter the Tribune — the Uffizi's octagonal jewel box. This was the Medici's private viewing room, and it still feels like a secret.",
+          "*": "Head to the Tribune room on Floor 2.",
+        },
+        highlights: [
+          {
+            title: "The Medici Venus",
+            description: "A first-century BC Roman copy of a Greek original, this marble Venus was the most famous sculpture in the world for 300 years. Every art student who came to Florence had to draw her.",
+          },
+          {
+            title: "Doni Tondo (Michelangelo)",
+            description: "The only finished panel painting by Michelangelo. The twisted poses, the vivid colors, the muscular figures — you can see the Sistine Chapel already forming in his mind.",
+          },
+        ],
+      },
+    ],
+  },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // MUSEUM OF MODERN ART (MoMA)
+  // ═══════════════════════════════════════════════════════════════════════════
+  moma: {
+    id: "moma",
+    name: "Museum of Modern Art (MoMA)",
+    city: "New York",
+    character: "defined what modern art IS — from Van Gogh's Starry Night to Warhol's soup cans, this museum didn't just collect the revolution, it was the revolution.",
+    sections: [
+      {
+        id: "entrance-lobby",
+        name: "Lobby & Sculpture Garden",
+        floor: "Floor 1",
+        isEntrance: true,
+        walkingOrder: 0,
+        adjacentTo: ["post-impressionism"],
+        walkingDirections: { "*": "You're in the MoMA lobby. The Sculpture Garden is visible through the glass — we'll loop back to it." },
+        highlights: [
+          {
+            title: "The Abby Aldrich Rockefeller Sculpture Garden",
+            description: "An oasis of modern sculpture in midtown Manhattan. Picasso, Rodin, and Giacometti stand among birch trees and reflecting pools.",
+          },
+        ],
+      },
+      {
+        id: "post-impressionism",
+        name: "Post-Impressionism to Early Modernism",
+        floor: "Floor 5",
+        walkingOrder: 1,
+        adjacentTo: ["entrance-lobby", "cubism-abstraction"],
+        walkingDirections: {
+          "entrance-lobby": "Take the elevator to Floor 5 — the collection begins at the top and works its way down through time. You're starting in the late 1800s.",
+          "*": "Head to Floor 5 for the Post-Impressionist galleries.",
+        },
+        highlights: [
+          {
+            title: "The Starry Night (Vincent van Gogh)",
+            description: "Van Gogh painted this from his asylum window in Saint-Rémy. The swirling sky isn't what he saw — it's what he felt. The most emotionally powerful landscape ever painted, made by a man who sold one painting in his lifetime.",
+            isFamous: true,
+          },
+          {
+            title: "The Persistence of Memory (Salvador Dalí)",
+            description: "Melting watches in a dreamscape. Dalí called this a 'hand-painted dream photograph.' The soft watches may represent Einstein's relativity — or they may just represent a man who liked to mess with your head.",
+            isFamous: true,
+          },
+        ],
+      },
+      {
+        id: "cubism-abstraction",
+        name: "Cubism & Abstraction",
+        floor: "Floor 5",
+        walkingOrder: 2,
+        adjacentTo: ["post-impressionism", "surrealism"],
+        walkingDirections: {
+          "post-impressionism": "Continue through Floor 5. Reality is about to shatter — Picasso and Braque broke the visual world into fragments and dared you to reassemble it.",
+          "*": "Continue to the Cubism galleries on Floor 5.",
+        },
+        highlights: [
+          {
+            title: "Les Demoiselles d'Avignon (Pablo Picasso)",
+            description: "Five women, fractured faces, African masks. Picasso detonated 500 years of perspective painting with this canvas. Even his friends were horrified. It took years for the world to catch up.",
+            isFamous: true,
+          },
+          {
+            title: "Broadway Boogie Woogie (Piet Mondrian)",
+            description: "Mondrian's last completed painting — a grid of yellow, red, and blue that pulses like a New York street map. He'd just arrived in Manhattan and fell in love with jazz and the city grid.",
+          },
+        ],
+      },
+      {
+        id: "surrealism",
+        name: "Surrealism & Dada",
+        floor: "Floor 5",
+        walkingOrder: 3,
+        adjacentTo: ["cubism-abstraction", "abstract-expressionism"],
+        walkingDirections: {
+          "cubism-abstraction": "Continue on Floor 5 into the Surrealist galleries. If Cubism broke reality, Surrealism dove into the subconscious.",
+          "*": "Head to the Surrealism galleries on Floor 5.",
+        },
+        highlights: [
+          {
+            title: "The Sleeping Gypsy (Henri Rousseau)",
+            description: "A woman sleeps in the moonlit desert while a lion sniffs her. Rousseau never left France — he imagined everything. The critics laughed. The Surrealists worshipped him.",
+          },
+        ],
+      },
+      {
+        id: "abstract-expressionism",
+        name: "Abstract Expressionism",
+        floor: "Floor 4",
+        walkingOrder: 4,
+        adjacentTo: ["surrealism", "pop-art"],
+        walkingDirections: {
+          "surrealism": "Head down to Floor 4. After World War II, New York replaced Paris as the art capital of the world. The paintings get bigger. Much bigger.",
+          "*": "Head to Floor 4 for the Abstract Expressionist galleries.",
+        },
+        highlights: [
+          {
+            title: "One: Number 31, 1950 (Jackson Pollock)",
+            description: "Pollock laid this 9-by-17-foot canvas on the floor and danced around it, dripping and flinging paint. There is no center, no focal point — just energy. Stand close enough and you can see cigarette butts embedded in the paint.",
+          },
+          {
+            title: "Vir Heroicus Sublimis (Barnett Newman)",
+            description: "A vast field of red with thin vertical lines — 'zips' Newman called them. Stand two feet away as he intended and the red envelops your entire field of vision. You stop seeing a painting and start feeling a color.",
+          },
+        ],
+      },
+      {
+        id: "pop-art",
+        name: "Pop Art & Contemporary",
+        floor: "Floor 4",
+        walkingOrder: 5,
+        adjacentTo: ["abstract-expressionism"],
+        walkingDirections: {
+          "abstract-expressionism": "Continue through Floor 4. The heroic painters give way to something cooler, more ironic. Pop Art asked: what if art was made from the stuff of everyday life?",
+          "*": "Continue to the Pop Art galleries on Floor 4.",
+        },
+        highlights: [
+          {
+            title: "Campbell's Soup Cans (Andy Warhol)",
+            description: "32 canvases, 32 flavors. Warhol bought them at a store, painted them by hand, and declared that the line between art and commerce was imaginary. He was right.",
+          },
+          {
+            title: "Gold Marilyn Monroe (Andy Warhol)",
+            description: "Warhol screenprinted Marilyn's face on a gold background just weeks after her death. Icon, saint, product — she's all of them at once. Pop Art's most devastating image.",
+          },
+        ],
+      },
+    ],
+  },
+};
+
+/** ID aliases — some providers use short IDs (e.g. "rijks") while the
+ *  static data uses the full name ("rijksmuseum"). */
+const MUSEUM_ALIASES: Record<string, string> = {
+  rijks: "rijksmuseum",
+  british: "british-museum",
 };
 
 export function getMuseum(id: string): MuseumInfo | undefined {
-  return MUSEUMS[id];
+  return MUSEUMS[id] ?? MUSEUMS[MUSEUM_ALIASES[id]];
 }
 
 // =============================================================================

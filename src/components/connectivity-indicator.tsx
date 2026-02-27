@@ -50,7 +50,7 @@ export function ConnectivityIndicator() {
     };
   }, []);
 
-  const warning = getConnectivityWarning(language);
+  const warning = getConnectivityWarning(language as "en" | "es" | "he");
 
   return (
     <>

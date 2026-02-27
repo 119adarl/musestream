@@ -169,7 +169,7 @@ export function CoupleControls({
 
       {/* Shared favorites wall (couple mode) */}
       <SharedFavoritesPanel
-        wall={sharedWall}
+        wall={sharedWall as any}
         partner1Name={typeof window !== "undefined" ? sessionStorage.getItem("visitorName") || "You" : "You"}
         partner2Name={couplePartnerName || (language === "es" ? "Pareja" : language === "he" ? "\u05d1\u05df/\u05d1\u05ea \u05d4\u05d6\u05d5\u05d2" : "Partner")}
         language={language}

@@ -70,6 +70,7 @@ declare module "next-auth" {
   }
 }
 
+// @ts-ignore - next-auth/jwt module augmentation
 declare module "next-auth/jwt" {
   interface JWT {
     id: string;
@@ -312,7 +313,7 @@ export const authConfig: NextAuthConfig = {
       // (forces re-authentication)
       if (token.id && !user) {
         const dbUser = await prisma.user.findUnique({
-          where: { id: token.id },
+          where: { id: token.id as string },
           select: { role: true, twoFactorEnabled: true, emailVerified: true },
         });
 
@@ -324,7 +325,7 @@ export const authConfig: NextAuthConfig = {
 
         // Hydrate billing info
         const sub = await prisma.subscription.findUnique({
-          where: { userId: token.id },
+          where: { userId: token.id as string },
           select: { planId: true, tourLimit: true, status: true },
         });
         if (sub) {
@@ -345,17 +346,20 @@ export const authConfig: NextAuthConfig = {
      * Session callback — controls what's exposed to the client.
      */
     async session({ session, token }) {
-      session.user.id = token.id;
-      session.user.role = token.role;
-      session.user.emailVerified = token.emailVerified;
-      session.user.twoFactorEnabled = token.twoFactorEnabled;
-      session.user.twoFactorVerified = token.twoFactorVerified;
-      session.user.anonymousId = token.anonymousId;
+      const t = token as Record<string, unknown>;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const u = session.user as any;
+      u.id = t.id as string;
+      u.role = t.role as UserRole;
+      u.emailVerified = t.emailVerified;
+      u.twoFactorEnabled = t.twoFactorEnabled;
+      u.twoFactorVerified = t.twoFactorVerified;
+      u.anonymousId = t.anonymousId;
 
       // Billing info
-      session.user.planId = token.planId || "free";
-      session.user.tourLimit = token.tourLimit;
-      session.user.subscriptionStatus = token.subscriptionStatus;
+      u.planId = (t.planId as string) || "free";
+      u.tourLimit = t.tourLimit;
+      u.subscriptionStatus = t.subscriptionStatus;
 
       return session;
     },

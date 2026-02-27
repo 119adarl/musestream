@@ -91,7 +91,6 @@ export async function needsRehash(hash: string): Promise<boolean> {
   try {
     const argon2 = await import("argon2");
     return argon2.needsRehash(hash, {
-      type: ARGON2_CONFIG.type,
       memoryCost: ARGON2_CONFIG.memoryCost,
       timeCost: ARGON2_CONFIG.timeCost,
       parallelism: ARGON2_CONFIG.parallelism,

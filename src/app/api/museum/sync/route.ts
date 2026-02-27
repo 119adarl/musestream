@@ -34,7 +34,8 @@ export async function POST(request: NextRequest) {
 
     // Check if we need to sync
     const existingData = await getSyncedMuseum(museumId);
-    const needsSync = !existingData || forceRefresh || await isMuseumStale(museumId);
+    const hasSections = existingData && existingData.sections && existingData.sections.length > 0;
+    const needsSync = !existingData || !hasSections || forceRefresh || await isMuseumStale(museumId);
 
     if (!needsSync && existingData && !forceRefresh) {
       console.log(`[/api/museum/sync] Using cached data for ${museumId} (last synced: ${existingData.syncMeta.lastSyncedAt})`);
@@ -80,6 +81,28 @@ export async function POST(request: NextRequest) {
         { success: false, error: reason, pipelineFailure: failure },
         { status: 500 },
       );
+    }
+
+    // If sync succeeded but museum has no sections, enrich with static data
+    const syncedSectionCount = result.museum?.sections?.length || 0;
+    if (syncedSectionCount === 0) {
+      const staticMuseum = getMuseum(museumId);
+      if (staticMuseum && staticMuseum.sections.length > 0) {
+        console.log(`[/api/museum/sync] Sync returned empty sections for ${museumId}, enriching with static data (${staticMuseum.sections.length} sections)`);
+        return NextResponse.json({
+          success: true,
+          museum: {
+            ...result.museum,
+            id: result.museum?.id || staticMuseum.id,
+            name: result.museum?.name || staticMuseum.name,
+            city: result.museum?.city || staticMuseum.city,
+            sections: staticMuseum.sections,
+          },
+          syncMeta: result.museum?.syncMeta || { lastSyncedAt: new Date().toISOString(), sources: [{ type: "static" }] },
+          cached: false,
+          static: true,
+        });
+      }
     }
 
     return NextResponse.json({

@@ -20,6 +20,11 @@
  */
 
 import type { Language } from "./i18n/languages";
+
+/** Safely resolve a language key with fallback to English. */
+function langFb<T>(map: Record<string, T>, lang: Language): T {
+  return map[lang] ?? map["en"];
+}
 import type { ExhibitCandidate, NarrativeStop, NarrativePhase } from "./narrative-first-builder";
 
 // =============================================================================
@@ -456,27 +461,27 @@ export function planMasterpieceApproaches(
 
     // FORESHADOW (2 stops before)
     const foreshadowSpoken = profile
-      ? pickRandom(profile.foreshadowSeeds[language])
-      : pickRandom(GENERIC_FORESHADOW[language]);
+      ? pickRandom(langFb(profile.foreshadowSeeds, language))
+      : pickRandom(langFb(GENERIC_FORESHADOW, language));
 
     // ANTICIPATION (1 stop before)
     const anticipationSpoken = profile
-      ? pickRandom(profile.anticipationSeeds[language])
-      : pickRandom(GENERIC_ANTICIPATION[language]);
+      ? pickRandom(langFb(profile.anticipationSeeds, language))
+      : pickRandom(langFb(GENERIC_ANTICIPATION, language));
 
     // CLIMAX ARRIVAL
     const climaxSpoken = profile
-      ? pickRandom(profile.climaxTemplates[language])
-      : pickRandom(GENERIC_CLIMAX[language]);
+      ? pickRandom(langFb(profile.climaxTemplates, language))
+      : pickRandom(langFb(GENERIC_CLIMAX, language));
 
     const pauseCue = profile
-      ? pickRandom(profile.pauseCues[language])
-      : pickRandom(GENERIC_PAUSE_CUES[language]);
+      ? pickRandom(langFb(profile.pauseCues, language))
+      : pickRandom(langFb(GENERIC_PAUSE_CUES, language));
 
     // PRESENT-DAY RESONANCE
     const resonance = profile
-      ? pickRandom(profile.resonanceTemplates[language])
-      : pickRandom(GENERIC_RESONANCE[language]);
+      ? pickRandom(langFb(profile.resonanceTemplates, language))
+      : pickRandom(langFb(GENERIC_RESONANCE, language));
 
     approaches.push({
       masterpiece: stop.exhibit,

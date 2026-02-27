@@ -58,7 +58,7 @@ export interface TourRequest {
   /** Visitor ID for personalization */
   visitorId?: string;
   /** Language for narration */
-  language: "en" | "es" | "he";
+  language: string;
   /** Session ID for resuming */
   sessionId?: string;
 }

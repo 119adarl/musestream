@@ -13,6 +13,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Heart, ArrowRight, Share2, RotateCcw } from "lucide-react";
 import type { Language } from "@/lib/i18n/languages";
+import { langRecord } from "@/lib/i18n/languages";
 import {
   generateUnifiedClosing,
   type ClosingContext,
@@ -103,6 +104,7 @@ function journeyToClosingContext(journey: TourJourney, language: Language): Clos
     firstStopTitle: stops[0] ?? "",
     climaxStopTitle: stops[Math.floor(stops.length * 0.7)] ?? stops[0] ?? "",
     lastStopTitle: stops[stops.length - 1] ?? "",
+    allStopTitles: stops,
     totalStops: stops.length,
     museumName: journey.museumName,
     language,
@@ -146,21 +148,21 @@ interface TourClosingProps {
  * Localized text
  */
 const TEXT: Record<string, Record<Language, string>> = {
-  share: {
+  share: langRecord({
     en: "Share this visit",
     es: "Compartir esta visita",
     he: "שתף את הביקור",
-  },
-  done: {
+  }),
+  done: langRecord({
     en: "Done",
     es: "Listo",
     he: "סיום",
-  },
-  newTour: {
+  }),
+  newTour: langRecord({
     en: "Start a new tour",
     es: "Iniciar nuevo tour",
     he: "התחל סיור חדש",
-  },
+  }),
 };
 
 export function TourClosing({
