@@ -29,7 +29,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -170,72 +171,72 @@ export function determineTier(mastery: number): ExplanationTier {
 // CONCEPT EXPLANATION TEMPLATES
 // =============================================================================
 
-const FULL_EXPLANATIONS: Record<string, Record<Language, string>> = {
-  chiaroscuro: {
+const FULL_EXPLANATIONS: Record<string, FullLanguageRecord<string>> = langRecordMap({
+  chiaroscuro: langRecord({
     en: "Chiaroscuro is a technique using strong contrasts between light and dark to create a sense of volume and three-dimensionality. Pioneered in the Renaissance, it became a defining feature of Baroque painting.",
     es: "El claroscuro es una técnica que utiliza fuertes contrastes entre luz y oscuridad para crear una sensación de volumen y tridimensionalidad. Fue pionera en el Renacimiento.",
     he: "קיארוסקורו היא טכניקה המשתמשת בניגודים חזקים בין אור וחושך ליצירת תחושת נפח ותלת-ממדיות. היא פותחה ברנסנס.",
-  },
-  patronage: {
+  }),
+  patronage: langRecord({
     en: "Patronage was the system by which wealthy individuals, families, or institutions commissioned artworks. The Medici, the Church, and European courts drove centuries of artistic production through this economic model.",
     es: "El mecenazgo fue el sistema por el cual individuos adinerados, familias o instituciones encargaban obras de arte. Los Médici, la Iglesia y las cortes europeas impulsaron siglos de producción artística.",
     he: "פטרונות הייתה המערכת שבה אנשים עשירים, משפחות או מוסדות הזמינו יצירות אמנות. משפחת מדיצ'י, הכנסייה והחצרות האירופיות הניעו מאות שנים של יצירה.",
-  },
-  iconography: {
+  }),
+  iconography: langRecord({
     en: "Iconography is the study of visual symbols and imagery in art. A skull might represent mortality, a lily purity, a dog fidelity. Understanding these codes unlocks layers of meaning invisible to the casual observer.",
     es: "La iconografía es el estudio de los símbolos visuales e imágenes en el arte. Una calavera puede representar la mortalidad, un lirio la pureza. Comprender estos códigos revela capas de significado.",
     he: "איקונוגרפיה היא חקר הסמלים החזותיים והדימויים באמנות. גולגולת עשויה לייצג תמותה, שושנה טוהר. הבנת הקודים הללו חושפת שכבות משמעות.",
-  },
-  perspective: {
+  }),
+  perspective: langRecord({
     en: "Linear perspective is a mathematical system for creating the illusion of depth on a flat surface. Developed in 15th-century Florence by Brunelleschi and codified by Alberti, it revolutionized Western painting.",
     es: "La perspectiva lineal es un sistema matemático para crear la ilusión de profundidad en una superficie plana. Desarrollada en la Florencia del siglo XV por Brunelleschi y codificada por Alberti.",
     he: "פרספקטיבה ליניארית היא מערכת מתמטית ליצירת אשליית עומק על משטח שטוח. פותחה בפירנצה של המאה ה-15 על ידי ברונלסקי.",
-  },
-  impasto: {
+  }),
+  impasto: langRecord({
     en: "Impasto is the technique of applying paint thickly so that brushstrokes and palette knife marks are visible. It creates texture, catches light, and gives paintings a sculptural quality.",
     es: "El empaste es la técnica de aplicar pintura de forma espesa para que las pinceladas y marcas de espátula sean visibles. Crea textura y da a las pinturas una cualidad escultórica.",
     he: "אימפסטו היא טכניקה של מריחת צבע בשכבות עבות כך שמשיחות המכחול נראות. היא יוצרת מרקם ונותנת לציורים איכות פיסולית.",
-  },
-  sfumato: {
+  }),
+  sfumato: langRecord({
     en: "Sfumato, meaning 'vanished like smoke,' is Leonardo da Vinci's technique of blending colors and tones so subtly that there are no visible lines or borders. The Mona Lisa's enigmatic smile is the most famous example.",
     es: "El sfumato, que significa 'desvanecido como humo,' es la técnica de Leonardo da Vinci de mezclar colores y tonos de forma tan sutil que no hay líneas ni bordes visibles.",
     he: "ספומטו, שמשמעותו 'נעלם כמו עשן,' היא טכניקת של לאונרדו דה וינצ'י לשילוב צבעים וגוונים בעדינות כזו שאין קווים או גבולות נראים.",
-  },
-  fresco: {
+  }),
+  fresco: langRecord({
     en: "Fresco is a mural painting technique where pigment is applied to wet plaster. As the plaster dries, the color becomes part of the wall itself. Michelangelo's Sistine Chapel ceiling is the supreme example.",
     es: "El fresco es una técnica de pintura mural donde el pigmento se aplica sobre yeso húmedo. A medida que el yeso se seca, el color se convierte en parte de la pared misma.",
     he: "פרסקו היא טכניקת ציור קיר שבה הפיגמנט מוחל על טיח רטוב. כשהטיח מתייבש, הצבע הופך לחלק מהקיר עצמו.",
-  },
-  tenebrism: {
+  }),
+  tenebrism: langRecord({
     en: "Tenebrism is an extreme form of chiaroscuro where most of the composition is in deep shadow, with dramatic spotlighting on key figures. Caravaggio perfected this technique, influencing generations of painters.",
     es: "El tenebrismo es una forma extrema de claroscuro donde la mayor parte de la composición está en sombra profunda, con iluminación dramática sobre las figuras clave.",
     he: "טנבריזם הוא צורה קיצונית של קיארוסקורו שבה רוב הקומפוזיציה בצל עמוק, עם תאורה דרמטית על דמויות מפתח. קאראוואג'ו שיכלל טכניקה זו.",
-  },
-};
+  }),
+});
 
-const ABBREVIATED_TEMPLATES: Record<Language, (concept: string) => string> = {
+const ABBREVIATED_TEMPLATES: FullLanguageRecord<(concept: string) => string> = langRecord({
   en: (c) => `You've seen ${c} before — here, notice how it's used differently.`,
   es: (c) => `Ya conoces el ${c} — aquí, observa cómo se usa de manera diferente.`,
   he: (c) => `כבר נתקלת ב${c} — כאן, שימו לב כיצד הוא משמש אחרת.`,
-};
+});
 
-const ABBREVIATED_DEEPER: Record<Language, (concept: string) => string> = {
+const ABBREVIATED_DEEPER: FullLanguageRecord<(concept: string) => string> = langRecord({
   en: (c) => `Building on your understanding of ${c}, let's look at how this artist pushes the technique further.`,
   es: (c) => `Ampliando tu comprensión del ${c}, veamos cómo este artista lleva la técnica más allá.`,
   he: (c) => `בהרחבת ההבנה שלך ב${c}, בואו נראה כיצד האמן מרחיק טכניקה זו.`,
-};
+});
 
-const FAMILIAR_TEMPLATES: Record<Language, (concept: string) => string> = {
+const FAMILIAR_TEMPLATES: FullLanguageRecord<(concept: string) => string> = langRecord({
   en: (c) => `The ${c} here is worth a second look — compare this with what you've seen before.`,
   es: (c) => `El ${c} aquí merece una segunda mirada — compáralo con lo que has visto antes.`,
   he: (c) => `ה${c} כאן שווה מבט נוסף — השוו עם מה שראיתם קודם.`,
-};
+});
 
-const FAMILIAR_NUANCE: Record<Language, (concept: string) => string> = {
+const FAMILIAR_NUANCE: FullLanguageRecord<(concept: string) => string> = langRecord({
   en: (c) => `As someone familiar with ${c}, you'll notice this artist subverts the convention — look at how the rules are broken.`,
   es: (c) => `Como alguien familiarizado con el ${c}, notarás que este artista subvierte la convención.`,
   he: (c) => `כמי שמכיר ${c}, תשימו לב שהאמן כאן חורג מהמוסכמות — ראו כיצד הכללים נשברים.`,
-};
+});
 
 // =============================================================================
 // EXPLANATION GENERATION

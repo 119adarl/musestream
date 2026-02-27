@@ -66,3 +66,23 @@ export {
   assertMinimumStops,
   assertDataSufficiency,
 } from "./handler";
+
+// Error Contract — single source of truth for user-facing errors
+export {
+  ERROR_CODES,
+  ERROR_CONTRACT,
+  resolveFailure,
+  resolveError,
+  isKnownFailure,
+  getCodesByCategory,
+  getCodesBySeverity,
+} from "./error-contract";
+export type {
+  ErrorContractCode,
+  ErrorContractEntry,
+  ContractSeverity,
+  ErrorCategory,
+  UIAction,
+  ContractLanguage,
+  ResolvedError,
+} from "./error-contract";

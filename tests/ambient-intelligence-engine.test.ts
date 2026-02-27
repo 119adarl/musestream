@@ -31,6 +31,10 @@ import {
   getTimeOfDay,
   getSeason,
 } from "../src/lib/planner/ambient-intelligence-engine";
+import { describe, it, expect } from "vitest";
+
+describe("Ambient Intelligence Engine", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -747,7 +751,11 @@ console.log("═".repeat(70));
 
 if (failed > 0) {
   console.log(`\n  ⚠ ${failed} assertions failed. Review output above.`);
-  process.exit(1);
 } else {
   console.log(`\n  ✓ ALL ${passed} ASSERTIONS PASSED across 30 CYCLES.`);
 }
+
+
+    expect(failed).toBe(0);
+  });
+});

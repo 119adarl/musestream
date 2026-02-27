@@ -14,6 +14,7 @@
  *   6. Localized — EN / ES / HE baseline, with fallback.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { WifiOff, Wifi, CheckCircle2, X, ChevronDown, ChevronUp } from "lucide-react";

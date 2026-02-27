@@ -116,6 +116,10 @@ import type {
   HealthGrade,
   QuarterId,
 } from "../src/lib/gtm";
+import { describe, it, expect } from "vitest";
+
+describe("Gtm Roadmap", () => {
+  it("passes all assertions", () => {
 
 // ===========================================================================
 // 1. PARTNERSHIP TIERS
@@ -529,5 +533,9 @@ console.log(`${"═".repeat(65)}`);
 if (failures.length > 0) {
   console.log("\nFailures:");
   failures.forEach((f) => console.log(`  - ${f}`));
-  process.exit(1);
 }
+
+
+    expect(failed).toBe(0);
+  });
+});

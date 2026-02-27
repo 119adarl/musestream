@@ -21,6 +21,7 @@
  * =============================================================================
  */
 
+import type { Language } from "./i18n/languages";
 import type { VisitPlan, VisitPlanStop, DataProvenance } from "@/types/tour";
 import { getMuseum, findSectionForHighlight, type MuseumSection } from "./museum-data";
 import { getSyncedMuseum } from "./providers";
@@ -209,7 +210,7 @@ export async function recognizeArtwork(
  */
 export function generateSerendipityNarration(
   artwork: RecognizedArtwork,
-  language: "en" | "es" | "he" = "en",
+  language: Language = "en",
 ): SerendipityNarration {
   const rawNarration = buildNarration(artwork, language);
   // Apply credibility guardrails — serendipity narrations are auto-generated

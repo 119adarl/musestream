@@ -1,0 +1,25 @@
+# =============================================================================
+# D17 Kubernetes — Kustomize Base
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: museum-platform
+
+resources:
+  - namespace.yml
+  - configmap.yml
+  - secrets.yml
+  - api-deployment.yml
+  - orchestrator-deployment.yml
+  - worker-deployment.yml
+  - narration-deployment.yml
+  - compliance-deployment.yml
+  - dashboard-deployment.yml
+  - ingress.yml
+  - hpa.yml
+  - pdb.yml
+
+commonLabels:
+  app.kubernetes.io/part-of: museum-intelligence
+  app.kubernetes.io/managed-by: kustomize

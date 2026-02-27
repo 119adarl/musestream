@@ -1,0 +1,36 @@
+# =============================================================================
+# D17 Kubernetes — Pod Disruption Budgets
+# Ensures minimum availability during rolling updates / node drains
+# =============================================================================
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api-pdb
+  namespace: museum-platform
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: api
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: orchestrator-pdb
+  namespace: museum-platform
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: orchestrator
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: compliance-pdb
+  namespace: museum-platform
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: compliance

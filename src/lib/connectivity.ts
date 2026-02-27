@@ -4,6 +4,7 @@
  */
 
 import type { VisitPlan, VisitPlanStop } from "@/types/tour";
+import type { Language } from "./i18n/languages";
 
 const CACHE_PREFIX = "museum_guide_cache_";
 const CACHE_VERSION = "1.0";
@@ -212,7 +213,7 @@ export function getCachedAudioUrl(stopId: string, text: string): string | null {
 /**
  * Get connectivity warning message
  */
-export function getConnectivityWarning(language: "en" | "es" | "he" = "en"): string | null {
+export function getConnectivityWarning(language: Language = "en"): string | null {
   const connectivity = checkConnectivity();
   
   if (connectivity.quality === "offline") {

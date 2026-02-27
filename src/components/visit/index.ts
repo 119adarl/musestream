@@ -16,5 +16,18 @@ export { FamilyKidsControls } from "./family-kids-controls";
 export { FieldTripControls } from "./field-trip-controls";
 export { CoupleControls } from "./couple-controls";
 export { PostTourSummaryOverlay } from "./post-tour-summary-overlay";
-export { LocationPrompt } from "./location-prompt";
-export { checkArrivalProximity } from "./arrival-toast";
+export { ReorientationSheet, type ReorientationSheetProps } from "./reorientation-sheet";
+export { PostTourFeedback } from "./post-tour-feedback";
+export { StopImageGallery, type GalleryItem } from "./stop-image-gallery";
+export { StopTransition } from "./stop-transition";
+export { TourImageMosaic, type MosaicStop } from "./tour-image-mosaic";
+export { LiveReactions, generateGroupReactionSummary, type LiveReactionsProps } from "./live-reactions";
+export { AutoplayRecoveryCTA, type AutoplayRecoveryProps } from "./autoplay-recovery-cta";
+export { TextOnlyStatusBanner, type TextOnlyStatusBannerProps, type TextOnlyReason } from "./text-only-status-banner";
+export {
+  ScanHistoryStrip,
+  getScanHistory,
+  addToScanHistory,
+  clearScanHistory,
+  type ScanHistoryItem,
+} from "./scan-history-strip";

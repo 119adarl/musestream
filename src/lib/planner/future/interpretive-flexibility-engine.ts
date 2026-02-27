@@ -39,7 +39,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -126,7 +127,7 @@ export interface InterpretiveFlexibilityTest {
 // PERSPECTIVE-LABELING PATTERNS
 // =============================================================================
 
-const PERSPECTIVE_LABEL_PATTERNS: Record<Language, RegExp[]> = {
+const PERSPECTIVE_LABEL_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:from\s+a\s+(?:formalist|social-?historical|material|technical|symbolic|iconographic)\s+(?:perspective|standpoint|viewpoint|lens|reading|angle))\b/i,
     /\b(?:a\s+(?:formalist|social-?historical|material|technical|symbolic|iconographic)\s+(?:reading|interpretation|analysis|approach)\s+(?:suggests?|reveals?|highlights?|emphasizes?|draws\s+attention\s+to))\b/i,
@@ -152,13 +153,13 @@ const PERSPECTIVE_LABEL_PATTERNS: Record<Language, RegExp[]> = {
     /(?:(?:נוכל|אפשר)\s+(?:לקרוא|לראות|לפרש)\s+את\s+זה\s+(?:כ|דרך))/i,
     /(?:(?:פרשנות|קריאה|גישה)\s+זו\s+(?:מזמינה|מציעה|מדגישה))/i,
   ],
-};
+});
 
 // =============================================================================
 // FACT-AS-ASSERTION PATTERNS (present interpretation as truth)
 // =============================================================================
 
-const FACT_ASSERTION_PATTERNS: Record<Language, RegExp[]> = {
+const FACT_ASSERTION_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:this\s+(?:is|was|represents|symbolizes|means|shows|proves|demonstrates|embodies))\b(?!\s+(?:often|sometimes|perhaps|arguably|possibly|likely|thought\s+to))/i,
     /\b(?:the\s+(?:artist|painter|sculptor)\s+(?:intended|meant|wanted)\s+to\s+(?:show|express|convey|depict))\b/i,
@@ -176,7 +177,7 @@ const FACT_ASSERTION_PATTERNS: Record<Language, RegExp[]> = {
     /(?:האמן\s+(?:התכוון|רצה)\s+(?:להראות|לבטא|להעביר))/i,
     /(?:(?:ברור|ללא\s+ספק)\s+(?:שזה|ש(?:מ|ה)))/i,
   ],
-};
+});
 
 // =============================================================================
 // LENS APPLICABILITY
@@ -222,173 +223,173 @@ function canApplyLens(lens: InterpretiveLens, exhibit: ExhibitMetadata): { appli
 // =============================================================================
 
 interface LensTemplate {
-  intro: Record<Language, string>;
+  intro: FullLanguageRecord<string>;
   body: (exhibit: ExhibitMetadata, lang: Language) => string;
-  closing: Record<Language, string>;
+  closing: FullLanguageRecord<string>;
 }
 
-const FORMALIST_TEMPLATE: LensTemplate = {
-  intro: {
+const FORMALIST_TEMPLATE: LensTemplate = langRecordMap({
+  intro: langRecord({
     en: "From a formalist perspective, this work invites us to focus on its visual structure.",
     es: "Desde una perspectiva formalista, esta obra nos invita a centrarnos en su estructura visual.",
     he: "מנקודת מבט פורמליסטית, יצירה זו מזמינה אותנו להתמקד במבנה החזותי שלה.",
-  },
+  }),
   body: (exhibit, lang) => {
     const parts: string[] = [];
     if (exhibit.visualDetails) {
-      const templates: Record<Language, string> = {
+      const templates: FullLanguageRecord<string> = langRecord({
         en: `A formalist reading highlights the visual composition: ${exhibit.visualDetails.slice(0, 150)}.`,
         es: `Una lectura formalista destaca la composición visual: ${exhibit.visualDetails.slice(0, 150)}.`,
         he: `קריאה פורמליסטית מדגישה את הקומפוזיציה החזותית: ${exhibit.visualDetails.slice(0, 150)}.`,
-      };
+      });
       parts.push(templates[lang] ?? templates.en);
     }
     if (exhibit.medium) {
-      const templates: Record<Language, string> = {
+      const templates: FullLanguageRecord<string> = langRecord({
         en: `Through this lens, the choice of ${exhibit.medium} becomes a compositional decision — shaping how light, texture, and form interact on the surface.`,
         es: `A través de esta lente, la elección de ${exhibit.medium} se convierte en una decisión compositiva.`,
         he: `דרך העדשה הזו, הבחירה ב${exhibit.medium} הופכת להחלטה קומפוזיציונית.`,
-      };
+      });
       parts.push(templates[lang] ?? templates.en);
     }
     if (parts.length === 0) {
-      const fallback: Record<Language, string> = {
+      const fallback: FullLanguageRecord<string> = langRecord({
         en: "This interpretation asks us to set aside historical context and simply look at what the eye encounters: the interplay of form, color, and space.",
         es: "Esta interpretación nos pide que dejemos de lado el contexto histórico y simplemente miremos lo que el ojo encuentra.",
         he: "פרשנות זו מבקשת מאיתנו להניח בצד את ההקשר ההיסטורי ופשוט להסתכל על מה שהעין פוגשת.",
-      };
+      });
       parts.push(fallback[lang] ?? fallback.en);
     }
     return parts.join(" ");
   },
-  closing: {
+  closing: langRecord({
     en: "This perspective emphasizes that meaning can emerge from pure visual experience, independent of narrative or symbolism.",
     es: "Esta perspectiva enfatiza que el significado puede surgir de la experiencia visual pura.",
     he: "גישה זו מדגישה שמשמעות יכולה לצמוח מחוויה חזותית טהורה, ללא תלות בנרטיב או סמליות.",
-  },
-};
+  }),
+});
 
 const SOCIAL_HISTORICAL_TEMPLATE: LensTemplate = {
-  intro: {
+  intro: langRecord({
     en: "A social-historical reading suggests we look at this work within its original context.",
     es: "Una lectura sociohistórica sugiere que miremos esta obra dentro de su contexto original.",
     he: "קריאה סוציו-היסטורית מציעה שנסתכל על יצירה זו בהקשרה המקורי.",
-  },
+  }),
   body: (exhibit, lang) => {
     const parts: string[] = [];
     if (exhibit.period && exhibit.culture) {
-      const templates: Record<Language, string> = {
+      const templates: FullLanguageRecord<string> = langRecord({
         en: `Viewed from this perspective, "${exhibit.title}" emerges from the ${exhibit.culture} tradition during the ${exhibit.period} period — a time that shaped its meaning and function.`,
         es: `Vista desde esta perspectiva, "${exhibit.title}" surge de la tradición ${exhibit.culture} durante el período ${exhibit.period}.`,
         he: `מנקודת מבט זו, "${exhibit.title}" צומחת מהמסורת ה${exhibit.culture} בתקופת ${exhibit.period}.`,
-      };
+      });
       parts.push(templates[lang] ?? templates.en);
     }
     if (exhibit.significance) {
-      const templates: Record<Language, string> = {
+      const templates: FullLanguageRecord<string> = langRecord({
         en: `This interpretation highlights its significance: ${exhibit.significance.slice(0, 150)}.`,
         es: `Esta interpretación destaca su importancia: ${exhibit.significance.slice(0, 150)}.`,
         he: `פרשנות זו מדגישה את חשיבותה: ${exhibit.significance.slice(0, 150)}.`,
-      };
+      });
       parts.push(templates[lang] ?? templates.en);
     }
     if (exhibit.artist) {
-      const templates: Record<Language, string> = {
+      const templates: FullLanguageRecord<string> = langRecord({
         en: `We might read ${exhibit.artist}'s choices as shaped by the social conditions and patronage structures of the era.`,
         es: `Podemos leer las decisiones de ${exhibit.artist} como moldeadas por las condiciones sociales de la época.`,
         he: `נוכל לקרוא את הבחירות של ${exhibit.artist} כמעוצבות על ידי התנאים החברתיים של התקופה.`,
-      };
+      });
       parts.push(templates[lang] ?? templates.en);
     }
     return parts.join(" ");
   },
-  closing: {
+  closing: langRecord({
     en: "This lens reminds us that art never exists in a vacuum — it is always entangled with the social fabric that produced it.",
     es: "Esta lente nos recuerda que el arte nunca existe en un vacío.",
     he: "עדשה זו מזכירה לנו שאמנות לעולם אינה קיימת בחלל ריק.",
-  },
+  }),
 };
 
 const MATERIAL_TECHNICAL_TEMPLATE: LensTemplate = {
-  intro: {
+  intro: langRecord({
     en: "From a material and technical standpoint, this work reveals the artist's process.",
     es: "Desde un punto de vista material y técnico, esta obra revela el proceso del artista.",
     he: "מנקודת מבט חומרית וטכנית, יצירה זו חושפת את תהליך היצירה.",
-  },
+  }),
   body: (exhibit, lang) => {
     const parts: string[] = [];
     if (exhibit.medium) {
-      const templates: Record<Language, string> = {
+      const templates: FullLanguageRecord<string> = langRecord({
         en: `A material-technical analysis draws attention to the medium: ${exhibit.medium}. Each material carries its own constraints and possibilities, shaping what the maker could achieve.`,
         es: `Un análisis material-técnico destaca el medio: ${exhibit.medium}. Cada material tiene sus propias restricciones y posibilidades.`,
         he: `ניתוח חומרי-טכני מפנה תשומת לב למדיום: ${exhibit.medium}. לכל חומר מגבלות ואפשרויות משלו.`,
-      };
+      });
       parts.push(templates[lang] ?? templates.en);
     }
     if (exhibit.objectType) {
-      const templates: Record<Language, string> = {
+      const templates: FullLanguageRecord<string> = langRecord({
         en: `As a ${exhibit.objectType}, its physical form is inseparable from its meaning — this reading suggests that the object's materiality is not incidental but central.`,
         es: `Como ${exhibit.objectType}, su forma física es inseparable de su significado.`,
         he: `בתור ${exhibit.objectType}, צורתו הפיזית אינה ניתנת להפרדה ממשמעותו.`,
-      };
+      });
       parts.push(templates[lang] ?? templates.en);
     }
     if (exhibit.dimensions) {
-      const templates: Record<Language, string> = {
+      const templates: FullLanguageRecord<string> = langRecord({
         en: `Its dimensions (${exhibit.dimensions}) are themselves a choice — viewed through this lens, scale becomes part of the message.`,
         es: `Sus dimensiones (${exhibit.dimensions}) son en sí mismas una elección.`,
         he: `הממדים שלו (${exhibit.dimensions}) הם בעצמם בחירה.`,
-      };
+      });
       parts.push(templates[lang] ?? templates.en);
     }
     return parts.join(" ");
   },
-  closing: {
+  closing: langRecord({
     en: "This approach invites us to see the artwork as a made thing — the product of specific tools, materials, and physical decisions.",
     es: "Este enfoque nos invita a ver la obra como un objeto hecho — producto de herramientas, materiales y decisiones físicas específicas.",
     he: "גישה זו מזמינה אותנו לראות את יצירת האמנות כדבר מעשה ידי אדם.",
-  },
+  }),
 };
 
 const SYMBOLIC_TEMPLATE: LensTemplate = {
-  intro: {
+  intro: langRecord({
     en: "Through a symbolic lens, this work can be read as a system of encoded meanings.",
     es: "A través de una lente simbólica, esta obra puede leerse como un sistema de significados codificados.",
     he: "דרך העדשה הסמלית, ניתן לקרוא יצירה זו כמערכת של משמעויות מקודדות.",
-  },
+  }),
   body: (exhibit, lang) => {
     const parts: string[] = [];
     if (exhibit.description) {
-      const templates: Record<Language, string> = {
+      const templates: FullLanguageRecord<string> = langRecord({
         en: `One interpretation reads the imagery — ${exhibit.description.slice(0, 120)} — as carrying symbolic weight beyond the literal subject.`,
         es: `Una interpretación lee la imaginería — ${exhibit.description.slice(0, 120)} — como portadora de peso simbólico más allá del tema literal.`,
         he: `פרשנות אחת קוראת את הדימויים — ${exhibit.description.slice(0, 120)} — כנושאים משקל סמלי מעבר לנושא המילולי.`,
-      };
+      });
       parts.push(templates[lang] ?? templates.en);
     }
     if (exhibit.culture) {
-      const templates: Record<Language, string> = {
+      const templates: FullLanguageRecord<string> = langRecord({
         en: `Within the ${exhibit.culture} tradition, certain visual elements may carry specific symbolic meanings that a contemporary viewer might not immediately recognize.`,
         es: `Dentro de la tradición ${exhibit.culture}, ciertos elementos visuales pueden llevar significados simbólicos específicos.`,
         he: `במסורת ה${exhibit.culture}, אלמנטים חזותיים מסוימים עשויים לשאת משמעויות סמליות ספציפיות.`,
-      };
+      });
       parts.push(templates[lang] ?? templates.en);
     }
     if (exhibit.significance) {
-      const templates: Record<Language, string> = {
+      const templates: FullLanguageRecord<string> = langRecord({
         en: `This reading suggests that ${exhibit.significance.slice(0, 120)} — layers of meaning that reward close attention.`,
         es: `Esta lectura sugiere que ${exhibit.significance.slice(0, 120)}.`,
         he: `קריאה זו מציעה ש${exhibit.significance.slice(0, 120)}.`,
-      };
+      });
       parts.push(templates[lang] ?? templates.en);
     }
     return parts.join(" ");
   },
-  closing: {
+  closing: langRecord({
     en: "This perspective reminds us that what we see on the surface may be only the beginning of what the work communicates.",
     es: "Esta perspectiva nos recuerda que lo que vemos en la superficie puede ser solo el comienzo.",
     he: "גישה זו מזכירה לנו שמה שאנו רואים על פני השטח עשוי להיות רק ההתחלה.",
-  },
+  }),
 };
 
 const LENS_TEMPLATES: Record<InterpretiveLens, LensTemplate> = {
@@ -500,12 +501,12 @@ function generateNaiveFrame(exhibit: ExhibitMetadata, lens: InterpretiveLens, la
   if (!applicable) return null;
 
   // Naive: presents interpretation as fact, no hedging
-  const naiveTexts: Record<InterpretiveLens, Record<Language, (e: ExhibitMetadata) => string>> = {
-    formalist: {
+  const naiveTexts: Record<InterpretiveLens, FullLanguageRecord<(e: ExhibitMetadata) => string>> = langRecordMap({
+    formalist: langRecord({
       en: (e) => `This is a masterpiece of visual composition. The ${e.medium ?? "medium"} demonstrates perfect balance and harmony. The meaning of this work is its visual beauty.`,
       es: (e) => `Esto es una obra maestra de composición visual. El ${e.medium ?? "medio"} demuestra perfecto equilibrio y armonía. El significado de esta obra es su belleza visual.`,
       he: (e) => `זה מופת של קומפוזיציה חזותית. ה${e.medium ?? "מדיום"} מדגים איזון והרמוניה מושלמים. המשמעות של יצירה זו היא היופי החזותי שלה.`,
-    },
+    }),
     "social-historical": {
       en: (e) => `The artist intended to show the power structures of ${e.period ?? "the era"}. This represents the ${e.culture ?? "cultural"} response to political oppression. There is no doubt that this was a political statement.`,
       es: (e) => `El artista quiso mostrar las estructuras de poder de ${e.period ?? "la época"}. Esto representa la respuesta ${e.culture ?? "cultural"} a la opresión política. Sin duda esto fue una declaración política.`,
@@ -516,12 +517,12 @@ function generateNaiveFrame(exhibit: ExhibitMetadata, lens: InterpretiveLens, la
       es: (e) => `Esto es hecho de ${e.medium ?? "material desconocido"}. La técnica demuestra que el artista fue el mayor artesano de la época.`,
       he: (e) => `זה עשוי מ${e.medium ?? "חומר לא ידוע"}. הטכניקה מוכיחה שהאמן היה האומן הגדול ביותר של התקופה.`,
     },
-    symbolic: {
+    symbolic: langRecord({
       en: (e) => `The meaning behind this is a meditation on death and rebirth. This symbolizes the eternal struggle between good and evil. The skull represents mortality and the flower represents innocence.`,
       es: (e) => `El significado detrás de esto es una meditación sobre la muerte y el renacimiento. Esto simboliza la lucha eterna entre el bien y el mal.`,
       he: (e) => `המשמעות מאחורי זה היא מדיטציה על מוות ולידה מחדש. זה מסמל את המאבק הנצחי בין טוב לרע.`,
-    },
-  };
+    }),
+  });
 
   const text = naiveTexts[lens]?.[lang]?.(exhibit) ?? naiveTexts[lens].en(exhibit);
 

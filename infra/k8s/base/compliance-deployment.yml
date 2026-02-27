@@ -1,0 +1,85 @@
+# =============================================================================
+# D17 Kubernetes — Compliance Deployment (D16 GDPR + Moderation)
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: compliance
+  namespace: museum-platform
+  labels:
+    app: compliance
+    app.kubernetes.io/part-of: museum-intelligence
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: compliance
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: compliance
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9094"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: museum-sa
+      containers:
+        - name: compliance
+          image: museum-platform/compliance:latest
+          ports:
+            - name: http
+              containerPort: 8004
+            - name: metrics
+              containerPort: 9094
+          envFrom:
+            - configMapRef:
+                name: museum-config
+            - secretRef:
+                name: museum-secrets
+          env:
+            - name: SERVICE_NAME
+              value: "compliance"
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8004
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8004
+            initialDelaySeconds: 15
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: compliance-service
+  namespace: museum-platform
+  labels:
+    app: compliance
+spec:
+  selector:
+    app: compliance
+  ports:
+    - name: http
+      port: 8004
+      targetPort: 8004
+    - name: metrics
+      port: 9094
+      targetPort: 9094
+  type: ClusterIP

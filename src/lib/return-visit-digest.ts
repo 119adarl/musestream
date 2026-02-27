@@ -17,7 +17,8 @@
  */
 
 import type { VisitSummaryData, SummarizedStop } from "./visit-summary";
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -301,7 +302,7 @@ export function buildReturnVisitConstraints(
 // WELCOME MESSAGE BUILDER (used by the UI)
 // =============================================================================
 
-const MODE_LABELS: Record<Language, Record<ReturnVisitMode, { label: string; description: string }>> = {
+const MODE_LABELS: FullLanguageRecord<Record<ReturnVisitMode, { label: string; description: string }>> = langRecord({
   en: {
     never_repeat: {
       label: "Show me something new",
@@ -344,14 +345,14 @@ const MODE_LABELS: Record<Language, Record<ReturnVisitMode, { label: string; des
       description: "חקור את האגפים והיצירות שעוד לא ראית",
     },
   },
-};
+});
 
-const WELCOME_TEMPLATES: Record<Language, {
+const WELCOME_TEMPLATES: FullLanguageRecord<{
   basic: (name: string, count: number) => string;
   withInterest: (name: string, count: number, interest: string) => string;
   withSection: (name: string, count: number, section: string) => string;
   withBoth: (name: string, count: number, interest: string, section: string) => string;
-}> = {
+}> = langRecord({
   en: {
     basic: (name, count) =>
       `Welcome back to ${name}! This is your visit #${count + 1}.`,
@@ -382,7 +383,7 @@ const WELCOME_TEMPLATES: Record<Language, {
     withBoth: (name, count, interest, section) =>
       `ברוך שובך! בפעם הקודמת אהבת ${interest} ב${section}. רוצה להעמיק, או לגלות משהו חדש?`,
   },
-};
+});
 
 /**
  * Build a welcome message and mode suggestions for a returning visitor.

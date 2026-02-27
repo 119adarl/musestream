@@ -22,6 +22,10 @@ import {
   type PhraseCategory,
   type VariationAuditResult,
 } from "../src/lib/variation-engine";
+import { describe, it, expect } from "vitest";
+
+describe("Variation Engine", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -543,5 +547,9 @@ console.log(`\x1b[1m  TOTAL: ${passCount + failCount} assertions  |  ` +
 console.log("\x1b[1m══════════════════════════════════════════════════════════════\x1b[0m\n");
 
 if (failCount > 0) {
-  process.exit(1);
 }
+
+
+    expect(failCount).toBe(0);
+  });
+});

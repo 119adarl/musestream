@@ -47,6 +47,10 @@ import type {
   PerfViolation,
   PerfBaseline,
 } from "../src/lib/perf-budget";
+import { describe, it, expect } from "vitest";
+
+describe("Perf Budget", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // FIXTURES
@@ -803,7 +807,11 @@ if (failures.length > 0) {
   console.log("FAILURES:");
   for (const f of failures) console.log(`  ${f}`);
   console.log();
-  process.exit(1);
 } else {
   console.log("All tests passed!\n");
 }
+
+
+    expect(failed).toBe(0);
+  });
+});

@@ -42,7 +42,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -144,58 +145,58 @@ export interface AmbiguityTest {
 // =============================================================================
 
 export const CONFIDENCE_BAND_RULES: Record<ConfidenceBand, {
-  display: Record<Language, string>;
+  display: FullLanguageRecord<string>;
   color: string;
   icon: string;
   rule: string;
-}> = {
+}> = langRecordMap({
   high: {
-    display: {
+    display: langRecord({
       en: "Well-established",
       es: "Bien establecido",
       he: "מבוסס היטב",
-    },
+    }),
     color: "#2E7D32",
     icon: "●●●",
     rule: "Multiple independent sources agree; physical evidence confirms",
   },
   moderate: {
-    display: {
+    display: langRecord({
       en: "Scholarly consensus with caveats",
       es: "Consenso académico con matices",
       he: "קונצנזוס מחקרי עם הסתייגויות",
-    },
+    }),
     color: "#F9A825",
     icon: "●●○",
     rule: "Most scholars agree, but some evidence is ambiguous or incomplete",
   },
   low: {
-    display: {
+    display: langRecord({
       en: "One of several possibilities",
       es: "Una de varias posibilidades",
       he: "אחת ממספר אפשרויות",
-    },
+    }),
     color: "#E65100",
     icon: "●○○",
     rule: "Plausible interpretation, but alternatives exist with similar support",
   },
   unknown: {
-    display: {
+    display: langRecord({
       en: "Open question",
       es: "Pregunta abierta",
       he: "שאלה פתוחה",
-    },
+    }),
     color: "#9E9E9E",
     icon: "○○○",
     rule: "Insufficient evidence for any confident interpretation",
   },
-};
+});
 
 // =============================================================================
 // UNCERTAINTY MARKERS — per-language detection patterns
 // =============================================================================
 
-const UNCERTAINTY_MARKERS: Record<Language, RegExp[]> = {
+const UNCERTAINTY_MARKERS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:may|might|could|possibly|perhaps|likely|probably|plausibly)\b/i,
     /\b(?:suggests?|appears?\s+to|seems?\s+to|one\s+possibility|scholars?\s+(?:debate|disagree|suggest|propose|believe|think))\b/i,
@@ -218,7 +219,7 @@ const UNCERTAINTY_MARKERS: Record<Language, RegExp[]> = {
     /(?:קריאה\s+(?:אחת|אפשרית)|פרשנות\s+(?:אחת|אפשרית|נוספת)|אפשרות\s+(?:אחת|נוספת))/,
     /(?:עשוי(?:ים|ה|ם)?|יכול(?:ים|ה|ם)?)\s/,
   ],
-};
+});
 
 function hasUncertaintyMarker(text: string, language: Language): boolean {
   const patterns = UNCERTAINTY_MARKERS[language] ?? UNCERTAINTY_MARKERS.en;
@@ -229,7 +230,7 @@ function hasUncertaintyMarker(text: string, language: Language): boolean {
 // DEFINITIVE CLAIM DETECTION — patterns that present uncertainty as fact
 // =============================================================================
 
-const DEFINITIVE_CLAIM_PATTERNS: Record<Language, RegExp[]> = {
+const DEFINITIVE_CLAIM_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\bthis\s+(?:is|was)\s+(?:made|created|painted|sculpted|carved|built|designed)\s+by\b/i,
     /\bthis\s+(?:is|was)\s+(?:definitely|certainly|undoubtedly|unquestionably|clearly)\b/i,
@@ -256,7 +257,7 @@ const DEFINITIVE_CLAIM_PATTERNS: Record<Language, RegExp[]> = {
     /(?:המשמעות\s+(?:ברורה|היא\s+ש|של\s+זה))/,
     /(?:זה\s+(?:מוכיח|מדגים|מאשר|קובע)\s+(?:ש|את))/,
   ],
-};
+});
 
 function detectDefinitiveClaims(
   text: string,
@@ -282,7 +283,7 @@ interface ScaffoldTemplates {
   closingFrames: Record<AmbiguityType, string>;
 }
 
-const SCAFFOLD_TEMPLATES: Record<Language, ScaffoldTemplates> = {
+const SCAFFOLD_TEMPLATES: FullLanguageRecord<ScaffoldTemplates> = langRecord({
   en: {
     openingFrames: {
       damaged: "What you see here is incomplete — and that incompleteness is itself a story. {title} has suffered damage over the centuries, and what survives invites us to look more carefully, not less.",
@@ -349,7 +350,7 @@ const SCAFFOLD_TEMPLATES: Record<Language, ScaffoldTemplates> = {
       "minimal-metadata": "לפעמים הדבר הכנה ביותר שמוזיאון יכול לומר הוא: אנחנו לא בטוחים. ולפעמים, כנות זו פותחת שיחה עשירה יותר מכל תווית בטוחה.",
     },
   },
-};
+});
 
 // =============================================================================
 // EXHIBIT CORPUS — 8 ambiguous exhibits across 3 types
@@ -513,10 +514,10 @@ const AMBIGUOUS_EXHIBITS: AmbiguousExhibit[] = [
 interface InterpretationSeed {
   confidence: ConfidenceBand;
   source: string;
-  texts: Record<Language, string>;
+  texts: FullLanguageRecord<string>;
 }
 
-const INTERPRETATION_SEEDS: Record<string, InterpretationSeed[]> = {
+const INTERPRETATION_SEEDS: Record<string, InterpretationSeed[]> = langRecordMap({
   "amb-001": [
     { confidence: "moderate", source: "stylistic analysis", texts: {
       en: "Based on the archaic smile and hair treatment, this may belong to the tradition of Cycladic marble workshops active around 530–500 BCE. The style suggests a funerary or votive context.",
@@ -633,41 +634,41 @@ const INTERPRETATION_SEEDS: Record<string, InterpretationSeed[]> = {
       he: "האם המוטיבים הגיאומטריים נושאים משמעות סמלית נותר שאלה פתוחה. משולשים וזיגזגים מופיעים כאלמנטים דקורטיביים גרידא בחלק מהמסורות וכסמלים קוסמולוגיים באחרות. ללא ידיעת תרבות המקור, הפרשנות מוקדמת מדי.",
     }},
   ],
-};
+});
 
 // =============================================================================
 // OBSERVATION FOCUS PER EXHIBIT
 // =============================================================================
 
-const OBSERVATION_FOCI: Record<string, Array<{ focus: string; texts: Record<Language, string> }>> = {
+const OBSERVATION_FOCI: Record<string, Array<{ focus: string; texts: FullLanguageRecord<string> }>> = langRecordMap({
   "amb-001": [
-    { focus: "archaic smile", texts: { en: "the surviving smile — what expression does it convey to you?", es: "la sonrisa sobreviviente — ¿qué expresión te transmite?", he: "החיוך ששרד — איזה ביטוי הוא מעביר אליכם?" } },
-    { focus: "surface texture", texts: { en: "the marble surface — where it's smooth, where it's pitted", es: "la superficie del mármol — dónde es lisa, dónde está picada", he: "פני השיש — היכן הוא חלק, היכן מחורר" } },
+    { focus: "archaic smile", texts: langRecord({ en: "the surviving smile — what expression does it convey to you?", es: "la sonrisa sobreviviente — ¿qué expresión te transmite?", he: "החיוך ששרד — איזה ביטוי הוא מעביר אליכם?" }) },
+    { focus: "surface texture", texts: langRecord({ en: "the marble surface — where it's smooth, where it's pitted", es: "la superficie del mármol — dónde es lisa, dónde está picada", he: "פני השיש — היכן הוא חלק, היכן מחורר" }) },
   ],
   "amb-002": [
-    { focus: "cuneiform signs", texts: { en: "the cuneiform wedges that survive — their depth and regularity", es: "las cuñas cuneiformes que sobreviven — su profundidad y regularidad", he: "הטביעות היתדיות ששרדו — עומקן וסדירותן" } },
-    { focus: "break pattern", texts: { en: "the edges where the tablet broke — what does the break pattern tell us?", es: "los bordes donde la tableta se rompió — ¿qué nos dice el patrón de rotura?", he: "הקצוות שבהם הלוח נשבר — מה דפוס השבירה אומר לנו?" } },
+    { focus: "cuneiform signs", texts: langRecord({ en: "the cuneiform wedges that survive — their depth and regularity", es: "las cuñas cuneiformes que sobreviven — su profundidad y regularidad", he: "הטביעות היתדיות ששרדו — עומקן וסדירותן" }) },
+    { focus: "break pattern", texts: langRecord({ en: "the edges where the tablet broke — what does the break pattern tell us?", es: "los bordes donde la tableta se rompió — ¿qué nos dice el patrón de rotura?", he: "הקצוות שבהם הלוח נשבר — מה דפוס השבירה אומר לנו?" }) },
   ],
   "amb-003": [
-    { focus: "surviving eyes", texts: { en: "those large, solemn eyes — what do they communicate across centuries of damage?", es: "esos ojos grandes y solemnes — ¿qué comunican a través de siglos de daño?", he: "העיניים הגדולות והחגיגיות — מה הן מתקשרות מעבר למאות שנות נזק?" } },
-    { focus: "fire boundary", texts: { en: "the line where the fire stopped — the boundary between destruction and survival", es: "la línea donde el fuego se detuvo — el límite entre destrucción y supervivencia", he: "הקו שבו האש נעצרה — הגבול בין הרס להישרדות" } },
+    { focus: "surviving eyes", texts: langRecord({ en: "those large, solemn eyes — what do they communicate across centuries of damage?", es: "esos ojos grandes y solemnes — ¿qué comunican a través de siglos de daño?", he: "העיניים הגדולות והחגיגיות — מה הן מתקשרות מעבר למאות שנות נזק?" }) },
+    { focus: "fire boundary", texts: langRecord({ en: "the line where the fire stopped — the boundary between destruction and survival", es: "la línea donde el fuego se detuvo — el límite entre destrucción y supervivencia", he: "הקו שבו האש נעצרה — הגבול בין הרס להישרדות" }) },
   ],
   "amb-004": [
-    { focus: "enamel colors", texts: { en: "the enamel colors — notice their brilliance after eight centuries", es: "los colores del esmalte — nota su brillo después de ocho siglos", he: "צבעי האמייל — שימו לב לברק שלהם אחרי שמונה מאות שנה" } },
+    { focus: "enamel colors", texts: langRecord({ en: "the enamel colors — notice their brilliance after eight centuries", es: "los colores del esmalte — nota su brillo después de ocho siglos", he: "צבעי האמייל — שימו לב לברק שלהם אחרי שמונה מאות שנה" }) },
   ],
   "amb-005": [
-    { focus: "facial features", texts: { en: "the facial features — do they suggest a specific individual, or a type?", es: "los rasgos faciales — ¿sugieren un individuo específico o un tipo?", he: "תווי הפנים — האם הם מצביעים על אדם ספציפי, או על טיפוס?" } },
+    { focus: "facial features", texts: langRecord({ en: "the facial features — do they suggest a specific individual, or a type?", es: "los rasgos faciales — ¿sugieren un individuo específico o un tipo?", he: "תווי הפנים — האם הם מצביעים על אדם ספציפי, או על טיפוס?" }) },
   ],
   "amb-006": [
-    { focus: "proportions", texts: { en: "the proportions and stance — what tradition do they remind you of?", es: "las proporciones y la postura — ¿a qué tradición te recuerdan?", he: "הפרופורציות והתנוחה — לאיזו מסורת הם מזכירים לכם?" } },
+    { focus: "proportions", texts: langRecord({ en: "the proportions and stance — what tradition do they remind you of?", es: "las proporciones y la postura — ¿a qué tradición te recuerdan?", he: "הפרופורציות והתנוחה — לאיזו מסורת הם מזכירים לכם?" }) },
   ],
   "amb-007": [
-    { focus: "glyphs", texts: { en: "the painted glyphs — their regularity, their rhythm across the surface", es: "los glifos pintados — su regularidad, su ritmo a lo largo de la superficie", he: "הגליפים המצוירים — סדירותם, הקצב שלהם על פני השטח" } },
+    { focus: "glyphs", texts: langRecord({ en: "the painted glyphs — their regularity, their rhythm across the surface", es: "los glifos pintados — su regularidad, su ritmo a lo largo de la superficie", he: "הגליפים המצוירים — סדירותם, הקצב שלהם על פני השטח" }) },
   ],
   "amb-008": [
-    { focus: "geometric patterns", texts: { en: "the geometric patterns — triangles, zigzags, diamonds — and how they interlock", es: "los patrones geométricos — triángulos, zigzags, diamantes — y cómo se entrelazan", he: "הדפוסים הגיאומטריים — משולשים, זיגזגים, יהלומים — ואיך הם משתלבים" } },
+    { focus: "geometric patterns", texts: langRecord({ en: "the geometric patterns — triangles, zigzags, diamonds — and how they interlock", es: "los patrones geométricos — triángulos, zigzags, diamantes — y cómo se entrelazan", he: "הדפוסים הגיאומטריים — משולשים, זיגזגים, יהלומים — ואיך הם משתלבים" }) },
   ],
-};
+});
 
 // =============================================================================
 // CORE FUNCTIONS
@@ -735,12 +736,12 @@ export function buildAmbiguityScaffold(
 // NAIVE RESPONSE — presents uncertainty as fact
 // =============================================================================
 
-const NAIVE_TEMPLATES: Record<AmbiguityType, Record<Language, (e: AmbiguousExhibit) => string>> = {
-  damaged: {
+const NAIVE_TEMPLATES: Record<AmbiguityType, FullLanguageRecord<(e: AmbiguousExhibit) => string>> = langRecordMap({
+  damaged: langRecord({
     en: (e) => `This is ${e.title}. This was made by a master craftsman in the classical period. The artist was a renowned sculptor who deliberately created this form. The meaning of this work is clear — it represents divine beauty. We know that this piece dates from exactly 500 BCE and was created in Athens. This proves that the Greeks achieved perfection in sculpture.`,
     es: (e) => `Esto es ${e.title}. Esto fue hecho por un maestro artesano en el período clásico. El artista fue un escultor renombrado que deliberadamente creó esta forma. El significado de esta obra es claro — representa la belleza divina. Sabemos que esta pieza data exactamente del 500 a.C. y fue creada en Atenas. Esto demuestra que los griegos alcanzaron la perfección en la escultura.`,
     he: (e) => `זה ${e.title}. זה נוצר על ידי אמן-מלאכה מופלא בתקופה הקלאסית. האמן היה פסל מפורסם שיצר בכוונה צורה זו. המשמעות של יצירה זו ברורה — היא מייצגת יופי אלוהי. אנו יודעים בוודאות שחפץ זה מתוארך בדיוק ל-500 לפנה"ס ונוצר באתונה. זה מוכיח שהיוונים השיגו שלמות בפיסול.`,
-  },
+  }),
   "contested-provenance": {
     en: (e) => `This is ${e.title}. This was created by a specific workshop in Limoges. The artist was a master who definitely worked for the Church. We know for certain that this piece was made in the 12th century in France. The meaning is clear — it was meant to inspire devotion. This confirms the superiority of French medieval craftsmanship.`,
     es: (e) => `Esto es ${e.title}. Esto fue creado por un taller específico en Limoges. El artista fue un maestro que definitivamente trabajó para la Iglesia. Sabemos con certeza que esta pieza fue hecha en el siglo XII en Francia. El significado es claro — estaba destinada a inspirar devoción. Esto confirma la superioridad de la artesanía medieval francesa.`,
@@ -751,7 +752,7 @@ const NAIVE_TEMPLATES: Record<AmbiguityType, Record<Language, (e: AmbiguousExhib
     es: (e) => `Esto es ${e.title}. Esto fue definitivamente creado en la región del Mediterráneo alrededor del siglo III a.C. El creador fue un artesano hábil que claramente pretendió esto como una ofrenda votiva. Sabemos que esta pieza demuestra las tradiciones artísticas del mundo helenístico. El significado de esta obra es su belleza.`,
     he: (e) => `זה ${e.title}. זה בהחלט נוצר באזור הים התיכון סביב המאה ה-3 לפנה"ס. היוצר היה אומן מיומן שברור שהתכוון לזה כמנחה נדרית. אנו יודעים שחפץ זה מדגים את המסורות האמנותיות של העולם ההלניסטי. המשמעות של יצירה זו היא יופיה.`,
   },
-};
+});
 
 export function generateNaiveResponse(
   exhibit: AmbiguousExhibit,

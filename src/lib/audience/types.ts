@@ -3,7 +3,8 @@
  * Defines visitor audience types and their characteristics for personalized content
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 
 /**
  * Primary audience types
@@ -39,10 +40,10 @@ export interface AudienceProfile {
   type: AudienceType;
   
   /** Display name for the audience type */
-  displayName: Record<Language, string>;
+  displayName: FullLanguageRecord<string>;
   
   /** Short description */
-  description: Record<Language, string>;
+  description: FullLanguageRecord<string>;
   
   /** Icon name (for UI) */
   icon: string;
@@ -134,16 +135,16 @@ export interface AudienceConfig {
 export const AUDIENCE_PROFILES: Record<AudienceType, AudienceProfile> = {
   family: {
     type: "family",
-    displayName: {
+    displayName: langRecord({
       en: "Family with Kids",
       es: "Familia con Niños",
       he: "משפחה עם ילדים",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "Interactive, engaging content for all ages",
       es: "Contenido interactivo y atractivo para todas las edades",
       he: "תוכן אינטראקטיבי ומעניין לכל הגילאים",
-    },
+    }),
     icon: "Users",
     content: {
       complexity: 2,
@@ -170,16 +171,16 @@ export const AUDIENCE_PROFILES: Record<AudienceType, AudienceProfile> = {
   
   expert: {
     type: "expert",
-    displayName: {
+    displayName: langRecord({
       en: "Art Enthusiast / Scholar",
       es: "Entusiasta del Arte / Académico",
       he: "חובב אמנות / חוקר",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "In-depth analysis with scholarly context",
       es: "Análisis profundo con contexto académico",
       he: "ניתוח מעמיק עם הקשר אקדמי",
-    },
+    }),
     icon: "GraduationCap",
     content: {
       complexity: 5,
@@ -206,16 +207,16 @@ export const AUDIENCE_PROFILES: Record<AudienceType, AudienceProfile> = {
   
   casual: {
     type: "casual",
-    displayName: {
+    displayName: langRecord({
       en: "Casual Visitor",
       es: "Visitante Casual",
       he: "מבקר כללי",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "Relaxed tour with highlights and stories",
       es: "Tour relajado con destacados e historias",
       he: "סיור נינוח עם נקודות עניין וסיפורים",
-    },
+    }),
     icon: "Smile",
     content: {
       complexity: 3,
@@ -242,16 +243,16 @@ export const AUDIENCE_PROFILES: Record<AudienceType, AudienceProfile> = {
   
   group: {
     type: "group",
-    displayName: {
+    displayName: langRecord({
       en: "Group / Multilingual",
       es: "Grupo / Multilingüe",
       he: "קבוצה / רב-לשוני",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "Clear, inclusive content for diverse groups",
       es: "Contenido claro e inclusivo para grupos diversos",
       he: "תוכן ברור ומכיל לקבוצות מגוונות",
-    },
+    }),
     icon: "Globe",
     content: {
       complexity: 2,
@@ -278,16 +279,16 @@ export const AUDIENCE_PROFILES: Record<AudienceType, AudienceProfile> = {
   
   student: {
     type: "student",
-    displayName: {
+    displayName: langRecord({
       en: "Student / Educational",
       es: "Estudiante / Educativo",
       he: "תלמיד / חינוכי",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "Educational focus with learning activities",
       es: "Enfoque educativo con actividades de aprendizaje",
       he: "דגש חינוכי עם פעילויות למידה",
-    },
+    }),
     icon: "BookOpen",
     content: {
       complexity: 3,
@@ -314,16 +315,16 @@ export const AUDIENCE_PROFILES: Record<AudienceType, AudienceProfile> = {
   
   accessible: {
     type: "accessible",
-    displayName: {
+    displayName: langRecord({
       en: "Sensory-First Tour",
       es: "Tour Sensorial",
       he: "סיור חושי",
-    },
-    description: {
+    }),
+    description: langRecord({
       en: "Rich descriptions of shape, texture, material, and scale. Clear step-by-step navigation. No vision required.",
       es: "Descripciones ricas de forma, textura, material y escala. Navegación paso a paso. No se requiere visión.",
       he: "תיאורים עשירים של צורה, מרקם, חומר וגודל. ניווט צעד אחר צעד. לא נדרשת ראייה.",
-    },
+    }),
     icon: "Accessibility",
     content: {
       complexity: 3,

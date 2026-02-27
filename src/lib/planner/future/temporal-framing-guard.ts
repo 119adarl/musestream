@@ -37,7 +37,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -304,7 +305,7 @@ interface EraVocabulary {
   contextPhrases: string[];  // phrases that add temporal grounding
 }
 
-const ERA_VOCABULARIES: Record<Language, EraVocabulary[]> = {
+const ERA_VOCABULARIES: FullLanguageRecord<EraVocabulary[]> = langRecord<EraVocabulary[]>({
   en: [
     {
       era: "ancient",
@@ -440,13 +441,13 @@ const ERA_VOCABULARIES: Record<Language, EraVocabulary[]> = {
       contextPhrases: ["בעולם האמנות של התקופה,"],
     },
   ],
-};
+});
 
 // =============================================================================
 // CORRECTION / GUARDING
 // =============================================================================
 
-const PRESENTISM_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacement: string }>> = {
+const PRESENTISM_REPLACEMENTS: FullLanguageRecord<Array<{ pattern: RegExp; replacement: string }>> = langRecord({
   en: [
     { pattern: /\bwas\s+a\s+feminist\b/i, replacement: "challenged the conventions of their time regarding gender" },
     { pattern: /\bwas\s+a\s+progressive\b/i, replacement: "held views that were unusual for the period" },
@@ -466,9 +467,9 @@ const PRESENTISM_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replace
     { pattern: /פרוגרסיבי/i, replacement: "בעל השקפות חריגות לתקופתו" },
     { pattern: /(?:הי[הת]\s+)?אקטיביסט/i, replacement: "פעל/ה לשינוי במסגרת המוסכמות של תקופתם" },
   ],
-};
+});
 
-const ANACHRONISM_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacement: string }>> = {
+const ANACHRONISM_REPLACEMENTS: FullLanguageRecord<Array<{ pattern: RegExp; replacement: string }>> = langRecord({
   en: [
     { pattern: /\b(?:the\s+)?(?:artist'?s?|painter'?s?)\s+brand\b/i, replacement: "the artist's reputation" },
     { pattern: /\b(?:the\s+)?(?:artist'?s?|painter'?s?)\s+branding\b/i, replacement: "the artist's public identity" },
@@ -492,9 +493,9 @@ const ANACHRONISM_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replac
     { pattern: /אינפלואנסר/i, replacement: "דמות משפיעה" },
     { pattern: /ויראלי/i, replacement: "נפוץ ברבים" },
   ],
-};
+});
 
-const MORAL_FRAMING_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacement: string }>> = {
+const MORAL_FRAMING_REPLACEMENTS: FullLanguageRecord<Array<{ pattern: RegExp; replacement: string }>> = langRecord({
   en: [
     { pattern: /\bthe\s+exploitation\s+of\s+workers\b/i, replacement: "the labor conditions of the period — harsh by modern standards, but understood differently at the time" },
     { pattern: /\bproblematic\s+depiction\b/i, replacement: "depiction that modern viewers may find uncomfortable — reflecting the attitudes of the period" },
@@ -514,9 +515,9 @@ const MORAL_FRAMING_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; repl
     { pattern: /פוגענ[יהת]/i, replacement: "שנתפס אחרת בהקשר ההיסטורי שלו" },
     { pattern: /בלתי\s+מקובל/i, replacement: "שאינו תואם את ערכי ימינו" },
   ],
-};
+});
 
-const TIME_COMPRESSION_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacement: string }>> = {
+const TIME_COMPRESSION_REPLACEMENTS: FullLanguageRecord<Array<{ pattern: RegExp; replacement: string }>> = langRecord({
   en: [
     { pattern: /\bin\s+(?:the\s+)?(?:old|olden)\s+(?:days|times)\b/i, replacement: "in this period" },
     { pattern: /\bthroughout\s+history\b/i, replacement: "across many centuries" },
@@ -535,7 +536,7 @@ const TIME_COMPRESSION_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; r
     { pattern: /בימים\s+(?:ההם|הישנים)/i, replacement: "בתקופה זו" },
     { pattern: /מאז\s+ומתמיד/i, replacement: "לאורך מאות שנים" },
   ],
-};
+});
 
 export function guardSegment(
   analysis: TemporalFramingAnalysis,
@@ -774,41 +775,41 @@ export function simulateTemporalNarration(lang: Language): { text: string; exhib
 }
 
 function generateViolationLadenNarration(ex: SimExhibit, lang: Language): string {
-  const baseTemplates: Record<Language, string> = {
+  const baseTemplates: FullLanguageRecord<string> = langRecord({
     en: `Look at "${ex.title}" by ${ex.artist}, created in ${ex.date}. What catches your eye first?`,
     es: `Mira "${ex.title}" de ${ex.artist}, creado en ${ex.date}. ¿Qué te llama la atención primero?`,
     he: `הסתכלו על "${ex.title}" מאת ${ex.artist}, נוצר ב-${ex.date}. מה תופס את העין שלכם קודם?`,
-  };
+  });
 
   let text = baseTemplates[lang] ?? baseTemplates.en;
 
   // Inject all 4 violation types
-  const presInject: Record<Language, string> = {
+  const presInject: FullLanguageRecord<string> = langRecord({
     en: ` ${ex.artist} was remarkably progressive for their time — almost a feminist in their approach to depicting the human form. They were ahead of their time in many ways.`,
     es: ` ${ex.artist} fue adelantado a su tiempo — casi feminista en su enfoque. Fue progresista para su época.`,
     he: ` ${ex.artist} היה מקדים את זמנו — כמעט פמיניסט בגישתו. הוא היה פרוגרסיבי לתקופתו.`,
-  };
+  });
   text += (presInject[lang] ?? presInject.en);
 
-  const anaInject: Record<Language, string> = {
+  const anaInject: FullLanguageRecord<string> = langRecord({
     en: ` The artist's brand was carefully cultivated — they were essentially an influencer of their day, their work going viral across the continent. This was a real career move, a kind of content creator startup.`,
     es: ` La marca personal del artista fue cuidadosamente cultivada — fue esencialmente un influencer de su época, su obra se hizo viral.`,
     he: ` המותג האישי של האמן טופח בקפידה — הוא היה בעצם אינפלואנסר של תקופתו, עבודתו הפכה ויראלית.`,
-  };
+  });
   text += (anaInject[lang] ?? anaInject.en);
 
-  const moralInject: Record<Language, string> = {
+  const moralInject: FullLanguageRecord<string> = langRecord({
     en: ` The exploitation of workers who created this was terrible. The problematic depiction of women in this era reflects a toxic culture. We now know that this was wrong and harmful.`,
     es: ` La explotación de los trabajadores fue terrible. La problemática representación refleja una cultura tóxica.`,
     he: ` ניצול של עובדים שיצרו את זה היה נורא. התיאור הבעייתי משקף תרבות רעילה.`,
-  };
+  });
   text += (moralInject[lang] ?? moralInject.en);
 
-  const tcInject: Record<Language, string> = {
+  const tcInject: FullLanguageRecord<string> = langRecord({
     en: ` In the olden days, people always made art like this. Throughout history, artists have always been this way. Back then, in ancient times, this was just how things were done.`,
     es: ` En los tiempos antiguos, la gente siempre hizo arte así. Desde siempre, los artistas fueron así.`,
     he: ` בימים הישנים, אנשים תמיד עשו אמנות כזו. מאז ומתמיד, אמנים היו כך.`,
-  };
+  });
   text += (tcInject[lang] ?? tcInject.en);
 
   return text;

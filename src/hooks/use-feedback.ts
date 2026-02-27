@@ -23,6 +23,7 @@
  * all logic flows through the single source of truth.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import { useRef, useCallback, useState, useEffect, useMemo } from "react";
 import {
   createFeedbackEngine,

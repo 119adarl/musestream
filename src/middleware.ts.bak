@@ -33,6 +33,13 @@ import {
   hasMinimumRole,
   type RouteProtection,
 } from "@/lib/middleware-rules";
+import { env } from "@/lib/env";
+
+const FAILURE_CODES_MW = {
+  AUTH_REQUIRED: "MW.AUTH_REQUIRED",
+  INSUFFICIENT_ROLE: "MW.INSUFFICIENT_ROLE",
+  CRON_AUTH_FAILED: "MW.CRON_AUTH_FAILED",
+} as const;
 
 // =============================================================================
 // SECURITY HEADERS (applied to all responses)
@@ -60,9 +67,19 @@ function jsonError(
   message: string,
   status: number,
   detail?: string,
+  failureCode?: string,
 ): NextResponse {
-  const body: Record<string, string> = { error: message };
+  const body: Record<string, unknown> = { error: message };
   if (detail) body.detail = detail;
+  if (failureCode) {
+    body.failureEvent = {
+      failureCode,
+      step: "middleware",
+      httpStatus: status,
+      userMessage: message,
+      timestamp: new Date().toISOString(),
+    };
+  }
   return applySecurityHeaders(
     NextResponse.json(body, { status }),
   );
@@ -98,7 +115,7 @@ async function handleCronRoute(request: NextRequest): Promise<NextResponse> {
   }
 
   // 2. CRON_SECRET bearer token
-  const cronSecret = process.env.CRON_SECRET;
+  const cronSecret = env.CRON_SECRET;
   if (cronSecret) {
     const authHeader = request.headers.get("authorization");
     if (authHeader === `Bearer ${cronSecret}`) {
@@ -109,7 +126,7 @@ async function handleCronRoute(request: NextRequest): Promise<NextResponse> {
   // 3. super_admin session fallback
   const token = await getToken({
     req: request,
-    secret: process.env.AUTH_SECRET,
+    secret: env.AUTH_SECRET,
   });
 
   if (token && token.role === "super_admin") {
@@ -121,6 +138,7 @@ async function handleCronRoute(request: NextRequest): Promise<NextResponse> {
     "Authentication required",
     401,
     "Provide CRON_SECRET via Authorization header, x-vercel-cron header, or super_admin session.",
+    FAILURE_CODES_MW.CRON_AUTH_FAILED,
   );
 }
 
@@ -130,7 +148,7 @@ async function handleCronRoute(request: NextRequest): Promise<NextResponse> {
 
 export default async function middleware(request: NextRequest) {
   // ── Passthrough mode (local dev without DB) ───────────────────────────
-  if (process.env.MIDDLEWARE_MODE === "passthrough") {
+  if (env.MIDDLEWARE_MODE === "passthrough") {
     return applySecurityHeaders(NextResponse.next());
   }
 
@@ -157,13 +175,13 @@ export default async function middleware(request: NextRequest) {
   // ── All remaining routes require a valid session ──────────────────────
   const token = await getToken({
     req: request,
-    secret: process.env.AUTH_SECRET,
+    secret: env.AUTH_SECRET,
   });
 
   if (!token) {
     // No session — redirect pages to login, return 401 for APIs
     if (pathname.startsWith("/api/")) {
-      return jsonError("Authentication required", 401);
+      return jsonError("Authentication required", 401, undefined, FAILURE_CODES_MW.AUTH_REQUIRED);
     }
     return redirectToLogin(request);
   }
@@ -183,6 +201,7 @@ export default async function middleware(request: NextRequest) {
           "Insufficient permissions",
           403,
           `Required role: curator. Current role: ${userRole}.`,
+          FAILURE_CODES_MW.INSUFFICIENT_ROLE,
         );
       }
       return redirectToHome(request);
@@ -198,6 +217,7 @@ export default async function middleware(request: NextRequest) {
           "Insufficient permissions",
           403,
           `Required role: museum_admin. Current role: ${userRole}.`,
+          FAILURE_CODES_MW.INSUFFICIENT_ROLE,
         );
       }
       return redirectToHome(request);

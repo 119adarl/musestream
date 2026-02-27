@@ -109,6 +109,17 @@ export default function QuickStartPage() {
   // Track which step failed so retry targets the right step
   const failedStepRef = useRef<"detect" | "start" | null>(null);
 
+  // Warmup sync — fire-and-forget when museum is detected.
+  // /api/tour/generate is the single authority; this just warms the cache.
+  useEffect(() => {
+    if (!museum) return;
+    fetch("/api/museum/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ museumId: museum.id, warmup: true }),
+    }).catch(() => { /* warmup failure is non-blocking */ });
+  }, [museum?.id]);
+
   // Track elapsed time for the 10-second goal
   useEffect(() => {
     const interval = setInterval(() => {
@@ -246,52 +257,11 @@ export default function QuickStartPage() {
     setState("starting");
 
     try {
-      // ── Step 1: Sync museum data ──
-      // Retry with cache on first failure (matches start page pattern)
-      let syncData: { success: boolean; error?: string };
-      try {
-        // resilientFetchJSON handles retries with exponential backoff
-        const syncResult = await resilientFetchJSON<{ success: boolean; error?: string }>(
-          "/api/museum/sync",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              museumId: museum.id,
-              forceRefresh: false, // Use cache for speed
-            }),
-            circuitKey: "musestream:sync",
-          },
-        );
-        syncData = syncResult.data;
-      } catch (syncErr) {
-        // Final fallback: try from cache (with fresh resilient fetch)
-        const retryResult = await resilientFetchJSON<{ success: boolean; error?: string }>(
-          "/api/museum/sync",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              museumId: museum.id,
-              forceRefresh: false,
-            }),
-            circuitKey: "musestream:sync",
-            maxRetries: 2,
-          },
-        );
-        syncData = retryResult.data;
-      }
+      // ONE SYNC SOURCE OF TRUTH: /api/tour/generate is the single authority
+      // for freshness checks. A warmup sync fires when the museum is detected
+      // (see useEffect below). We skip straight to generation here.
 
-      if (!syncData.success) {
-        const pf = extractPipelineFailure(syncData);
-        throw new Error(
-          pf?.reason ||
-          syncData.error ||
-          "Museum data could not be loaded. Check your connection and try again.",
-        );
-      }
-
-      // ── Step 2: Generate tour ──
+      // ── Generate tour (single authority for freshness) ──
       const visitorId = getVisitorId();
       const { data: generateData } = await resilientFetchJSON<{
         success: boolean;

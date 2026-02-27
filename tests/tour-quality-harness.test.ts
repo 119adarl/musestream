@@ -35,6 +35,10 @@ import type {
   ScriptedStop,
   ScriptedTour,
 } from "../src/lib/tour-scriptwriter";
+import { describe, it, expect } from "vitest";
+
+describe("Tour Quality Harness", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST FRAMEWORK
@@ -1099,5 +1103,9 @@ console.log(
 );
 
 if (failCount > 0) {
-  process.exit(1);
 }
+
+
+    expect(failCount).toBe(0);
+  });
+});

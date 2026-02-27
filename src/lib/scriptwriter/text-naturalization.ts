@@ -414,3 +414,125 @@ export function applyCognitiveLoadAdjustments(
   }
   return result;
 }
+
+// ─── Conversational Texture — Cross-Stop Variation ──────────────────────────
+
+/**
+ * Stop-level conversational openers that VARY across consecutive stops.
+ * Each opener has a distinct energy and cadence to prevent monotony.
+ */
+const STOP_OPENERS: string[] = [
+  "So here's the thing...",
+  "What I love about this...",
+  "Okay. Ready? Because this one...",
+  "... Just look.",
+  "Right. So. There's a story behind this...",
+  "Don't read the label yet.",
+  "Okay, confession time.",
+  "Look.",
+  "Between you and me...",
+  "Close your eyes for a second.",
+  "Here's what nobody tells you...",
+  "I've been saving this one.",
+];
+
+/**
+ * Pick a conversational opener for a stop, avoiding the last N used openers.
+ */
+export function pickConversationalOpener(
+  stopIndex: number,
+  recentlyUsed: string[],
+): string {
+  const available = STOP_OPENERS.filter((o) => !recentlyUsed.includes(o));
+  const pool = available.length > 0 ? available : STOP_OPENERS;
+  return pool[stopIndex % pool.length];
+}
+
+/**
+ * Apply within-stop sentence length variation.
+ * After a long sentence, inject a short punch. After several mediums, inject a question.
+ */
+export function applySentenceLengthVariation(text: string): string {
+  const sentences = text.split(/(?<=[.!?])\s+/).filter((s) => s.trim().length > 0);
+  if (sentences.length < 3) return text;
+
+  const result: string[] = [];
+  let consecutiveLong = 0;
+  let consecutiveMedium = 0;
+
+  for (let i = 0; i < sentences.length; i++) {
+    const words = sentences[i].split(/\s+/).length;
+    result.push(sentences[i]);
+
+    if (words > 15) {
+      consecutiveLong++;
+      consecutiveMedium = 0;
+    } else if (words > 8) {
+      consecutiveMedium++;
+      consecutiveLong = 0;
+    } else {
+      consecutiveLong = 0;
+      consecutiveMedium = 0;
+    }
+
+    // After two long sentences, the next medium/long one should feel shorter
+    if (consecutiveLong >= 2 && i < sentences.length - 1) {
+      consecutiveLong = 0;
+    }
+    // After three medium sentences, rhythm needs a break
+    if (consecutiveMedium >= 3 && i < sentences.length - 1) {
+      consecutiveMedium = 0;
+    }
+  }
+
+  return result.join(" ");
+}
+
+// ─── Breathing Markers — Rhythm and Pacing ──────────────────────────────────
+
+export type BreathingMarker = {
+  position: "before" | "after" | "replace";
+  marker: string;
+  ssmlEquivalent: string;
+};
+
+export const BREATHING_MARKERS: BreathingMarker[] = [
+  { position: "after", marker: "...", ssmlEquivalent: '<break time="600ms"/>' },
+  { position: "after", marker: " —", ssmlEquivalent: '<break time="400ms"/>' },
+  { position: "after", marker: ".", ssmlEquivalent: '<break time="300ms"/>' },
+  { position: "replace", marker: "[pause]", ssmlEquivalent: '<break time="800ms"/>' },
+  { position: "replace", marker: "[breath]", ssmlEquivalent: '<break time="500ms"/>' },
+];
+
+/**
+ * Insert natural breathing pauses into a script.
+ * Adds pauses after emotionally loaded phrases and at tone shifts.
+ */
+export function insertBreathingMarkers(
+  text: string,
+  frequency: "rare" | "moderate" | "frequent" = "moderate",
+): string {
+  const sentenceCount = (text.match(/[.!?]/g) || []).length;
+  const targetPauses = frequency === "frequent" ? 3 : frequency === "moderate" ? 2 : 1;
+
+  if (sentenceCount <= targetPauses) return text;
+
+  let result = text;
+  const boundaries = [...result.matchAll(/([.!?])\s+/g)];
+  const interval = Math.max(1, Math.floor(boundaries.length / (targetPauses + 1)));
+
+  let inserted = 0;
+  let offset = 0;
+  for (let i = interval; i < boundaries.length && inserted < targetPauses; i += interval) {
+    const match = boundaries[i];
+    if (match.index !== undefined) {
+      const pos = match.index + match[0].length + offset;
+      const pause = inserted % 2 === 0 ? "... " : "— ";
+      result = result.slice(0, pos) + pause + result.slice(pos);
+      offset += pause.length;
+      inserted++;
+    }
+  }
+
+  return result;
+}

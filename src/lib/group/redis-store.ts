@@ -36,6 +36,7 @@ import type {
   GroupFavorite,
   ServerEvent,
 } from "./types";
+import { env } from "@/lib/env";
 import { GROUP_DEFAULTS } from "./types";
 
 // =============================================================================
@@ -259,7 +260,7 @@ export class MemoryGroupStore implements GroupStore {
 // REDIS STORE (production)
 // =============================================================================
 
-const KEY_PREFIX = process.env.GROUP_KEY_PREFIX || "group:";
+const KEY_PREFIX = env.GROUP_KEY_PREFIX;
 
 function k(suffix: string): string { return `${KEY_PREFIX}${suffix}`; }
 
@@ -278,7 +279,7 @@ export class RedisGroupStore implements GroupStore {
     if (this.initPromise) { await this.initPromise; return; }
 
     this.initPromise = (async () => {
-      const url = process.env.REDIS_URL;
+      const url = env.REDIS_URL;
       if (!url) throw new Error("REDIS_URL not set");
 
       const Redis = (await import("ioredis")).default;
@@ -509,7 +510,7 @@ let _store: GroupStore | null = null;
 export function getGroupStore(): GroupStore {
   if (_store) return _store;
 
-  if (process.env.REDIS_URL) {
+  if (env.REDIS_URL) {
     console.log("[GroupStore] Using Redis-backed store");
     _store = new RedisGroupStore();
   } else {

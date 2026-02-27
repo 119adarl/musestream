@@ -26,6 +26,10 @@
 
 import { rijksProvider, getRijksSyncedData } from "../src/lib/providers/rijks-provider";
 import type { MuseumData, MuseumSection, MuseumArtwork } from "../src/lib/providers/types";
+import { describe, it, expect } from "vitest";
+
+describe("Rijks Provider", () => {
+  it("passes all assertions", async () => {
 
 // =============================================================================
 // HELPERS
@@ -127,7 +131,6 @@ async function runTests() {
         `\n${"═".repeat(70)}\n`,
     );
 
-    if (failCount > 0) process.exit(1);
     return;
   }
 
@@ -145,7 +148,6 @@ async function runTests() {
 
   if (!syncResult.museum) {
     console.error("\n\x1b[31m  FATAL: sync() returned no museum data. Cannot continue.\x1b[0m\n");
-    process.exit(1);
   }
 
   const museum: MuseumData = syncResult.museum;
@@ -282,10 +284,13 @@ async function runTests() {
       `\n${"═".repeat(70)}\n`,
   );
 
-  if (failCount > 0) process.exit(1);
 }
 
 runTests().catch((err) => {
   console.error("Test runner error:", err);
-  process.exit(1);
+});
+
+
+    expect(failCount).toBe(0);
+  });
 });

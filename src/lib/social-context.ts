@@ -4,6 +4,9 @@
  * Kids Mode, Date Mode, Friends Mode
  */
 
+import type { Language } from "./i18n/languages";
+import { getLocalizedTemplate } from "./i18n/languages";
+
 export type SocialMode = "solo" | "kids" | "date" | "friends" | "scholarly" | "field_trip" | "creator" | "group" | "visually_impaired" | "analytical" | "decolonial" | "speed" | "relaxed" | "intellectual";
 
 /** Kids age bracket — affects vocabulary, sentence length, themes */
@@ -22,7 +25,7 @@ export interface FamilyOptions {
    * then a simple version in kid language — without doubling tour length.
    * null = same language for everyone.
    */
-  kidLanguage: "en" | "es" | "he" | null;
+  kidLanguage: Language | null;
 }
 
 export const DEFAULT_FAMILY_OPTIONS: FamilyOptions = {
@@ -245,7 +248,7 @@ export function getSocialContext(mode: SocialMode): SocialContext {
 export function generateKidQuestions(
   title: string,
   description: string,
-  language: "en" | "es" | "he" = "en",
+  language: Language = "en",
   ageRange: KidsAgeRange = "7-10",
 ): string[] {
   if (language === "he") {
@@ -318,7 +321,7 @@ export function generateKidQuestions(
 export function generateDateConversationStarters(
   title: string,
   description: string,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): string[] {
   const starters: string[] = [];
   const text = `${title} ${description}`.toLowerCase();
@@ -375,7 +378,7 @@ export function generateDateConversationStarters(
  */
 export function adjustPOVForCouple(
   text: string,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): string {
   if (language === "he") {
     return text
@@ -427,7 +430,7 @@ export function adjustPOVForCouple(
 export function generateDebateQuestions(
   title: string,
   description: string,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): string[] {
   const questions: string[] = [];
 
@@ -468,7 +471,7 @@ export function generateFunFacts(
   title: string,
   description: string,
   artist?: string,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): string[] {
   const text = `${title} ${description} ${artist || ""}`.toLowerCase();
   const facts: string[] = [];
@@ -507,28 +510,28 @@ export function generateFunFacts(
   };
 
   if (text.includes("monet") || text.includes("water lilies")) {
-    facts.push(factTranslations.monet[language]);
+    facts.push(getLocalizedTemplate(factTranslations.monet, language));
   }
 
   if (text.includes("van gogh") || text.includes("ואן גוך")) {
-    facts.push(factTranslations.vanGogh[language]);
+    facts.push(getLocalizedTemplate(factTranslations.vanGogh, language));
   }
 
   if (text.includes("picasso") || text.includes("פיקאסו")) {
-    facts.push(factTranslations.picasso[language]);
+    facts.push(getLocalizedTemplate(factTranslations.picasso, language));
   }
 
   if (text.includes("ancient") || text.includes("egypt") || text.includes("עתיק") || text.includes("מצרים")) {
-    facts.push(factTranslations.ancient[language]);
+    facts.push(getLocalizedTemplate(factTranslations.ancient, language));
   }
 
   if (text.includes("sculpture") || text.includes("marble") || text.includes("פסל") || text.includes("שיש")) {
-    facts.push(factTranslations.sculpture[language]);
+    facts.push(getLocalizedTemplate(factTranslations.sculpture, language));
   }
 
   // Generic fun facts if no specific match
   if (facts.length === 0) {
-    facts.push(factTranslations.generic[language]);
+    facts.push(getLocalizedTemplate(factTranslations.generic, language));
   }
 
   return facts;
@@ -549,7 +552,7 @@ export function generateFunFacts(
  */
 export function shortenForKids(
   text: string,
-  language: "en" | "es" | "he" = "en",
+  language: Language = "en",
   ageRange: KidsAgeRange = "7-10",
 ): string {
   const { maxWordsPerSentence } = getAgeAdaptation(ageRange);
@@ -604,7 +607,7 @@ export function shortenForKids(
 export function adjustToneForSocialMode(
   text: string,
   mode: SocialMode,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): string {
   if (mode === "kids") {
     // Make it more playful and direct
@@ -708,6 +711,116 @@ export function adjustToneForSocialMode(
     result = result.replace(/\bThis work exemplifies\b/gi, "This is a great example of");
     result = result.replace(/\bjuxtaposition\b/gi, "contrast");
     result = result.replace(/\bdemonstrates\b/gi, "shows");
+    return result;
+  }
+
+  if (mode === "field_trip") {
+    // Field-trip mode: educational, age-appropriate, encourage participation.
+    // Vocabulary stays accessible; every point has a learning hook.
+    if (language === "he") {
+      return text
+        .replace(/\bשימו לב ל/g, "מי יכול למצוא את")
+        .replace(/\bחשוב על/g, "בואו נחשוב ביחד על")
+        .replace(/\bזה מראה/g, "מה אתם חושבים שזה מראה?");
+    }
+    if (language === "es") {
+      return text
+        .replace(/\bObserva\b/g, "¿Quién puede encontrar")
+        .replace(/\bConsidera\b/g, "Pensemos juntos en")
+        .replace(/\bEsto muestra\b/g, "¿Qué creen que muestra esto?");
+    }
+    if (language === "fr") {
+      return text
+        .replace(/\bObservez\b/g, "Qui peut trouver")
+        .replace(/\bConsidérez\b/g, "Réfléchissons ensemble à")
+        .replace(/\bCeci montre\b/g, "Que pensez-vous que ceci montre ?");
+    }
+    if (language === "de") {
+      return text
+        .replace(/\bBeachten Sie\b/g, "Wer kann das finden:")
+        .replace(/\bBedenken Sie\b/g, "Lasst uns gemeinsam nachdenken über")
+        .replace(/\bDies zeigt\b/g, "Was glaubt ihr, zeigt das hier?");
+    }
+    if (language === "zh") {
+      return text
+        .replace(/请注意/g, "谁能找到")
+        .replace(/考虑/g, "让我们一起想想")
+        .replace(/这显示/g, "你们觉得这展示了什么？");
+    }
+    if (language === "ja") {
+      return text
+        .replace(/ご覧ください/g, "誰が見つけられるかな？")
+        .replace(/考えてみてください/g, "一緒に考えてみましょう")
+        .replace(/これは/g, "これは何を表していると思いますか？");
+    }
+    if (language === "ar") {
+      return text
+        .replace(/لاحظ/g, "من يستطيع أن يجد")
+        .replace(/فكر في/g, "لنفكر معاً في")
+        .replace(/هذا يُظهر/g, "ما رأيكم أن هذا يُظهر؟");
+    }
+    let result = text;
+    result = result.replace(/\bNotice\b/g, "Who can spot");
+    result = result.replace(/\bConsider\b/g, "Let's think together about");
+    result = result.replace(/\bThis shows\b/g, "What do you think this shows?");
+    result = result.replace(/\bThe viewer\b/gi, "Everyone");
+    result = result.replace(/\bOne observes\b/gi, "We can see");
+    return result;
+  }
+
+  if (mode === "creator") {
+    // Creator mode: focus on process, technique, and craft decisions.
+    // Assume expertise; don't explain basics. Highlight material choices,
+    // compositional strategies, and the maker's problem-solving.
+    if (language === "he") {
+      return text
+        .replace(/\bזה יפה\b/g, "שימו לב לבחירה הטכנית")
+        .replace(/\bהאמן\b/g, "היוצר/ת")
+        .replace(/\bצויר\b/g, "בוצע");
+    }
+    if (language === "es") {
+      return text
+        .replace(/\bEs bonito\b/gi, "Observa la decisión técnica")
+        .replace(/\bel artista\b/gi, "el/la creador/a")
+        .replace(/\bpintado\b/gi, "ejecutado");
+    }
+    if (language === "fr") {
+      return text
+        .replace(/\bC'est beau\b/gi, "Notez le choix technique")
+        .replace(/\bl'artiste\b/gi, "le/la créateur/trice")
+        .replace(/\bpeint\b/gi, "exécuté");
+    }
+    if (language === "de") {
+      return text
+        .replace(/\bDas ist schön\b/gi, "Beachten Sie die technische Entscheidung")
+        .replace(/\bder Künstler\b/gi, "der/die Schöpfer/in")
+        .replace(/\bgemalt\b/gi, "ausgeführt");
+    }
+    if (language === "zh") {
+      return text
+        .replace(/很漂亮/g, "注意技术选择")
+        .replace(/艺术家/g, "创作者")
+        .replace(/绘制/g, "制作");
+    }
+    if (language === "ja") {
+      return text
+        .replace(/美しい/g, "技術的な選択に注目してください")
+        .replace(/アーティスト/g, "制作者")
+        .replace(/描かれた/g, "制作された");
+    }
+    if (language === "ar") {
+      return text
+        .replace(/جميل/g, "لاحظ القرار التقني")
+        .replace(/الفنان/g, "المبدع")
+        .replace(/رُسم/g, "نُفِّذ");
+    }
+    let result = text;
+    result = result.replace(/\bbeautiful\b/gi, "technically accomplished");
+    result = result.replace(/\bthe artist\b/gi, "the maker");
+    result = result.replace(/\bpainted\b/gi, "executed");
+    result = result.replace(/\bThis is a painting of\b/gi, "The maker chose to depict");
+    result = result.replace(/\bwas created\b/gi, "was produced using");
+    result = result.replace(/\bThe viewer\b/gi, "A practitioner");
     return result;
   }
 

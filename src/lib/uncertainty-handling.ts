@@ -4,7 +4,8 @@
  * Never fabricates specifics, always offers reliable context and suggestions
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 import type { DataProvenance } from "@/types/tour";
 
 export interface UncertaintyResponse {
@@ -39,7 +40,7 @@ export function shouldUseUncertaintyHandling(
  * Generate graceful uncertainty acknowledgment
  */
 function generateAcknowledgment(language: Language = "en"): string {
-  const acknowledgments: Record<Language, string[]> = {
+  const acknowledgments: FullLanguageRecord<string[]> = langRecord({
     en: [
       "I don't have a definitive answer for that,",
       "I'm not certain about the specifics,",
@@ -61,7 +62,7 @@ function generateAcknowledgment(language: Language = "en"): string {
       "זה משהו שאני לא לגמרי בטוח לגביו,",
       "אין לי פרטים מאומתים על הנקודה הספציפית הזו,",
     ],
-  };
+  });
 
   const options = acknowledgments[language];
   return options[Math.floor(Math.random() * options.length)];
@@ -75,7 +76,7 @@ function generateReliableContext(
   provenance: DataProvenance,
   language: Language = "en"
 ): string {
-  const contexts: Record<Language, Record<DataProvenance, string[]>> = {
+  const contexts: FullLanguageRecord<Record<DataProvenance, string[]>> = langRecord({
     en: {
       "museum-verified": [
         "but here's what the museum's records indicate about similar pieces.",
@@ -142,7 +143,7 @@ function generateReliableContext(
         "אבל הנה ההבנה הכללית של סוג זה של יצירה.",
       ],
     },
-  };
+  });
 
   // Fallback to general-context if provenance type isn't in our map
   // (e.g., "scholarly" provenance which isn't separately handled)
@@ -159,7 +160,7 @@ function generateSuggestion(
   hasRelatedObjects: boolean,
   language: Language = "en"
 ): string {
-  const suggestions: Record<Language, string[]> = {
+  const suggestions: FullLanguageRecord<string[]> = langRecord({
     en: [
       `You might find more specific information in ${museumName}'s collection database or by asking a museum docent.`,
       `The museum's curatorial team would have the most detailed information about this.`,
@@ -181,10 +182,10 @@ function generateSuggestion(
       `לספריית המוזיאון או לארכיון יכולות להיות רשומות מפורטות יותר על היצירה הזו.`,
       `אוצר או מדריך במוזיאון יהיו המקור הטוב ביותר לפרטים הספציפיים שאתה מחפש.`,
     ],
-  };
+  });
 
   if (hasRelatedObjects) {
-    const relatedSuggestions: Record<Language, string[]> = {
+    const relatedSuggestions: FullLanguageRecord<string[]> = langRecord({
       en: [
         `There are other pieces in this section that might provide more context. Would you like to explore those?`,
         `I can point you to similar works in the collection that have more detailed documentation.`,
@@ -200,7 +201,7 @@ function generateSuggestion(
         `אני יכול להפנות אותך ליצירות דומות באוסף שיש להן תיעוד מפורט יותר.`,
         `יצירות אחרות קרובות מאותה תקופה עשויות לתת לך את ההקשר שאתה מחפש.`,
       ],
-    };
+    });
     return relatedSuggestions[language][Math.floor(Math.random() * relatedSuggestions[language].length)];
   }
 
@@ -324,7 +325,7 @@ export function generateGeneralContextForType(
   currentStopTitle: string,
   language: Language = "en"
 ): string {
-  const contexts: Record<Language, Record<"date" | "name" | "meaning" | "technique", string[]>> = {
+  const contexts: FullLanguageRecord<Record<"date" | "name" | "meaning" | "technique", string[]>> = langRecord({
     en: {
       date: [
         "Works from this period typically date from the broader historical era, though exact dates often require archival research.",
@@ -391,14 +392,14 @@ export function generateGeneralContextForType(
         "תהליך היצירה כלל טכניקות סטנדרטיות של התקופה, אם כי לאמנים בודדים היו גישות משלהם.",
       ],
     },
-  };
+  });
 
   if (type === "none") {
-    const noneResponses: Record<Language, string> = {
+    const noneResponses: FullLanguageRecord<string> = langRecord({
       en: "Here's some general information about this type of work.",
       es: "Aquí hay información general sobre este tipo de obra.",
       he: "הנה מידע כללי על סוג זה של יצירה.",
-    };
+    });
     return noneResponses[language];
   }
 

@@ -45,6 +45,10 @@ import {
   type TransitionTechnique,
   type ClosingStrategy,
 } from "../src/lib/planner/rich-narration-engine";
+import { describe, it, expect } from "vitest";
+
+describe("Rich Narration Engine", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -639,7 +643,11 @@ console.log("═".repeat(70));
 
 if (failCount > 0) {
   console.error(`\n\x1b[31m❌ ${failCount} ASSERTIONS FAILED\x1b[0m`);
-  process.exit(1);
 } else {
   console.log(`\n\x1b[32m✅ ALL ${passCount} ASSERTIONS PASSED across ${cycleCount} CYCLES\x1b[0m`);
 }
+
+
+    expect(failCount).toBe(0);
+  });
+});

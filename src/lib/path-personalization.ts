@@ -27,7 +27,8 @@
  * =============================================================================
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 import type { ExhibitCandidate } from "./narrative-first-builder";
 
 // =============================================================================
@@ -783,28 +784,28 @@ export function inferInterestsFromContext(
 /**
  * Human-readable names for each interest, by language.
  */
-const INTEREST_DISPLAY_NAMES: Record<VisitorInterest, Record<Language, string>> = {
-  "mythology":        { en: "mythology and ancient stories", es: "mitología e historias antiguas", he: "מיתולוגיה וסיפורים עתיקים" },
-  "ancient-world":    { en: "the ancient world", es: "el mundo antiguo", he: "העולם העתיק" },
-  "renaissance":      { en: "the Renaissance", es: "el Renacimiento", he: "הרנסנס" },
-  "impressionism":    { en: "Impressionism", es: "el Impresionismo", he: "האימפרסיוניזם" },
-  "modern-art":       { en: "modern art", es: "el arte moderno", he: "אמנות מודרנית" },
-  "contemporary":     { en: "contemporary art", es: "el arte contemporáneo", he: "אמנות עכשווית" },
-  "photography":      { en: "photography", es: "la fotografía", he: "צילום" },
-  "sculpture":        { en: "sculpture", es: "la escultura", he: "פיסול" },
-  "painting":         { en: "painting", es: "la pintura", he: "ציור" },
-  "decorative-arts":  { en: "decorative arts", es: "las artes decorativas", he: "אמנות דקורטיבית" },
-  "asian-art":        { en: "Asian art", es: "el arte asiático", he: "אמנות אסייתית" },
-  "american-art":     { en: "American art", es: "el arte americano", he: "אמנות אמריקאית" },
-  "european-art":     { en: "European art", es: "el arte europeo", he: "אמנות אירופית" },
-  "architecture":     { en: "architecture", es: "la arquitectura", he: "אדריכלות" },
-  "social-history":   { en: "social history", es: "la historia social", he: "היסטוריה חברתית" },
-  "religion":         { en: "religious art", es: "el arte religioso", he: "אמנות דתית" },
-  "portraits":        { en: "portraits", es: "los retratos", he: "דיוקנאות" },
-  "landscapes":       { en: "landscapes", es: "los paisajes", he: "נופים" },
-  "war-and-conflict": { en: "war and conflict", es: "la guerra y el conflicto", he: "מלחמה וסכסוך" },
-  "science-and-art":  { en: "the intersection of science and art", es: "la intersección de ciencia y arte", he: "המפגש בין מדע ואמנות" },
-};
+const INTEREST_DISPLAY_NAMES: Record<VisitorInterest, FullLanguageRecord<string>> = langRecordMap({
+  "mythology":        langRecord({ en: "mythology and ancient stories", es: "mitología e historias antiguas", he: "מיתולוגיה וסיפורים עתיקים" }),
+  "ancient-world":    langRecord({ en: "the ancient world", es: "el mundo antiguo", he: "העולם העתיק" }),
+  "renaissance":      langRecord({ en: "the Renaissance", es: "el Renacimiento", he: "הרנסנס" }),
+  "impressionism":    langRecord({ en: "Impressionism", es: "el Impresionismo", he: "האימפרסיוניזם" }),
+  "modern-art":       langRecord({ en: "modern art", es: "el arte moderno", he: "אמנות מודרנית" }),
+  "contemporary":     langRecord({ en: "contemporary art", es: "el arte contemporáneo", he: "אמנות עכשווית" }),
+  "photography":      langRecord({ en: "photography", es: "la fotografía", he: "צילום" }),
+  "sculpture":        langRecord({ en: "sculpture", es: "la escultura", he: "פיסול" }),
+  "painting":         langRecord({ en: "painting", es: "la pintura", he: "ציור" }),
+  "decorative-arts":  langRecord({ en: "decorative arts", es: "las artes decorativas", he: "אמנות דקורטיבית" }),
+  "asian-art":        langRecord({ en: "Asian art", es: "el arte asiático", he: "אמנות אסייתית" }),
+  "american-art":     langRecord({ en: "American art", es: "el arte americano", he: "אמנות אמריקאית" }),
+  "european-art":     langRecord({ en: "European art", es: "el arte europeo", he: "אמנות אירופית" }),
+  "architecture":     langRecord({ en: "architecture", es: "la arquitectura", he: "אדריכלות" }),
+  "social-history":   langRecord({ en: "social history", es: "la historia social", he: "היסטוריה חברתית" }),
+  "religion":         langRecord({ en: "religious art", es: "el arte religioso", he: "אמנות דתית" }),
+  "portraits":        langRecord({ en: "portraits", es: "los retratos", he: "דיוקנאות" }),
+  "landscapes":       langRecord({ en: "landscapes", es: "los paisajes", he: "נופים" }),
+  "war-and-conflict": langRecord({ en: "war and conflict", es: "la guerra y el conflicto", he: "מלחמה וסכסוך" }),
+  "science-and-art":  langRecord({ en: "the intersection of science and art", es: "la intersección de ciencia y arte", he: "המפגש בין מדע ואמנות" }),
+});
 
 /**
  * Personalized opening result.
@@ -845,12 +846,12 @@ export function generatePersonalizedOpening(options: {
 
   // ── 1. Interest-based opening ──
   if (interests.length > 0) {
-    const interestNames = interests.slice(0, 2).map(i => INTEREST_DISPLAY_NAMES[i]?.[language] ?? INTEREST_DISPLAY_NAMES[i]?.["en"] ?? i);
+    const interestNames = interests.slice(0, 2).map(i => INTEREST_DISPLAY_NAMES[i]?.[language] || i);
     const interestPhrase = interestNames.length === 2
       ? (language === "he" ? `${interestNames[0]} ו${interestNames[1]}` : language === "es" ? `${interestNames[0]} y ${interestNames[1]}` : `${interestNames[0]} and ${interestNames[1]}`)
       : interestNames[0];
 
-    const templates: Record<Language, string[]> = {
+    const templates: FullLanguageRecord<string[]> = langRecord({
       en: [
         `Because you're interested in ${interestPhrase}, I've planned something specific for you. We'll start here at ${firstStopTitle} — it's the perfect entry point for what we're about to explore.`,
         `I know you care about ${interestPhrase}, so I've shaped this tour around that. We're beginning at ${firstStopTitle} because it sets up everything that follows.`,
@@ -867,15 +868,15 @@ export function generatePersonalizedOpening(options: {
         `אני יודע שאכפת לך מ${interestPhrase}, אז עיצבתי את הסיור הזה סביב זה. אנחנו מתחילים ב${firstStopTitle} כי זה מכין את הקרקע לכל מה שבא אחר כך.`,
         `הזכרת ${interestPhrase}, אז בניתי את המסלול הזה בשבילך. להתחיל כאן ב${firstStopTitle} זה לא מקרי — כאן מתחיל הסיפור שיהיה חשוב לך.`,
       ],
-    };
+    });
 
-    parts.push(pickRandom(templates[language] ?? templates["en"]));
+    parts.push(pickRandom(templates[language]));
   }
 
   // ── 2. Time-budget acknowledgment ──
   let timeAcknowledged = false;
   if (durationMinutes <= 30) {
-    const timeTemplates: Record<Language, string[]> = {
+    const timeTemplates: FullLanguageRecord<string[]> = langRecord({
       en: [
         `I know you have about ${durationMinutes} minutes, so I've tightened the route — ${totalStops} stops, no detours, and every one of them counts.`,
         `With ${durationMinutes} minutes, we need to be focused. I've picked ${totalStops} stops that give you the essence without wasting a step.`,
@@ -889,11 +890,11 @@ export function generatePersonalizedOpening(options: {
         `אני יודע שיש לך בערך ${durationMinutes} דקות, אז צמצמתי את המסלול — ${totalStops} תחנות, בלי עיקופים, וכל אחת חשובה.`,
         `עם ${durationMinutes} דקות, צריך להיות ממוקדים. בחרתי ${totalStops} תחנות שנותנות לך את המהות בלי לבזבז צעד.`,
       ],
-    };
-    parts.push(pickRandomLang(timeTemplates, language));
+    });
+    parts.push(pickRandom(timeTemplates[language]));
     timeAcknowledged = true;
   } else if (durationMinutes <= 45) {
-    const timeTemplates: Record<Language, string[]> = {
+    const timeTemplates: FullLanguageRecord<string[]> = langRecord({
       en: [
         `We have about ${durationMinutes} minutes together — enough for a focused tour with ${totalStops} meaningful stops. I'll keep us moving, but we won't rush the important moments.`,
       ],
@@ -903,11 +904,11 @@ export function generatePersonalizedOpening(options: {
       he: [
         `יש לנו בערך ${durationMinutes} דקות ביחד — מספיק לסיור ממוקד עם ${totalStops} תחנות משמעותיות.`,
       ],
-    };
-    parts.push(pickRandomLang(timeTemplates, language));
+    });
+    parts.push(pickRandom(timeTemplates[language]));
     timeAcknowledged = true;
   } else if (durationMinutes >= 90) {
-    const timeTemplates: Record<Language, string[]> = {
+    const timeTemplates: FullLanguageRecord<string[]> = langRecord({
       en: [
         `We have the luxury of ${durationMinutes} minutes. That means we can take our time, explore some hidden corners, and really let the important pieces breathe.`,
         `With ${durationMinutes} minutes, there's no rush. I'll take you through ${totalStops} stops, with room for scenic detours and quiet moments where they matter.`,
@@ -918,14 +919,14 @@ export function generatePersonalizedOpening(options: {
       he: [
         `יש לנו את הפריבילגיה של ${durationMinutes} דקות. זה אומר שנוכל לקחת את הזמן שלנו, לחקור פינות נסתרות, ובאמת לתת ליצירות החשובות לנשום.`,
       ],
-    };
-    parts.push(pickRandomLang(timeTemplates, language));
+    });
+    parts.push(pickRandom(timeTemplates[language]));
     timeAcknowledged = true;
   }
 
   // ── 3. Engagement-style acknowledgment ──
   if (engagementStyle === "quick") {
-    const quickTemplates: Record<Language, string[]> = {
+    const quickTemplates: FullLanguageRecord<string[]> = langRecord({
       en: [
         "I'll keep it lean — just the highlights, explained well.",
       ],
@@ -935,10 +936,10 @@ export function generatePersonalizedOpening(options: {
       he: [
         "אשמור על זה תמציתי — רק ההיילייטים, מוסברים היטב.",
       ],
-    };
-    parts.push(pickRandomLang(quickTemplates, language));
+    });
+    parts.push(pickRandom(quickTemplates[language]));
   } else if (engagementStyle === "deep") {
-    const deepTemplates: Record<Language, string[]> = {
+    const deepTemplates: FullLanguageRecord<string[]> = langRecord({
       en: [
         "I know you want depth, not breadth. So we'll linger where it matters — fewer stops, but each one will give you something real.",
       ],
@@ -948,10 +949,10 @@ export function generatePersonalizedOpening(options: {
       he: [
         "אני יודע שאתה רוצה עומק, לא רוחב. אז נשהה איפה שזה חשוב — פחות תחנות, אבל כל אחת תיתן לך משהו אמיתי.",
       ],
-    };
-    parts.push(pickRandomLang(deepTemplates, language));
+    });
+    parts.push(pickRandom(deepTemplates[language]));
   } else if (engagementStyle === "family") {
-    const familyTemplates: Record<Language, string[]> = {
+    const familyTemplates: FullLanguageRecord<string[]> = langRecord({
       en: [
         "I've planned this with your family in mind — we'll stick to galleries that are comfortable for everyone, with plenty of stories that even kids will love.",
       ],
@@ -961,8 +962,8 @@ export function generatePersonalizedOpening(options: {
       he: [
         "תכננתי את זה עם המשפחה שלך בראש — נישאר בגלריות נוחות לכולם, עם הרבה סיפורים שגם ילדים יאהבו.",
       ],
-    };
-    parts.push(pickRandomLang(familyTemplates, language));
+    });
+    parts.push(pickRandom(familyTemplates[language]));
   }
 
   // ── 4. First-stop reason (if provided) ──
@@ -982,12 +983,6 @@ export function generatePersonalizedOpening(options: {
 
 function pickRandom<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
-}
-
-/** Pick a random element from a language-indexed record, with fallback to English. */
-function pickRandomLang(map: Record<string, string[]>, lang: string): string {
-  const arr = map[lang] ?? map["en"];
-  return arr ? pickRandom(arr) : "";
 }
 
 // =============================================================================

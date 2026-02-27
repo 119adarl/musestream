@@ -13,6 +13,7 @@
  * =============================================================================
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import { NextRequest, NextResponse } from "next/server";
 import { generateReroutePlan } from "@/lib/gallery-status";
 import type { VisitPlan } from "@/types/tour";
@@ -44,7 +45,7 @@ export async function POST(request: NextRequest) {
     const plan = generateReroutePlan(
       visitPlan as VisitPlan,
       currentStopIndex,
-      lang as "en" | "es" | "he",
+      lang as Language,
     );
 
     return NextResponse.json({

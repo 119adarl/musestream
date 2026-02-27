@@ -35,6 +35,14 @@ export interface MuseumIngestionData {
   layoutNotes?: string;
   floorCount?: number;
   entranceInfo?: string;
+  /** Auto-detected layout type */
+  layoutType?: "linear" | "hub-spoke" | "multi-floor" | "campus";
+  /** Ordered gallery names from layout detection */
+  galleryNames?: string[];
+  /** Full layout detection data (stored as JSON) */
+  layoutData?: Record<string, unknown>;
+  /** Confidence in the auto-detected layout (0-1) */
+  layoutConfidence?: number;
 }
 
 /**
@@ -114,9 +122,12 @@ export interface DataSufficiencyResult {
 }
 
 /**
- * Minimum required objects for tour generation
+ * Minimum required objects for tour generation.
+ *
+ * Re-exported from tour-readiness-thresholds.ts — the single source of truth.
+ * Kept here for backward compatibility with existing imports.
  */
-export const MIN_OBJECTS_FOR_TOUR = 30;
+export { MIN_OBJECTS_FOR_TOUR } from "../tour-readiness-thresholds";
 
 /**
  * Provider interface for museum data ingestion

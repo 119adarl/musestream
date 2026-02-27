@@ -4,7 +4,8 @@
  * Every tour has: opening, rising action, climax, falling action, resolution
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 /**
  * Safely resolve a language key from a Record<Language, T>.
@@ -79,11 +80,11 @@ export interface NarrativeStructure {
 /**
  * Theme descriptions and narrative hooks
  */
-const THEME_NARRATIVES: Record<Language, Record<NarrativeTheme, {
+const THEME_NARRATIVES: FullLanguageRecord<Record<NarrativeTheme, {
   opening: string;
   bigIdea: string;
   resolution: string;
-}>> = {
+}>> = langRecord({
   en: {
     "human-journey": {
       opening: "Every piece here tells a story of what it means to be human — across centuries, across cultures. Today, we're not just looking at art. We're meeting people who lived, loved, struggled, and created — just like us.",
@@ -240,12 +241,12 @@ const THEME_NARRATIVES: Record<Language, Record<NarrativeTheme, {
       resolution: "כל משיחת מכחול מייצגת שעות אינספור של תרגול, כישלון והתמדה.",
     },
   },
-};
+});
 
 /**
  * Phase transition phrases
  */
-const PHASE_TRANSITIONS: Record<Language, Record<ArcPhase, string[]>> = {
+const PHASE_TRANSITIONS: FullLanguageRecord<Record<ArcPhase, string[]>> = langRecord({
   en: {
     opening: [
       "Let me set the stage for what we're about to experience...",
@@ -330,12 +331,12 @@ const PHASE_TRANSITIONS: Record<Language, Record<ArcPhase, string[]>> = {
       "מה באמת ראינו היום?",
     ],
   },
-};
+});
 
 /**
  * Big picture reminder phrases
  */
-const BIG_PICTURE_REMINDERS: Record<Language, string[]> = {
+const BIG_PICTURE_REMINDERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Remember our theme: {bigIdea}. See how this fits?",
     "This connects to what we talked about earlier — {bigIdea}.",
@@ -353,12 +354,12 @@ const BIG_PICTURE_REMINDERS: Record<Language, string[]> = {
     "זה מתחבר למה שדיברנו עליו קודם — {bigIdea}.",
     "הנה עוד חלק מהפאזל: {bigIdea}.",
   ],
-};
+});
 
 /**
  * Callback phrases that reference earlier stops
  */
-const CALLBACK_PHRASES: Record<Language, string[]> = {
+const CALLBACK_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Remember when we saw {previous}? This is the answer to that question.",
     "Earlier, with {previous}, we wondered why. Now we know.",
@@ -376,7 +377,7 @@ const CALLBACK_PHRASES: Record<Language, string[]> = {
     "קודם, עם {previous}, תהינו למה. עכשיו אנחנו יודעים.",
     "רואים איך זה מהדהד למה ששמנו לב ב{previous}?",
   ],
-};
+});
 
 /**
  * Determine the arc phase for a given stop

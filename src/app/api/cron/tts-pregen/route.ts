@@ -28,6 +28,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { env } from "@/lib/env";
 import { runPreGeneration } from "@/lib/tts/pre-generator";
 import { requireCron, isGuardError } from "@/lib/auth/route-guards";
 
@@ -88,9 +89,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     schedule: "Weekly (Sunday 4:00 AM UTC)",
     method: "POST to trigger",
     env: {
-      TTS_PREGEN_BUDGET_USD: process.env.TTS_PREGEN_BUDGET_USD || "50 (default)",
-      TTS_PREGEN_MAX_TOURS: process.env.TTS_PREGEN_MAX_TOURS || "100 (default)",
-      TTS_PREGEN_CONCURRENCY: process.env.TTS_PREGEN_CONCURRENCY || "3 (default)",
+      TTS_PREGEN_BUDGET_USD: String(env.TTS_PREGEN_BUDGET_USD),
+      TTS_PREGEN_MAX_TOURS: String(env.TTS_PREGEN_MAX_TOURS),
+      TTS_PREGEN_CONCURRENCY: String(env.TTS_PREGEN_CONCURRENCY),
     },
   });
 }

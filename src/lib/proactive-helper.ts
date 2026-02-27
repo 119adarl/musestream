@@ -4,6 +4,9 @@
  * Based on time and movement data to feel experienced and caring
  */
 
+import type { Language } from "./i18n/languages";
+import { langRecord } from "./i18n/languages";
+
 export type SuggestionType = "bathroom" | "rest" | "cafe" | "quieter" | "gift_shop";
 
 export interface ProactiveSuggestion {
@@ -39,7 +42,7 @@ export interface TourContext {
  */
 export function generateProactiveSuggestions(
   context: TourContext,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): ProactiveSuggestion[] {
   const suggestions: ProactiveSuggestion[] = [];
   const { tourDuration, stopsVisited, averageStopTime, timeSinceLastBreak, currentStopIndex, totalStops, seemsTired, seemsRushed } = context;
@@ -145,7 +148,7 @@ export function generateProactiveSuggestions(
 export function getNextSuggestion(
   context: TourContext,
   lastSuggestionTime: number,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): ProactiveSuggestion | null {
   // Don't suggest too frequently (min 5 minutes between suggestions)
   const timeSinceLastSuggestion = (Date.now() / 1000) - lastSuggestionTime;
@@ -169,34 +172,34 @@ export function getNextSuggestion(
 /**
  * Format suggestion for natural speech
  */
-export function formatSuggestion(suggestion: ProactiveSuggestion, language: "en" | "es" | "he" = "en"): string {
+export function formatSuggestion(suggestion: ProactiveSuggestion, language: Language = "en"): string {
   // Add natural transitions based on type
-  const transitions: Record<SuggestionType, Record<"en" | "es" | "he", string[]>> = {
-    bathroom: {
+  const transitions: Record<SuggestionType, Record<Language, string[]>> = {
+    bathroom: langRecord({
       en: ["Just so you know...", "By the way...", "Quick note..."],
       es: ["Solo para que sepas...", "Por cierto...", "Nota rápida..."],
       he: ["רק שתדע...", "אגב...", "הערה קצרה..."],
-    },
-    rest: {
+    }),
+    rest: langRecord({
       en: ["If you need a moment...", "Feel free to...", "Just a heads up..."],
       es: ["Si necesitas un momento...", "Siéntete libre de...", "Solo para avisarte..."],
       he: ["אם אתה צריך רגע...", "הרגש חופשי...", "רק שתדע..."],
-    },
-    cafe: {
+    }),
+    cafe: langRecord({
       en: ["If you'd like a break...", "Just letting you know...", "In case you're interested..."],
       es: ["Si quieres un descanso...", "Solo para informarte...", "Por si te interesa..."],
       he: ["אם בא לך הפסקה...", "רק לידיעתך...", "למקרה שמעניין אותך..."],
-    },
-    quieter: {
+    }),
+    quieter: langRecord({
       en: ["If it's getting busy...", "Just a tip...", "In case you want some quiet..."],
       es: ["Si se está poniendo ocupado...", "Solo un consejo...", "Por si quieres algo de tranquilidad..."],
       he: ["אם נהיה עמוס...", "טיפ קטן...", "למקרה שאתה רוצה קצת שקט..."],
-    },
-    gift_shop: {
+    }),
+    gift_shop: langRecord({
       en: ["Before we finish...", "Just so you know...", "In case you're interested..."],
       es: ["Antes de terminar...", "Solo para que sepas...", "Por si te interesa..."],
       he: ["לפני שנסיים...", "רק שתדע...", "למקרה שמעניין אותך..."],
-    },
+    }),
   };
 
   const transitionOptions = transitions[suggestion.type][language] || transitions[suggestion.type]["en"];

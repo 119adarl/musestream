@@ -146,15 +146,15 @@ describe("INVARIANT 2: AI Disclosure at Tour Start", () => {
 
 describe("INVARIANT 3: Refuse Rather Than Guess", () => {
   it("MIN_STOPS >= 6", () => {
-    const qualityGate = readSrcFile("lib/tour-quality-gate.ts");
-    const match = qualityGate.match(/export\s+const\s+MIN_STOPS\s*=\s*(\d+)/);
+    const thresholds = readSrcFile("lib/tour-readiness-thresholds.ts");
+    const match = thresholds.match(/export\s+const\s+MIN_STOPS\s*=\s*(\d+)/);
     expect(match).not.toBeNull();
     expect(parseInt(match![1])).toBeGreaterThanOrEqual(6);
   });
 
   it("MIN_SCRIPT_WORDS >= 110", () => {
-    const qualityGate = readSrcFile("lib/tour-quality-gate.ts");
-    const match = qualityGate.match(/export\s+const\s+MIN_SCRIPT_WORDS\s*=\s*(\d+)/);
+    const thresholds = readSrcFile("lib/tour-readiness-thresholds.ts");
+    const match = thresholds.match(/export\s+const\s+MIN_SCRIPT_WORDS\s*=\s*(\d+)/);
     expect(match).not.toBeNull();
     expect(parseInt(match![1])).toBeGreaterThanOrEqual(110);
   });
@@ -162,7 +162,7 @@ describe("INVARIANT 3: Refuse Rather Than Guess", () => {
   it("isSnapshotSufficient exists and checks gallery count", () => {
     const liveMuseumData = readSrcFile("lib/live-museum-data.ts");
     expect(liveMuseumData).toContain("export function isSnapshotSufficient");
-    expect(liveMuseumData).toContain("availableGalleries.length === 0");
+    expect(liveMuseumData).toContain("availableGalleries.length < MIN_GALLERIES_SNAPSHOT");
     expect(liveMuseumData).toContain("availableExhibitCount < minExhibits");
   });
 

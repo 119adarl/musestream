@@ -1,3 +1,5 @@
+import type { Language } from "./i18n/languages";
+import { getLocalizedTemplate } from "./i18n/languages";
 /**
  * Museum Personality System
  * Generates a personality type based on visit behavior
@@ -30,7 +32,7 @@ export interface VisitSummary {
   topicsExplored: string[];
   personality: MuseumPersonalityProfile;
   memorableFacts: string[];
-  language: "en" | "es" | "he";
+  language: Language;
   /** Social mode for couple / group text */
   socialMode?: "solo" | "date" | "kids" | "friends";
   /** Couple's favorite stop (from loved ratings) */
@@ -46,7 +48,7 @@ export function determineMuseumPersonality(
   averageStopTime: number,
   questionsAsked: number,
   topicsExplored: string[],
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): MuseumPersonalityProfile {
   const profiles: Record<MuseumPersonality, { en: Omit<MuseumPersonalityProfile, "type" | "traits">; es: Omit<MuseumPersonalityProfile, "type" | "traits">; he: Omit<MuseumPersonalityProfile, "type" | "traits"> }> = {
     "The Scholar": {
@@ -183,7 +185,7 @@ export function determineMuseumPersonality(
     traits.push(getTrait("Found unexpected beauty", "Encontró belleza inesperada", "מצא יופי בלתי צפוי"));
   }
 
-  const profile = profiles[personality][language] || profiles[personality]["en"];
+  const profile = getLocalizedTemplate(profiles[personality], language);
 
   return {
     type: personality,
@@ -201,7 +203,7 @@ export function extractMemorableFacts(
   topicsExplored: string[],
   questionsAsked: number,
   museumName: string,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): string[] {
   const facts: string[] = [];
 
@@ -240,7 +242,7 @@ export function extractMemorableFacts(
 
     const fact = topicFacts[topTopic.toLowerCase()];
     if (fact) {
-      facts.push(fact[language] || fact["en"]);
+      facts.push(getLocalizedTemplate(fact, language) || fact["en"]);
     } else {
       facts.push(getText(
         `Explored ${topTopic} at ${museumName}—discovering new perspectives.`,

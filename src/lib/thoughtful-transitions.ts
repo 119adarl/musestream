@@ -4,7 +4,8 @@
  * Summarizes what was seen, hints at what's next, avoids abrupt jumps
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 
 /**
  * Types of thematic connections between stops
@@ -37,8 +38,8 @@ export interface TransitionContent {
 /**
  * Flow phrases that suggest continuity
  */
-const FLOW_PHRASES: Record<ConnectionType, Record<Language, string[]>> = {
-  continuation: {
+const FLOW_PHRASES: Record<ConnectionType, FullLanguageRecord<string[]>> = langRecordMap({
+  continuation: langRecord({
     en: [
       "Building on that...",
       "In the same spirit...",
@@ -59,8 +60,8 @@ const FLOW_PHRASES: Record<ConnectionType, Record<Language, string[]>> = {
       "ממשיכים עם הנושא הזה...",
       "באותו קו...",
     ],
-  },
-  contrast: {
+  }),
+  contrast: langRecord({
     en: [
       "Now, for something completely different...",
       "On the other hand...",
@@ -81,8 +82,8 @@ const FLOW_PHRASES: Record<ConnectionType, Record<Language, string[]>> = {
       "בניגוד גמור...",
       "הנה הגישה ההפוכה...",
     ],
-  },
-  evolution: {
+  }),
+  evolution: langRecord({
     en: [
       "Now watch how this evolved...",
       "See how this idea grew...",
@@ -101,8 +102,8 @@ const FLOW_PHRASES: Record<ConnectionType, Record<Language, string[]>> = {
       "ראו איך הרעיון הזה גדל...",
       "זה מוביל באופן טבעי למה שבא אחרי...",
     ],
-  },
-  influence: {
+  }),
+  influence: langRecord({
     en: [
       "This directly inspired what's next...",
       "You can see the influence here...",
@@ -120,8 +121,8 @@ const FLOW_PHRASES: Record<ConnectionType, Record<Language, string[]>> = {
       "אתם יכולים לראות את ההשפעה כאן...",
       "זה עשה אפשרי את מה שנראה עכשיו...",
     ],
-  },
-  response: {
+  }),
+  response: langRecord({
     en: [
       "And then someone said, 'What if...'",
       "This sparked a response...",
@@ -139,8 +140,8 @@ const FLOW_PHRASES: Record<ConnectionType, Record<Language, string[]>> = {
       "זה עורר תגובה...",
       "לא כולם הסכימו. תראו מה קרה אחרי...",
     ],
-  },
-  complement: {
+  }),
+  complement: langRecord({
     en: [
       "Here's another angle on the same idea...",
       "A different take on that theme...",
@@ -158,8 +159,8 @@ const FLOW_PHRASES: Record<ConnectionType, Record<Language, string[]>> = {
       "גישה שונה לאותו נושא...",
       "אותה שאלה, תשובה אחרת...",
     ],
-  },
-  bridge: {
+  }),
+  bridge: langRecord({
     en: [
       "This connects to something unexpected...",
       "Now, here's where it gets interesting...",
@@ -178,8 +179,8 @@ const FLOW_PHRASES: Record<ConnectionType, Record<Language, string[]>> = {
       "עכשיו, פה זה נהיה מעניין...",
       "יש כאן קשר נסתר...",
     ],
-  },
-  chronological: {
+  }),
+  chronological: langRecord({
     en: [
       "Moving forward in time...",
       "A few years later...",
@@ -198,8 +199,8 @@ const FLOW_PHRASES: Record<ConnectionType, Record<Language, string[]>> = {
       "כמה שנים אחר כך...",
       "בינתיים, לאורך המאה...",
     ],
-  },
-  spatial: {
+  }),
+  spatial: langRecord({
     en: [
       "Just around the corner...",
       "Right next to us...",
@@ -218,13 +219,13 @@ const FLOW_PHRASES: Record<ConnectionType, Record<Language, string[]>> = {
       "ממש לידנו...",
       "באותו חדר...",
     ],
-  },
-};
+  }),
+});
 
 /**
  * Summary starters - how to begin summarizing what was seen
  */
-const SUMMARY_STARTERS: Record<Language, string[]> = {
+const SUMMARY_STARTERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "So what we just saw was",
     "That was",
@@ -247,12 +248,12 @@ const SUMMARY_STARTERS: Record<Language, string[]> = {
     "חווינו עכשיו",
     "מה שראיתם הרגע",
   ],
-};
+});
 
 /**
  * Hint starters - how to tease what's coming
  */
-const HINT_STARTERS: Record<Language, string[]> = {
+const HINT_STARTERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Next, you'll see",
     "Coming up",
@@ -275,12 +276,12 @@ const HINT_STARTERS: Record<Language, string[]> = {
     "מה שמחכה הוא",
     "אתם עומדים לפגוש",
   ],
-};
+});
 
 /**
  * Connection phrases that link summary to hint
  */
-const CONNECTION_PHRASES: Record<Language, string[]> = {
+const CONNECTION_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "And that connects to",
     "Which brings us to",
@@ -301,12 +302,12 @@ const CONNECTION_PHRASES: Record<Language, string[]> = {
     "מה שמביא אותנו ל",
     "זה מכין בצורה מושלמת ל",
   ],
-};
+});
 
 /**
  * Warm transition endings
  */
-const WARM_ENDINGS: Record<Language, string[]> = {
+const WARM_ENDINGS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Let's take a look.",
     "Come see.",
@@ -329,7 +330,7 @@ const WARM_ENDINGS: Record<Language, string[]> = {
     "אתה הולך לאהוב את זה.",
     "שווה את ההליכה.",
   ],
-};
+});
 
 /**
  * Get random item from array
@@ -422,11 +423,11 @@ export function generateSummary(
   }
   
   if (artist) {
-    const artistPhrases: Record<Language, string> = {
+    const artistPhrases: FullLanguageRecord<string> = langRecord({
       en: `${artist}'s incredible ${title.toLowerCase()}`,
       es: `la increíble ${title.toLowerCase()} de ${artist}`,
       he: `ה${title.toLowerCase()} המדהימה של ${artist}`,
-    };
+    });
     return `${starter} ${artistPhrases[language]}`;
   }
   
@@ -446,11 +447,11 @@ export function generateHint(
   const hintStarter = randomFrom(HINT_STARTERS[language]);
   
   if (nextArtist) {
-    const nextPhrases: Record<Language, string> = {
+    const nextPhrases: FullLanguageRecord<string> = langRecord({
       en: `something by ${nextArtist} that will ${getExcitement(language)}`,
       es: `algo de ${nextArtist} que te va a ${getExcitement(language)}`,
       he: `משהו של ${nextArtist} ש${getExcitement(language)}`,
-    };
+    });
     return `${flowPhrase} ${hintStarter} ${nextPhrases[language]}`;
   }
   
@@ -461,11 +462,11 @@ export function generateHint(
  * Get an excitement phrase
  */
 function getExcitement(language: Language): string {
-  const excitements: Record<Language, string[]> = {
+  const excitements: FullLanguageRecord<string[]> = langRecord({
     en: ["surprise you", "make you think", "change your perspective", "stay with you"],
     es: ["sorprenderte", "hacerte pensar", "cambiar tu perspectiva"],
     he: ["להפתיע אותך", "לגרום לך לחשוב", "לשנות את הפרספקטיבה שלך"],
-  };
+  });
   return randomFrom(excitements[language]);
 }
 
@@ -555,7 +556,7 @@ export function generateThematicTransition(
   language: Language
 ): string {
   if (isEnteringTheme) {
-    const entering: Record<Language, string[]> = {
+    const entering: FullLanguageRecord<string[]> = langRecord({
       en: [
         `Now we're entering a section about ${theme}. The next few pieces all explore this.`,
         `For the next little while, we'll be looking at ${theme}.`,
@@ -569,10 +570,10 @@ export function generateThematicTransition(
         `עכשיו אנחנו נכנסים לחלק על ${theme}. היצירות הבאות חוקרות את זה.`,
         `בהמשך הקרוב, נסתכל על ${theme}.`,
       ],
-    };
+    });
     return randomFrom(entering[language]);
   } else {
-    const exiting: Record<Language, string[]> = {
+    const exiting: FullLanguageRecord<string[]> = langRecord({
       en: [
         `That was our journey through ${theme}. Now for something different.`,
         `We've explored ${theme} through ${stopsInTheme} pieces. Time to shift gears.`,
@@ -586,7 +587,7 @@ export function generateThematicTransition(
         `זה היה המסע שלנו דרך ${theme}. עכשיו משהו אחר.`,
         `חקרנו את ${theme} דרך ${stopsInTheme} יצירות. הגיע הזמן לשינוי.`,
       ],
-    };
+    });
     return randomFrom(exiting[language]);
   }
 }
@@ -599,7 +600,7 @@ export function generateSectionTransition(
   toSection: string,
   language: Language
 ): string {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `We're leaving ${fromSection} now and heading into ${toSection}. Totally different vibe here.`,
       `Say goodbye to ${fromSection}. ${toSection} is going to feel like a different world.`,
@@ -614,7 +615,7 @@ export function generateSectionTransition(
       `עוזבים עכשיו את ${fromSection} ונכנסים ל${toSection}. אווירה לגמרי אחרת.`,
       `תגידו שלום ל${fromSection}. ${toSection} ירגיש כמו עולם אחר.`,
     ],
-  };
+  });
   
   return randomFrom(templates[language]);
 }
@@ -627,7 +628,7 @@ export function generatePauseTransition(
   isLongPause: boolean = false
 ): string {
   if (isLongPause) {
-    const longPause: Record<Language, string[]> = {
+    const longPause: FullLanguageRecord<string[]> = langRecord({
       en: [
         "Let's take a moment to breathe before we continue.",
         "Good spot for a quick mental reset.",
@@ -641,11 +642,11 @@ export function generatePauseTransition(
         "בואו ניקח רגע לנשום לפני שנמשיך.",
         "מקום טוב לאיפוס מנטלי מהיר.",
       ],
-    };
+    });
     return randomFrom(longPause[language]);
   }
   
-  const shortPause: Record<Language, string[]> = {
+  const shortPause: FullLanguageRecord<string[]> = langRecord({
     en: [
       "Okay.",
       "Right.",
@@ -665,6 +666,6 @@ export function generatePauseTransition(
       "אז.",
       "ממשיכים.",
     ],
-  };
+  });
   return randomFrom(shortPause[language]);
 }

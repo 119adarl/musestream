@@ -5,7 +5,8 @@
  * Extracted from tour-planner.ts (ARCH-05).
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 import type {
   CuratorInsight, ClosingLoop,
   NarrativeRole, EmotionalTone,
@@ -347,7 +348,7 @@ export function generateGuideThinking(
 /**
  * Gentle offer phrases for Layer 2 (deeper context)
  */
-const DEEPER_LAYER_OFFER_PHRASES: Record<Language, string[]> = {
+const DEEPER_LAYER_OFFER_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "If you want to go a bit deeper...",
     "For those who want more context...",
@@ -369,7 +370,7 @@ const DEEPER_LAYER_OFFER_PHRASES: Record<Language, string[]> = {
     "הנה משהו מעניין אם יש לך רגע...",
     "אם אתה סקרן לגבי ההיסטוריה...",
   ],
-};
+});
 
 // =============================================================================
 // OBSERVATIONAL SCAFFOLDING — Teaches the visitor HOW to look
@@ -974,7 +975,7 @@ export function generateMeaningLayers(
 /**
  * Environment acknowledgement phrases by condition
  */
-const ENVIRONMENT_PHRASES: Record<Language, {
+const ENVIRONMENT_PHRASES: FullLanguageRecord<{
   crowded: string[];
   quiet: string[];
   noisy: string[];
@@ -983,7 +984,7 @@ const ENVIRONMENT_PHRASES: Record<Language, {
   tired: string[];
   rushed: string[];
   lightingNote: string[];
-}> = {
+}> = langRecord({
   en: {
     crowded: [
       "It's a bit busy here, so let's focus on one key detail.",
@@ -1096,7 +1097,7 @@ const ENVIRONMENT_PHRASES: Record<Language, {
       "זוז קצת — האור פוגע בה אחרת.",
     ],
   },
-};
+});
 
 /**
  * Estimate environment signals based on stop position and time
@@ -1216,7 +1217,7 @@ export function generateEnvironmentAdjustments(
  * Curator insight lead-in phrases by type.
  * These signal to the visitor that they're getting privileged access.
  */
-const CURATOR_INSIGHT_LEADS: Record<Language, Record<CuratorInsight["type"], string[]>> = {
+const CURATOR_INSIGHT_LEADS: FullLanguageRecord<Record<CuratorInsight["type"], string[]>> = langRecord({
   en: {
     debate: [
       "Curators still debate this...",
@@ -1325,12 +1326,12 @@ const CURATOR_INSIGHT_LEADS: Record<Language, Record<CuratorInsight["type"], str
       "כמעט אף אחד לא שם לב לזה, אבל...",
     ],
   },
-};
+});
 
 /**
  * Interpretation labels for non-grounded insights
  */
-const INTERPRETATION_LABELS: Record<Language, string[]> = {
+const INTERPRETATION_LABELS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "At least, that's one interpretation.",
     "Of course, we can't know for certain.",
@@ -1347,7 +1348,7 @@ const INTERPRETATION_LABELS: Record<Language, string[]> = {
     "כמובן, אנחנו לא יכולים לדעת בוודאות.",
     "זו הקריאה שלי לזה, בכל מקרה.",
   ],
-};
+});
 
 /**
  * Determine if this stop should have a curator insight.
@@ -1540,11 +1541,11 @@ export function extractFirstDetail(visualDetails: string): string {
 /**
  * Closing loop templates for summarizing what's emerging
  */
-const CLOSING_LOOP_TEMPLATES: Record<Language, {
+const CLOSING_LOOP_TEMPLATES: FullLanguageRecord<{
   summary: string[];
   reframe: string[];
   lookAhead: string[];
-}> = {
+}> = langRecord({
   en: {
     summary: [
       "So far, we've seen {count} pieces that all share something: {thread}.",
@@ -1599,12 +1600,12 @@ const CLOSING_LOOP_TEMPLATES: Record<Language, {
       "אנחנו בונים למשהו. הישאר איתי.",
     ],
   },
-};
+});
 
 /**
  * Curiosity style phrases for personalized reflections
  */
-const CURIOSITY_STYLE_PHRASES: Record<Language, Record<EngagementSignals["curiosityStyle"], string[]>> = {
+const CURIOSITY_STYLE_PHRASES: FullLanguageRecord<Record<EngagementSignals["curiosityStyle"], string[]>> = langRecord({
   en: {
     explorer: [
       "You wanted to see everything — and you really did.",
@@ -1646,12 +1647,12 @@ const CURIOSITY_STYLE_PHRASES: Record<Language, Record<EngagementSignals["curios
     questioner: ["שאלת שאלות. זה אומר שבאמת חשבת."],
     unknown: ["כל אחד חווה אמנות אחרת."],
   },
-};
+});
 
 /**
  * Journey acknowledgement phrases
  */
-const JOURNEY_ACKNOWLEDGEMENT_PHRASES: Record<Language, string[]> = {
+const JOURNEY_ACKNOWLEDGEMENT_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Of everything we saw today, you spent the most time with {piece}. I noticed.",
     "You lingered at {piece}. There's a reason for that.",
@@ -1666,7 +1667,7 @@ const JOURNEY_ACKNOWLEDGEMENT_PHRASES: Record<Language, string[]> = {
     "מכל מה שראינו היום, בילית הכי הרבה זמן עם {piece}. שמתי לב.",
     "התעכבת ב-{piece}. יש סיבה לזה.",
   ],
-};
+});
 
 /**
  * Determine if this stop should have a closing loop
@@ -1735,7 +1736,7 @@ const ENGAGEMENT_TEMPLATES: Record<
       decline: "בסדר — יש עוד הרבה לפנינו.",
     },
   },
-  compare: {
+  compare: langRecord({
     en: {
       prompts: [
         "Want to see how this connects to something we saw earlier?",
@@ -1751,7 +1752,7 @@ const ENGAGEMENT_TEMPLATES: Record<
       ],
       decline: "בסדר — נמשיך במסלול.",
     },
-  },
+  }),
   "personal-reflection": {
     en: {
       prompts: [

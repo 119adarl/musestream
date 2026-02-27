@@ -19,6 +19,10 @@ import {
   type EmotionalIntent,
   type EmotionalArcResult,
 } from "../src/types/tour";
+import { describe, it, expect } from "vitest";
+
+describe("Emotional Arc", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -400,5 +404,9 @@ console.log(
 );
 
 if (failCount > 0) {
-  process.exit(1);
 }
+
+
+    expect(failCount).toBe(0);
+  });
+});

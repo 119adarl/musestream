@@ -15,6 +15,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { env } from "@/lib/env";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import {
@@ -35,7 +36,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   // Auth: require admin role or metrics secret
-  const secret = process.env.METRICS_SECRET;
+  const secret = env.METRICS_SECRET;
   const authHeader = request.headers.get("authorization");
   const hasSecretAuth = secret && authHeader === `Bearer ${secret}`;
 

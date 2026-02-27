@@ -24,7 +24,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // Re-use types from S32 (learning-transfer-engine)
 import type {
@@ -285,7 +286,7 @@ function generateCallbackText(
   callback: { thematicLink: string; sourceExhibit: AnalogizedExhibit; targetExhibit: AnalogizedExhibit; sourceMuseum: TransferMuseumId; linkCategory: string },
   lang: Language,
 ): string {
-  const templates: Record<Language, (c: typeof callback) => string> = {
+  const templates: FullLanguageRecord<(c: typeof callback) => string> = langRecord({
     en: (c) => {
       const parts: string[] = [];
       parts.push(`Remember when we saw ${c.sourceExhibit.title} at the ${museumLabel(c.sourceMuseum, "en")}?`);
@@ -331,19 +332,19 @@ function generateCallbackText(
       }
       return parts.join(" ");
     },
-  };
+  });
   return (templates[lang] ?? templates.en)(callback);
 }
 
 function museumLabel(id: TransferMuseumId, lang: Language): string {
-  const labels: Record<TransferMuseumId, Record<Language, string>> = {
-    met:              { en: "Met", es: "Met", he: "מט" },
-    louvre:           { en: "Louvre", es: "Louvre", he: "לובר" },
-    rijks:            { en: "Rijksmuseum", es: "Rijksmuseum", he: "רייקסמוזיאום" },
-    prado:            { en: "Prado", es: "Prado", he: "פראדו" },
-    uffizi:           { en: "Uffizi", es: "Uffizi", he: "אופיצי" },
-    "british-museum": { en: "British Museum", es: "Museo Británico", he: "המוזיאון הבריטי" },
-  };
+  const labels: Record<TransferMuseumId, FullLanguageRecord<string>> = langRecordMap({
+    met:              langRecord({ en: "Met", es: "Met", he: "מט" }),
+    louvre:           langRecord({ en: "Louvre", es: "Louvre", he: "לובר" }),
+    rijks:            langRecord({ en: "Rijksmuseum", es: "Rijksmuseum", he: "רייקסמוזיאום" }),
+    prado:            langRecord({ en: "Prado", es: "Prado", he: "פראדו" }),
+    uffizi:           langRecord({ en: "Uffizi", es: "Uffizi", he: "אופיצי" }),
+    "british-museum": langRecord({ en: "British Museum", es: "Museo Británico", he: "המוזיאון הבריטי" }),
+  });
   return labels[id]?.[lang] ?? labels[id]?.en ?? id;
 }
 
@@ -513,11 +514,11 @@ function trackConceptEvolutions(sequence: MuseumSequence, lang: Language): Conce
 }
 
 function generateEvolutionNote(concept: string, category: string, exhibit: AnalogizedExhibit, museum: TransferMuseumId, lang: Language): string {
-  const templates: Record<Language, () => string> = {
+  const templates: FullLanguageRecord<() => string> = langRecord({
     en: () => `${concept} at ${museumLabel(museum, "en")}: ${exhibit.title} by ${exhibit.artist} (${exhibit.culture}, ${exhibit.date}) — ${category} in ${exhibit.period} context`,
     es: () => `${concept} en el ${museumLabel(museum, "es")}: ${exhibit.title} de ${exhibit.artist} (${exhibit.culture}, ${exhibit.date}) — ${category} en contexto de ${exhibit.period}`,
     he: () => `${concept} ב${museumLabel(museum, "he")}: ${exhibit.title} מאת ${exhibit.artist} (${exhibit.culture}, ${exhibit.date}) — ${category} בהקשר של ${exhibit.period}`,
-  };
+  });
   return (templates[lang] ?? templates.en)();
 }
 
@@ -570,11 +571,11 @@ function buildJourneyThreads(sequence: MuseumSequence, lang: Language): JourneyT
 }
 
 function generateThreadSnippet(theme: string, exhibit: AnalogizedExhibit, museum: TransferMuseumId, lang: Language): string {
-  const templates: Record<Language, () => string> = {
+  const templates: FullLanguageRecord<() => string> = langRecord({
     en: () => `At the ${museumLabel(museum, "en")}, ${exhibit.title} continues our thread on "${theme}" — here it takes a new form through ${exhibit.culture} artistic tradition.`,
     es: () => `En el ${museumLabel(museum, "es")}, ${exhibit.title} continúa nuestro hilo sobre "${theme}" — aquí toma nueva forma a través de la tradición artística ${exhibit.culture}.`,
     he: () => `ב${museumLabel(museum, "he")}, ${exhibit.title} ממשיך את החוט שלנו על "${theme}" — כאן הוא מקבל צורה חדשה דרך המסורת האמנותית של ${exhibit.culture}.`,
-  };
+  });
   return (templates[lang] ?? templates.en)();
 }
 

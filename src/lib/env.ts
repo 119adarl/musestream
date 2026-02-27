@@ -202,6 +202,7 @@ const envSchema = z.object({
     .default("https://musestream.app"),
   NEXT_PUBLIC_FORCE_SW: optStr,
   GOOGLE_SITE_VERIFICATION: optStr,
+  GOOGLE_PLACES_API_KEY: optStr,
 });
 
 // =============================================================================
@@ -214,8 +215,27 @@ export type Env = z.infer<typeof envSchema>;
 // PARSE + VALIDATE
 // =============================================================================
 
+/**
+ * In test mode (`NODE_ENV=test` or `VITEST=true`), required variables get
+ * safe defaults so tests don't need a real database or auth setup.
+ * Validation still runs, but missing required vars won't crash the process.
+ */
+const testDefaults: Record<string, string> = {
+  DATABASE_URL: "postgresql://test:test@localhost:5432/musestream_test",
+  AUTH_SECRET: "test-secret-do-not-use-in-production",
+  NEXTAUTH_URL: "http://localhost:3000",
+};
+
 function createEnv(): Env {
-  const result = envSchema.safeParse(process.env);
+  const isTest =
+    process.env.NODE_ENV === "test" || process.env.VITEST === "true";
+
+  // In test mode, inject safe defaults for required vars that are missing
+  const envSource = isTest
+    ? { ...testDefaults, ...process.env }
+    : process.env;
+
+  const result = envSchema.safeParse(envSource);
 
   if (result.success) {
     return result.data;

@@ -1,3 +1,4 @@
+import type { Language } from "./i18n/languages";
 /**
  * Personality moments system
  * Adds human touches: anecdotes, humor, and honest uncertainty
@@ -22,7 +23,7 @@ function generateAnecdotes(
   title: string,
   description: string,
   artist?: string,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): PersonalityMoment[] {
   const text = `${title} ${description} ${artist || ""}`.toLowerCase();
   const moments: PersonalityMoment[] = [];
@@ -106,7 +107,7 @@ function generateHumor(
   title: string,
   description: string,
   sectionName?: string,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): PersonalityMoment[] {
   const text = `${title} ${description} ${sectionName || ""}`.toLowerCase();
   const moments: PersonalityMoment[] = [];
@@ -165,7 +166,7 @@ function generateHumor(
 function generateUncertainty(
   description: string,
   provenanceInfo?: { confidence: number },
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): PersonalityMoment[] {
   const moments: PersonalityMoment[] = [];
 
@@ -206,7 +207,7 @@ export function getPersonalityMoment(
   sectionName?: string,
   artist?: string,
   provenanceInfo?: { confidence: number },
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): PersonalityMoment | null {
   // Suppress humor for sensitive/memorial contexts
   // Humor is inappropriate when the subject involves suffering, death, sacred objects,
@@ -269,27 +270,42 @@ export function getPersonalityMoment(
  */
 export function formatPersonalityMoment(
   moment: PersonalityMoment,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): string {
-  const transitions: Record<PersonalityMomentType, Record<"en" | "es" | "he", string[]>> = {
+  const transitions: Record<PersonalityMomentType, Record<string, string[]>> = {
     anecdote: {
       en: ["Here's something interesting...", "Fun fact...", "You know what's fascinating?"],
       es: ["Algo interesante...", "Dato curioso...", "¿Sabes qué es fascinante?"],
       he: ["הנה משהו מעניין...", "עובדה מעניינת...", "אתה יודע מה מרתק?"],
+      fr: ["Voici quelque chose d'intéressant...", "Fait amusant...", "Vous savez ce qui est fascinant ?"],
+      de: ["Hier ist etwas Interessantes...", "Wussten Sie schon?", "Wissen Sie, was faszinierend ist?"],
+      zh: ["这有个有趣的故事……", "有个有趣的事实……", "你知道什么最令人着迷吗？"],
+      ja: ["面白いことがあるんです……", "ちょっとした豆知識ですが……", "何が魅力的か分かりますか？"],
+      ar: ["إليك شيئاً مثيراً للاهتمام...", "حقيقة ممتعة...", "هل تعلم ما هو الرائع؟"],
     },
     humor: {
       en: ["You know what's funny?", "This always makes me smile...", "Here's a thought..."],
       es: ["¿Sabes qué es gracioso?", "Esto siempre me hace sonreír...", "Aquí hay un pensamiento..."],
       he: ["אתה יודע מה מצחיק?", "זה תמיד גורם לי לחייך...", "הנה מחשבה..."],
+      fr: ["Vous savez ce qui est drôle ?", "Ça me fait toujours sourire...", "Voici une pensée..."],
+      de: ["Wissen Sie, was lustig ist?", "Das bringt mich immer zum Lächeln...", "Hier ein Gedanke..."],
+      zh: ["你知道什么好笑吗？", "这总是让我微笑……", "给你一个想法……"],
+      ja: ["面白いことがあってね……", "これにはいつも笑顔になります……", "ちょっと考えてみてください……"],
+      ar: ["هل تعلم ما هو المضحك؟", "هذا يجعلني أبتسم دائماً...", "إليك فكرة..."],
     },
     uncertainty: {
       en: ["I should be honest...", "Here's the thing...", "I want to be transparent with you..."],
       es: ["Debo ser honesto...", "La cosa es...", "Quiero ser transparente contigo..."],
       he: ["אני צריך להיות כנה...", "הדבר הוא...", "אני רוצה להיות שקוף איתך..."],
+      fr: ["Je dois être honnête...", "Voici le truc...", "Je veux être transparent avec vous..."],
+      de: ["Ich muss ehrlich sein...", "Die Sache ist...", "Ich möchte transparent sein..."],
+      zh: ["我得说实话……", "事情是这样的……", "我想对你坦诚……"],
+      ja: ["正直に言うと……", "実は……", "率直にお話しすると……"],
+      ar: ["يجب أن أكون صادقاً...", "الأمر هو...", "أريد أن أكون شفافاً معك..."],
     },
   };
 
-  const transitionOptions = transitions[moment.type][language];
+  const transitionOptions = transitions[moment.type][language] || transitions[moment.type].en;
   const transition = transitionOptions[Math.floor(Math.random() * transitionOptions.length)];
 
   return `${transition} ${moment.text}`;

@@ -27,7 +27,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -432,13 +433,13 @@ export function findCrossReferences(
 
 interface ConceptualTeachingTemplate {
   axis: ComparisonAxis;
-  templates: Record<Language, string[]>;
+  templates: FullLanguageRecord<string[]>;
 }
 
 const CONCEPTUAL_TEACHING: ConceptualTeachingTemplate[] = [
   {
     axis: "same-artist",
-    templates: {
+    templates: langRecord({
       en: [
         "Artists rarely work in isolation on a single piece. They develop ideas across a body of work — revisiting themes, refining techniques, sometimes contradicting themselves. The question to ask isn't just 'what else did they make' but 'how does this piece fit in their journey.'",
         "Most artists evolve dramatically over their careers. Early works look nothing like late ones. What you're seeing here represents one moment in a longer conversation the artist was having with their craft.",
@@ -451,11 +452,11 @@ const CONCEPTUAL_TEACHING: ConceptualTeachingTemplate[] = [
         "אמנים כמעט אף פעם לא עובדים בבידוד על יצירה אחת. הם מפתחים רעיונות לאורך כל יצירתם — חוזרים לנושאים, מחדדים טכניקות, ולפעמים סותרים את עצמם. השאלה היא לא רק 'מה עוד הם יצרו' אלא 'איך היצירה הזו משתלבת במסע שלהם.'",
         "רוב האמנים מתפתחים באופן דרמטי לאורך הקריירה שלהם. עבודות מוקדמות נראות שונות לחלוטין מאוחרות. מה שאתה רואה כאן מייצג רגע אחד בשיחה ארוכה יותר שהאמן ניהל עם האומנות שלו.",
       ],
-    },
+    }),
   },
   {
     axis: "same-period",
-    templates: {
+    templates: langRecord({
       en: [
         "Art movements are conversations between artists, even when they never met. During this period, artists across different cities and countries were wrestling with similar questions — about perception, about society, about what art could be.",
         "Every period produces art in response to the same forces — politics, technology, philosophy, economics. What you're seeing here was part of a much larger cultural moment. The technique and subject matter connect to a web of ideas being explored simultaneously across the world.",
@@ -468,11 +469,11 @@ const CONCEPTUAL_TEACHING: ConceptualTeachingTemplate[] = [
         "תנועות אמנות הן שיחות בין אמנים, גם כשהם מעולם לא נפגשו. בתקופה הזו, אמנים בערים ובמדינות שונות התמודדו עם שאלות דומות — על תפיסה, על חברה, על מה שאמנות יכולה להיות.",
         "כל תקופה מייצרת אמנות כתגובה לאותם כוחות — פוליטיקה, טכנולוגיה, פילוסופיה, כלכלה. מה שאתה רואה כאן היה חלק מרגע תרבותי הרבה יותר גדול.",
       ],
-    },
+    }),
   },
   {
     axis: "thematic-parallel",
-    templates: {
+    templates: langRecord({
       en: [
         "Certain themes recur across all of art history — love, death, power, beauty, suffering, wonder. What changes is how each era and artist chooses to express them. The piece in front of you is one voice in a conversation that's been going on for millennia.",
         "Art in every culture addresses the same fundamental questions, just with different visual languages. When you notice a thematic parallel, you're seeing evidence that these concerns are universal — not invented by any single tradition.",
@@ -485,11 +486,11 @@ const CONCEPTUAL_TEACHING: ConceptualTeachingTemplate[] = [
         "נושאים מסוימים חוזרים לאורך כל היסטוריית האמנות — אהבה, מוות, כוח, יופי, סבל, פליאה. מה שמשתנה הוא איך כל תקופה ואמן בוחרים לבטא אותם. היצירה שלפניך היא קול אחד בשיחה שנמשכת כבר אלפי שנים.",
         "אמנות בכל תרבות מתמודדת עם אותן שאלות יסודיות, רק בשפות חזותיות שונות. כשאתה מבחין בהקבלה תמטית, אתה רואה הוכחה שהדאגות הללו הן אוניברסליות.",
       ],
-    },
+    }),
   },
   {
     axis: "same-medium",
-    templates: {
+    templates: langRecord({
       en: [
         "Every medium has its own history and its own constraints. The material doesn't just carry the image — it shapes it. Artists working in this same medium across centuries have all had to negotiate the same physical realities, finding their own solutions.",
         "Technique is never neutral. The choice of material is a statement. What you see here reflects not just this artist's skill, but a tradition of working with this material that stretches back through time.",
@@ -502,7 +503,7 @@ const CONCEPTUAL_TEACHING: ConceptualTeachingTemplate[] = [
         "לכל מדיום יש את ההיסטוריה שלו ואת המגבלות שלו. החומר לא רק נושא את התמונה — הוא מעצב אותה. אמנים שעבדו באותו מדיום לאורך מאות שנים כולם נאלצו להתמודד עם אותן מציאויות פיזיות.",
         "טכניקה אף פעם לא ניטרלית. בחירת החומר היא הצהרה. מה שאתה רואה כאן משקף לא רק את המיומנות של האמן הזה, אלא מסורת של עבודה עם חומר זה שנמשכת לאורך הזמן.",
       ],
-    },
+    }),
   },
 ];
 
@@ -528,7 +529,7 @@ function buildGroundedResponse(
 ): string {
   const ref = refs[0]; // Use the best (first) match
 
-  const INTRO: Record<Language, Record<ComparativeIntent, string>> = {
+  const INTRO: FullLanguageRecord<Record<ComparativeIntent, string>> = langRecord({
     en: {
       "artist-elsewhere": `Good question. ${ref.sourceArtist} created other notable works.`,
       "period-comparison": "To put this in context with its period:",
@@ -553,7 +554,7 @@ function buildGroundedResponse(
       "museum-comparison": "הנה קשר מאומת:",
       "general-comparison": "הנה מה שאני יכול לומר לך בביטחון:",
     },
-  };
+  });
 
   const intro = (INTRO[language] ?? INTRO.en)[intent];
   return `${intro} ${ref.connection}`;
@@ -580,11 +581,11 @@ function buildConceptualResponse(
   const axis = axisMap[intent];
   const teaching = getConceptualTeaching(axis, language);
 
-  const DISCLAIMER: Record<Language, string> = {
+  const DISCLAIMER: FullLanguageRecord<string> = langRecord({
     en: "I don't have specific verified examples to compare with right now, but here's what's worth thinking about:",
     es: "No tengo ejemplos verificados específicos para comparar ahora, pero esto es lo que vale la pena considerar:",
     he: "אין לי כרגע דוגמאות מאומתות ספציפיות להשוואה, אבל הנה מה שכדאי לחשוב עליו:",
-  };
+  });
 
   return `${DISCLAIMER[language] ?? DISCLAIMER.en} ${teaching}`;
 }

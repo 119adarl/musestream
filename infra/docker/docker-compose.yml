@@ -1,0 +1,204 @@
+# =============================================================================
+# D17 Docker Compose — Local Development Stack
+# Runs the entire museum intelligence platform locally
+# =============================================================================
+
+version: "3.9"
+
+services:
+  # ─── Core Services ────────────────────────────────────────────────
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.api
+    ports:
+      - "8000:8000"
+      - "9090:9090"
+    environment:
+      - DATABASE_URL=postgresql://museum:museum@postgres:5432/museum
+      - REDIS_URL=redis://redis:6379/0
+      - SERVICE_NAME=api
+      - LOG_LEVEL=debug
+      - ENVIRONMENT=development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - museum-net
+    restart: unless-stopped
+
+  orchestrator:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.orchestrator
+    ports:
+      - "8001:8001"
+      - "9091:9091"
+    environment:
+      - REDIS_URL=redis://redis:6379/1
+      - SERVICE_NAME=orchestrator
+      - LOG_LEVEL=debug
+      - ENVIRONMENT=development
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - museum-net
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.worker
+    ports:
+      - "8002:8002"
+      - "9092:9092"
+    environment:
+      - REDIS_URL=redis://redis:6379/1
+      - DATABASE_URL=postgresql://museum:museum@postgres:5432/museum
+      - SERVICE_NAME=worker
+      - WORKER_CONCURRENCY=2
+      - ENVIRONMENT=development
+    depends_on:
+      - orchestrator
+      - postgres
+    networks:
+      - museum-net
+    restart: unless-stopped
+    deploy:
+      replicas: 2
+
+  narration:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.narration
+    ports:
+      - "8003:8003"
+      - "9093:9093"
+    environment:
+      - LLM_PROVIDER=openai
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - SERVICE_NAME=narration
+      - ENVIRONMENT=development
+    networks:
+      - museum-net
+    restart: unless-stopped
+
+  compliance:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.compliance
+    ports:
+      - "8004:8004"
+      - "9094:9094"
+    environment:
+      - DATABASE_URL=postgresql://museum:museum@postgres:5432/museum
+      - SERVICE_NAME=compliance
+      - ENVIRONMENT=development
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - museum-net
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.dashboard
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+    networks:
+      - museum-net
+    restart: unless-stopped
+
+  # ─── Data Stores ─────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: museum
+      POSTGRES_USER: museum
+      POSTGRES_PASSWORD: museum
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U museum"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - museum-net
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - museum-net
+
+  # ─── Monitoring ──────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    ports:
+      - "9100:9090"
+    volumes:
+      - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ../alerting/alert-rules.yml:/etc/prometheus/alert-rules.yml
+      - promdata:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"
+    networks:
+      - museum-net
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: museum-admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning
+      - ../monitoring/grafana/dashboards:/var/lib/grafana/dashboards
+      - grafanadata:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - museum-net
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    ports:
+      - "9093:9093"
+    volumes:
+      - ../alerting/alertmanager.yml:/etc/alertmanager/alertmanager.yml
+    networks:
+      - museum-net
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  promdata:
+  grafanadata:
+
+networks:
+  museum-net:
+    driver: bridge

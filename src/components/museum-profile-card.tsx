@@ -6,6 +6,7 @@
  * Displays rich museum information with images, stats, and highlights.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";

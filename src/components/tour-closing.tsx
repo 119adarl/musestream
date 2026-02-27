@@ -43,7 +43,7 @@ export interface TourJourney {
 // INLINE CLOSING HELPERS (migrated from meaningful-closing — small, self-contained)
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const CLOSING_QUESTIONS: Record<Language, string[]> = {
+const CLOSING_QUESTIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "What will you remember from today?",
     "Which piece surprised you the most?",
@@ -61,14 +61,14 @@ const CLOSING_QUESTIONS: Record<Language, string[]> = {
     "\u05d0\u05d9\u05d6\u05d4 \u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05e4\u05ea\u05d9\u05e2\u05d4 \u05d0\u05d5\u05ea\u05da \u05d4\u05db\u05d9 \u05d4\u05e8\u05d1\u05d4?",
     "\u05d4\u05d0\u05dd \u05de\u05e9\u05d4\u05d5 \u05e9\u05d9\u05e0\u05d4 \u05d0\u05ea \u05d4\u05d3\u05e8\u05da \u05e9\u05d1\u05d4 \u05d0\u05ea\u05d4 \u05e8\u05d5\u05d0\u05d4 \u05d3\u05d1\u05e8\u05d9\u05dd?",
   ],
-};
+});
 
 function generateClosingQuestion(language: Language): string {
   const pool = CLOSING_QUESTIONS[language] ?? CLOSING_QUESTIONS.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
-const RETURN_INVITATIONS: Record<Language, ((museum: string) => string)[]> = {
+const RETURN_INVITATIONS: FullLanguageRecord<((museum: string) => string)[]> = langRecord({
   en: [
     (m) => `Come back to ${m}. You\u2019ll see it differently.`,
     () => `Next time, try a different route. The museum reveals itself slowly.`,
@@ -82,7 +82,7 @@ const RETURN_INVITATIONS: Record<Language, ((museum: string) => string)[]> = {
     (m) => `\u05ea\u05d7\u05d6\u05d5\u05e8 \u05dc${m}. \u05ea\u05e8\u05d0\u05d4 \u05d0\u05ea \u05d6\u05d4 \u05d0\u05d7\u05e8\u05ea.`,
     () => `\u05d1\u05e4\u05e2\u05dd \u05d4\u05d1\u05d0\u05d4, \u05e0\u05e1\u05d4 \u05de\u05e1\u05dc\u05d5\u05dc \u05d0\u05d7\u05e8. \u05d4\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df \u05e0\u05d7\u05e9\u05e3 \u05dc\u05d0\u05d8.`,
   ],
-};
+});
 
 function generateReturnInvitation(museumName: string, language: Language): string {
   const pool = RETURN_INVITATIONS[language] ?? RETURN_INVITATIONS.en;

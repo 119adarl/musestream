@@ -19,6 +19,10 @@
 import { getMuseum, type MuseumInfo, type MuseumSection as StaticSection } from "./museum-data";
 import { getSyncedMuseum, isMuseumStale, type MuseumData } from "./providers";
 import { getMuseumContent } from "./content-ingestion";
+import {
+  MIN_EXHIBITS,
+  MIN_GALLERIES_SNAPSHOT,
+} from "./tour-readiness-thresholds";
 
 // =============================================================================
 // TYPES
@@ -577,15 +581,19 @@ function buildFreshnessLabel(
 
 /**
  * Check if a snapshot has enough data to generate a tour.
+ *
+ * Thresholds come from tour-readiness-thresholds.ts — the single source
+ * of truth for all readiness checks.
  */
 export function isSnapshotSufficient(
   tourReady: TourReadyMuseumData,
-  minExhibits: number = 5,
+  minExhibits: number = MIN_EXHIBITS,
 ): { sufficient: boolean; reason?: string } {
-  if (tourReady.availableGalleries.length === 0) {
+  if (tourReady.availableGalleries.length < MIN_GALLERIES_SNAPSHOT) {
     return {
       sufficient: false,
-      reason: "No open galleries found. The museum may be closed or data is unavailable.",
+      reason: `Only ${tourReady.availableGalleries.length} open gallery/galleries found ` +
+        `(need at least ${MIN_GALLERIES_SNAPSHOT}). The museum may be closed or data is unavailable.`,
     };
   }
 

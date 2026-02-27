@@ -66,7 +66,15 @@ export type { PronunciationEntry } from "./pronunciation-dictionary";
 // LEGACY PROVIDERS (for backwards compatibility)
 // =============================================================================
 export { elevenlabsProvider, HEBREW_VOICE_PRESETS } from "./elevenlabs-provider";
-export { browserProvider, getBestBrowserVoice } from "./browser-provider";
+
+// Edge TTS — free neural voices (Azure-quality, no API key required)
+export {
+  synthesizeWithEdge,
+  isEdgeTTSAvailable,
+  getEdgeVoices,
+  getPacingRate,
+  getPacingPitch,
+} from "./edge-provider";
 
 // Hebrew phonetics for pronunciation enhancement
 export {
@@ -141,7 +149,23 @@ export {
   NATURAL_MARKERS,
   CHECK_WEIGHTS,
   DEFAULT_MIN_SCORE,
+  getMarkersForLanguage,
 } from "./humanity-check";
+
+// Multi-language voice mapping — centralized voice selection for all providers
+export {
+  getVoiceForLanguage,
+  getElevenLabsModelForLanguage,
+  validateAllLanguageVoices,
+  getLocaleForLanguage,
+  ELEVENLABS_LANGUAGE_CONFIG,
+  EDGE_LANGUAGE_CONFIG,
+} from "./voice-mapping";
+
+export type {
+  VoiceMapping,
+  ProviderLanguageConfig,
+} from "./voice-mapping";
 
 export type {
   HumanityCheckResult,
@@ -163,7 +187,6 @@ export type {
 // 
 // Short chunks (10-18s) are ONLY for:
 // - Walking directions (need interruptibility)
-// - Browser TTS fallback (technical limits)
 // - Real-time Q&A responses
 
 export {
@@ -281,23 +304,25 @@ export type {
   TierSynthesisResult,
 } from "./tier-router";
 
-// Provider Health Checks
+// Provider Health — circuit breaker, timeout budgets, failover tracing
 export {
-  runProviderHealthChecks,
-  ensureHealthChecked,
-  isProviderHealthy,
-  getAllProviderHealth,
-  isAnyProviderHealthy,
-  getHealthSummary,
+  isHealthy as isProviderHealthy,
+  getSkipReason,
+  getTimeoutBudget,
+  recordSuccess as recordProviderSuccess,
+  recordFailure as recordProviderFailure,
+  getHealthSnapshot,
+  getAllHealthSnapshots,
+  buildDegradedReason,
 } from "./provider-health";
 
 export type {
   ProviderName,
-  ProviderHealthStatus,
+  CircuitState,
+  ProviderHealthSnapshot,
+  FailoverStep,
+  FailoverTrace,
 } from "./provider-health";
-
-// Edge TTS Raw HTTP Fallback
-export { synthesizeEdgeRawHTTP } from "./edge-raw-fallback";
 
 // Usage Tracker
 export {

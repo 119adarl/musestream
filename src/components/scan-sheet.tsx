@@ -20,6 +20,7 @@
  *   - No browser speechSynthesis anywhere.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -41,6 +42,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useOffline } from "@/hooks/use-offline";
+import { addToScanHistory, type ScanHistoryItem } from "@/components/visit/scan-history-strip";
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONFIDENCE THRESHOLDS
@@ -98,6 +100,7 @@ type ScanPhase =
   | "pick"        // choosing mode
   | "capturing"   // camera active / file picker
   | "processing"  // waiting for API
+  | "confirm-ocr" // showing OCR text for user confirmation before matching
   | "results"     // showing matches
   | "qr-scanning" // QR live camera
   | "qr-success"  // QR resolved
@@ -145,6 +148,20 @@ const T = {
     retry: "Try again",
     typeCode: "Type the code instead",
     floor: "Floor",
+    ocrConfirmTitle: "Is this the right text?",
+    ocrConfirmYes: "Yes, find matches",
+    ocrConfirmNo: "No, try again",
+    ocrConfirmEdit: "Edit text",
+    noMatchArtwork: "Try scanning the artwork itself (not the label)",
+    noMatchTitle: "Try scanning the title more closely",
+    noMatchType: "Or type the artwork title below",
+    manualEntry: "Type artwork title",
+    manualEntryPlaceholder: "e.g. Water Lilies",
+    manualSearch: "Search",
+    nonLatinTip: "",
+    confidenceHigh: "Strong match",
+    confidenceMedium: "Possible match",
+    confidenceLow: "Weak match — verify carefully",
     dirYouAreNear: (loc: string) => `You are near ${loc}.`,
     dirWithNext: (loc: string, dir: string, hint: string) => `You are near ${loc}. ${dir}. Look for ${hint}.`,
   },
@@ -185,6 +202,20 @@ const T = {
     retry: "Intentar de nuevo",
     typeCode: "Escribe el código",
     floor: "Piso",
+    ocrConfirmTitle: "¿Es el texto correcto?",
+    ocrConfirmYes: "Sí, buscar coincidencias",
+    ocrConfirmNo: "No, intentar de nuevo",
+    ocrConfirmEdit: "Editar texto",
+    noMatchArtwork: "Intenta escanear la obra misma (no la etiqueta)",
+    noMatchTitle: "Intenta escanear el título más de cerca",
+    noMatchType: "O escribe el título de la obra abajo",
+    manualEntry: "Escribe el título de la obra",
+    manualEntryPlaceholder: "ej. Las Meninas",
+    manualSearch: "Buscar",
+    nonLatinTip: "",
+    confidenceHigh: "Coincidencia fuerte",
+    confidenceMedium: "Posible coincidencia",
+    confidenceLow: "Coincidencia débil — verifica con cuidado",
     dirYouAreNear: (loc: string) => `Estás cerca de ${loc}.`,
     dirWithNext: (loc: string, dir: string, hint: string) => `Estás cerca de ${loc}. ${dir}. Busca ${hint}.`,
   },
@@ -225,6 +256,20 @@ const T = {
     retry: "נסה שוב",
     typeCode: "הקלד את הקוד",
     floor: "קומה",
+    ocrConfirmTitle: "זה הטקסט הנכון?",
+    ocrConfirmYes: "כן, חפש התאמות",
+    ocrConfirmNo: "לא, נסה שוב",
+    ocrConfirmEdit: "ערוך טקסט",
+    noMatchArtwork: "נסה לסרוק את היצירה עצמה (לא את התווית)",
+    noMatchTitle: "נסה לסרוק את הכותרת מקרוב יותר",
+    noMatchType: "או הקלד את שם היצירה למטה",
+    manualEntry: "הקלד שם יצירה",
+    manualEntryPlaceholder: "לדוגמה: שקיעה",
+    manualSearch: "חיפוש",
+    nonLatinTip: "לתוצאות טובות, החזק את הטלפון מקביל לתווית.",
+    confidenceHigh: "התאמה חזקה",
+    confidenceMedium: "התאמה אפשרית",
+    confidenceLow: "התאמה חלשה — בדוק בזהירות",
     dirYouAreNear: (loc: string) => `אתה ליד ${loc}.`,
     dirWithNext: (loc: string, dir: string, hint: string) => `אתה ליד ${loc}. ${dir}. חפש את ${hint}.`,
   },
@@ -254,6 +299,8 @@ export interface ScanSheetProps {
   onTrackBehavior?: (event: { type: string; [key: string]: unknown }) => void;
   /** UI language */
   language?: string;
+  /** Tour content language (may differ from UI language for OCR) */
+  tourLanguage?: string;
   /** Kids mode */
   isKidsMode?: boolean;
   /** Whether the guide was speaking when scan was opened (shows "paused" banner) */
@@ -275,17 +322,42 @@ export function ScanSheet({
   onJumpToStop,
   onTrackBehavior,
   language = "en",
+  tourLanguage: tourLangProp,
   isKidsMode = false,
   wasSpeaking = false,
 }: ScanSheetProps) {
   const t = T[(language in T ? language : "en") as Lang];
   const { isOffline } = useOffline();
+  const effectiveTourLang = tourLangProp || language;
+
+  // ── OCR language mapping ─────────────────────────────────────────────────
+  const OCR_LANG_MAP: Record<string, string> = {
+    en: "eng", es: "spa", fr: "fra", de: "deu", he: "heb",
+    zh: "chi_sim", "zh-TW": "chi_tra", ja: "jpn", ko: "kor", ar: "ara",
+    it: "ita", pt: "por", ru: "rus", nl: "nld",
+  };
+  const NON_LATIN_LANGS = new Set(["he", "ar", "zh", "zh-TW", "ja", "ko", "ru"]);
+  const isNonLatin = NON_LATIN_LANGS.has(effectiveTourLang);
+
+  const nonLatinInstructions: Record<string, string> = {
+    he: "לתוצאות טובות, החזק את הטלפון מקביל לתווית.",
+    ar: "للحصول على أفضل النتائج، أمسك هاتفك موازيًا للملصق.",
+    zh: "为获得最佳效果，请将手机与标签保持平行。",
+    "zh-TW": "為獲得最佳效果，請將手機與標籤保持平行。",
+    ja: "最良の結果を得るには、電話をラベルと平行に持ってください。",
+    ko: "최상의 결과를 위해 휴대폰을 라벨과 평행하게 잡으세요.",
+    ru: "Для лучших результатов держите телефон параллельно этикетке.",
+  };
 
   // ── State ──────────────────────────────────────────────────────────────────
   const [mode, setMode] = useState<ScanMode>("label");
   const [phase, setPhase] = useState<ScanPhase>("pick");
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
+  const [pendingOcrText, setPendingOcrText] = useState("");
+  const [editingOcrText, setEditingOcrText] = useState(false);
+  const [manualTitle, setManualTitle] = useState("");
+  const [showManualEntry, setShowManualEntry] = useState(false);
 
   // Auto-narrate countdown state
   const [autoNarrateMatch, setAutoNarrateMatch] = useState<ScanMatch | null>(null);
@@ -309,6 +381,10 @@ export function ScanSheet({
       setPhase("pick");
       setScanResult(null);
       setErrorMsg("");
+      setPendingOcrText("");
+      setEditingOcrText(false);
+      setManualTitle("");
+      setShowManualEntry(false);
       setQrAnchor(null);
       setQrDirections([]);
       setAutoNarrateMatch(null);
@@ -352,6 +428,8 @@ export function ScanSheet({
 
       const params = new URLSearchParams({ museumId });
       if (visitPlanId) params.append("visitPlanId", visitPlanId);
+      const ocrLang = OCR_LANG_MAP[effectiveTourLang] || effectiveTourLang;
+      params.append("ocrLang", ocrLang);
 
       const res = await fetch(`/api/scan?${params}`, {
         method: "POST",
@@ -370,43 +448,103 @@ export function ScanSheet({
       const data = await res.json();
       if (!data.success) throw new Error(data.error || "Scan failed");
 
-      const result: ScanResult = {
-        ocrText: data.ocrText || "",
-        matches: data.matches || [],
-      };
-      setScanResult(result);
-      setPhase("results");
+      const ocrText = data.ocrText || "";
+      const matches: ScanMatch[] = data.matches || [];
 
       onTrackBehavior?.({
         type: "scan_label_result",
-        matchCount: result.matches.length,
-        topConfidence: result.matches[0]?.confidence ?? 0,
-        ocrLength: result.ocrText.length,
+        matchCount: matches.length,
+        topConfidence: matches[0]?.confidence ?? 0,
+        ocrLength: ocrText.length,
+        ocrLang,
       });
 
-      // Auto-narrate if high-confidence + unambiguous + not low
-      if (result.matches.length > 0) {
-        const top = result.matches[0];
-        const second = result.matches[1];
-        const gap = second ? top.confidence - second.confidence : 1;
-        if (top.confidence >= AUTO_NARRATE_CONFIDENCE && gap >= AMBIGUITY_GAP) {
-          setAutoNarrateMatch(top);
-          autoNarrateTimerRef.current = setTimeout(() => {
-            onTrackBehavior?.({ type: "scan_auto_narrate", matchId: top.id, confidence: top.confidence });
-            onSpeak(top.description || top.title);
-            onClose();
-          }, AUTO_NARRATE_DELAY_MS);
-        }
+      // If OCR found text, show confirmation before proceeding to matches
+      if (ocrText.length > 0) {
+        setPendingOcrText(ocrText);
+        setScanResult({ ocrText, matches });
+        setPhase("confirm-ocr");
+      } else {
+        setScanResult({ ocrText, matches });
+        setPhase("results");
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Scan failed");
       setPhase("error");
       onTrackBehavior?.({ type: "scan_label_error", error: String(err) });
     } finally {
-      // Reset file input so the same photo can be re-scanned
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
-  }, [museumId, visitPlanId, onTrackBehavior]);
+  }, [museumId, visitPlanId, onTrackBehavior, effectiveTourLang]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const confirmOcrAndShowResults = useCallback(() => {
+    if (!scanResult) return;
+    setPhase("results");
+    onTrackBehavior?.({ type: "scan_ocr_confirmed" });
+
+    // Record to scan history
+    if (scanResult.matches.length > 0) {
+      const top = scanResult.matches[0];
+      const source: ScanHistoryItem["source"] =
+        top.type === "stop" ? "tour" :
+        (top as any).recognitionSource === "wikipedia" ? "wikipedia" :
+        (top as any).recognitionSource === "vision" || (top as any).recognitionSource === "image" ? "vision" :
+        top.type === "exhibit" || top.type === "section" ? "museum" :
+        "database";
+      addToScanHistory({
+        id: `scan-${Date.now()}`,
+        title: top.title,
+        source,
+        confidence: top.confidence,
+        scannedAt: new Date().toISOString(),
+        sourceUrl: (top as any).sourceUrl,
+        description: top.description?.slice(0, 200),
+      });
+    }
+
+    // Auto-narrate if high-confidence + unambiguous
+    if (scanResult.matches.length > 0) {
+      const top = scanResult.matches[0];
+      const second = scanResult.matches[1];
+      const gap = second ? top.confidence - second.confidence : 1;
+      if (top.confidence >= AUTO_NARRATE_CONFIDENCE && gap >= AMBIGUITY_GAP) {
+        setAutoNarrateMatch(top);
+        autoNarrateTimerRef.current = setTimeout(() => {
+          onTrackBehavior?.({ type: "scan_auto_narrate", matchId: top.id, confidence: top.confidence });
+          onSpeak(top.description || top.title);
+          onClose();
+        }, AUTO_NARRATE_DELAY_MS);
+      }
+    }
+  }, [scanResult, onTrackBehavior, onSpeak, onClose]);
+
+  const handleManualSearch = useCallback(async (searchText: string) => {
+    if (!searchText.trim()) return;
+    setPhase("processing");
+    try {
+      const params = new URLSearchParams({ museumId, manualText: searchText.trim() });
+      if (visitPlanId) params.append("visitPlanId", visitPlanId);
+      const ocrLang = OCR_LANG_MAP[effectiveTourLang] || effectiveTourLang;
+      params.append("ocrLang", ocrLang);
+
+      const res = await fetch(`/api/scan?${params}`, {
+        method: "POST",
+        body: new FormData(),
+        signal: AbortSignal.timeout(15_000),
+      });
+      const data = await res.json();
+      const result: ScanResult = {
+        ocrText: searchText.trim(),
+        matches: data.matches || [],
+      };
+      setScanResult(result);
+      setPhase("results");
+      onTrackBehavior?.({ type: "scan_manual_search", text: searchText.trim(), matchCount: result.matches.length });
+    } catch {
+      setErrorMsg("Search failed. Please try again.");
+      setPhase("error");
+    }
+  }, [museumId, visitPlanId, effectiveTourLang, onTrackBehavior]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── QR scan ────────────────────────────────────────────────────────────────
 
@@ -590,6 +728,23 @@ export function ScanSheet({
     }
   };
 
+  // ── Confidence helpers ──────────────────────────────────────────────────────
+
+  const confidenceColor = (c: number): string =>
+    c >= 0.7 ? "text-emerald-600 dark:text-emerald-400" :
+    c >= LOW_CONFIDENCE_THRESHOLD ? "text-amber-600 dark:text-amber-400" :
+    "text-red-500 dark:text-red-400";
+
+  const confidenceBg = (c: number): string =>
+    c >= 0.7 ? "bg-emerald-500" :
+    c >= LOW_CONFIDENCE_THRESHOLD ? "bg-amber-500" :
+    "bg-red-500";
+
+  const confidenceLabel = (c: number): string =>
+    c >= 0.7 ? t.confidenceHigh :
+    c >= LOW_CONFIDENCE_THRESHOLD ? t.confidenceMedium :
+    t.confidenceLow;
+
   // ── Render ─────────────────────────────────────────────────────────────────
 
   if (!open) return null;
@@ -685,6 +840,17 @@ export function ScanSheet({
                       <p className="font-medium text-foreground mb-1">{t.takePhoto}</p>
                       <p className="text-sm text-muted-foreground">{t.photoTip}</p>
                     </div>
+
+                    {/* Non-Latin script instructions */}
+                    {isNonLatin && nonLatinInstructions[effectiveTourLang] && (
+                      <div className="w-full p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40">
+                        <p className="text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                          {nonLatinInstructions[effectiveTourLang]}
+                        </p>
+                      </div>
+                    )}
+
                     <Button
                       onClick={triggerLabelCapture}
                       className="w-full h-14 text-base rounded-xl bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white"
@@ -692,6 +858,37 @@ export function ScanSheet({
                       <Camera className="w-5 h-5 mr-2" />
                       {t.takePhoto}
                     </Button>
+
+                    {/* Manual text entry toggle */}
+                    <button
+                      onClick={() => setShowManualEntry(true)}
+                      className="text-xs text-muted-foreground hover:text-foreground transition-colors underline underline-offset-2"
+                    >
+                      {t.manualEntry}
+                    </button>
+
+                    {showManualEntry && (
+                      <div className="w-full flex gap-2">
+                        <input
+                          type="text"
+                          value={manualTitle}
+                          onChange={(e) => setManualTitle(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === "Enter" && manualTitle.trim()) handleManualSearch(manualTitle); }}
+                          placeholder={t.manualEntryPlaceholder}
+                          className="flex-1 px-3 py-2.5 rounded-lg border border-border bg-background text-sm"
+                          dir={isNonLatin && effectiveTourLang === "he" ? "rtl" : "ltr"}
+                          autoFocus
+                        />
+                        <Button
+                          onClick={() => handleManualSearch(manualTitle)}
+                          disabled={!manualTitle.trim()}
+                          className="bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white"
+                        >
+                          {t.manualSearch}
+                        </Button>
+                      </div>
+                    )}
+
                     <div className="text-xs text-muted-foreground/60 space-y-1">
                       <p>{t.tipClose}</p>
                       <p>{t.tipGlare}</p>
@@ -730,6 +927,73 @@ export function ScanSheet({
                   >
                     <Loader2 className="w-10 h-10 text-[var(--terracotta)] animate-spin mb-4" />
                     <p className="text-muted-foreground">{t.scanning}</p>
+                  </motion.div>
+                )}
+
+                {/* ── OCR CONFIRMATION ──────────────────────────────── */}
+                {phase === "confirm-ocr" && pendingOcrText && (
+                  <motion.div
+                    key="confirm-ocr"
+                    initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                    className="space-y-4"
+                  >
+                    <div className="text-center">
+                      <p className="text-sm font-medium text-foreground mb-1">{t.ocrConfirmTitle}</p>
+                    </div>
+
+                    <div className="p-4 bg-muted/50 rounded-xl border border-border">
+                      {editingOcrText ? (
+                        <textarea
+                          value={pendingOcrText}
+                          onChange={(e) => setPendingOcrText(e.target.value)}
+                          className="w-full bg-background rounded-lg border border-border p-3 text-sm text-foreground resize-none"
+                          rows={3}
+                          dir={isNonLatin && effectiveTourLang === "he" ? "rtl" : "ltr"}
+                          autoFocus
+                        />
+                      ) : (
+                        <p
+                          className="text-sm text-foreground leading-relaxed"
+                          dir={isNonLatin && effectiveTourLang === "he" ? "rtl" : "ltr"}
+                        >
+                          {pendingOcrText.substring(0, 300)}
+                          {pendingOcrText.length > 300 && "…"}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <Button
+                        onClick={() => {
+                          if (editingOcrText) {
+                            setEditingOcrText(false);
+                            handleManualSearch(pendingOcrText);
+                          } else {
+                            confirmOcrAndShowResults();
+                          }
+                        }}
+                        className="w-full h-12 bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white rounded-xl"
+                      >
+                        <CheckCircle2 className="w-5 h-5 mr-2" />
+                        {t.ocrConfirmYes}
+                      </Button>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          onClick={() => setEditingOcrText(!editingOcrText)}
+                          className="flex-1 h-10"
+                        >
+                          {t.ocrConfirmEdit}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          onClick={() => { setPhase("pick"); setScanResult(null); setPendingOcrText(""); setEditingOcrText(false); }}
+                          className="flex-1 h-10"
+                        >
+                          {t.ocrConfirmNo}
+                        </Button>
+                      </div>
+                    </div>
                   </motion.div>
                 )}
 
@@ -818,6 +1082,7 @@ export function ScanSheet({
                           {scanResult.matches.map((match, i) => {
                             const stopIdx = findStopIndex(match);
                             const isLow = match.confidence < LOW_CONFIDENCE_THRESHOLD;
+                            const pct = Math.round(match.confidence * 100);
                             return (
                               <motion.div
                                 key={`${match.type}-${match.id}`}
@@ -839,6 +1104,23 @@ export function ScanSheet({
                                       <HelpCircle className="w-4 h-4 text-orange-400 shrink-0 mt-0.5 ml-2" />
                                     ) : null}
                                   </div>
+
+                                  {/* Confidence bar */}
+                                  <div className="flex items-center gap-2 mb-2">
+                                    <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+                                      <div
+                                        className={`h-full rounded-full transition-all ${confidenceBg(match.confidence)}`}
+                                        style={{ width: `${pct}%` }}
+                                      />
+                                    </div>
+                                    <span className={`text-[10px] font-medium tabular-nums ${confidenceColor(match.confidence)}`}>
+                                      {pct}%
+                                    </span>
+                                  </div>
+                                  <p className={`text-[10px] mb-2 ${confidenceColor(match.confidence)}`}>
+                                    {confidenceLabel(match.confidence)}
+                                  </p>
+
                                   {match.context && (
                                     <p className="text-xs text-muted-foreground mb-2">{match.context}</p>
                                   )}
@@ -886,22 +1168,58 @@ export function ScanSheet({
                       </>
                     ) : (
                       /* ── No matches ─────────────────────────── */
-                      <div className="text-center py-6">
-                        <p className="text-sm font-medium text-foreground mb-2">
-                          {isKidsMode
-                            ? (language === "es" ? "🤷 \u00a1No pude descubrirlo!" : language === "he" ? "🤷 !לא הצלחתי להבין" : "🤷 I couldn\u2019t figure this one out!")
-                            : t.noMatch}
-                        </p>
-                        <p className="text-xs text-muted-foreground mb-4">{t.noMatchTip}</p>
-                        <div className="space-y-1.5 text-xs text-muted-foreground/80 text-left max-w-xs mx-auto">
-                          <p>• {t.tipClose}</p>
-                          <p>• {t.tipGlare}</p>
-                          <p>• {t.tipAsk}</p>
+                      <div className="py-6 space-y-4">
+                        <div className="text-center">
+                          <p className="text-sm font-medium text-foreground mb-2">
+                            {isKidsMode
+                              ? (language === "es" ? "🤷 \u00a1No pude descubrirlo!" : language === "he" ? "🤷 !לא הצלחתי להבין" : "🤷 I couldn\u2019t figure this one out!")
+                              : t.noMatch}
+                          </p>
                         </div>
+
+                        {/* Helpful suggestions */}
+                        <div className="space-y-2 max-w-xs mx-auto">
+                          <div className="flex items-start gap-2 p-3 rounded-lg bg-muted/50">
+                            <Camera className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
+                            <p className="text-xs text-muted-foreground">{t.noMatchArtwork}</p>
+                          </div>
+                          <div className="flex items-start gap-2 p-3 rounded-lg bg-muted/50">
+                            <Scan className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
+                            <p className="text-xs text-muted-foreground">{t.noMatchTitle}</p>
+                          </div>
+                          <div className="flex items-start gap-2 p-3 rounded-lg bg-muted/50">
+                            <HelpCircle className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
+                            <p className="text-xs text-muted-foreground">{t.tipAsk}</p>
+                          </div>
+                        </div>
+
+                        {/* Manual title entry fallback */}
+                        <div className="pt-2 space-y-2">
+                          <p className="text-xs text-muted-foreground text-center">{t.noMatchType}</p>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={manualTitle}
+                              onChange={(e) => setManualTitle(e.target.value)}
+                              onKeyDown={(e) => { if (e.key === "Enter" && manualTitle.trim()) handleManualSearch(manualTitle); }}
+                              placeholder={t.manualEntryPlaceholder}
+                              className="flex-1 px-3 py-2.5 rounded-lg border border-border bg-background text-sm"
+                              dir={isNonLatin && effectiveTourLang === "he" ? "rtl" : "ltr"}
+                            />
+                            <Button
+                              onClick={() => handleManualSearch(manualTitle)}
+                              disabled={!manualTitle.trim()}
+                              className="bg-[var(--terracotta)] hover:bg-[var(--terracotta)]/90 text-white"
+                            >
+                              {t.manualSearch}
+                            </Button>
+                          </div>
+                        </div>
+
                         <Button
-                          onClick={() => { setPhase("pick"); setScanResult(null); }}
+                          onClick={() => { setPhase("pick"); setScanResult(null); setManualTitle(""); }}
                           variant="outline"
-                          className="mt-4 w-full"
+                          className="w-full"
                         >
                           {t.retry}
                         </Button>

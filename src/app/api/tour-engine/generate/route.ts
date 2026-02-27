@@ -1,3 +1,4 @@
+import type { Language } from "@/lib/i18n/languages";
 import { NextRequest, NextResponse } from "next/server";
 import { getTourEngine, type TourRequest } from "@/lib/tour-engine";
 import { prisma } from "@/lib/db";
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest) {
   const startTime = Date.now();
   const VALID_LANGS = ["en", "es", "he", "fr", "de", "zh", "ja", "ar"];
   const rawLang = req.headers.get("x-language") || "en";
-  const language = (VALID_LANGS.includes(rawLang) ? rawLang : "en") as "en" | "es" | "he" | "fr" | "de" | "zh" | "ja" | "ar";
+  const language = (VALID_LANGS.includes(rawLang) ? rawLang : "en") as Language | "fr" | "de" | "zh" | "ja" | "ar";
   
   try {
     const body = await req.json();

@@ -3,7 +3,8 @@
  * Gently re-orients users when they go off-route
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 import type { VisitPlanStop } from "@/types/tour";
 
 export interface ReorientationMessage {
@@ -43,7 +44,7 @@ export function generateReorientationMessage(
   expectedSection: string,
   language: Language = "en"
 ): ReorientationMessage {
-  const messages: Record<Language, ReorientationMessage[]> = {
+  const messages: FullLanguageRecord<ReorientationMessage[]> = langRecord({
     en: [
       {
         message: "It looks like we might be in a different area than expected.",
@@ -95,7 +96,7 @@ export function generateReorientationMessage(
         tone: "gentle",
       },
     ],
-  };
+  });
 
   const options = messages[language];
   return options[Math.floor(Math.random() * options.length)];

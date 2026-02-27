@@ -1,0 +1,27 @@
+# =============================================================================
+# D17 Kubernetes — ConfigMaps (non-secret configuration)
+# =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: museum-config
+  namespace: museum-platform
+  labels:
+    app.kubernetes.io/part-of: museum-intelligence
+data:
+  LOG_LEVEL: "info"
+  ENVIRONMENT: "production"
+  EVENT_BUS_MAX_QUEUE: "10000"
+  CIRCUIT_BREAKER_THRESHOLD: "5"
+  LLM_PROVIDER: "openai"
+  LLM_TIMEOUT_S: "30"
+  LLM_MAX_RETRIES: "2"
+  GUARD_HALLUCINATION_THRESHOLD: "0.8"
+  GUARD_TONE_TOLERANCE: "0.2"
+  GDPR_DELETION_DEADLINE_DAYS: "30"
+  RETENTION_DAYS: "90"
+  ANONYMIZE_AFTER_DAYS: "30"
+  AUDIT_CHAIN_VERIFY_INTERVAL_S: "300"
+  WORKER_CONCURRENCY: "4"
+  AGENT_ENGINES: "d1,d2,d3,d4,d5,d6,d7,d8,d9,d10"
+  PROMETHEUS_METRICS_ENABLED: "true"

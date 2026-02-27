@@ -1,3 +1,5 @@
+import type { Language } from "./i18n/languages";
+import { getLocalizedTemplate } from "./i18n/languages";
 /**
  * =============================================================================
  * ANCHOR-GRAPH ROUTING
@@ -413,7 +415,7 @@ export function findRouteToStop(
  */
 export function routeToSpokenDirections(
   route: RouteStep[],
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): string {
   if (!route || route.length === 0) {
     const messages = {
@@ -421,7 +423,7 @@ export function routeToSpokenDirections(
       es: "Ya estás en tu destino.",
       he: "אתה כבר ביעד.",
     };
-    return messages[language];
+    return getLocalizedTemplate(messages, language);
   }
   
   const intros = {
@@ -442,10 +444,10 @@ export function routeToSpokenDirections(
     he: (seconds: number) => seconds < 60 ? `כ-${seconds} שניות` : `כ-${Math.ceil(seconds / 60)} דקות`,
   };
   
-  const prefixes = stepPrefixes[language];
-  const formatTime = timeFormats[language];
+  const prefixes = getLocalizedTemplate(stepPrefixes, language);
+  const formatTime = getLocalizedTemplate(timeFormats, language);
   
-  const parts: string[] = [intros[language]];
+  const parts: string[] = [getLocalizedTemplate(intros, language)];
   
   route.forEach((step, index) => {
     const prefix = prefixes[Math.min(index, prefixes.length - 1)];
@@ -463,7 +465,7 @@ export function routeToSpokenDirections(
     es: `Llegarás a ${lastStep.locationName}.`,
     he: `תגיע ל-${lastStep.locationName}.`,
   };
-  parts.push(arrivals[language]);
+  parts.push(getLocalizedTemplate(arrivals, language));
   
   return parts.join(" ");
 }
@@ -474,7 +476,7 @@ export function routeToSpokenDirections(
 export function getCurrentStepDirection(
   route: RouteStep[],
   stepIndex: number,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): string | null {
   if (!route || stepIndex >= route.length) {
     return null;
@@ -489,7 +491,7 @@ export function getCurrentStepDirection(
     he: remaining === 1 ? "צעד אחרון:" : `צעד ${stepIndex + 1} מתוך ${route.length}:`,
   };
   
-  return `${remainingText[language]} ${step.direction}`;
+  return `${getLocalizedTemplate(remainingText, language)} ${step.direction}`;
 }
 
 export default {

@@ -9,6 +9,7 @@
  * No fake success. Clear explanations.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { AppError, FallbackContent } from "@/lib/errors";
@@ -20,7 +21,7 @@ import { generateFallback, shouldRetry } from "@/lib/errors";
 
 interface ErrorDisplayProps {
   error: AppError;
-  language?: "en" | "es" | "he" | "fr" | "de" | "zh" | "ja" | "ar";
+  language?: Language;
   onRetry?: () => void;
   onDismiss?: () => void;
   onFallback?: (type: FallbackContent["type"]) => void;
@@ -255,7 +256,7 @@ export function ErrorDisplay({
 
 interface FullScreenErrorProps {
   error: AppError;
-  language?: "en" | "es" | "he" | "fr" | "de" | "zh" | "ja" | "ar";
+  language?: Language;
   onRetry?: () => void;
   onGoBack?: () => void;
 }

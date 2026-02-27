@@ -3,7 +3,8 @@
  * Split from tour-scriptwriter.ts lines 1734-1868.
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 import type { NarrativePhase } from "../narrative-first-builder";
 
 export interface NarrativeAct {
@@ -15,7 +16,7 @@ export function buildAct(plain: string, ssml: string): NarrativeAct {
   return { plainText: plain, ssml };
 }
 
-const STOP_REFLECTIONS: Record<Language, Record<NarrativePhase, string[]>> = {
+const STOP_REFLECTIONS: FullLanguageRecord<Record<NarrativePhase, string[]>> = langRecord({
   en: {
     orientation: [
       "That's our starting point. It'll look different once you've seen what comes next.",
@@ -101,7 +102,7 @@ const STOP_REFLECTIONS: Record<Language, Record<NarrativePhase, string[]>> = {
       "הסיפור לא נגמר כאן. עכשיו אתה חלק ממנו.",
     ],
   },
-};
+});
 
 /**
  * Pick a reflection for a stop, ensuring no repeats within a tour.

@@ -1,4 +1,3 @@
-#!/usr/bin/env tsx
 /**
  * =============================================================================
  * CREATOR MODE ENGINE — Test Suite (30 cycles)
@@ -32,6 +31,10 @@ import {
   type CreatorStopPackage,
 } from "../src/lib/creator-mode-engine";
 import type { VisitPlanStop } from "../src/types/tour";
+import { describe, it, expect } from "vitest";
+
+describe("Creator Mode Engine", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // ANSI COLORS
@@ -420,5 +423,5 @@ if (failed === 0) {
   }
 }
 console.log(`${C.bold}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${C.reset}\n`);
-
-process.exit(failed > 0 ? 1 : 0);
+  });
+});

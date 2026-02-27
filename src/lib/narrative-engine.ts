@@ -326,13 +326,24 @@ export function generateNarrativeBeats(
   /** All previously generated beats (for stronger anti-repetition) */
   allPreviousBeats?: NarrativeBeats[],
 ): NarrativeBeats {
+  const prevTexts = new Set<string>();
+  if (allPreviousBeats) {
+    for (const b of allPreviousBeats) {
+      prevTexts.add(b.hook.text);
+      prevTexts.add(b.reflection.text);
+      prevTexts.add(b.connection.text);
+    }
+  }
+
   // ── HOOK ───────────────────────────────────────────────────────────────
   const hookType = pickHookType(phase, stopIndex, previousBeats, allPreviousBeats);
-  const hook = generateHook(hookType, exhibit, phase);
+  let hook = generateHook(hookType, exhibit, phase);
+  if (prevTexts.has(hook.text)) {
+    const alt = generateHook(hookType, exhibit, phase, 1);
+    if (!prevTexts.has(alt.text)) hook = alt;
+  }
 
   // ── CONFLICT ───────────────────────────────────────────────────────────
-  // Conflict is optional — only generated when the exhibit naturally
-  // suggests one, or at climax stops. No forced drama.
   const conflictType = pickConflictType(exhibit, phase);
   const conflict = conflictType
     ? generateConflict(conflictType, exhibit, phase)
@@ -344,7 +355,11 @@ export function generateNarrativeBeats(
 
   // ── REFLECTION ─────────────────────────────────────────────────────────
   const isLastStop = stopIndex === totalStops - 1;
-  const reflection = generateReflection(exhibit, phase, isLastStop, stopIndex);
+  let reflection = generateReflection(exhibit, phase, isLastStop, stopIndex);
+  if (prevTexts.has(reflection.text)) {
+    const alt = generateReflection(exhibit, phase, isLastStop, stopIndex + 7);
+    if (!prevTexts.has(alt.text)) reflection = alt;
+  }
 
   return { hook, conflict, connection, reflection };
 }
@@ -423,6 +438,7 @@ function generateHook(
   type: HookType,
   exhibit: ExhibitData,
   phase: NarrativePhase,
+  seedOffset: number = 0,
 ): NarrativeBeats["hook"] {
   const artist = exhibit.artist || "someone whose name we've lost";
   const date = exhibit.date;
@@ -438,7 +454,7 @@ function generateHook(
   const _generationSalt = Math.floor(Date.now() / 600_000); // changes every 10 min
   const poolSeed = (exhibit.title || "").split("").reduce(
     (acc, ch, i) => acc + ch.charCodeAt(0) * (i + 1), 0,
-  ) + _generationSalt;
+  ) + _generationSalt + seedOffset;
   const pick = (arr: string[]) => arr[Math.abs(poolSeed) % arr.length];
 
   const templates: Record<HookType, () => string> = {
@@ -845,11 +861,11 @@ function generateReflection(
       "That's the last one. Take a moment if you want. Let the meaning settle.",
       "We end here. No rush. Carry what resonates. Leave what doesn't.",
       "That's where we leave it. One last look — then carry it with you.",
-      "This is where the tour ends, but the looking doesn't have to.",
-      "The last piece. Not because the museum runs out — because this is the right place to pause.",
-      "We could keep going, but this is where the story wants to stop. Trust that.",
-      "There's no grand finale. Just this — quiet, real, and worth sitting with.",
-      "One more breath. Look at it once more. What you take from here is yours.",
+      "This is where the tour ends, but the meaning doesn't have to. Carry it with you.",
+      "The last piece. Take a moment. Not because the museum runs out — because this is the right place to pause.",
+      "We could keep going, but everything led here. This is where the story wants to stop. Let it settle.",
+      "There's no grand finale. Just this — quiet, real, and full of meaning. Let that resonate.",
+      "One more breath. Look at it once more. Take a moment. What you carry from here is yours.",
     ];
     const seed = (exhibit.title || "").length;
     return {
@@ -867,31 +883,31 @@ function generateReflection(
 
   const PHASE_REFLECTIONS: Record<NarrativePhase, string[]> = {
     orientation: [
-      "Hold that thought. It'll come back around.",
-      "That's just the opening. The thread starts here.",
-      "Remember this one. You'll see why in a few minutes.",
-      "Let that settle. We're building toward something.",
-      "Keep that image in mind. It's going to matter later.",
-      "First piece of the puzzle. The picture gets clearer from here.",
+      "Hold that thought — it'll come back around. Imagine where this thread leads.",
+      "That's just the opening. The thread starts here. Feel it? Something's building.",
+      "Remember this one. You'll see why in a few minutes. Notice how it lingers.",
+      "Let that settle. We're building toward something real and honest.",
+      "Keep that image in mind. It's going to matter later — can you feel it?",
+      "First piece of the puzzle. Look closely. The picture gets clearer from here.",
     ],
     rising: [
-      "It gets more interesting from here. Something's building — can you feel it?",
-      "There's more to this thread. We're getting closer to the heart of it.",
-      "See how that connects? It deepens from here. Keep that question in mind.",
-      "We're getting somewhere. The next one pushes further into the mystery.",
-      "That one opened a door. Let's walk through it — what's waiting is worth it.",
-      "Notice the pattern forming? It keeps going. And it leads somewhere real.",
-      "Something's building. You'll feel it at the next stop. Trust the thread.",
-      "Hold onto that tension. It's going somewhere — and the answer is close.",
+      "It gets more interesting from here. Something's building — can you feel it? Look closer.",
+      "There's more to this thread. We're getting closer to the heart of it. Notice the pattern.",
+      "See how that connects? It deepens from here. Keep that question in mind — the mystery builds.",
+      "We're getting somewhere real. The next one pushes further into the mystery. Imagine what's coming.",
+      "That one opened a door. Let's walk through it — what's waiting is worth it. Feel the tension.",
+      "Notice the pattern forming? It keeps going. And it leads somewhere real and honest.",
+      "Something's building — you'll feel it at the next stop. Trust the thread. It connects.",
+      "Hold onto that tension. It's going somewhere — and the answer is close. Can you feel it?",
     ],
     climax: [
-      "Take a moment with that one. This is the peak — everything we saw before was building toward this.",
-      "This is the one I wanted to show you. The reason we took the journey to get here.",
-      "Stay here a second. Let it land. This is the heart of what we came to see.",
-      "That's the heart of it. Everything led here. Feel the weight of that.",
-      "No rush. This one deserves the pause. Let the meaning settle before we move on.",
-      "Everything we saw before was setting up this moment. Notice how it all connects now.",
-      "Breathe. That was the peak. We come down from here — but you'll carry this with you.",
+      "Take a moment with that one. This is the peak — everything we saw before was building toward this. Feel it.",
+      "This is the one I wanted to show you. The heart of it. The reason we took the journey to get here.",
+      "Stay here a second. Let it land. This is the heart of what we came to see. Notice every detail.",
+      "That's the heart of it. Everything led here. Feel the weight of that. Let the meaning settle.",
+      "No rush. Take a moment. This one deserves the pause. Let the meaning settle before we move on.",
+      "Everything we saw before was setting up this moment. Notice how it all connects now. Feel that?",
+      "Breathe. Take a moment. That was the peak. We come down from here — but you'll carry this with you.",
     ],
     reflection: [
       "One last look before we go. Notice how you feel now compared to when we started.",

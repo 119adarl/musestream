@@ -27,6 +27,14 @@ import { metProvider, getMetSyncedData } from "./met-provider";
 import { rijksProvider, getRijksSyncedData } from "./rijks-provider";
 import { iiifProviders } from "./iiif-provider";
 import { WORLD_MUSEUMS, searchWorldMuseums, getMuseumById } from "./world-museums";
+import { universalMuseumProvider, discoverMuseum } from "./universal-museum-provider";
+import {
+  searchExternalMuseums,
+  determineDataAvailability,
+  getAvailabilityLabel,
+  type DataAvailability,
+  type EnrichedMuseumSearchResult,
+} from "./museum-search";
 import { TTLCache } from "./ttl-cache";
 import { prisma } from "@/lib/db";
 import { getMuseum } from "@/lib/museum-data";
@@ -34,6 +42,53 @@ import { getMuseum } from "@/lib/museum-data";
 // Re-export types
 export * from "./types";
 export { isStale };
+
+// =============================================================================
+// FRESHNESS TIERS
+// =============================================================================
+
+const FRESH_MS = 24 * 60 * 60 * 1000;     // 24 hours
+const RECENT_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+export type DataFreshness = "fresh" | "recent" | "stale";
+
+/**
+ * Evaluate data freshness with a 3-tier system:
+ *   - fresh (<24h): use directly as museum-verified
+ *   - recent (24h–7d): use with "last verified X days ago" label
+ *   - stale (>7d): force re-sync before tour generation
+ */
+export function evaluateDataFreshness(lastSyncedAt: string | undefined): {
+  tier: DataFreshness;
+  ageMs: number;
+  label: string;
+} {
+  if (!lastSyncedAt) {
+    return { tier: "stale", ageMs: Infinity, label: "never synced" };
+  }
+
+  const ageMs = Date.now() - new Date(lastSyncedAt).getTime();
+
+  if (ageMs <= FRESH_MS) {
+    return { tier: "fresh", ageMs, label: "museum-verified" };
+  }
+
+  if (ageMs <= RECENT_MS) {
+    const days = Math.ceil(ageMs / (24 * 60 * 60 * 1000));
+    return {
+      tier: "recent",
+      ageMs,
+      label: `last verified ${days} day${days === 1 ? "" : "s"} ago`,
+    };
+  }
+
+  const days = Math.ceil(ageMs / (24 * 60 * 60 * 1000));
+  return {
+    tier: "stale",
+    ageMs,
+    label: `data is ${days} days old — may be outdated`,
+  };
+}
 
 // =============================================================================
 // CONFIGURATION
@@ -175,11 +230,22 @@ export function getProviderForMuseum(museumId: string): MuseumProvider | undefin
 }
 
 /**
- * Resolve museums from all providers + world museums database
+ * Resolve museums from all providers + world museums database.
+ *
+ * When no WORLD_MUSEUMS match the query, searches externally via
+ * Google Places API (if key set) or OpenStreetMap Nominatim (free).
+ * Also handles city-based queries like "museums in Paris".
+ *
+ * @param opts.userId — caller identifier for external search rate limiting
+ * @param opts.includeExternal — whether to search beyond WORLD_MUSEUMS (default true)
  */
-export async function resolveMuseums(query?: string): Promise<ResolveResult> {
+export async function resolveMuseums(
+  query?: string,
+  opts?: { userId?: string; includeExternal?: boolean },
+): Promise<ResolveResult> {
   const results: MuseumSearchResult[] = [];
   const normalizedQuery = (query || "").toLowerCase();
+  const includeExternal = opts?.includeExternal !== false;
 
   // Query all providers in parallel
   const providerResults = await Promise.all(
@@ -208,8 +274,44 @@ export async function resolveMuseums(query?: string): Promise<ResolveResult> {
     });
   }
 
-  // Sort: prioritize exact name matches, then city matches
+  // ── EXTERNAL SEARCH: when WORLD_MUSEUMS has few/no results ──
+  if (includeExternal && normalizedQuery.length >= 2 && results.length < 3) {
+    try {
+      const externalResults = await searchExternalMuseums(normalizedQuery, {
+        userId: opts?.userId,
+        maxResults: 10 - results.length,
+      });
+
+      const existingIds = new Set(results.map((r) => r.id));
+      const existingNames = new Set(
+        results.map((r) => r.name.toLowerCase().replace(/\s+/g, " ").trim()),
+      );
+
+      for (const ext of externalResults) {
+        if (existingIds.has(ext.id)) continue;
+        if (existingNames.has(ext.name.toLowerCase().replace(/\s+/g, " ").trim())) continue;
+        results.push(ext);
+      }
+
+      if (externalResults.length > 0) {
+        console.log(
+          `[ProviderRegistry] External search found ${externalResults.length} ` +
+            `additional museums for "${query}"`,
+        );
+      }
+    } catch (err) {
+      console.warn(
+        `[ProviderRegistry] External museum search failed:`,
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+
+  // Sort: prioritize exact name matches, then city matches, then data availability
   results.sort((a, b) => {
+    // Museums with local data first
+    if (a.hasLocalData !== b.hasLocalData) return a.hasLocalData ? -1 : 1;
+
     const aNameMatch = a.name.toLowerCase().startsWith(normalizedQuery) ? 0 : 1;
     const bNameMatch = b.name.toLowerCase().startsWith(normalizedQuery) ? 0 : 1;
     if (aNameMatch !== bNameMatch) return aNameMatch - bNameMatch;
@@ -223,11 +325,15 @@ export async function resolveMuseums(query?: string): Promise<ResolveResult> {
 }
 
 /**
- * Sync museum data.
+ * Sync museum data with freshness-aware resolution.
  *
- * Attempts the registered provider first. If no provider exists, falls back
- * to a metadata-only record from the world museums database. Data is
- * persisted to Postgres and cached in L1.
+ * Freshness tiers:
+ *   - fresh (<24h): use directly (museum-verified)
+ *   - recent (24h–7d): use with "last verified X days ago" label
+ *   - stale (>7d): force re-sync before tour generation
+ *   - re-sync fails: use cached data WITH explicit staleness warning
+ *
+ * After sync, extracts and registers artwork facts for the grounding pipeline.
  */
 export async function syncMuseum(
   museumId: string,
@@ -237,7 +343,36 @@ export async function syncMuseum(
   const provider = getProviderForMuseum(museumId);
 
   if (provider) {
-    const result = await provider.sync(museumId, forceRefresh);
+    // Check freshness of existing data to decide whether to re-sync
+    if (!forceRefresh) {
+      const existing = museumCache.get(museumId) || await loadMuseumFromDb(museumId);
+      if (existing) {
+        const freshness = evaluateDataFreshness(existing.syncMeta.lastSyncedAt);
+
+        if (freshness.tier === "fresh") {
+          // Fresh data: use directly, register facts
+          museumCache.set(museumId, existing);
+          extractAndRegisterFacts(existing);
+          return { success: true, museum: existing };
+        }
+
+        if (freshness.tier === "recent") {
+          // Recent data: use but annotate with staleness label
+          existing.syncMeta.isStale = false;
+          (existing.syncMeta as MuseumData["syncMeta"] & { freshnessLabel?: string }).freshnessLabel = freshness.label;
+          museumCache.set(museumId, existing);
+          extractAndRegisterFacts(existing);
+          console.log(`[ProviderRegistry] Using recent data for "${museumId}" (${freshness.label})`);
+          return { success: true, museum: existing };
+        }
+
+        // Stale data: attempt re-sync, fall back to cached with warning
+        console.log(`[ProviderRegistry] Data for "${museumId}" is stale (${freshness.label}), forcing re-sync...`);
+      }
+    }
+
+    // Attempt provider sync
+    const result = await provider.sync(museumId, true);
     if (result.success && result.museum) {
       // If provider returned data with sections, use it
       if (result.museum.sections.length > 0) {
@@ -267,6 +402,7 @@ export async function syncMuseum(
     const dbData = await loadMuseumFromDb(museumId);
     if (dbData && dbData.sections.length > 0) {
       museumCache.set(museumId, dbData);
+      extractAndRegisterFacts(dbData);
       return { success: true, museum: dbData };
     }
   }
@@ -331,7 +467,51 @@ export async function syncMuseum(
         `Tour generation will fail. Consider adding a data provider for this museum.`,
     );
 
-    return { success: true, museum: museumData };
+    try {
+      const discoveredData = await discoverMuseum(
+        worldMuseum.id,
+        worldMuseum.name,
+        worldMuseum.city,
+        worldMuseum.address,
+        worldMuseum.website,
+      );
+
+      // Cache in L1 + persist to L2
+      museumCache.set(museumId, discoveredData);
+      persistMuseumToDb(discoveredData).catch(() => {});
+      if (discoveredData.syncMeta.artworkCount > 0) {
+        extractAndRegisterFacts(discoveredData);
+      }
+
+      if (discoveredData.syncMeta.artworkCount === 0) {
+        console.warn(
+          `[INSUFFICIENT_DATA] Universal provider found no artworks for "${worldMuseum.name}" (${museumId}). ` +
+            `Tour generation may produce limited results.`,
+        );
+      }
+
+      return { success: true, museum: discoveredData };
+    } catch (err) {
+      console.error(`[ProviderRegistry] Universal discovery failed for "${museumId}":`, err);
+
+      // Fall back to metadata-only entry
+      const fallbackData: MuseumData = {
+        id: worldMuseum.id,
+        name: worldMuseum.name,
+        city: worldMuseum.city,
+        address: worldMuseum.address,
+        sections: [],
+        syncMeta: {
+          lastSyncedAt: new Date().toISOString(),
+          sources: [{ type: "manual", name: "World Museums Database (metadata only)" }],
+          artworkCount: 0,
+          sectionCount: 0,
+          isStale: true,
+        },
+      };
+      museumCache.set(museumId, fallbackData);
+      return { success: true, museum: fallbackData };
+    }
   }
 
   return { success: false, error: `No provider found for museum: ${museumId}` };

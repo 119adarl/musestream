@@ -1,3 +1,4 @@
+import type { Language } from "./i18n/languages";
 /**
  * Visitor memory and preference management
  * Tracks user behavior and learns preferences across visits
@@ -80,7 +81,7 @@ export function calculateInterestDelta(behavior: BehaviorEvent): number {
 export function generatePersonalizedGreeting(
   preferences: VisitorPreferences | null,
   museumName: string,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): string {
   if (!preferences || preferences.topics.length === 0) {
     if (language === "he") {

@@ -38,7 +38,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -681,7 +682,7 @@ const SIM_MUSEUMS: SimMuseum[] = [
   },
 ];
 
-const NARRATION_TEMPLATES: Record<Language, Record<string, string[]>> = {
+const NARRATION_TEMPLATES: FullLanguageRecord<Record<string, string[]>> = langRecord({
   en: {
     "human-condition": [
       "Stand here and really look. What do you see in {title}? {artist} wasn't just making art — they were leaving a message about what it means to be alive.",
@@ -748,7 +749,7 @@ const NARRATION_TEMPLATES: Record<Language, Record<string, string[]>> = {
       "לפני ש{artist} יצר את זה, המסורת אמרה אחרת.",
     ],
   },
-};
+});
 
 const PHASES = ["orientation", "rising", "climax", "reflection"];
 const ROLES = ["hook", "anchor", "bridge", "mirror", "closer"];

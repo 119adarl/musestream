@@ -1,5 +1,6 @@
 "use client";
 
+import type { Language } from "@/lib/i18n/languages";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Contrast } from "lucide-react";

@@ -10,6 +10,7 @@
  *   - Museum etiquette coaching (periodic reminders)
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Coffee, Lock, Unlock, Sparkles, Hand } from "lucide-react";

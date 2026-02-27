@@ -18,12 +18,8 @@
  * =============================================================================
  */
 
-import type { Language } from "./i18n/languages";
-
-/** Safely resolve a language key with fallback to English. */
-function langFb<T>(map: Record<string, T>, lang: Language): T {
-  return map[lang] ?? map["en"];
-}
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 import type { TourTheme, NarrativeSpine } from "./narrative-first-builder";
 
 // =============================================================================
@@ -114,7 +110,7 @@ export interface JourneyClosing {
 // These reference the actual first stop and climax by name.
 // Placeholders: {first}, {climax}, {last}, {totalStops}, {museum}
 
-const JOURNEY_REFLECTION: Record<Language, string[]> = {
+const JOURNEY_REFLECTION: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Think about where we started. We were standing at {first}, not sure what to expect. We walked through {totalStops} stops, each one adding a layer. And then {climax} — that was the moment everything clicked. Now, here at {last}, we can see the whole arc.",
     "We began this tour at {first}. That feels like a long time ago now, doesn't it? Since then, we've crossed rooms, centuries, and ideas. {climax} was the turning point. And now, standing here at {last}, you can feel the distance we've traveled — not just in steps, but in understanding.",
@@ -133,7 +129,7 @@ const JOURNEY_REFLECTION: Record<Language, string[]> = {
     "זוכר את {first}? זו הייתה נקודת ההתחלה שלנו. עברנו הרבה מאז — {totalStops} תחנות, כל אחת בונה על הקודמת. {climax} שינה את השיחה. וכאן, ליד {last}, השיחה מגיעה למעגל שלם.",
     "כשהתחלנו ב{first}, ביקשתי ממך להיות סקרן. ואתה היית. דרך {totalStops} תחנות, נתת את תשומת הלב שלך לדברים שמעולם לא ראית. {climax} היה השיא — אבל בכנות, כל המסע היה העניין. ועכשיו, ב{last}, אנחנו יכולים להסתכל אחורה ולראות את הצורה של הכל.",
   ],
-};
+});
 
 // =============================================================================
 // TRANSFORMATION TEMPLATES
@@ -141,7 +137,7 @@ const JOURNEY_REFLECTION: Record<Language, string[]> = {
 // These name the shift in understanding. Theme-aware.
 // Placeholders: {theme}, {museum}
 
-const TRANSFORMATION: Record<string, Record<Language, string[]>> = {
+const TRANSFORMATION: Record<string, FullLanguageRecord<string[]>> = langRecordMap({
   "human-condition": {
     en: [
       "When we walked in, these were objects behind glass. Now, I hope they feel like people. People who lived, loved, fought, and made something that outlasted them. That's the shift — from looking at art to meeting the humans inside it.",
@@ -198,10 +194,10 @@ const TRANSFORMATION: Record<string, Record<Language, string[]>> = {
       "לפני שעה, מרד היה מילה. עכשיו יש לו פנים, שמות ומשיחות מכחול.",
     ],
   },
-};
+});
 
 // Generic transformation (for themes not in the map above)
-const GENERIC_TRANSFORMATION: Record<Language, string[]> = {
+const GENERIC_TRANSFORMATION: FullLanguageRecord<string[]> = langRecord({
   en: [
     "When we started, this was a museum. Now — I hope — it feels like something more. A conversation that's been going on for centuries, and that you just joined.",
     "An hour ago, you were standing in the entrance wondering where to look first. Now you've seen a story unfold — piece by piece, room by room — and your understanding of this place will never be quite the same.",
@@ -217,7 +213,7 @@ const GENERIC_TRANSFORMATION: Record<Language, string[]> = {
     "לפני שעה, עמדת בכניסה ותהית לאן להסתכל קודם. עכשיו ראית סיפור מתגלגל — יצירה אחר יצירה, חדר אחר חדר.",
     "נכנסת כמבקר. אתה יוצא כמישהו שהיה חלק משיחה — עם אמנים, עם ההיסטוריה, עם עצמך.",
   ],
-};
+});
 
 // =============================================================================
 // CARRY-WITH-YOU TEMPLATES
@@ -226,7 +222,7 @@ const GENERIC_TRANSFORMATION: Record<Language, string[]> = {
 // but frame it as something personal.
 // Placeholder: {endingInsight}
 
-const CARRY_WITH_YOU: Record<Language, string[]> = {
+const CARRY_WITH_YOU: FullLanguageRecord<string[]> = langRecord({
   en: [
     "If you carry one thing from today, let it be this: {endingInsight}",
     "Here's what I want you to remember, long after you leave: {endingInsight}",
@@ -245,7 +241,7 @@ const CARRY_WITH_YOU: Record<Language, string[]> = {
     "המוזיאון ייסגר הלילה. האמנות נשארת. אבל המחשבה הזו — קח אותה איתך: {endingInsight}",
     "כל מה שראינו היום מסתכם בזה: {endingInsight} זה שווה לשמור.",
   ],
-};
+});
 
 // =============================================================================
 // WANDER SUGGESTION TEMPLATES
@@ -253,7 +249,7 @@ const CARRY_WITH_YOU: Record<Language, string[]> = {
 // Optional suggestions for free exploration or future visits.
 // Placeholders: {sections} (unvisited sections), {museum}
 
-const WANDER_WITH_SECTIONS: Record<Language, string[]> = {
+const WANDER_WITH_SECTIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "If you still have energy, I'd suggest wandering through {sections}. We didn't get there today, but it's worth your time — especially now that you have context.",
     "Before you leave: {sections} is just around the corner. We didn't visit it on this tour, but with everything you've seen, you'll notice things there that most people miss.",
@@ -269,9 +265,9 @@ const WANDER_WITH_SECTIONS: Record<Language, string[]> = {
     "לפני שאתה עוזב: {sections} נמצא ממש מעבר לפינה. לא ביקרנו שם בסיור, אבל עם כל מה שראית, תשים לב לדברים שרוב האנשים מפספסים.",
     "הרווחת קצת זמן חופשי. אם בא לך לחקור, {sections} מתחבר יפה למה שהרגע דיברנו עליו.",
   ],
-};
+});
 
-const WANDER_NO_SECTIONS: Record<Language, string[]> = {
+const WANDER_NO_SECTIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "If you want to keep going, just wander. No map, no plan. You'll be surprised what catches your eye now that you know what to look for.",
     "Before you head out: take ten minutes and just walk. Don't read the labels. Just look. After what we've seen today, you'll notice things you never would have before.",
@@ -284,9 +280,9 @@ const WANDER_NO_SECTIONS: Record<Language, string[]> = {
     "אם אתה רוצה להמשיך, פשוט תשוטט. בלי מפה, בלי תוכנית. תופתע ממה שיתפוס את העין שלך עכשיו שאתה יודע מה לחפש.",
     "לפני שאתה יוצא: קח עשר דקות ופשוט תלך. אל תקרא את השלטים. פשוט תסתכל. אחרי מה שראינו היום, תשים לב לדברים שמעולם לא היית שם לב אליהם.",
   ],
-};
+});
 
-const FUTURE_VISIT: Record<Language, string[]> = {
+const FUTURE_VISIT: FullLanguageRecord<string[]> = langRecord({
   en: [
     "And when you come back — because you will — try a completely different route. Start where we ended. Follow a color instead of a theme. Let the museum surprise you. It always has more to say.",
     "Next time you visit {museum}, come without a plan. Sit in front of one piece for twenty minutes. That's a whole different tour. And it's just as good.",
@@ -302,7 +298,7 @@ const FUTURE_VISIT: Record<Language, string[]> = {
     "בפעם הבאה שתבקר ב{museum}, תבוא בלי תוכנית. תשב מול יצירה אחת עשרים דקות. זה סיור שונה לגמרי. וזה בדיוק באותה מידה טוב.",
     "הדבר הכי טוב ב{museum}? הוא משתנה כל פעם שאתה משתנה. תחזור עוד שנה. תראה דברים שונים לגמרי. אני מבטיח.",
   ],
-};
+});
 
 // =============================================================================
 // FAREWELL TEMPLATES
@@ -310,7 +306,7 @@ const FUTURE_VISIT: Record<Language, string[]> = {
 // The very last words. Warm, personal, memorable.
 // Placeholders: {museum}
 
-const FAREWELL: Record<Language, string[]> = {
+const FAREWELL: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Thank you for walking with me today. It's been a genuine pleasure. Now go — and see the world a little differently.",
     "That's our tour. Thank you — for your time, your attention, and your curiosity. Those three things are all a guide could ever ask for.",
@@ -332,7 +328,7 @@ const FAREWELL: Record<Language, string[]> = {
     "תודה שנתת לי אמון עם הזמן שלך ב{museum}. אני מקווה שמשהו מהיום נשאר איתך. נסיעה בטוחה, לאן שלא תלך.",
     "וזהו. עשית את זה. סיור שלם, ונשארת סקרן כל הזמן. זה נדיר, ואני מעריך את זה. עד הפעם הבאה.",
   ],
-};
+});
 
 // =============================================================================
 // MAIN FUNCTION
@@ -353,7 +349,7 @@ export function generateJourneyClosing(ctx: JourneyClosingContext): JourneyClosi
   const { language, theme, spine } = ctx;
 
   // ── JOURNEY REFLECTION ──
-  const reflectionTemplate = pickRandom(langFb(JOURNEY_REFLECTION, language));
+  const reflectionTemplate = pickRandom(JOURNEY_REFLECTION[language]);
   const journeyReflection = reflectionTemplate
     .replace(/\{first\}/g, ctx.firstStopTitle)
     .replace(/\{climax\}/g, ctx.climaxStopTitle)
@@ -364,12 +360,12 @@ export function generateJourneyClosing(ctx: JourneyClosingContext): JourneyClosi
   // ── TRANSFORMATION ──
   const themeTransformations = TRANSFORMATION[theme.id];
   const transformation = themeTransformations
-    ? pickRandom(langFb(themeTransformations, language))
-    : pickRandom(langFb(GENERIC_TRANSFORMATION, language));
+    ? pickRandom(themeTransformations[language])
+    : pickRandom(GENERIC_TRANSFORMATION[language]);
 
   // ── CARRY-WITH-YOU ──
-  const endingInsight = langFb(spine.endingInsight, language);
-  const carryTemplate = pickRandom(langFb(CARRY_WITH_YOU, language));
+  const endingInsight = spine.endingInsight[language];
+  const carryTemplate = pickRandom(CARRY_WITH_YOU[language]);
   const carryWithYou = carryTemplate.replace(/\{endingInsight\}/g, endingInsight);
 
   // ── WANDER SUGGESTION ──
@@ -378,19 +374,19 @@ export function generateJourneyClosing(ctx: JourneyClosingContext): JourneyClosi
     const sectionNames = ctx.unvisitedSections.slice(0, 2).join(
       language === "he" ? " ו" : language === "es" ? " y " : " and "
     );
-    wanderSuggestion = pickRandom(langFb(WANDER_WITH_SECTIONS, language))
+    wanderSuggestion = pickRandom(WANDER_WITH_SECTIONS[language])
       .replace(/\{sections\}/g, sectionNames)
       .replace(/\{museum\}/g, ctx.museumName);
   } else {
-    wanderSuggestion = pickRandom(langFb(WANDER_NO_SECTIONS, language));
+    wanderSuggestion = pickRandom(WANDER_NO_SECTIONS[language]);
   }
   // Add a future visit suggestion
-  const futureVisit = pickRandom(langFb(FUTURE_VISIT, language))
+  const futureVisit = pickRandom(FUTURE_VISIT[language])
     .replace(/\{museum\}/g, ctx.museumName);
   wanderSuggestion = `${wanderSuggestion} ${futureVisit}`;
 
   // ── FAREWELL ──
-  const farewell = pickRandom(langFb(FAREWELL, language))
+  const farewell = pickRandom(FAREWELL[language])
     .replace(/\{museum\}/g, ctx.museumName);
 
   // ── ASSEMBLE ──

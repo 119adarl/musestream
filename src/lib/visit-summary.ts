@@ -3,7 +3,8 @@
  * Generates personalized summaries of museum visits for post-tour engagement
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 import type { VisitPlan, VisitPlanStop } from "@/types/tour";
 
 /**
@@ -92,7 +93,7 @@ const VISIT_HISTORY_KEY = "museum-guide-visit-history";
 /**
  * Fun facts by category (for generating visit summaries)
  */
-const FUN_FACTS: Record<Language, Record<string, string[]>> = {
+const FUN_FACTS: Record<string, Record<string, string[]>> = langRecord({
   en: {
     painting: [
       "The colors in this painting have likely changed over centuries due to pigment oxidation.",
@@ -159,12 +160,12 @@ const FUN_FACTS: Record<Language, Record<string, string[]>> = {
       "המסגרות סביב ציורים הן לעתים קרובות יצירות אמנות משמעותיות בפני עצמן.",
     ],
   },
-};
+});
 
 /**
  * Shareable quotes by language
  */
-const SHAREABLE_QUOTES: Record<Language, string[]> = {
+const SHAREABLE_QUOTES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Just explored {count} incredible pieces at {museum} ✨",
     "An unforgettable journey through art at {museum} 🎨",
@@ -184,7 +185,7 @@ const SHAREABLE_QUOTES: Record<Language, string[]> = {
     "גיליתי סיפורים נסתרים מאחורי {count} יצירות מופת ב{museum}",
     "הסיור המותאם אישית שלי ב{museum} - {duration} דקות של פליאה",
   ],
-};
+});
 
 /**
  * Get a random fun fact for a category

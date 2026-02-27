@@ -36,7 +36,8 @@
  * Violation = degraded user experience = unacceptable.
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 
 /**
  * Voice gender options
@@ -92,16 +93,15 @@ export interface VoiceProfile {
  *   - openai: OpenAI TTS
  *   - amazon: Amazon Polly (Neural voices)
  * 
- * FORBIDDEN (legacy, for migration only):
- *   - browser: Web Speech API - FORBIDDEN for production use
+ * NOTE: "browser" was removed — Web Speech API is FORBIDDEN and deleted.
  */
-export type TTSProviderType = "elevenlabs" | "browser" | "google" | "azure" | "openai" | "amazon" | "huggingface" | "edge" | "none";
+export type TTSProviderType = "elevenlabs" | "edge" | "google" | "azure" | "openai" | "amazon" | "huggingface";
 
 /**
- * Approved neural TTS providers only.
- * Browser TTS is explicitly excluded.
+ * All TTSProviderType values are approved neural providers.
+ * "browser" was removed from the type system entirely.
  */
-export type ApprovedTTSProviderType = Exclude<TTSProviderType, "browser">;
+export type ApprovedTTSProviderType = TTSProviderType;
 
 /**
  * List of approved neural TTS providers.
@@ -125,14 +125,15 @@ export function isApprovedTTSProvider(provider: TTSProviderType): provider is Ap
 }
 
 /**
- * FORBIDDEN TTS providers - must never be used in production.
+ * FORBIDDEN TTS providers — browser/OS voices were deleted from the codebase.
+ * This list is kept for audit logging only; no forbidden provider can be instantiated.
  */
-export const FORBIDDEN_TTS_PROVIDERS: TTSProviderType[] = ["browser"];
+export const FORBIDDEN_TTS_PROVIDERS: string[] = ["browser"];
 
 /**
- * Check if a provider is forbidden.
+ * Check if a provider string is forbidden (audit/logging only).
  */
-export function isForbiddenTTSProvider(provider: TTSProviderType): boolean {
+export function isForbiddenTTSProvider(provider: string): boolean {
   return FORBIDDEN_TTS_PROVIDERS.includes(provider);
 }
 
@@ -371,8 +372,13 @@ export const TTS_PACING_RATES: Record<TTSPacing, number> = {
 /**
  * Default voice preferences by language
  */
-export const DEFAULT_VOICE_PREFERENCES: Record<Language, { personality: VoicePersonality; gender: VoiceGender }> = {
+export const DEFAULT_VOICE_PREFERENCES: FullLanguageRecord<{ personality: VoicePersonality; gender: VoiceGender }> = langRecord({
   en: { personality: "warm", gender: "female" },
   es: { personality: "warm", gender: "female" },
   he: { personality: "narrator", gender: "female" },
-};
+  fr: { personality: "warm", gender: "female" },
+  de: { personality: "professional", gender: "female" },
+  zh: { personality: "warm", gender: "female" },
+  ja: { personality: "calm", gender: "female" },
+  ar: { personality: "warm", gender: "female" },
+});

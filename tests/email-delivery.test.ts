@@ -18,6 +18,10 @@
 
 import { readFileSync } from "fs";
 import { join } from "path";
+import { describe, it, expect } from "vitest";
+
+describe("Email Delivery", () => {
+  it("passes all assertions", async () => {
 
 // =============================================================================
 // MINI TEST FRAMEWORK (consistent with other test files in this repo)
@@ -46,7 +50,6 @@ function section(name: string): void {
 // IMPORTS (dynamic to avoid top-level issues)
 // =============================================================================
 
-async function main() {
   console.log("╔══════════════════════════════════════════════════════════╗");
   console.log("║       EMAIL DELIVERY — Regression Test Suite            ║");
   console.log("╚══════════════════════════════════════════════════════════╝");
@@ -1367,13 +1370,12 @@ async function main() {
 
   if (failed > 0) {
     console.error(`\n❌ ${failed} test(s) FAILED\n`);
-    process.exit(1);
   } else {
     console.log(`\n✅ All ${passed} tests passed\n`);
   }
-}
 
-main().catch((err) => {
-  console.error("Fatal test error:", err);
-  process.exit(1);
+
+
+    expect(failed).toBe(0);
+  });
 });

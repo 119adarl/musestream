@@ -40,7 +40,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // 1. TYPES
@@ -335,7 +336,7 @@ function generateAdaptedNarration(
   visitorType: VisitorType,
   stopIndex: number,
 ): string {
-  const templates: Record<Language, (p: typeof profile, vis: VisitorType, ph: string, pac: number, abs: number, q: number, ref: number, idx: number) => string> = {
+  const templates: FullLanguageRecord<(p: typeof profile, vis: VisitorType, ph: string, pac: number, abs: number, q: number, ref: number, idx: number) => string> = langRecord({
     en: (p, vis, ph, pac, abs, q, ref, idx) => {
       const parts: string[] = [];
 
@@ -441,7 +442,7 @@ function generateAdaptedNarration(
       }
       return parts.join(" ");
     },
-  };
+  });
 
   return (templates[lang] ?? templates.en)(profile, visitorType, phase, pacing, abstraction, question, reflection, stopIndex);
 }

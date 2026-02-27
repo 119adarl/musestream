@@ -15,6 +15,7 @@ import type {
   GalleryIngestionData,
   ObjectIngestionData,
 } from "../types";
+import { env } from "@/lib/env";
 
 const CH_BASE = "https://api.collection.cooperhewitt.org/rest/";
 const CH_WEBSITE = "https://www.cooperhewitt.org";
@@ -83,7 +84,7 @@ export const cooperHewittIngestionProvider: ContentIngestionProvider = {
   async ingest(_museumId: string, _forceRefresh = false): Promise<IngestionResult> {
     const startTime = Date.now();
     const warnings: string[] = [];
-    const apiKey = process.env.COOPERHEWITT_API_KEY;
+    const apiKey = env.COOPERHEWITT_API_KEY;
 
     if (!apiKey) {
       return {

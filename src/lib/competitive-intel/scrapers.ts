@@ -31,6 +31,7 @@ import type {
   MuseumPartnership,
 } from "./types";
 import { getCompetitor, getCompetitorsWithApps } from "./competitors";
+import { env } from "@/lib/env";
 
 // =============================================================================
 // CONFIGURATION
@@ -61,7 +62,7 @@ export async function fetchAppStoreSnapshot(
 
   if (!appId) return null;
 
-  const apiKey = process.env.APPFOLLOW_API_KEY;
+  const apiKey = env.APPFOLLOW_API_KEY;
   if (!apiKey) {
     console.warn("[CompIntel] APPFOLLOW_API_KEY not set, using mock data");
     return mockAppStoreSnapshot(competitorId, platform);
@@ -111,7 +112,7 @@ export async function fetchAppReviews(
   const appId = platform === "ios" ? competitor.iosAppId : competitor.androidPackage;
   if (!appId) return [];
 
-  const apiKey = process.env.APPFOLLOW_API_KEY;
+  const apiKey = env.APPFOLLOW_API_KEY;
   if (!apiKey) {
     return mockReviews(competitorId, platform, limit);
   }

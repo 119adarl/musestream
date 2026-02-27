@@ -19,7 +19,8 @@
  *   ✗ No ignoring that people move at different speeds
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 // =============================================================================
 // GROUP POV TRANSFORMS — Singular → Plural
@@ -104,7 +105,7 @@ export function adjustPOVForGroup(
  * Designed to be fast, fun, and inclusive. No one has to speak —
  * a raised hand or a point suffices.
  */
-export const GROUP_POLLS: Record<Language, string[]> = {
+export const GROUP_POLLS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Quick poll — raise your hand if this is your favorite so far. Okay, now the rest of you, what beats it?",
     "Show of hands: who thinks this is beautiful? And who thinks it's unsettling? Both answers are right.",
@@ -147,7 +148,7 @@ export const GROUP_POLLS: Record<Language, string[]> = {
     "בטוח שלא כולכם מסכימים על מילה אחת לזה. נסו. אני סופר עד שלוש.",
     "מי יכול למצוא את הדבר הכי צעיר ביצירה? ואת הכי ישן? התשובה המהירה מנצחת.",
   ],
-};
+});
 
 // =============================================================================
 // MIXED-EXPERTISE LAYERING — Something for everyone
@@ -157,7 +158,7 @@ export const GROUP_POLLS: Record<Language, string[]> = {
  * Phrases that acknowledge different knowledge levels in the group.
  * Lets the knowledgeable people feel seen without making others feel dumb.
  */
-export const EXPERTISE_BRIDGES: Record<Language, string[]> = {
+export const EXPERTISE_BRIDGES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "For those of you who've seen this before — look again. Something's different when you know the backstory.",
     "If you already know the artist, here's something you might not know. If you don't, even better — fresh eyes are an advantage.",
@@ -194,7 +195,7 @@ export const EXPERTISE_BRIDGES: Record<Language, string[]> = {
     "חובבי היסטוריה — לזו יש סיפור רקע שיתפוס אתכם. כל השאר, הגרסה הקצרה בדרך.",
     "אם אתם מהסוג שקורא כל שלט במוזיאון, זו התחנה שלכם. אם לא, אני אשמור על זה קצר.",
   ],
-};
+});
 
 // =============================================================================
 // PHOTO-STOP AWARENESS — Acknowledge the photographers
@@ -204,7 +205,7 @@ export const EXPERTISE_BRIDGES: Record<Language, string[]> = {
  * Natural prompts that give the group's photographers a moment.
  * Prevents the awkward "guide talking while half the group is shooting."
  */
-export const PHOTO_STOP_PROMPTS: Record<Language, string[]> = {
+export const PHOTO_STOP_PROMPTS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "This is a good one for photos. Take a second if you want. I'll wait.",
     "Photographers in the group — now's your moment. Everyone else, just soak it in.",
@@ -226,7 +227,7 @@ export const PHOTO_STOP_PROMPTS: Record<Language, string[]> = {
     "קדימה — צלמו. סיימתם? טוב. עכשיו אספר לכם מה בדיוק צילמתם.",
     "אני רואה טלפונים יוצאים. הוגן. קחו את התמונה. אבל אחר כך — תכניסו את זה ותסתכלו באמת.",
   ],
-};
+});
 
 // =============================================================================
 // GROUP TRANSITIONS — Moving 8 people between stops
@@ -236,7 +237,7 @@ export const PHOTO_STOP_PROMPTS: Record<Language, string[]> = {
  * Walking transitions for groups — includes regrouping cues,
  * pace management, and keeping stragglers aware.
  */
-export const GROUP_TRANSITIONS: Record<Language, string[]> = {
+export const GROUP_TRANSITIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Alright everyone, let's move. The next one's just around the corner. Stay with me.",
     "Follow me — and if you fell behind at that last one, now's your chance to catch up.",
@@ -267,7 +268,7 @@ export const GROUP_TRANSITIONS: Record<Language, string[]> = {
     "הליכה קצרה. מי שמאחור, תזדרזו קצת. אני לא רוצה שתפספסו את הפתיחה של הבאה.",
     "קדימה, כולם. כמעט שם. היצירה הבאה מסוג אלו שמפצלות חדר.",
   ],
-};
+});
 
 // =============================================================================
 // INTERRUPTION HANDLING — Questions over narration
@@ -278,7 +279,7 @@ export const GROUP_TRANSITIONS: Record<Language, string[]> = {
  * The guide acknowledges without being flustered, answers briefly,
  * then bridges back to the narrative.
  */
-export const INTERRUPTION_BRIDGES: Record<Language, string[]> = {
+export const INTERRUPTION_BRIDGES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Good question — let me answer that real quick before I lose my thread.",
     "Glad someone asked. Short answer:",
@@ -300,12 +301,12 @@ export const INTERRUPTION_BRIDGES: Record<Language, string[]> = {
     "תזמון מעולה. זה בעצם קשור למה שעמדתי להגיד.",
     "תחזיקו את זה, כולם. זו שאלה טובה.",
   ],
-};
+});
 
 /**
  * Bridges BACK to the narrative after handling an interruption.
  */
-export const NARRATIVE_RETURN_BRIDGES: Record<Language, string[]> = {
+export const NARRATIVE_RETURN_BRIDGES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "But coming back to what I was saying —",
     "Anyway — where was I? Right.",
@@ -327,7 +328,7 @@ export const NARRATIVE_RETURN_BRIDGES: Record<Language, string[]> = {
     "תודה על השאלה. אז, כמו שאמרתי —",
     "עכשיו — תנו לי להמשיך מאיפה שעצרתי.",
   ],
-};
+});
 
 // =============================================================================
 // GROUP-AWARE SILENCE — Different from solo or couple silence
@@ -337,7 +338,7 @@ export const NARRATIVE_RETURN_BRIDGES: Record<Language, string[]> = {
  * Silence prompts for groups — frame the silence as a shared group moment.
  * Acknowledge that silence with 8 people is different from solo silence.
  */
-export const GROUP_SILENCE_PROMPTS: Record<Language, string[]> = {
+export const GROUP_SILENCE_PROMPTS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "I'm going to do something unusual for a group tour. I'm going to stop talking. Everyone just look. Thirty seconds. No phones, no talking. Just this.",
     "Here's the deal. Eight people looking at the same thing in silence. That's rare. Let's try it.",
@@ -356,7 +357,7 @@ export const GROUP_SILENCE_PROMPTS: Record<Language, string[]> = {
     "שש. לא, באמת. כולם תשתקו לרגע. פשוט תסתכלו. אני אגיד לכם מתי נגמר.",
     "אני יודע שאתם קבוצה, וקבוצות אוהבות לדבר. אבל תנו לי עשרים שניות של שקט פה. פשוט תסתכלו. תסמכו עליי.",
   ],
-};
+});
 
 // =============================================================================
 // GROUP OPENING — Setting expectations for 8 people
@@ -374,11 +375,11 @@ export function buildGroupWelcome(
   groupSize: number,
   language: Language,
 ): GroupWelcome {
-  const templates: Record<Language, string> = {
+  const templates: FullLanguageRecord<string> = langRecord({
     en: `Welcome to ${museumName}, everyone. There are ${groupSize} of you and one of me, so here's how this works. I've picked ${totalStops} stops — about ${durationMinutes} minutes total. I'll keep the main narration short and punchy, but if anyone wants to go deeper on something, just ask. Between stops, there'll be time to talk, take photos, or just wander for a second. If you need a bathroom or want to split off for a minute, do it — you can always catch up. I'll be loud enough to find. One rule: when I'm talking, let me finish before you ask. I promise I'll leave space for questions. Let's go.`,
     es: `Bienvenidos a ${museumName}, todos. Son ${groupSize} y yo soy uno, así que así funciona. Elegí ${totalStops} paradas — unos ${durationMinutes} minutos en total. La narración principal será corta y al grano, pero si alguien quiere profundizar, pregunten. Entre paradas hay tiempo para hablar, tomar fotos o pasear un segundo. Si necesitan baño o quieren separarse un momento, háganlo — siempre pueden alcanzarnos. Seré lo suficientemente ruidoso. Una regla: cuando esté hablando, déjenme terminar antes de preguntar. Prometo dejar espacio. Vamos.`,
     he: `ברוכים הבאים ל${museumName}, כולם. יש ${groupSize} מכם ואחד שלי, אז ככה זה עובד. בחרתי ${totalStops} תחנות — בערך ${durationMinutes} דקות בסך הכל. ההסבר המרכזי יהיה קצר ותכליתי, אבל אם מישהו רוצה להעמיק במשהו, פשוט תשאלו. בין תחנות יש זמן לדבר, לצלם, או פשוט לשוטט רגע. אם צריכים שירותים או רוצים להתנתק לרגע, עשו את זה — תמיד אפשר לחזור. אני אהיה מספיק חזק כדי שתמצאו. כלל אחד: כשאני מדבר, תנו לי לסיים לפני שאלות. אני מבטיח להשאיר מקום. יאללה.`,
-  };
+  });
 
   return {
     spokenText: templates[language],
@@ -404,11 +405,11 @@ export function buildGroupClosing(
   const mentionCount = Math.min(stopTitles.length, 3);
   const mentioned = stopTitles.slice(0, mentionCount);
 
-  const templates: Record<Language, string> = {
+  const templates: FullLanguageRecord<string> = langRecord({
     en: `That's the last stop. We went from ${mentioned[0] || "our first piece"}${mentioned[1] ? ` through ${mentioned[1]}` : ""}${mentioned[2] ? ` to ${mentioned[2]}` : ""}. ${groupSize} people, ${stopTitles.length} stops, and I guarantee not all of you are thinking about the same one right now. That's the best part of a group visit — you walked the same path but you each saw something different. If you want to argue about which one was best over dinner, that's the highest compliment a museum can get. ${museumName} has plenty more if anyone wants to keep exploring. Thanks for walking with me and — crucially — for letting me finish my sentences. Enjoy the rest of your day.`,
     es: `Esa fue la última parada. Fuimos desde ${mentioned[0] || "nuestra primera pieza"}${mentioned[1] ? ` pasando por ${mentioned[1]}` : ""}${mentioned[2] ? ` hasta ${mentioned[2]}` : ""}. ${groupSize} personas, ${stopTitles.length} paradas, y les garantizo que no todos están pensando en la misma ahora. Eso es lo mejor de una visita grupal — caminaron el mismo camino pero cada uno vio algo diferente. Si quieren discutir cuál fue la mejor durante la cena, ese es el mejor halago que un museo puede recibir. ${museumName} tiene mucho más si alguien quiere seguir explorando. Gracias por caminar conmigo y, sobre todo, por dejarme terminar mis oraciones. Disfruten el resto del día.`,
     he: `זו הייתה התחנה האחרונה. עברנו מ${mentioned[0] || "היצירה הראשונה"}${mentioned[1] ? ` דרך ${mentioned[1]}` : ""}${mentioned[2] ? ` אל ${mentioned[2]}` : ""}. ${groupSize} אנשים, ${stopTitles.length} תחנות, ואני מבטיח שלא כולכם חושבים על אותה אחת עכשיו. זה החלק הכי טוב בביקור קבוצתי — הלכתם באותו מסלול אבל כל אחד ראה משהו אחר. אם תרצו להתווכח על מה היה הכי טוב בארוחת הערב, זו המחמאה הכי גדולה שמוזיאון יכול לקבל. ל${museumName} יש הרבה יותר אם מישהו רוצה להמשיך. תודה שהלכתם איתי ו — קריטי — שנתתם לי לסיים את המשפטים. תהנו משאר היום.`,
-  };
+  });
 
   return {
     spokenText: templates[language],
@@ -424,7 +425,7 @@ export function buildGroupClosing(
  * Phrases that acknowledge not everyone is equally into the current stop.
  * Keeps the bored people from tuning out completely.
  */
-export const BOREDOM_ACKNOWLEDGMENTS: Record<Language, string[]> = {
+export const BOREDOM_ACKNOWLEDGMENTS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "I know not everyone's equally into this one. Give me thirty seconds — I'll make it worth it.",
     "If this one's not grabbing you, that's okay. The next stop's completely different.",
@@ -446,13 +447,13 @@ export const BOREDOM_ACKNOWLEDGMENTS: Record<Language, string[]> = {
     "אני רואה כמה מכם נסחפים. הוגן. אבל הפרט הזה — הוא בשביל הספקנים.",
     "אם אתם האדם בקבוצה שהיה שקט, החלק הבא הוא בשבילכם.",
   ],
-};
+});
 
 // =============================================================================
 // GROUP REGROUPING CUE — Gather scattered members
 // =============================================================================
 
-export const REGROUP_CUES: Record<Language, string[]> = {
+export const REGROUP_CUES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Everyone back? Good. Let's go.",
     "Alright, gather round. This next one needs everyone close.",
@@ -474,7 +475,7 @@ export const REGROUP_CUES: Record<Language, string[]> = {
     "ספירה מהירה... נראה שכולם פה. מושלם.",
     "אוקיי, טלפונים פנימה, עיניים למעלה. הזו הולכת להיות טובה.",
   ],
-};
+});
 
 // =============================================================================
 // GROUP TONE SOFTENER — De-academic for mixed expertise
@@ -512,7 +513,7 @@ export function softenForGroup(text: string, language: Language): string {
  * The guide gives the core narration, then offers an opt-in deeper layer
  * while signaling that others can relax.
  */
-export const OPTIONAL_DEPTH_OFFERS: Record<Language, string[]> = {
+export const OPTIONAL_DEPTH_OFFERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "That's the main story. For those of you who want more — there's a deeper layer here. Everyone else, take a breather.",
     "I could say more about this, but I don't want to lose the back row. If you're interested, stick around for thirty seconds. If not, stretch your legs.",
@@ -534,12 +535,12 @@ export const OPTIONAL_DEPTH_OFFERS: Record<Language, string[]> = {
     "סיפור מרכזי נגמר. אם מישהו רוצה מאחורי הקלעים, יש לי. אם לא, ממשיכים.",
     "זה הכותרת. הערת השוליים מרתקת אבל אופציונלית. מי רוצה?",
   ],
-};
+});
 
 /**
  * Skip-ahead language that respects the bored without dismissing the engaged.
  */
-export const SKIP_AHEAD_OFFERS: Record<Language, string[]> = {
+export const SKIP_AHEAD_OFFERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "I can tell some of you are ready to move on. That's fine — let's go.",
     "The energy's shifted. Let's pick it up and get to the next one.",
@@ -558,7 +559,7 @@ export const SKIP_AHEAD_OFFERS: Record<Language, string[]> = {
     "אני שומר את השאר לסקרנים. הקבוצה ממשיכה.",
     "החיים קצרים מלעמוד מול אמנות שלא מדברת אליכם. תחנה הבאה.",
   ],
-};
+});
 
 // =============================================================================
 // GROUP ENERGY MANAGEMENT — Rotate hooks to keep attention
@@ -568,7 +569,7 @@ export const SKIP_AHEAD_OFFERS: Record<Language, string[]> = {
  * Energy-reset phrases for the guide to use when the group's attention
  * is flagging. Short, punchy, re-engages.
  */
-export const ENERGY_RESETS: Record<Language, string[]> = {
+export const ENERGY_RESETS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Okay. Wake up. This next one's going to be different.",
     "I know I've been talking a lot. This one, I'll be quick. Promise.",
@@ -590,7 +591,7 @@ export const ENERGY_RESETS: Record<Language, string[]> = {
     "למי שנעלם — חזרתם. תרימו מבט.",
     "זו היצירה שחיכיתי להראות לכם. שימו לב.",
   ],
-};
+});
 
 // =============================================================================
 // SPLIT-OPINION FRAMING — For stops that divide groups
@@ -600,7 +601,7 @@ export const ENERGY_RESETS: Record<Language, string[]> = {
  * Phrases that lean into disagreement as a feature, not a bug.
  * Used when the guide detects the stop has conflict or tension.
  */
-export const SPLIT_OPINION_FRAMES: Record<Language, string[]> = {
+export const SPLIT_OPINION_FRAMES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "This one's going to split the room. I can already tell. Let's see who lands where.",
     "There's no consensus on this piece — not among scholars, not among visitors, and probably not in this group. Good.",
@@ -622,7 +623,268 @@ export const SPLIT_OPINION_FRAMES: Record<Language, string[]> = {
     "אני מנבא חילוקי דעות כאן. ואני מחכה לזה.",
     "אזהרה: הזו גורמת לאנשים להתווכח. תנו לזה לקרות.",
   ],
-};
+});
+
+// =============================================================================
+// REAL-TIME REACTIONS — Tap-based group engagement
+// =============================================================================
+
+export type ReactionType = "wow" | "interesting" | "meh";
+
+export interface GroupReaction {
+  memberId: string;
+  reaction: ReactionType;
+  stopIndex: number;
+  timestamp: number;
+}
+
+export interface GroupReactionState {
+  reactions: GroupReaction[];
+  memberCount: number;
+}
+
+export function createGroupReactionState(memberCount: number): GroupReactionState {
+  return { reactions: [], memberCount };
+}
+
+export function recordReaction(
+  state: GroupReactionState,
+  memberId: string,
+  reaction: ReactionType,
+  stopIndex: number,
+): GroupReactionState {
+  const existing = state.reactions.findIndex(
+    r => r.memberId === memberId && r.stopIndex === stopIndex,
+  );
+
+  const updated = [...state.reactions];
+  const entry: GroupReaction = {
+    memberId,
+    reaction,
+    stopIndex,
+    timestamp: Date.now(),
+  };
+
+  if (existing >= 0) {
+    updated[existing] = entry;
+  } else {
+    updated.push(entry);
+  }
+
+  return { ...state, reactions: updated };
+}
+
+/**
+ * Aggregate reactions for a specific stop.
+ */
+export function aggregateReactions(
+  state: GroupReactionState,
+  stopIndex: number,
+): Record<ReactionType, number> {
+  const counts: Record<ReactionType, number> = { wow: 0, interesting: 0, meh: 0 };
+  for (const r of state.reactions) {
+    if (r.stopIndex === stopIndex) {
+      counts[r.reaction]++;
+    }
+  }
+  return counts;
+}
+
+/**
+ * Generate a guide acknowledgment of group reactions.
+ */
+export function generateReactionAcknowledgment(
+  counts: Record<ReactionType, number>,
+  memberCount: number,
+  language: Language,
+): string | null {
+  const total = counts.wow + counts.interesting + counts.meh;
+  if (total < 2) return null;
+
+  const templates = REACTION_ACKNOWLEDGMENTS[language] || REACTION_ACKNOWLEDGMENTS.en;
+
+  if (counts.wow >= 2) {
+    return templates.highEngagement
+      .replace("{count}", String(counts.wow))
+      .replace("{total}", String(memberCount));
+  }
+  if (counts.meh >= Math.ceil(memberCount / 2)) {
+    return templates.lowEngagement;
+  }
+  if (counts.interesting >= 2) {
+    return templates.mixedEngagement
+      .replace("{count}", String(counts.interesting));
+  }
+  return null;
+}
+
+const REACTION_ACKNOWLEDGMENTS: FullLanguageRecord<{
+  highEngagement: string;
+  lowEngagement: string;
+  mixedEngagement: string;
+}> = langRecord({
+  en: {
+    highEngagement: "Looks like {count} of you found that one really interesting. Let me show you something similar...",
+    lowEngagement: "I can tell this one isn't landing for everyone. That's fine — the next one's completely different.",
+    mixedEngagement: "{count} of you seem intrigued. I'll go a little deeper for those who want it.",
+  },
+  es: {
+    highEngagement: "Parece que a {count} de ustedes les pareció muy interesante. Déjenme mostrarles algo similar...",
+    lowEngagement: "Noto que esta no conecta con todos. Está bien — la siguiente es totalmente diferente.",
+    mixedEngagement: "{count} de ustedes parecen intrigados. Voy a profundizar un poco para quienes quieran.",
+  },
+  he: {
+    highEngagement: "נראה ש-{count} מכם מצאו את זה ממש מעניין. תנו לי להראות לכם משהו דומה...",
+    lowEngagement: "אני מרגיש שזו לא עושה את זה לכולם. בסדר — הבאה שונה לגמרי.",
+    mixedEngagement: "{count} מכם נראים מסוקרנים. אני אעמיק קצת למי שרוצה.",
+  },
+});
+
+// =============================================================================
+// SHARED QUIZ — All group members answer simultaneously
+// =============================================================================
+
+export interface SharedQuizQuestion {
+  question: string;
+  correctAnswer: string;
+  relatedToStop: number;
+}
+
+export interface SharedQuizAnswer {
+  memberId: string;
+  answer: string;
+  isCorrect: boolean;
+}
+
+export interface SharedQuizResult {
+  question: SharedQuizQuestion;
+  answers: SharedQuizAnswer[];
+  correctCount: number;
+  totalAnswers: number;
+}
+
+/**
+ * Generate a group quiz question for a stop.
+ */
+export function generateSharedQuiz(
+  stopTitle: string,
+  quizQuestion: string,
+  correctAnswer: string,
+  stopIndex: number,
+): SharedQuizQuestion {
+  return {
+    question: quizQuestion,
+    correctAnswer,
+    relatedToStop: stopIndex,
+  };
+}
+
+/**
+ * Score all group answers and generate a results summary.
+ */
+export function scoreSharedQuiz(
+  quiz: SharedQuizQuestion,
+  answers: SharedQuizAnswer[],
+): SharedQuizResult {
+  return {
+    question: quiz,
+    answers,
+    correctCount: answers.filter(a => a.isCorrect).length,
+    totalAnswers: answers.length,
+  };
+}
+
+/**
+ * Generate spoken results for a group quiz.
+ */
+export function generateQuizResultsScript(
+  result: SharedQuizResult,
+  language: Language,
+): string {
+  const ratio = result.correctCount / Math.max(result.totalAnswers, 1);
+  const templates = QUIZ_RESULT_SCRIPTS[language] || QUIZ_RESULT_SCRIPTS.en;
+
+  if (ratio >= 0.7) return templates.mostCorrect.replace("{count}", String(result.correctCount));
+  if (ratio >= 0.3) return templates.split.replace("{count}", String(result.correctCount));
+  return templates.fewCorrect;
+}
+
+const QUIZ_RESULT_SCRIPTS: FullLanguageRecord<{
+  mostCorrect: string;
+  split: string;
+  fewCorrect: string;
+}> = langRecord({
+  en: {
+    mostCorrect: "{count} of you got it. I'm impressed. You've been paying attention.",
+    split: "Split decision — {count} got it right. The rest of you, don't worry. It was tricky.",
+    fewCorrect: "Almost nobody got that one. Which is exactly why I asked — it's a great surprise.",
+  },
+  es: {
+    mostCorrect: "{count} de ustedes lo lograron. Estoy impresionado.",
+    split: "Decisión dividida — {count} acertaron. El resto, no se preocupen. Era difícil.",
+    fewCorrect: "Casi nadie lo logró. Por eso pregunté — es una gran sorpresa.",
+  },
+  he: {
+    mostCorrect: "{count} מכם צדקו. אני מתרשם. שמתם לב.",
+    split: "מחולק — {count} צדקו. השאר, אל תדאגו. זה היה מסובך.",
+    fewCorrect: "כמעט אף אחד לא צדק. בדיוק בגלל זה שאלתי — זו הפתעה מעולה.",
+  },
+});
+
+// =============================================================================
+// DISCUSSION PROMPTS — Turn and talk to each other
+// =============================================================================
+
+const DISCUSSION_PROMPTS: FullLanguageRecord<string[]> = langRecord({
+  en: [
+    "Turn to each other. What's your read on this?",
+    "Here's a thirty-second challenge: discuss with the person next to you — what's the artist trying to say?",
+    "Talk amongst yourselves for a moment. I want to hear what the group thinks.",
+    "Quick group question: does this feel hopeful or sad to you? Turn and compare notes.",
+    "I'll give you twenty seconds. Turn to someone and share one thing you noticed that they didn't.",
+    "Before I give you my take — what does the group think? Anyone brave enough to start?",
+  ],
+  es: [
+    "Hablen entre ustedes. ¿Qué opinan?",
+    "Desafío de treinta segundos: discutan con quien esté al lado — ¿qué intenta decir el artista?",
+    "Hablen entre ustedes un momento. Quiero escuchar qué piensa el grupo.",
+    "Pregunta grupal rápida: ¿esto les parece esperanzador o triste? Comparen notas.",
+    "Les doy veinte segundos. Hablen con alguien y compartan algo que notaron.",
+    "Antes de dar mi opinión — ¿qué piensa el grupo? ¿Alguien se anima a empezar?",
+  ],
+  he: [
+    "דברו ביניכם. מה אתם חושבים?",
+    "אתגר של שלושים שניות: דונו עם מי שלידכם — מה האמן מנסה להגיד?",
+    "דברו ביניכם רגע. אני רוצה לשמוע מה הקבוצה חושבת.",
+    "שאלה קבוצתית מהירה: זה מרגיש מקווה או עצוב? תשוו הערות.",
+    "עשרים שניות. דברו עם מישהו ושתפו דבר אחד ששמתם לב אליו.",
+    "לפני שאני נותן את דעתי — מה הקבוצה חושבת? מישהו אמיץ מספיק להתחיל?",
+  ],
+});
+
+/**
+ * Select a discussion prompt.
+ * Designed for select stops where the piece invites conversation.
+ */
+export function selectDiscussionPrompt(language: Language): string {
+  return randomFrom(DISCUSSION_PROMPTS[language]);
+}
+
+/**
+ * Should we insert a discussion moment at this stop?
+ * Max 2 per tour, only at stops with conflict or emotional weight.
+ */
+export function shouldHaveDiscussion(
+  stopIndex: number,
+  totalStops: number,
+  hasConflict: boolean,
+  discussionCount: number,
+): boolean {
+  if (discussionCount >= 2) return false;
+  if (stopIndex < 2 || stopIndex >= totalStops - 1) return false;
+  if (!hasConflict) return false;
+  return true;
+}
 
 export function selectSplitOpinion(language: Language): string {
   return randomFrom(SPLIT_OPINION_FRAMES[language]);

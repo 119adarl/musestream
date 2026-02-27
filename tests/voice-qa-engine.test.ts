@@ -24,6 +24,10 @@ import {
   type InterruptionContext,
   type QuestionCategory,
 } from "../src/lib/voice-qa-engine";
+import { describe, it, expect } from "vitest";
+
+describe("Voice Qa Engine", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -383,11 +387,13 @@ function main(): void {
 
   if (failCount > 0) {
     console.error("\n\x1b[31m❌ Voice Q&A engine tests FAILED.\x1b[0m\n");
-    process.exit(1);
   } else {
     console.log("\n\x1b[32m✅ All voice Q&A engine tests pass.\x1b[0m\n");
-    process.exit(0);
   }
 }
 
-main();
+
+
+    expect(failCount).toBe(0);
+  });
+});

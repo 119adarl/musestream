@@ -58,6 +58,10 @@ import type {
   DeliveryChannel,
   RetentionExperiment,
 } from "../src/lib/retention";
+import { describe, it, expect } from "vitest";
+
+describe("Retention Engine", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST FIXTURES
@@ -1112,7 +1116,11 @@ if (failures.length > 0) {
   console.log("FAILURES:");
   for (const f of failures) console.log(`  ${f}`);
   console.log();
-  process.exit(1);
 } else {
   console.log("All tests passed!\n");
 }
+
+
+    expect(failed).toBe(0);
+  });
+});

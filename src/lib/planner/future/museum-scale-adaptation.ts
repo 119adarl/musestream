@@ -30,7 +30,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -370,12 +371,12 @@ export function validateStopCount(
 // ORIENTATION DEPTH
 // =============================================================================
 
-const ORIENTATION_TEMPLATES: Record<Language, Record<MuseumScale, {
+const ORIENTATION_TEMPLATES: FullLanguageRecord<Record<MuseumScale, {
   position: string[];
   wayfinding: string[];
   selectionRationale: string[];
   expectationSetting: string[];
-}>> = {
+}>> = langRecord({
   en: {
     intimate: {
       position: [
@@ -508,7 +509,7 @@ const ORIENTATION_TEMPLATES: Record<Language, Record<MuseumScale, {
       expectationSetting: ["לא נראה 99% ממה שיש כאן. זה לא כישלון — ככה מבקרים במוזיאון בגודל הזה."],
     },
   },
-};
+});
 
 export function generateScaleOrientation(
   scale: MuseumScale,
@@ -556,7 +557,7 @@ export function generateScaleOrientation(
 // TRANSITION PACING
 // =============================================================================
 
-const TRANSITION_SPATIAL: Record<Language, Record<string, string[]>> = {
+const TRANSITION_SPATIAL: FullLanguageRecord<Record<string, string[]>> = langRecord({
   en: {
     brisk: [
       "Right here — just a few steps.",
@@ -588,7 +589,7 @@ const TRANSITION_SPATIAL: Record<Language, Record<string, string[]>> = {
     measured: ["יש לנו הליכה קצרה. השתמשו בזמן הזה לתת ליצירה האחרונה לשקוע."],
     spacious: ["יש לנו הליכה ארוכה יותר — דרך כמה גלריות. אשתמש בזמן הזה להכין אתכם למה שבא."],
   },
-};
+});
 
 export function generateTransitionPlan(
   scale: MuseumScale,

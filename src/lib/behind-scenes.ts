@@ -1,3 +1,4 @@
+import type { Language } from "./i18n/languages";
 /**
  * Behind-the-Scenes Knowledge System
  * Provides insider access to curation, placement, and conservation insights
@@ -22,7 +23,7 @@ function generateCurationInsights(
   title: string,
   description: string,
   sectionName?: string,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): BehindScenesInsight[] {
   const text = `${title} ${description} ${sectionName || ""}`.toLowerCase();
   const insights: BehindScenesInsight[] = [];
@@ -80,7 +81,7 @@ function generateCurationInsights(
 function generatePlacementInsights(
   sectionName?: string,
   floor?: string,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): BehindScenesInsight[] {
   const insights: BehindScenesInsight[] = [];
 
@@ -129,7 +130,7 @@ function generatePlacementInsights(
 function generateConservationInsights(
   title: string,
   description: string,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): BehindScenesInsight[] {
   const text = `${title} ${description}`.toLowerCase();
   const insights: BehindScenesInsight[] = [];
@@ -197,7 +198,7 @@ function generateConservationInsights(
 function generateAcquisitionInsights(
   title: string,
   description: string,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): BehindScenesInsight[] {
   const insights: BehindScenesInsight[] = [];
 
@@ -223,7 +224,7 @@ export function getBehindScenesInsight(
   description: string,
   sectionName?: string,
   floor?: string,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): BehindScenesInsight | null {
   // Collect all possible insights
   const allInsights: BehindScenesInsight[] = [
@@ -277,15 +278,20 @@ export function getBehindScenesInsight(
  */
 export function formatBehindScenesInsight(
   insight: BehindScenesInsight,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): string {
-  const labels: Record<"en" | "es" | "he", string> = {
+  const labels: Record<string, string> = {
     en: "Behind the scenes",
     es: "Detrás de escena",
     he: "מאחורי הקלעים",
+    fr: "En coulisses",
+    de: "Hinter den Kulissen",
+    zh: "幕后故事",
+    ja: "舞台裏",
+    ar: "خلف الكواليس",
   };
 
-  const transitions: Record<BehindScenesType, Record<"en" | "es" | "he", string[]>> = {
+  const transitions: Record<BehindScenesType, Record<string, string[]>> = {
     curation: {
       en: [
         "Here's something you might not know...",
@@ -356,7 +362,7 @@ export function formatBehindScenesInsight(
     },
   };
 
-  const transitionOptions = transitions[insight.type][language];
+  const transitionOptions = transitions[insight.type][language] || transitions[insight.type].en;
   const transition = transitionOptions[Math.floor(Math.random() * transitionOptions.length)];
 
   // Add the "Behind the scenes" label naturally.
@@ -365,5 +371,5 @@ export function formatBehindScenesInsight(
   // ("often", "typically", "in many museums") to avoid asserting unverified
   // specifics. If a specific museum's curation practices are known from
   // verified sources, those should replace these generic insights.
-  return `${transition} ${labels[language]}, ${insight.text}`;
+  return `${transition} ${labels[language] || labels.en}, ${insight.text}`;
 }

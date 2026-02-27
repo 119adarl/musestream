@@ -14,6 +14,8 @@
  * The goal is calm confidence, not feature display.
  */
 
+import type { Language } from "@/lib/i18n/languages";
+import { getLocalizedTemplate } from "@/lib/i18n/languages";
 import { useState, useCallback } from "react";
 import { motion } from "framer-motion";
 import {
@@ -32,7 +34,7 @@ export interface TourPreviewProps {
   onStartTour: () => void;
   onRegenerate?: () => void;
   isRegenerating?: boolean;
-  language?: "en" | "es" | "he";
+  language?: Language;
 }
 
 interface StopPreview {
@@ -95,7 +97,7 @@ export function TourPreview({
 }: TourPreviewProps) {
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   
-  const text = UI_TEXT[language] || UI_TEXT.en;
+  const text = getLocalizedTemplate(UI_TEXT, language);
   const stops = toStopPreviews(visitPlan.stops);
   const totalTime = visitPlan.estimatedDurationMin;
   

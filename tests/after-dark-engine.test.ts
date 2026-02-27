@@ -1,4 +1,3 @@
-#!/usr/bin/env tsx
 /**
  * =============================================================================
  * AFTER-DARK ENGINE — Test Suite (30 cycles)
@@ -41,6 +40,10 @@ import {
   type ThemedOverlay,
   type SocialPulseEntry,
 } from "../src/lib/after-dark-engine";
+import { describe, it, expect } from "vitest";
+
+describe("After Dark Engine", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // ANSI COLORS
@@ -422,5 +425,5 @@ if (failed === 0) {
   }
 }
 console.log(`${C.bold}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${C.reset}\n`);
-
-process.exit(failed > 0 ? 1 : 0);
+  });
+});

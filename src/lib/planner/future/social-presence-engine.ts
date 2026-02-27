@@ -33,7 +33,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // 1. TYPES
@@ -295,7 +296,7 @@ function assignPhase(stopIndex: number): NarrativePhaseS43 {
 
 // ── Singular pronouns to detect (for hard fail) ────────────────────
 
-const SINGULAR_PATTERNS: Record<Language, RegExp[]> = {
+const SINGULAR_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\bI (?:can tell|sense|notice) you(?:'re| are)\b/gi,
     /\byour own (?:eye|reading|reaction|verdict|opinion|attention|time)\b/gi,
@@ -314,10 +315,10 @@ const SINGULAR_PATTERNS: Record<Language, RegExp[]> = {
     /\bרק אתה\b/gi,
     /\bאת לבד\b/gi,
   ],
-};
+});
 
 /** Plural pronouns to count (for group consistency) */
-const PLURAL_MARKERS: Record<Language, RegExp[]> = {
+const PLURAL_MARKERS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\byou (?:both|all|two|three)\b/gi,
     /\btogether\b/gi,
@@ -350,12 +351,12 @@ const PLURAL_MARKERS: Record<Language, RegExp[]> = {
     /\bהשוו\b/gi,
     /\bדונו\b/gi,
   ],
-};
+});
 
 // ── Solo narration pool (for divergence comparison) ────────────────
 
-const SOLO_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]>> = {
-  orientation: {
+const SOLO_NARRATION: Record<NarrativePhaseS43, FullLanguageRecord<string[]>> = langRecordMap({
+  orientation: langRecord({
     en: [
       "Take a breath. Let your eyes settle on the first thing that catches you.",
       "Welcome. Before you name anything, just look.",
@@ -368,8 +369,8 @@ const SOLO_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]>> = {
       "קח נשימה. תן לעיניים להתמקם על הדבר הראשון שתופס אותך.",
       "ברוך הבא. לפני שתקרא בשם, פשוט הבט.",
     ],
-  },
-  rising: {
+  }),
+  rising: langRecord({
     en: [
       "Notice how your eye moves across the surface. Follow it.",
       "The composition asks something of you. What do you see first?",
@@ -382,8 +383,8 @@ const SOLO_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]>> = {
       "שים לב איך העין שלך נעה על פני המשטח. עקוב אחריה.",
       "הקומפוזיציה מבקשת ממך משהו. מה אתה רואה קודם?",
     ],
-  },
-  climax: {
+  }),
+  climax: langRecord({
     en: [
       "This is it. Everything you have seen builds to this moment.",
       "Stand with this one. Let it work on you.",
@@ -396,8 +397,8 @@ const SOLO_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]>> = {
       "זהו. כל מה שראית בנוי לרגע הזה.",
       "עמוד עם זו. תן לה לפעול עליך.",
     ],
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: [
       "What stays with you? Carry that thought forward.",
       "There is no right answer. Just notice what lingers.",
@@ -410,13 +411,13 @@ const SOLO_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]>> = {
       "מה נשאר איתך? קח את המחשבה הזו קדימה.",
       "אין תשובה נכונה. רק שים לב למה שנשאר.",
     ],
-  },
-};
+  }),
+});
 
 // ── Group narration pools — per composition ────────────────────────
 
-const COUPLE_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]>> = {
-  orientation: {
+const COUPLE_NARRATION: Record<NarrativePhaseS43, FullLanguageRecord<string[]>> = langRecordMap({
+  orientation: langRecord({
     en: [
       "Take a moment together. Let your eyes both find something in this space before we begin.",
       "Welcome, both of you. Before we name anything, share a glance at what draws each of you in.",
@@ -429,8 +430,8 @@ const COUPLE_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]>> = 
       "קחו רגע ביחד. תנו לעיניים של שניכם למצוא משהו במרחב הזה לפני שנתחיל.",
       "ברוכים הבאים, שניכם. לפני שנקרא בשם, שתפו מבט במה שמושך כל אחד מכם.",
     ],
-  },
-  rising: {
+  }),
+  rising: langRecord({
     en: [
       "Compare what you each notice first. You both bring different eyes to this.",
       "One of you might see the light first. The other, the tension in the form. Share that difference.",
@@ -443,8 +444,8 @@ const COUPLE_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]>> = 
       "השוו מה כל אחד מכם שם לב אליו קודם. שניכם מביאים עיניים שונות.",
       "אחד מכם אולי רואה את האור קודם. השני, את המתח בצורה. שתפו את ההבדל.",
     ],
-  },
-  climax: {
+  }),
+  climax: langRecord({
     en: [
       "This is the moment. Stand together with this piece and let it work on you both.",
       "Everything you both have seen converges here. Discuss what strikes you most.",
@@ -457,8 +458,8 @@ const COUPLE_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]>> = 
       "זהו הרגע. עמדו ביחד עם היצירה ותנו לה לפעול על שניכם.",
       "כל מה ששניכם ראיתם מתכנס כאן. דונו במה שמכה הכי חזק.",
     ],
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: [
       "What stays with you both? Share one image each from today.",
       "Between you, you have seen this differently. That is the gift of coming together.",
@@ -471,11 +472,11 @@ const COUPLE_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]>> = 
       "מה נשאר עם שניכם? שתפו תמונה אחת כל אחד מהיום.",
       "ביניכם, ראיתם את זה אחרת. זו המתנה של לבוא ביחד.",
     ],
-  },
-};
+  }),
+});
 
-const PARENT_KIDS_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]>> = {
-  orientation: {
+const PARENT_KIDS_NARRATION: Record<NarrativePhaseS43, FullLanguageRecord<string[]>> = langRecordMap({
+  orientation: langRecord({
     en: [
       "Hey everyone, welcome! Before we start, can each of you point to something that catches your eye? Kids, what colors do you see?",
       "Welcome to this gallery, all of you. Look around together. Kids, count how many faces you can find in this room.",
@@ -488,8 +489,8 @@ const PARENT_KIDS_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]
       "היי כולם, ברוכים הבאים! לפני שנתחיל, כל אחד מכם יכול להצביע על משהו שתפס לו את העין? ילדים, אילו צבעים אתם רואים?",
       "ברוכים הבאים לגלריה, כולכם. הביטו סביב ביחד. ילדים, ספרו כמה פנים אתם מוצאים בחדר.",
     ],
-  },
-  rising: {
+  }),
+  rising: langRecord({
     en: [
       "Look at this together. Kids, can you spot the biggest shape here? Parents, notice the technique behind it.",
       "Here is a fun challenge for everyone: kids, find something hidden in this painting. Parent, what story do you think it tells?",
@@ -502,8 +503,8 @@ const PARENT_KIDS_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]
       "הביטו בזה ביחד. ילדים, אתם יכולים למצוא את הצורה הכי גדולה כאן? הורים, שימו לב לטכניקה שמאחוריה.",
       "הנה אתגר כיפי לכולם: ילדים, מצאו משהו מוסתר בציור. הורים, איזה סיפור לדעתכם הוא מספר?",
     ],
-  },
-  climax: {
+  }),
+  climax: langRecord({
     en: [
       "This is the big one, everyone! Kids, what feeling does this give you? Share it with your parent. Together, you can see more than alone.",
       "Stand together here. Kids, point to the part that surprises you most. Parent, compare that to what surprises you.",
@@ -516,8 +517,8 @@ const PARENT_KIDS_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]
       "זו היצירה הגדולה, כולם! ילדים, איזו הרגשה זה נותן לכם? שתפו את ההורים. ביחד, אתם רואים יותר מלבד.",
       "עמדו ביחד כאן. ילדים, הצביעו על החלק שהכי מפתיע אתכם. הורים, השוו את זה עם מה שמפתיע אתכם.",
     ],
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: [
       "What was your favorite thing today? Each of you, share one thing. Kids, you go first!",
       "Before we finish, everyone share one memory. Kids, draw it in your mind. Parent, hold onto theirs too.",
@@ -530,11 +531,11 @@ const PARENT_KIDS_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]
       "מה היה הדבר האהוב עליכם היום? כל אחד, שתפו דבר אחד. ילדים, אתם קודם!",
       "לפני שנסיים, כולם שתפו זיכרון אחד. ילדים, ציירו אותו במחשבה. הורים, שמרו גם את שלהם.",
     ],
-  },
-};
+  }),
+});
 
-const THREE_FRIENDS_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]>> = {
-  orientation: {
+const THREE_FRIENDS_NARRATION: Record<NarrativePhaseS43, FullLanguageRecord<string[]>> = langRecordMap({
+  orientation: langRecord({
     en: [
       "Welcome, all three of you. Before we begin, each of you pick one thing in this room. Compare your choices.",
       "Take a moment together. Between the three of you, you bring three different sets of eyes. Let that be a strength.",
@@ -547,8 +548,8 @@ const THREE_FRIENDS_NARRATION: Record<NarrativePhaseS43, Record<Language, string
       "ברוכים הבאים, שלושתכם. לפני שנתחיל, כל אחד מכם בחר דבר אחד בחדר. השוו את הבחירות.",
       "קחו רגע ביחד. בין שלושתכם, אתם מביאים שלוש זוויות שונות. תנו לזה להיות יתרון.",
     ],
-  },
-  rising: {
+  }),
+  rising: langRecord({
     en: [
       "Here is a challenge: each of you, describe this piece in one word. Then discuss why your words differ.",
       "One of you look at the top half, another the bottom, the third at the frame. Now share what you found.",
@@ -561,8 +562,8 @@ const THREE_FRIENDS_NARRATION: Record<NarrativePhaseS43, Record<Language, string
       "הנה אתגר: כל אחד מכם, תארו את היצירה במילה אחת. אחר כך דונו למה המילים שלכם שונות.",
       "אחד מכם מביט בחצי העליון, אחר בתחתון, השלישי במסגרת. עכשיו שתפו מה מצאתם.",
     ],
-  },
-  climax: {
+  }),
+  climax: langRecord({
     en: [
       "This is it, all three of you. Stand together. Discuss: what does this piece ask of you as a group?",
       "Between you three, you have been building toward this. Share your strongest impression with each other.",
@@ -575,8 +576,8 @@ const THREE_FRIENDS_NARRATION: Record<NarrativePhaseS43, Record<Language, string
       "זהו, שלושתכם. עמדו ביחד. דונו: מה היצירה הזו מבקשת מכם כקבוצה?",
       "בין שלושתכם, בניתם לקראת הרגע הזה. שתפו את הרושם החזק ביותר אחד עם השני.",
     ],
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: [
       "Each of you, name one thing that will stay with you from today. Go around — no repeats allowed.",
       "Between you three, you saw this place differently. That is what friends are for in a museum.",
@@ -589,11 +590,11 @@ const THREE_FRIENDS_NARRATION: Record<NarrativePhaseS43, Record<Language, string
       "כל אחד מכם, נקבו בדבר אחד שיישאר איתכם מהיום. בסבב, בלי חזרות.",
       "בין שלושתכם, ראיתם את המקום אחרת. לשם כך יש חברים במוזיאון.",
     ],
-  },
-};
+  }),
+});
 
-const PROFESSOR_STUDENT_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]>> = {
-  orientation: {
+const PROFESSOR_STUDENT_NARRATION: Record<NarrativePhaseS43, FullLanguageRecord<string[]>> = langRecordMap({
+  orientation: langRecord({
     en: [
       "Welcome, both of you. For the student: look without labels first. For the professor: what would you want them to notice before any theory?",
       "Take a breath together. One of you brings expertise, the other fresh eyes. Both are valuable here.",
@@ -606,8 +607,8 @@ const PROFESSOR_STUDENT_NARRATION: Record<NarrativePhaseS43, Record<Language, st
       "ברוכים הבאים, שניכם. לסטודנט: הביטו בלי תוויות קודם. לפרופסור: מה הייתם רוצים שישימו לב אליו לפני כל תיאוריה?",
       "קחו נשימה ביחד. אחד מכם מביא מומחיות, השני עיניים רעננות. שניהם חשובים כאן.",
     ],
-  },
-  rising: {
+  }),
+  rising: langRecord({
     en: [
       "Student, describe what you see in plain language. Professor, build on that with one layer of context. Together you scaffold understanding.",
       "Professor, resist the urge to lecture. Instead, ask your student a question about this piece. Student, trust your instinct before theory.",
@@ -620,8 +621,8 @@ const PROFESSOR_STUDENT_NARRATION: Record<NarrativePhaseS43, Record<Language, st
       "סטודנט, תארו מה אתם רואים בשפה פשוטה. פרופסור, בנו על זה עם שכבה אחת של הקשר. ביחד אתם בונים הבנה.",
       "פרופסור, התאפקו מלהרצות. במקום, שאלו את הסטודנט שאלה על היצירה. סטודנט, סמכו על האינסטינקט לפני התיאוריה.",
     ],
-  },
-  climax: {
+  }),
+  climax: langRecord({
     en: [
       "This is the centerpiece. Student, what do you feel? Professor, what do you know? Between you both, the full picture emerges.",
       "Stand together with this one. The expertise gap between you is not a barrier, it is a bridge. Discuss what you each bring to it.",
@@ -634,8 +635,8 @@ const PROFESSOR_STUDENT_NARRATION: Record<NarrativePhaseS43, Record<Language, st
       "זו יצירת המרכז. סטודנט, מה אתם מרגישים? פרופסור, מה אתם יודעים? בין שניכם, התמונה המלאה עולה.",
       "עמדו ביחד עם זו. הפער בין המומחיות שלכם הוא לא מחסום, הוא גשר. דונו במה שכל אחד מביא.",
     ],
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: [
       "Share what you each take away. Student, what surprised you? Professor, what did your student help you see freshly?",
       "Between expertise and fresh eyes, you both built something today. Discuss one thing that shifted for each of you.",
@@ -648,11 +649,11 @@ const PROFESSOR_STUDENT_NARRATION: Record<NarrativePhaseS43, Record<Language, st
       "שתפו מה כל אחד לוקח. סטודנט, מה הפתיע אתכם? פרופסור, מה הסטודנט עזר לכם לראות מחדש?",
       "בין מומחיות לעיניים רעננות, שניכם בניתם משהו היום. דונו בדבר אחד שהשתנה עבור כל אחד.",
     ],
-  },
-};
+  }),
+});
 
-const MIXED_LANGUAGE_NARRATION: Record<NarrativePhaseS43, Record<Language, string[]>> = {
-  orientation: {
+const MIXED_LANGUAGE_NARRATION: Record<NarrativePhaseS43, FullLanguageRecord<string[]>> = langRecordMap({
+  orientation: langRecord({
     en: [
       "Welcome to you both. / Bienvenidos a los dos. Take a breath together and let the room speak first.",
       "Before we name anything, just look together. / Antes de nombrar nada, solo miren juntos. Share what catches each of your eyes.",
@@ -665,8 +666,8 @@ const MIXED_LANGUAGE_NARRATION: Record<NarrativePhaseS43, Record<Language, strin
       "Welcome to you both. / Bienvenidos a los dos. Take a breath together and let the room speak first.",
       "Before we name anything, just look together. / Antes de nombrar nada, solo miren juntos. Share what catches each of your eyes.",
     ],
-  },
-  rising: {
+  }),
+  rising: langRecord({
     en: [
       "Compare what you each notice. / Comparen lo que cada uno nota. The piece speaks across languages. What does it say to each of you?",
       "One of you sees this in English, the other in Spanish. / Uno lo ve en inglés, el otro en español. Together you cover more ground.",
@@ -679,8 +680,8 @@ const MIXED_LANGUAGE_NARRATION: Record<NarrativePhaseS43, Record<Language, strin
       "Compare what you each notice. / Comparen lo que cada uno nota. The piece speaks across languages. What does it say to each of you?",
       "One of you sees this in English, the other in Spanish. / Uno lo ve en inglés, el otro en español. Together you cover more ground.",
     ],
-  },
-  climax: {
+  }),
+  climax: langRecord({
     en: [
       "This is the centerpiece. / Esta es la pieza central. Stand together. Between both languages, you both feel this differently. Discuss.",
       "Everything converges here. / Todo converge aquí. Share your strongest impression across languages with each other.",
@@ -693,8 +694,8 @@ const MIXED_LANGUAGE_NARRATION: Record<NarrativePhaseS43, Record<Language, strin
       "This is the centerpiece. / Esta es la pieza central. Stand together. Between both languages, you both feel this differently. Discuss.",
       "Everything converges here. / Todo converge aquí. Share your strongest impression across languages with each other.",
     ],
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: [
       "What stays with you both? / Qué se queda con ustedes? Share one word each, in your own language.",
       "Between English and Spanish, between both of you, something new was built today. / Entre inglés y español, entre ambos, algo nuevo se construyó hoy.",
@@ -707,54 +708,54 @@ const MIXED_LANGUAGE_NARRATION: Record<NarrativePhaseS43, Record<Language, strin
       "What stays with you both? / Qué se queda con ustedes? Share one word each, in your own language.",
       "Between English and Spanish, between both of you, something new was built today. / Entre inglés y español, entre ambos, algo nuevo se construyó hoy.",
     ],
-  },
-};
+  }),
+});
 
-const GROUP_NARRATION_POOLS: Record<GroupComposition, Record<NarrativePhaseS43, Record<Language, string[]>>> = {
+const GROUP_NARRATION_POOLS: Record<GroupComposition, Record<NarrativePhaseS43, FullLanguageRecord<string[]>>> = langRecordMap({
   couple: COUPLE_NARRATION,
   "parent-kids": PARENT_KIDS_NARRATION,
   "three-friends": THREE_FRIENDS_NARRATION,
   "professor-student": PROFESSOR_STUDENT_NARRATION,
   "mixed-language": MIXED_LANGUAGE_NARRATION,
-};
+});
 
 // ── Prompt pools per composition ───────────────────────────────────
 
 interface PromptTemplate {
-  text: Record<Language, string>;
+  text: FullLanguageRecord<string>;
   type: "shared" | "individual" | "turn-taking" | "redirection";
   /** Which member IDs to target ("all" = all members) */
   target: string | string[];
 }
 
 const COUPLE_PROMPTS: PromptTemplate[] = [
-  { text: { en: "Share with each other what you noticed first.", es: "Compartan entre ustedes qué notaron primero.", he: "שתפו אחד את השני במה ששמתם לב קודם." }, type: "shared", target: "all" },
-  { text: { en: "One of you, describe the mood. The other, the technique.", es: "Uno de ustedes, describa el ánimo. El otro, la técnica.", he: "אחד מכם, תארו את מצב הרוח. השני, את הטכניקה." }, type: "turn-taking", target: ["partner-a", "partner-b"] },
-  { text: { en: "Between you both, what story does this tell?", es: "Entre ambos, qué historia cuenta esto?", he: "בין שניכם, איזה סיפור זה מספר?" }, type: "shared", target: "all" },
+  { text: langRecord({ en: "Share with each other what you noticed first.", es: "Compartan entre ustedes qué notaron primero.", he: "שתפו אחד את השני במה ששמתם לב קודם." }), type: "shared", target: "all" },
+  { text: langRecord({ en: "One of you, describe the mood. The other, the technique.", es: "Uno de ustedes, describa el ánimo. El otro, la técnica.", he: "אחד מכם, תארו את מצב הרוח. השני, את הטכניקה." }), type: "turn-taking", target: ["partner-a", "partner-b"] },
+  { text: langRecord({ en: "Between you both, what story does this tell?", es: "Entre ambos, qué historia cuenta esto?", he: "בין שניכם, איזה סיפור זה מספר?" }), type: "shared", target: "all" },
 ];
 
 const PARENT_KIDS_PROMPTS: PromptTemplate[] = [
-  { text: { en: "Kids, can you count the colors? Parent, which color dominates?", es: "Niños, pueden contar los colores? Padre, cuál color domina?", he: "ילדים, אתם יכולים לספור את הצבעים? הורים, איזה צבע שולט?" }, type: "turn-taking", target: ["child-1", "child-2", "parent"] },
-  { text: { en: "Everyone, point to your favorite part right now!", es: "Todos, señalen su parte favorita ahora mismo!", he: "כולם, הצביעו על החלק האהוב עליכם עכשיו!" }, type: "shared", target: "all" },
-  { text: { en: "Kids, look over here! What animal does this shape remind you of?", es: "Niños, miren aquí! A qué animal les recuerda esta forma?", he: "ילדים, הביטו לכאן! לאיזה חיה הצורה הזו מזכירה לכם?" }, type: "redirection", target: ["child-1", "child-2"] },
-  { text: { en: "Parent, while the kids look, notice the brushwork in the corner.", es: "Padre, mientras los niños miran, noten las pinceladas en la esquina.", he: "הורים, בזמן שהילדים מביטים, שימו לב למשיכות המכחול בפינה." }, type: "individual", target: ["parent"] },
+  { text: langRecord({ en: "Kids, can you count the colors? Parent, which color dominates?", es: "Niños, pueden contar los colores? Padre, cuál color domina?", he: "ילדים, אתם יכולים לספור את הצבעים? הורים, איזה צבע שולט?" }), type: "turn-taking", target: ["child-1", "child-2", "parent"] },
+  { text: langRecord({ en: "Everyone, point to your favorite part right now!", es: "Todos, señalen su parte favorita ahora mismo!", he: "כולם, הצביעו על החלק האהוב עליכם עכשיו!" }), type: "shared", target: "all" },
+  { text: langRecord({ en: "Kids, look over here! What animal does this shape remind you of?", es: "Niños, miren aquí! A qué animal les recuerda esta forma?", he: "ילדים, הביטו לכאן! לאיזה חיה הצורה הזו מזכירה לכם?" }), type: "redirection", target: ["child-1", "child-2"] },
+  { text: langRecord({ en: "Parent, while the kids look, notice the brushwork in the corner.", es: "Padre, mientras los niños miran, noten las pinceladas en la esquina.", he: "הורים, בזמן שהילדים מביטים, שימו לב למשיכות המכחול בפינה." }), type: "individual", target: ["parent"] },
 ];
 
 const THREE_FRIENDS_PROMPTS: PromptTemplate[] = [
-  { text: { en: "Each of you, pick one detail. Go around and share.", es: "Cada uno, elija un detalle. Turno por turno, compartan.", he: "כל אחד, בחרו פרט אחד. בסבב, שתפו." }, type: "turn-taking", target: ["friend-a", "friend-b", "friend-c"] },
-  { text: { en: "Discuss among yourselves: is this beautiful or unsettling?", es: "Comenten entre ustedes: es hermoso o inquietante?", he: "דונו ביניכם: האם זה יפה או מטריד?" }, type: "shared", target: "all" },
-  { text: { en: "One of you plays advocate for the artist. Another, for the critic. The third, for the viewer.", es: "Uno defiende al artista. Otro, al crítico. El tercero, al espectador.", he: "אחד מכם מייצג את האמן. אחר, את המבקר. השלישי, את הצופה." }, type: "turn-taking", target: ["friend-a", "friend-b", "friend-c"] },
+  { text: langRecord({ en: "Each of you, pick one detail. Go around and share.", es: "Cada uno, elija un detalle. Turno por turno, compartan.", he: "כל אחד, בחרו פרט אחד. בסבב, שתפו." }), type: "turn-taking", target: ["friend-a", "friend-b", "friend-c"] },
+  { text: langRecord({ en: "Discuss among yourselves: is this beautiful or unsettling?", es: "Comenten entre ustedes: es hermoso o inquietante?", he: "דונו ביניכם: האם זה יפה או מטריד?" }), type: "shared", target: "all" },
+  { text: langRecord({ en: "One of you plays advocate for the artist. Another, for the critic. The third, for the viewer.", es: "Uno defiende al artista. Otro, al crítico. El tercero, al espectador.", he: "אחד מכם מייצג את האמן. אחר, את המבקר. השלישי, את הצופה." }), type: "turn-taking", target: ["friend-a", "friend-b", "friend-c"] },
 ];
 
 const PROFESSOR_STUDENT_PROMPTS: PromptTemplate[] = [
-  { text: { en: "Student, describe what you see. Professor, add one historical layer.", es: "Estudiante, describa lo que ve. Profesor, agregue una capa histórica.", he: "סטודנט, תארו מה אתם רואים. פרופסור, הוסיפו שכבה היסטורית אחת." }, type: "turn-taking", target: ["student", "professor"] },
-  { text: { en: "Together, discuss how this connects to what you have been studying.", es: "Juntos, comenten cómo esto se conecta con lo que han estado estudiando.", he: "ביחד, דונו כיצד זה קשור למה שלמדתם." }, type: "shared", target: "all" },
-  { text: { en: "Professor, ask your student a question about composition. Student, answer from instinct, not textbooks.", es: "Profesor, haga a su estudiante una pregunta sobre composición. Estudiante, responda desde el instinto, no de los libros.", he: "פרופסור, שאלו את הסטודנט שאלה על קומפוזיציה. סטודנט, ענו מתוך אינסטינקט, לא מספרים." }, type: "turn-taking", target: ["professor", "student"] },
+  { text: langRecord({ en: "Student, describe what you see. Professor, add one historical layer.", es: "Estudiante, describa lo que ve. Profesor, agregue una capa histórica.", he: "סטודנט, תארו מה אתם רואים. פרופסור, הוסיפו שכבה היסטורית אחת." }), type: "turn-taking", target: ["student", "professor"] },
+  { text: langRecord({ en: "Together, discuss how this connects to what you have been studying.", es: "Juntos, comenten cómo esto se conecta con lo que han estado estudiando.", he: "ביחד, דונו כיצד זה קשור למה שלמדתם." }), type: "shared", target: "all" },
+  { text: langRecord({ en: "Professor, ask your student a question about composition. Student, answer from instinct, not textbooks.", es: "Profesor, haga a su estudiante una pregunta sobre composición. Estudiante, responda desde el instinto, no de los libros.", he: "פרופסור, שאלו את הסטודנט שאלה על קומפוזיציה. סטודנט, ענו מתוך אינסטינקט, לא מספרים." }), type: "turn-taking", target: ["professor", "student"] },
 ];
 
 const MIXED_LANGUAGE_PROMPTS: PromptTemplate[] = [
-  { text: { en: "Share one word in your own language that captures this. / Compartan una palabra en su idioma que capture esto.", es: "Compartan una palabra en su idioma que capture esto. / Share one word in your own language that captures this.", he: "Share one word in your own language. / Compartan una palabra en su idioma." }, type: "shared", target: "all" },
-  { text: { en: "Between you both, discuss what gets lost in translation here. / Entre ustedes, comenten qué se pierde en la traducción aquí.", es: "Entre ustedes, comenten qué se pierde en la traducción aquí. / Between you both, discuss what gets lost in translation here.", he: "Between you both, discuss what gets lost. / Entre ustedes, comenten qué se pierde." }, type: "shared", target: "all" },
+  { text: langRecord({ en: "Share one word in your own language that captures this. / Compartan una palabra en su idioma que capture esto.", es: "Compartan una palabra en su idioma que capture esto. / Share one word in your own language that captures this.", he: "Share one word in your own language. / Compartan una palabra en su idioma." }), type: "shared", target: "all" },
+  { text: langRecord({ en: "Between you both, discuss what gets lost in translation here. / Entre ustedes, comenten qué se pierde en la traducción aquí.", es: "Entre ustedes, comenten qué se pierde en la traducción aquí. / Between you both, discuss what gets lost in translation here.", he: "Between you both, discuss what gets lost. / Entre ustedes, comenten qué se pierde." }), type: "shared", target: "all" },
 ];
 
 const COMPOSITION_PROMPTS: Record<GroupComposition, PromptTemplate[]> = {
@@ -767,7 +768,7 @@ const COMPOSITION_PROMPTS: Record<GroupComposition, PromptTemplate[]> = {
 
 // ── Turn-taking cue pool ───────────────────────────────────────────
 
-const TURN_TAKING_CUES: Record<Language, string[]> = {
+const TURN_TAKING_CUES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Now it is the other's turn.",
     "Switch who speaks next.",
@@ -783,11 +784,11 @@ const TURN_TAKING_CUES: Record<Language, string[]> = {
     "החליפו מי מדבר.",
     "תנו למישהו אחר להגיד.",
   ],
-};
+});
 
 // ── Scaffolding markers (for mixed-expertise) ──────────────────────
 
-const SCAFFOLDING_PHRASES: Record<Language, RegExp[]> = {
+const SCAFFOLDING_PHRASES: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:in (?:plain|simple) (?:terms|language|words))\b/gi,
     /\b(?:build on|add (?:one|a) layer|from instinct|fresh eyes)\b/gi,
@@ -806,11 +807,11 @@ const SCAFFOLDING_PHRASES: Record<Language, RegExp[]> = {
     /(?:סטודנט|פרופסור|מומחיות|מתחיל)/gi,
     /(?:בלי (?:ז'רגון|תיאוריה|תוויות|ספרים))/gi,
   ],
-};
+});
 
 // ── Kids abstraction markers ───────────────────────────────────────
 
-const ABSTRACT_MARKERS: Record<Language, RegExp[]> = {
+const ABSTRACT_MARKERS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:existential|ontological|epistemological|metaphysical|dialectic|paradigm|postmodern|deconstructi|hermeneutic|phenomenolog)\b/gi,
     /\b(?:juxtaposition|transcendence|sublimation|dichotomy|hegemony|praxis)\b/gi,
@@ -823,7 +824,7 @@ const ABSTRACT_MARKERS: Record<Language, RegExp[]> = {
     /(?:אקזיסטנציאל|אונטולוג|אפיסטמולוג|מטפיזי|דיאלקטי|פרדיגמ|פוסטמודרני|דקונסטרוקצי|הרמנויטי|פנומנולוג)/gi,
     /(?:יוקסטפוזיציה|טרנסצנדנציה|סובלימציה|דיכוטומיה|הגמוניה|פרקסיס)/gi,
   ],
-};
+});
 
 // =============================================================================
 // 5. PRONOUN ANALYSIS

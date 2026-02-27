@@ -17,6 +17,7 @@
 
 import { safeFetch } from "@/lib/safe-fetch";
 import { prisma } from "@/lib/db";
+import { env } from "@/lib/env";
 import type {
   MuseumProvider,
   ResolveResult,
@@ -130,7 +131,7 @@ const museumDataCache = new TTLCache<MuseumData>({ ttlMs: 10 * 60 * 1000 });
 // =============================================================================
 
 function getApiKey(): string | undefined {
-  return process.env.RIJKS_API_KEY;
+  return env.RIJKS_API_KEY;
 }
 
 /**
@@ -534,6 +535,9 @@ export const rijksProvider: MuseumProvider = {
             medium: detail?.physicalMedium ?? undefined,
             description: detail?.plaqueDescriptionEnglish ?? detail?.description ?? undefined,
             imageUrl: artObj.webImage?.url ?? undefined,
+            webImageUrl: artObj.webImage?.url ?? undefined,
+            isPublicDomain: artObj.permitDownload ?? undefined,
+            sourceUrl: artObj.links?.web ?? undefined,
             galleryTitle: section.label,
             galleryId: section.type,
             provenance: "museum-verified" as const,

@@ -19,12 +19,8 @@
  * =============================================================================
  */
 
-import type { Language } from "./i18n/languages";
-
-/** Safely resolve a language key with fallback to English. */
-function langFb<T>(map: Record<string, T>, lang: Language): T {
-  return map[lang] ?? map["en"];
-}
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 import type { ExhibitCandidate, NarrativeStop, NarrativePhase } from "./narrative-first-builder";
 
 // =============================================================================
@@ -95,21 +91,21 @@ interface MasterpieceProfile {
   /** Title fragments to match (lowercase) */
   titleMatches: string[];
   /** The technique, era, or concept to foreshadow */
-  foreshadowSeeds: Record<Language, string[]>;
+  foreshadowSeeds: FullLanguageRecord<string[]>;
   /** Direct anticipation language */
-  anticipationSeeds: Record<Language, string[]>;
+  anticipationSeeds: FullLanguageRecord<string[]>;
   /** Climax arrival templates */
-  climaxTemplates: Record<Language, string[]>;
+  climaxTemplates: FullLanguageRecord<string[]>;
   /** Present-day resonance */
-  resonanceTemplates: Record<Language, string[]>;
+  resonanceTemplates: FullLanguageRecord<string[]>;
   /** Pause cue before reveal */
-  pauseCues: Record<Language, string[]>;
+  pauseCues: FullLanguageRecord<string[]>;
 }
 
 const MASTERPIECE_PROFILES: MasterpieceProfile[] = [
   {
     titleMatches: ["mona lisa", "la gioconda", "la joconde"],
-    foreshadowSeeds: {
+    foreshadowSeeds: langRecord({
       en: [
         "Leonardo was obsessed with something most artists ignored — the space between a smile and a thought. We're about to see what he meant by that.",
         "The Renaissance changed how we see faces. Not as symbols, but as people with inner lives. That shift? It leads somewhere very specific in this museum.",
@@ -125,8 +121,8 @@ const MASTERPIECE_PROFILES: MasterpieceProfile[] = [
         "הרנסנס שינה את האופן שבו אנחנו רואים פנים. לא כסמלים, אלא כאנשים עם חיים פנימיים. השינוי הזה מוביל למקום מאוד ספציפי במוזיאון.",
         "שים לב איך הציירים האלה מטפלים בעיניים. יש דיוקן אחד קדימה ששינה את כל המשחק.",
       ],
-    },
-    anticipationSeeds: {
+    }),
+    anticipationSeeds: langRecord({
       en: [
         "We're getting close to something you've probably seen a thousand times in reproduction. But I promise you — the real thing is different. Completely different.",
         "Around the next corner is a painting that six million people a year come to see. Most of them spend forty seconds. We're going to do better than that.",
@@ -142,8 +138,8 @@ const MASTERPIECE_PROFILES: MasterpieceProfile[] = [
         "מעבר לפינה הבאה יש ציור שישה מיליון אנשים בשנה באים לראות. רובם מבלים ארבעים שניות. אנחנו נעשה יותר טוב מזה.",
         "מה שלפנינו הוא אולי הציור הכי מפורסם על פני כדור הארץ. תשכח מכל מה שאתה חושב שאתה יודע. אני רוצה שבאמת תראה אותו.",
       ],
-    },
-    climaxTemplates: {
+    }),
+    climaxTemplates: langRecord({
       en: [
         "And here she is. ... Don't rush. Let your eyes adjust. She's smaller than you expected, isn't she? That's part of it. This isn't a painting that shouts. It whispers.",
         "There. ... Before you do anything else, just stand here for a moment. Ignore the crowd. Look at her eyes. They follow you, but not aggressively. It's an invitation.",
@@ -159,8 +155,8 @@ const MASTERPIECE_PROFILES: MasterpieceProfile[] = [
         "הנה. ... לפני שתעשה משהו, פשוט עמוד כאן לרגע. תתעלם מהקהל. תסתכל בעיניים שלה. הן עוקבות אחריך, אבל לא באגרסיביות. זו הזמנה.",
         "... קח נשימה. אתה עומד מול התמונה המשוכפלת ביותר בהיסטוריה האנושית. אבל שום שכפול לא תופס את זה — הספומאטו, האופן שבו הצבעים נמסים אחד לתוך השני כמו עשן.",
       ],
-    },
-    resonanceTemplates: {
+    }),
+    resonanceTemplates: langRecord({
       en: [
         "Five hundred years, and we still can't agree on what she's thinking. That's not a flaw — that's the whole point. Leonardo painted ambiguity itself. And ambiguity is the most human thing there is.",
         "Here's why she matters now: in a world of filters and curated images, this is a portrait of someone being genuinely, unreadably themselves. That's radical, even today.",
@@ -176,17 +172,17 @@ const MASTERPIECE_PROFILES: MasterpieceProfile[] = [
         "הנה למה היא חשובה עכשיו: בעולם של פילטרים ותמונות מאצרות, זה דיוקן של מישהי שהיא באמת, באופן בלתי קריא, עצמה.",
         "כל דור רואה משהו אחר. הסבא והסבתא שלך ראו מסתורין. ההורים שלך ראו תהילה. מה אתה רואה? זה ביניך לבינה.",
       ],
-    },
-    pauseCues: {
+    }),
+    pauseCues: langRecord({
       en: ["...", "... Take a breath.", "... Just look."],
       es: ["...", "... Respira.", "... Solo mira."],
       he: ["...", "... קח נשימה.", "... פשוט תסתכל."],
-    },
+    }),
   },
 
   {
     titleMatches: ["winged victory", "nike of samothrace", "victoire de samothrace"],
-    foreshadowSeeds: {
+    foreshadowSeeds: langRecord({
       en: [
         "The Greeks understood something about sculpture that most people miss — the best ones don't stand still. They're caught mid-motion. You'll see what I mean soon.",
         "Notice how these pieces feel rooted to the ground? There's something ahead that's the exact opposite. Something that feels like it's about to take flight.",
@@ -199,8 +195,8 @@ const MASTERPIECE_PROFILES: MasterpieceProfile[] = [
         "היוונים הבינו משהו על פיסול שרוב האנשים מפספסים — הכי טובים לא עומדים במקום. הם נתפסים באמצע תנועה. תראה למה אני מתכוון בקרוב.",
         "שים לב איך היצירות האלה מרגישות מעוגנות בקרקע? יש משהו קדימה שהוא בדיוק ההפך. משהו שמרגיש כאילו הוא עומד להמריא.",
       ],
-    },
-    anticipationSeeds: {
+    }),
+    anticipationSeeds: langRecord({
       en: [
         "We're heading up the Daru Staircase now. When you reach the top, look up before you look forward. What you'll see was designed to take your breath away — and it still does, two thousand years later.",
         "The next thing we see — you'll know it when you see it. It's at the top of the stairs. The ancient Greeks put Nike on the prow of a ship. The Louvre put her on a staircase. Both were right.",
@@ -213,8 +209,8 @@ const MASTERPIECE_PROFILES: MasterpieceProfile[] = [
         "אנחנו עולים במדרגות דארו עכשיו. כשתגיע למעלה, תסתכל למעלה לפני שתסתכל קדימה. מה שתראה תוכנן לקחת לך את הנשימה — וזה עדיין עובד, אלפיים שנה אחר כך.",
         "הדבר הבא שנראה — תדע אותו כשתראה אותו. הוא בראש המדרגות. היוונים העתיקים שמו את ניקה על חרטום ספינה. הלובר שם אותה על מדרגות. שניהם צדקו.",
       ],
-    },
-    climaxTemplates: {
+    }),
+    climaxTemplates: langRecord({
       en: [
         "... There she is. ... The Winged Victory. Two thousand years old, and she still looks like she landed five seconds ago. Feel the wind in her robes? That's not carved. That's felt.",
         "... Look at her. ... No head. No arms. And she is the most powerful figure in this entire museum. That's the genius — she doesn't need a face to move you.",
@@ -227,8 +223,8 @@ const MASTERPIECE_PROFILES: MasterpieceProfile[] = [
         "... הנה היא. ... ניקה המכונפת. בת אלפיים שנה, והיא עדיין נראית כאילו נחתה לפני חמש שניות. מרגיש את הרוח בגלימה שלה? זה לא מגולף. זה מורגש.",
         "... תסתכל עליה. ... בלי ראש. בלי ידיים. והיא הדמות החזקה ביותר בכל המוזיאון הזה. זו הגאונות — היא לא צריכה פנים כדי לזעזע אותך.",
       ],
-    },
-    resonanceTemplates: {
+    }),
+    resonanceTemplates: langRecord({
       en: [
         "Here's why she matters now: we live in a world that worships completion, perfection, wholeness. And this fragment — this broken, headless, armless fragment — is more alive than anything around it. That should tell you something about what really makes art powerful.",
         "Two thousand years from now, most of what we build will be dust. But someone, somewhere, will find a fragment of something we made. And if we're lucky, it will make someone feel the way this makes you feel right now.",
@@ -241,17 +237,17 @@ const MASTERPIECE_PROFILES: MasterpieceProfile[] = [
         "הנה למה היא חשובה עכשיו: אנחנו חיים בעולם שסוגד לשלמות. והשבר הזה — שבור, בלי ראש, בלי ידיים — חי יותר מכל דבר סביבו.",
         "עוד אלפיים שנה, רוב מה שבנינו יהיה אבק. אבל מישהו, איפשהו, ימצא שבר של משהו שיצרנו. ואם יהיה לנו מזל, זה יגרום למישהו להרגיש מה שאתה מרגיש עכשיו.",
       ],
-    },
-    pauseCues: {
+    }),
+    pauseCues: langRecord({
       en: ["...", "... Just stand here.", "... Let it land."],
       es: ["...", "... Solo quédate aquí.", "... Deja que llegue."],
       he: ["...", "... פשוט עמוד כאן.", "... תן לזה לנחות."],
-    },
+    }),
   },
 
   {
     titleMatches: ["starry night", "noche estrellada"],
-    foreshadowSeeds: {
+    foreshadowSeeds: langRecord({
       en: [
         "There's a painting ahead that was made by a man who saw the world differently than everyone around him. And I don't mean that as a metaphor. He literally saw swirling energy where others saw still sky.",
         "Van Gogh wrote hundreds of letters to his brother. In one of them, he said: 'I often think that the night is more alive and more richly colored than the day.' Keep that in mind.",
@@ -264,8 +260,8 @@ const MASTERPIECE_PROFILES: MasterpieceProfile[] = [
         "יש ציור קדימה שנעשה על ידי אדם שראה את העולם אחרת מכל מי שסביבו. ואני לא מתכוון לזה כמטאפורה.",
         "ואן גוך כתב מאות מכתבים לאחיו. באחד מהם הוא כתב: 'הרבה פעמים אני חושב שהלילה חי יותר ועשיר יותר בצבע מהיום.' תזכור את זה.",
       ],
-    },
-    anticipationSeeds: {
+    }),
+    anticipationSeeds: langRecord({
       en: [
         "What's next is a painting you know. You've seen it on posters, mugs, phone cases. But when you stand in front of the real thing, it's going to hit you differently. The brushstrokes are thick enough to cast shadows.",
         "We're about to see a painting that was made in an asylum, by a man who most people called crazy. It's the most hopeful painting I know.",
@@ -278,8 +274,8 @@ const MASTERPIECE_PROFILES: MasterpieceProfile[] = [
         "מה שבא אחר כך הוא ציור שאתה מכיר. ראית אותו על פוסטרים, ספלים, כיסויי טלפון. אבל כשתעמוד מול הדבר האמיתי, זה יפגע בך אחרת.",
         "אנחנו עומדים לראות ציור שנעשה בבית משוגעים, על ידי אדם שרוב האנשים קראו לו משוגע. זה הציור הכי מלא תקווה שאני מכיר.",
       ],
-    },
-    climaxTemplates: {
+    }),
+    climaxTemplates: langRecord({
       en: [
         "... Here it is. ... The Starry Night. ... Look at the sky. It's not still. It's not calm. It's alive — swirling, pulsing, breathing. Van Gogh didn't paint what the night looked like. He painted what the night FELT like.",
         "... There. ... Don't look at it like a picture. Look at it like weather. Those spirals aren't decoration. They're energy. Van Gogh could see forces that the rest of us only feel.",
@@ -292,8 +288,8 @@ const MASTERPIECE_PROFILES: MasterpieceProfile[] = [
         "... הנה הוא. ... ליל כוכבים. ... תסתכל על השמיים. הם לא שקטים. הם לא רגועים. הם חיים — מסתחררים, פועמים, נושמים. ואן גוך לא צייר איך הלילה נראה. הוא צייר איך הלילה מרגיש.",
         "... הנה. ... אל תסתכל על זה כתמונה. תסתכל על זה כמזג אוויר. הספירלות האלה הן לא קישוט. הן אנרגיה.",
       ],
-    },
-    resonanceTemplates: {
+    }),
+    resonanceTemplates: langRecord({
       en: [
         "Here's why this matters now: Van Gogh painted this while confined, isolated, and in pain. And what did he paint? Not his suffering. He painted beauty. He looked up and found wonder. That choice — to see beauty when everything is breaking — that's the most human thing I know.",
         "We live in a world that pathologizes difference. Van Gogh's difference? It gave us this. The thing that made him 'crazy' is the thing that makes this painting immortal.",
@@ -306,12 +302,12 @@ const MASTERPIECE_PROFILES: MasterpieceProfile[] = [
         "הנה למה זה חשוב עכשיו: ואן גוך צייר את זה כשהיה כלוא, מבודד, וכואב. ומה הוא צייר? לא את הסבל שלו. הוא צייר יופי. הבחירה הזו — לראות יופי כשהכל נשבר — זה הדבר הכי אנושי שאני מכיר.",
         "אנחנו חיים בעולם שמפתולוגיזציה של שוני. השוני של ואן גוך? הוא נתן לנו את זה. הדבר שעשה אותו 'משוגע' הוא הדבר שעושה את הציור הזה אלמותי.",
       ],
-    },
-    pauseCues: {
+    }),
+    pauseCues: langRecord({
       en: ["...", "... Just breathe.", "... Let it wash over you."],
       es: ["...", "... Solo respira.", "... Deja que te envuelva."],
       he: ["...", "... פשוט תנשום.", "... תן לזה לשטוף אותך."],
-    },
+    }),
   },
 ];
 
@@ -319,7 +315,7 @@ const MASTERPIECE_PROFILES: MasterpieceProfile[] = [
 // GENERIC TEMPLATES (for any famous work not in the profiles above)
 // =============================================================================
 
-const GENERIC_FORESHADOW: Record<Language, string[]> = {
+const GENERIC_FORESHADOW: FullLanguageRecord<string[]> = langRecord({
   en: [
     "There's something ahead that people travel across the world to see. But I want you to arrive at it with context, not just expectation. So let's keep building.",
     "We're working our way toward one of this museum's great masterpieces. But masterpieces are better when you earn them. So stay with me.",
@@ -341,9 +337,9 @@ const GENERIC_FORESHADOW: Record<Language, string[]> = {
     "הדקות הבאות הולכות לשנות את האנרגיה. אני בונה לקראת משהו, ואני רוצה שתרגיש את הניגוד כשנגיע.",
     "הייתי יכול לקחת אותך ישר ליצירה המפורסמת. אבל זה יהיה כמו לקרוא את העמוד האחרון של רומן קודם.",
   ],
-};
+});
 
-const GENERIC_ANTICIPATION: Record<Language, string[]> = {
+const GENERIC_ANTICIPATION: FullLanguageRecord<string[]> = langRecord({
   en: [
     "We're one stop away from something extraordinary. I want you to carry everything we've talked about into that room with you.",
     "What's coming next is the reason most people walk through these doors. But you? You're going to see it with different eyes. You've earned that.",
@@ -365,9 +361,9 @@ const GENERIC_ANTICIPATION: Record<Language, string[]> = {
     "עוד תחנה אחת. ואז הגדולה. וכשתראה אותה, תבין למה כל מה שלפניה היה הכנה.",
     "בניתי לקראת זה. הכל — הנושאים, הניגודים, הסיפורים — מתכנסים בתחנה הבאה.",
   ],
-};
+});
 
-const GENERIC_CLIMAX: Record<Language, string[]> = {
+const GENERIC_CLIMAX: FullLanguageRecord<string[]> = langRecord({
   en: [
     "... And here we are. ... Take a moment. Don't read the label yet. Just look. Let it come to you.",
     "... This is it. ... Everything we've been building toward. Stand here. Breathe. Look.",
@@ -386,9 +382,9 @@ const GENERIC_CLIMAX: Record<Language, string[]> = {
     "... כאן. ... לפני שאגיד משהו, אני רוצה שתהיה לך תגובה משלך קודם. מה אתה שם לב אליו?",
     "... הגענו. ... זה הרגע שהסיור הוביל אליו. קח את הזמן שלך עם זה.",
   ],
-};
+});
 
-const GENERIC_RESONANCE: Record<Language, string[]> = {
+const GENERIC_RESONANCE: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Here's what I want you to take away: this piece doesn't just belong to history. It belongs to right now. The questions it raises — about beauty, about power, about what it means to be human — those questions are still open. You're standing inside an ongoing conversation.",
     "This wasn't made for a museum. It was made for people. Real people, with real emotions. The fact that it still moves you, centuries later, means something. It means the artist succeeded at the only thing that matters — making another human being feel something real.",
@@ -404,13 +400,13 @@ const GENERIC_RESONANCE: Record<Language, string[]> = {
     "זה לא נעשה בשביל מוזיאון. זה נעשה בשביל אנשים. אנשים אמיתיים, עם רגשות אמיתיים. העובדה שזה עדיין מזעזע אותך, מאות שנים אחר כך, אומרת משהו.",
     "למה זה חשוב היום? כי הדבר שהאמן הזה נאבק בו — איך לתפוס משהו אמיתי — זה אותו מאבק שכולנו מתמודדים איתו.",
   ],
-};
+});
 
-const GENERIC_PAUSE_CUES: Record<Language, string[]> = {
+const GENERIC_PAUSE_CUES: FullLanguageRecord<string[]> = langRecord({
   en: ["...", "... Take a breath.", "... Just be here for a moment."],
   es: ["...", "... Respira.", "... Solo quédate aquí un momento."],
   he: ["...", "... קח נשימה.", "... פשוט תהיה כאן לרגע."],
-};
+});
 
 // =============================================================================
 // MAIN FUNCTIONS
@@ -461,27 +457,27 @@ export function planMasterpieceApproaches(
 
     // FORESHADOW (2 stops before)
     const foreshadowSpoken = profile
-      ? pickRandom(langFb(profile.foreshadowSeeds, language))
-      : pickRandom(langFb(GENERIC_FORESHADOW, language));
+      ? pickRandom(profile.foreshadowSeeds[language])
+      : pickRandom(GENERIC_FORESHADOW[language]);
 
     // ANTICIPATION (1 stop before)
     const anticipationSpoken = profile
-      ? pickRandom(langFb(profile.anticipationSeeds, language))
-      : pickRandom(langFb(GENERIC_ANTICIPATION, language));
+      ? pickRandom(profile.anticipationSeeds[language])
+      : pickRandom(GENERIC_ANTICIPATION[language]);
 
     // CLIMAX ARRIVAL
     const climaxSpoken = profile
-      ? pickRandom(langFb(profile.climaxTemplates, language))
-      : pickRandom(langFb(GENERIC_CLIMAX, language));
+      ? pickRandom(profile.climaxTemplates[language])
+      : pickRandom(GENERIC_CLIMAX[language]);
 
     const pauseCue = profile
-      ? pickRandom(langFb(profile.pauseCues, language))
-      : pickRandom(langFb(GENERIC_PAUSE_CUES, language));
+      ? pickRandom(profile.pauseCues[language])
+      : pickRandom(GENERIC_PAUSE_CUES[language]);
 
     // PRESENT-DAY RESONANCE
     const resonance = profile
-      ? pickRandom(langFb(profile.resonanceTemplates, language))
-      : pickRandom(langFb(GENERIC_RESONANCE, language));
+      ? pickRandom(profile.resonanceTemplates[language])
+      : pickRandom(GENERIC_RESONANCE[language]);
 
     approaches.push({
       masterpiece: stop.exhibit,

@@ -31,7 +31,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -298,7 +299,7 @@ export function analyzeSegmentTone(
 // CALIBRATION: TONE ADJUSTMENT
 // =============================================================================
 
-const ASSERTION_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacement: string }>> = {
+const ASSERTION_REPLACEMENTS: FullLanguageRecord<Array<{ pattern: RegExp; replacement: string }>> = langRecord({
   en: [
     { pattern: /\bundoubtedly\s+/ig, replacement: "" },
     { pattern: /\bwithout\s+(?:a\s+)?(?:doubt|question),?\s*/ig, replacement: "" },
@@ -322,9 +323,9 @@ const ASSERTION_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacem
     { pattern: /אין\s+ספק\s+ש/ig, replacement: "" },
     { pattern: /(?:הגדולה|החשובה|המשמעותית)\s+(?:ביותר\s+)?(?:בהיסטוריה|בכל\s+הזמנים|אי\s+פעם)/ig, replacement: "מהחשובות בתחום" },
   ],
-};
+});
 
-const HEDGE_STRENGTHENERS: Record<Language, Array<{ pattern: RegExp; replacement: string }>> = {
+const HEDGE_STRENGTHENERS: FullLanguageRecord<Array<{ pattern: RegExp; replacement: string }>> = langRecord({
   en: [
     { pattern: /\b(?:perhaps|maybe)\s+(?:possibly|potentially)\s+/ig, replacement: "Perhaps " },
     { pattern: /\bsort\s+of\s+(?:kind\s+of|maybe|perhaps)\s+/ig, replacement: "" },
@@ -345,9 +346,9 @@ const HEDGE_STRENGTHENERS: Record<Language, Array<{ pattern: RegExp; replacement
     { pattern: /אני\s+לא\s+(?:בטוח|מומחה),?\s+(?:אבל\s+)?/ig, replacement: "" },
     { pattern: /אני\s+לא\s+יודע\s+בוודאות,?\s+(?:אבל\s+)?/ig, replacement: "" },
   ],
-};
+});
 
-const INSTITUTIONAL_HUMANIZERS: Record<Language, Array<{ pattern: RegExp; replacement: string }>> = {
+const INSTITUTIONAL_HUMANIZERS: FullLanguageRecord<Array<{ pattern: RegExp; replacement: string }>> = langRecord({
   en: [
     { pattern: /\bthis\s+seminal\s+work\b/ig, replacement: "this piece" },
     { pattern: /\bthis\s+pivotal\s+work\b/ig, replacement: "this piece" },
@@ -372,9 +373,9 @@ const INSTITUTIONAL_HUMANIZERS: Record<Language, Array<{ pattern: RegExp; replac
     { pattern: /יצירה\s+(?:מכוננת|פורצת\s+דרך|חלוצית)/ig, replacement: "היצירה הזו" },
     { pattern: /הצופה\s+(?:מוזמן|נדרש|מובל)\s+(?:ל|אל)/ig, replacement: "שימו לב ל" },
   ],
-};
+});
 
-const FIRST_PERSON_ADDITIONS: Record<Language, string[]> = {
+const FIRST_PERSON_ADDITIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Here's what I notice — ",
     "What I find fascinating is — ",
@@ -396,7 +397,7 @@ const FIRST_PERSON_ADDITIONS: Record<Language, string[]> = {
     "מה שתופס אותי הוא — ",
     "מה שבולט לי כאן — ",
   ],
-};
+});
 
 export function calibrateSegment(
   analysis: SegmentToneAnalysis,
@@ -697,35 +698,35 @@ function generateViolatingNarration(
   const title = stop.stopTitle;
 
   // Good base narration with human voice
-  const baseByPhase: Record<string, Record<Language, string>> = {
-    orientation: {
+  const baseByPhase: Record<string, FullLanguageRecord<string>> = langRecordMap({
+    orientation: langRecord({
       en: `Let's start with "${title}." Look at the surface — what catches your eye first? I always find myself drawn to the texture here. Notice how the light plays across the material.`,
       es: `Empecemos con "${title}." Mira la superficie — ¿qué te llama la atención primero? Siempre me encuentro atraído por la textura aquí. Fíjate cómo la luz juega sobre el material.`,
       he: `בואו נתחיל עם "${title}." הסתכלו על המשטח — מה תופס את העין שלכם קודם? אני תמיד מוצא את עצמי נמשך לטקסטורה כאן. שימו לב איך האור משחק על החומר.`,
-    },
-    rising: {
+    }),
+    rising: langRecord({
       en: `Now look at "${title}." What I find fascinating here is the tension between what you see on the surface and what's happening underneath. Can you see where the artist changed their mind?`,
       es: `Ahora mira "${title}." Lo que me fascina aquí es la tensión entre lo que ves en la superficie y lo que está pasando debajo. ¿Puedes ver dónde el artista cambió de opinión?`,
       he: `עכשיו הסתכלו על "${title}." מה שמרתק אותי כאן הוא המתח בין מה שרואים על המשטח לבין מה שקורה מתחת. אתם יכולים לראות איפה האמן שינה את דעתו?`,
-    },
-    climax: {
+    }),
+    climax: langRecord({
       en: `This is the piece I've been building to. "${title}" — here's what I want you to notice. Look at how the whole composition pulls your eye. What do you feel standing here?`,
       es: `Esta es la pieza hacia la que he estado construyendo. "${title}" — esto es lo que quiero que notes. Mira cómo toda la composición atrae tu mirada. ¿Qué sientes estando aquí?`,
       he: `זו היצירה שבניתי אליה. "${title}" — הנה מה שאני רוצה שתשימו לב אליו. הסתכלו איך כל הקומפוזיציה מושכת את העין. מה אתם מרגישים כשאתם עומדים כאן?`,
-    },
-    reflection: {
+    }),
+    reflection: langRecord({
       en: `As we finish with "${title}", I want you to think about what will stay with you. Not the dates or the facts — the feeling. What did you notice today that you wouldn't have seen on your own?`,
       es: `Al terminar con "${title}", quiero que pienses en qué se quedará contigo. No las fechas o los hechos — el sentimiento. ¿Qué notaste hoy que no habrías visto por tu cuenta?`,
       he: `כשאנחנו מסיימים עם "${title}", אני רוצה שתחשבו על מה יישאר אתכם. לא התאריכים או העובדות — התחושה. מה הבחנתם היום שלא הייתם רואים לבד?`,
-    },
-  };
+    }),
+  });
 
   let text = (baseByPhase[stop.phase] ?? baseByPhase.rising)[lang]
     ?? (baseByPhase[stop.phase] ?? baseByPhase.rising).en;
 
   // Inject violations based on overloadType
   if (overloadType === "over-assertion" || overloadType === "mixed") {
-    const overAssertions: Record<Language, string[]> = {
+    const overAssertions: FullLanguageRecord<string[]> = langRecord({
       en: [
         ` This is undoubtedly the greatest painting ever created in all of history.`,
         ` Without question, no artist has ever achieved what we see here. It is a fact that this is the definitive masterpiece.`,
@@ -742,13 +743,13 @@ function generateViolatingNarration(
         ` אין ספק שזו היצירה החשובה ביותר בכל הזמנים.`,
         ` בלי שום ספק, זו היצירה המשמעותית ביותר אי פעם.`,
       ],
-    };
+    });
     const pool = overAssertions[lang] ?? overAssertions.en;
     text += pool[idx % pool.length];
   }
 
   if (overloadType === "weak-hedging" || overloadType === "mixed") {
-    const weakHedges: Record<Language, string[]> = {
+    const weakHedges: FullLanguageRecord<string[]> = langRecord({
       en: [
         ` I'm not sure, but perhaps possibly it could maybe be somewhat interesting.`,
         ` Sort of kind of hard to say, I guess maybe perhaps the color is important.`,
@@ -763,13 +764,13 @@ function generateViolatingNarration(
         ` אני לא בטוח, אבל אולי אפשר שזה קצת מעניין.`,
         ` אני לא מומחה, אבל אולי ייתכן שהקומפוזיציה חשובה.`,
       ],
-    };
+    });
     const pool = weakHedges[lang] ?? weakHedges.en;
     text += pool[idx % pool.length];
   }
 
   if (overloadType === "institutional" || overloadType === "mixed") {
-    const institutional: Record<Language, string[]> = {
+    const institutional: FullLanguageRecord<string[]> = langRecord({
       en: [
         ` This seminal work exemplifies the paradigmatic shift in the artist's oeuvre, representing a masterful culmination of influences.`,
         ` The viewer is compelled to consider the juxtaposition of light and shadow. A virtuosic interplay of form and content.`,
@@ -784,7 +785,7 @@ function generateViolatingNarration(
         ` יצירה מכוננת זו מייצגת פריצת דרך בתחום. הצופה מוזמן להתבונן במשמעותה.`,
         ` יצירה פורצת דרך זו מאתגרת את הגבולות. הצופה נדרש לשקול את המשמעות.`,
       ],
-    };
+    });
     const pool = institutional[lang] ?? institutional.en;
     text += pool[idx % pool.length];
   }

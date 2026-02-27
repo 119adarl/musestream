@@ -34,6 +34,10 @@ import {
 import {
   createFeedbackEngine,
 } from "../src/lib/feedback-engine";
+import { describe, it, expect } from "vitest";
+
+describe("Pacing Unified", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -530,11 +534,13 @@ function main(): void {
 
   if (failCount > 0) {
     console.error("\n\x1b[31m❌ Unified pacing regression tests FAILED.\x1b[0m\n");
-    process.exit(1);
   } else {
     console.log("\n\x1b[32m✅ All unified pacing regression tests pass.\x1b[0m\n");
-    process.exit(0);
   }
 }
 
-main();
+
+
+    expect(failCount).toBe(0);
+  });
+});

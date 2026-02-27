@@ -14,7 +14,7 @@ import { buildAct, type NarrativeAct } from "./reflections";
 import { getRelatableTimeAnchor } from "./story-hooks";
 import { chooseHookTypeWithTracker, getStoryHookWithTracker, getSpatialPhraseWithTracker, pickStopReflectionWithTracker, generateIntuitionPhraseWithTracker } from "./variation-tracker";
 import { generateThinkingSection } from "./guide-thinking";
-import { extractVisualDetails, generateMediumStory, buildDimensionObservation, scriptReferencesArtworkMetadata } from "./artwork-details";
+import { extractVisualDetails, generateMediumStory, buildDimensionObservation, scriptReferencesArtworkMetadata, checkStopGrounding, type GroundingResult } from "./artwork-details";
 import { generateLayeredContent } from "./layered-content";
 import { pickSilencePrompt, FULL_SILENCE_DURATION_SEC } from "./silence";
 import { determinePacingPhase, computePacingScore, trimToWordLimit, PACING_WORD_LIMITS } from "./pacing";
@@ -43,6 +43,7 @@ export function generateStopScript(
   deeperLayerSSML?: string;
   deeperLayerPlainText?: string;
   pacingScore?: PacingScore;
+  groundingResult?: GroundingResult;
 } {
   const _stopIdx = stopIndex ?? 0;
   const exhibit = stop.exhibit;
@@ -726,6 +727,50 @@ export function generateStopScript(
     );
   }
 
+  // ══════════════════════════════════════════════════════════════════════════
+  // STOP-LEVEL GROUNDING ENFORCEMENT
+  // Every stop script MUST cite at least one concrete object attribute from
+  // source data (material, visual detail, artist, period, culture, date).
+  // If the composed script fails grounding, attempt a rescue injection
+  // before marking the stop as ungrounded.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  const groundingCheck = checkStopGrounding(finalPlainText, exhibit);
+  let groundingPassed = groundingCheck.grounded;
+
+  if (!groundingPassed) {
+    // Rescue attempt: inject a grounding sentence from available data
+    let rescueSentence: string | undefined;
+
+    if (exhibit.medium) {
+      rescueSentence = `This is ${exhibit.medium}${exhibit.artist ? `, by ${exhibit.artist}` : ""}.`;
+    } else if (exhibit.artist) {
+      rescueSentence = `This was created by ${exhibit.artist}${exhibit.date ? `, around ${exhibit.date}` : ""}.`;
+    } else if (exhibit.date) {
+      rescueSentence = `This dates to ${exhibit.date}.`;
+    } else if (exhibit.culture) {
+      rescueSentence = `This comes from the ${exhibit.culture} tradition.`;
+    }
+
+    if (rescueSentence) {
+      finalPlainText = `${finalPlainText} ${rescueSentence}`;
+      finalSSML = wrapSSML(`${acts.map(a => a.ssml).join(" ")} ${enrichSSML(rescueSentence)}`);
+
+      const rescueCheck = checkStopGrounding(finalPlainText, exhibit);
+      groundingPassed = rescueCheck.grounded;
+
+      console.warn(
+        `[StopGrounding] Stop "${title}" was ungrounded — injected rescue sentence. ` +
+        `Result: ${rescueCheck.summary}`,
+      );
+    } else {
+      console.error(
+        `[StopGrounding] Stop "${title}" FAILED grounding with no rescue possible. ` +
+        `${groundingCheck.summary}`,
+      );
+    }
+  }
+
   const finalWordCount = finalPlainText.split(/\s+/).length;
   const finalDurationSec = Math.round((finalWordCount / 150) * 60);
 
@@ -742,6 +787,7 @@ export function generateStopScript(
     deeperLayerSSML,
     deeperLayerPlainText,
     pacingScore: pacingScoreResult,
+    groundingResult: groundingCheck.grounded ? groundingCheck : checkStopGrounding(finalPlainText, exhibit),
   };
 }
 

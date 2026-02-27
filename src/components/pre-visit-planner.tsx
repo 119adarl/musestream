@@ -41,7 +41,8 @@ import {
   type ThemeSuggestion,
   type TimeBasedRoute,
 } from "@/lib/pre-visit-planner";
-import type { Language } from "@/lib/i18n/languages";
+import type { Language, FullLanguageRecord } from "@/lib/i18n/languages";
+import { langRecord, getLocalizedTemplate } from "@/lib/i18n/languages";
 
 // ─── Prop Types ──────────────────────────────────────────────────────────────
 
@@ -95,11 +96,11 @@ function SectionHeader({
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
 function HoursCard({ plan, lang }: { plan: PreVisitPlan; lang: Language }) {
-  const labels = {
+  const labels = langRecord({
     en: { hours: "Visit Hours", lateNight: "Late Opening", closed: "Closed", note: "Note" },
     es: { hours: "Horario", lateNight: "Nocturno", closed: "Cerrado", note: "Nota" },
     he: { hours: "שעות ביקור", lateNight: "פתיחה מאוחרת", closed: "סגור", note: "הערה" },
-  };
+  });
   const l = labels[lang] || labels.en;
 
   return (
@@ -131,11 +132,11 @@ function HoursCard({ plan, lang }: { plan: PreVisitPlan; lang: Language }) {
 }
 
 function TicketsCard({ plan, lang }: { plan: PreVisitPlan; lang: Language }) {
-  const labels = {
+  const labels = langRecord({
     en: { adult: "Adult", discounts: "Discounts", free: "Free admission", how: "Purchase", tip: "Tip" },
     es: { adult: "Adulto", discounts: "Descuentos", free: "Entrada gratuita", how: "Compra", tip: "Consejo" },
     he: { adult: "מבוגר", discounts: "הנחות", free: "כניסה חופשית", how: "רכישה", tip: "טיפ" },
-  };
+  });
   const l = labels[lang] || labels.en;
 
   return (
@@ -299,7 +300,7 @@ function TimeRouteCard({
   );
 }
 
-function TipsSection({ tips, lang }: { tips: Record<Language, string[]>; lang: Language }) {
+function TipsSection({ tips, lang }: { tips: FullLanguageRecord<string[]>; lang: Language }) {
   const tipList = tips[lang] || tips.en;
   return (
     <div className="space-y-2">
@@ -426,7 +427,7 @@ export function PreVisitPlanner({
       tips: "טיפים",
     },
   };
-  const labels = panelLabels[lang] || panelLabels.en;
+  const labels = getLocalizedTemplate(panelLabels, lang);
 
   // ─── Compact inline card (shown in step 2) ────────────────────────────────
 

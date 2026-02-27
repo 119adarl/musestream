@@ -19,13 +19,15 @@
  * =============================================================================
  */
 
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord } from "../i18n/languages";
 import type { TrustLevel, CuratorReviewStatus } from "./trust-types";
 
 // =============================================================================
 // TYPES
 // =============================================================================
 
-export type TrustLanguage = "en" | "es" | "he" | "fr";
+export type TrustLanguage = Language;
 
 export interface TrustCopySet {
   /** Panel title */
@@ -396,12 +398,12 @@ const FR: TrustCopySet = {
 // COPY REGISTRY
 // =============================================================================
 
-export const TRUST_COPY: Record<TrustLanguage, TrustCopySet> = {
+export const TRUST_COPY: FullLanguageRecord<TrustCopySet> = langRecord({
   en: EN,
   es: ES,
   he: HE,
   fr: FR,
-};
+});
 
 /** Get copy for a language (falls back to English) */
 export function getTrustCopy(language: string): TrustCopySet {

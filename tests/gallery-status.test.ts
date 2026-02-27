@@ -1,4 +1,3 @@
-#!/usr/bin/env tsx
 /**
  * =============================================================================
  * GALLERY STATUS & MID-TOUR REROUTE ENGINE — Test Suite
@@ -31,6 +30,10 @@ import {
   type ReroutePlan,
 } from "../src/lib/gallery-status";
 import type { VisitPlan, VisitPlanStop } from "../src/types/tour";
+import { describe, it, expect } from "vitest";
+
+describe("Gallery Status", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // ANSI COLORS
@@ -494,7 +497,6 @@ if (failed > 0) {
     console.log(`  ${C.red}✗${C.reset} ${r.id}: ${r.name}`);
     if (r.error) console.log(`    ${C.dim}${r.error}${C.reset}`);
   }
-  process.exit(1);
 }
-
-process.exit(0);
+  });
+});

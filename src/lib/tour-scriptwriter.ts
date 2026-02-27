@@ -51,10 +51,14 @@ export {
   getRelatableTimeAnchor,
 
   // Artwork details
+  VISUAL_DETAIL_PATTERNS,
   extractVisualDetails,
   generateMediumStory,
   buildDimensionObservation,
   scriptReferencesArtworkMetadata,
+  checkStopGrounding,
+  type GroundingAttribute,
+  type GroundingResult,
 
   // Tour sections (walking commentary, gallery navigation)
   generateWalkingCommentaryScript,

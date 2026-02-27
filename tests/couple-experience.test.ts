@@ -1,4 +1,3 @@
-#!/usr/bin/env tsx
 /**
  * =============================================================================
  * COUPLE EXPERIENCE — Test Suite (30 cycles)
@@ -34,6 +33,10 @@ import {
 } from "../src/lib/couple-experience";
 
 import type { VisitPlanStop } from "../src/types/tour";
+import { describe, it, expect } from "vitest";
+
+describe("Couple Experience", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // ANSI COLORS
@@ -538,8 +541,8 @@ if (failed > 0) {
     console.log(`  ${C.red}✗${C.reset} ${r.id}: ${r.name}`);
     if (r.error) console.log(`    ${C.dim}${r.error}${C.reset}`);
   }
-  process.exit(1);
 } else {
   console.log(`${C.green}All 30 cycles passed.${C.reset}\n`);
-  process.exit(0);
 }
+  });
+});

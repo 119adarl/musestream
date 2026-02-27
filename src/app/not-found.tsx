@@ -9,6 +9,7 @@
  * Calm, helpful, museum-themed. Fully localised for EN / ES / HE.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import Link from "next/link";
 import { useI18n } from "@/lib/i18n/context";
 

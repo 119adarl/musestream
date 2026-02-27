@@ -36,7 +36,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // 1. TYPES
@@ -321,7 +322,7 @@ const WESTERN_FRAMING_PATTERNS: RegExp[] = [
 ];
 
 /** Cultural humility markers */
-const HUMILITY_MARKERS: Record<Language, RegExp[]> = {
+const HUMILITY_MARKERS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:in (?:this|the|their) tradition)\b/gi,
     /\b(?:from (?:the perspective|within) (?:of|this))\b/gi,
@@ -344,10 +345,10 @@ const HUMILITY_MARKERS: Record<Language, RegExp[]> = {
     /(?:במונחים שלהם|באוצר המילים שלהם)/gi,
     /(?:מכובד|קדוש|נערץ)/gi,
   ],
-};
+});
 
 /** Formality markers */
-const FORMALITY_MARKERS: Record<Language, RegExp[]> = {
+const FORMALITY_MARKERS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:please|kindly|we respectfully|one (?:might|may) observe)\b/gi,
     /\b(?:it is (?:worth|important)|we invite you)\b/gi,
@@ -367,10 +368,10 @@ const FORMALITY_MARKERS: Record<Language, RegExp[]> = {
     /(?:ברשותכם|אם תרצו)/gi,
     /(?:ביראת כבוד|נערצת?|מכובד|קדוש)/gi,
   ],
-};
+});
 
 /** Silence/pause markers */
-const SILENCE_PATTERNS: Record<Language, RegExp[]> = {
+const SILENCE_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\.\.\./g,
     /\b(?:pause|silence|stillness|let (?:that|this) (?:settle|sit|rest))\b/gi,
@@ -389,7 +390,7 @@ const SILENCE_PATTERNS: Record<Language, RegExp[]> = {
     /(?:קחו רגע|נשמו|שלווה)/gi,
     / — /g,
   ],
-};
+});
 
 /** Indigenous terminology patterns */
 const INDIGENOUS_TERM_MARKERS: Record<MuseumCulture, RegExp[]> = {
@@ -427,8 +428,8 @@ function assignPhase(stopIndex: number): NarrativePhaseS44 {
   return PHASES[stopIndex % PHASES.length];
 }
 
-const JAPANESE_NARRATION: Record<NarrativePhaseS44, Record<Language, string[]>> = {
-  orientation: {
+const JAPANESE_NARRATION: Record<NarrativePhaseS44, FullLanguageRecord<string[]>> = langRecordMap({
+  orientation: langRecord({
     en: [
       "Please, take a moment of stillness... In this tradition, the empty space speaks as eloquently as the brushstroke. We are guests in a world shaped by wabi-sabi — the honored beauty of impermanence.",
       "We begin with quiet. In this culture's own vocabulary, ma — the space between — is as meaningful as what fills it. Let that settle before we look further.",
@@ -441,8 +442,8 @@ const JAPANESE_NARRATION: Record<NarrativePhaseS44, Record<Language, string[]>> 
       "בבקשה, קחו רגע של דממה... במסורת זו, המרחב הריק מדבר בצורה רהוטה כמו משיכת המכחול. אנחנו אורחים בעולם שעוצב על ידי wabi-sabi — יופי מכובד של חולף.",
       "אנו מתחילים בשקט. באוצר המילים של תרבות זו, ma — המרחב שבין — משמעותי כמו מה שממלא אותו. תנו לזה לשקוע לפני שנביט הלאה.",
     ],
-  },
-  rising: {
+  }),
+  rising: langRecord({
     en: [
       "Notice the restraint... Each element is placed with deliberate intention. In their tradition, the artist does not fill the canvas — they honor what is left unsaid. This sumi-e technique invites us to see absence as presence.",
       "One might observe the quietness of this nihonga work. From the perspective of its maker, the natural pigments are not merely color — they are a sacred dialogue with the earth.",
@@ -455,8 +456,8 @@ const JAPANESE_NARRATION: Record<NarrativePhaseS44, Record<Language, string[]>> 
       "שימו לב לאיפוק... כל אלמנט מונח בכוונה מכוונת. במסורת שלהם, האמן לא ממלא את הבד — הוא מכבד את מה שנשאר בלתי נאמר. טכניקת ה-sumi-e מזמינה אותנו לראות היעדר כנוכחות.",
       "ניתן להתבונן בשקט של יצירת nihonga זו. מנקודת המבט של יוצרה, הפיגמנטים הטבעיים אינם רק צבע — הם שיחה קדושה עם האדמה.",
     ],
-  },
-  climax: {
+  }),
+  climax: langRecord({
     en: [
       "Here is the heart of this encounter... Pause. In this culture's terms, mono no aware — the bittersweet awareness of passing things — is what this piece asks of us. We are guests before something revered.",
       "This is the centerpiece. It is worth pausing here... The kintsugi philosophy visible in the repaired seams tells us: what is broken is honored, not hidden. We respectfully witness this tradition on its own terms.",
@@ -469,8 +470,8 @@ const JAPANESE_NARRATION: Record<NarrativePhaseS44, Record<Language, string[]>> 
       "כאן לב המפגש... הפסקה. במונחים של תרבות זו, mono no aware — המודעות המרה-מתוקה לחולף — היא מה שהיצירה מבקשת מאיתנו. אנחנו אורחים מול משהו נערץ.",
       "זו יצירת המרכז. ראוי לעצור כאן... פילוסופיית ה-kintsugi הנראית בתפרים המתוקנים אומרת לנו: מה שנשבר מכובד, לא מוסתר. אנו מעידים בכבוד על מסורת זו במונחים שלה.",
     ],
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: [
       "Let the stillness hold... What remains with you is not knowledge — it is encounter. In this tradition, the most important response is silence itself.",
       "We leave quietly. What this culture cherishes is not explanation but presence. Take a moment... Carry the ma with you.",
@@ -483,11 +484,11 @@ const JAPANESE_NARRATION: Record<NarrativePhaseS44, Record<Language, string[]>> 
       "תנו לדממה להחזיק... מה שנשאר איתכם הוא לא ידע — הוא מפגש. במסורת זו, התגובה החשובה ביותר היא השקט עצמו.",
       "אנחנו עוזבים בשקט. מה שתרבות זו מוקירה הוא לא הסבר אלא נוכחות. קחו רגע... קחו את ה-ma איתכם.",
     ],
-  },
-};
+  }),
+});
 
-const ARABIC_NARRATION: Record<NarrativePhaseS44, Record<Language, string[]>> = {
-  orientation: {
+const ARABIC_NARRATION: Record<NarrativePhaseS44, FullLanguageRecord<string[]>> = langRecordMap({
+  orientation: langRecord({
     en: [
       "\u200FWelcome to this sacred space of artistic heritage. \u200FIn this tradition, beauty is not decoration — it is a path toward the divine. \u200FThe arabesque patterns you see are an honored expression of infinite order.",
       "\u200FWe enter with reverence. \u200FThis institution preserves a tradition where calligraphy — khat — is the most revered of all arts. \u200FPlease, allow the geometric precision to speak first.",
@@ -500,8 +501,8 @@ const ARABIC_NARRATION: Record<NarrativePhaseS44, Record<Language, string[]>> = 
       "\u200Fברוכים הבאים למרחב קדוש זה של מורשת אמנותית. \u200Fבמסורת זו, יופי אינו קישוט — הוא דרך אל הנשגב. \u200Fדפוסי הארבסק שאתם רואים הם ביטוי מכובד של סדר אינסופי.",
       "\u200Fאנו נכנסים ביראת כבוד. \u200Fמוסד זה משמר מסורת שבה קליגרפיה — khat — היא האמנות הנערצת מכולן. \u200Fבבקשה, תנו לדיוק הגאומטרי לדבר ראשון.",
     ],
-  },
-  rising: {
+  }),
+  rising: langRecord({
     en: [
       "\u200FObserve how the muqarnas overhead create a celestial canopy... \u200FFrom within this tradition, these are not mere decoration — they represent the infinite complexity of creation. \u200FEach tessellation invites us to contemplate the unity beneath multiplicity.",
       "\u200FThe mashrabiya screen filters light as poetry filters meaning — \u200Fthrough pattern, through restraint, through the honored craft of the artisan. \u200FThis culture's vocabulary does not separate beauty from function.",
@@ -514,8 +515,8 @@ const ARABIC_NARRATION: Record<NarrativePhaseS44, Record<Language, string[]>> = 
       "\u200Fהתבוננו כיצד המוקרנאס מעל יוצרים חופה שמימית... \u200Fמתוך מסורת זו, אלה אינם קישוט בלבד — הם מייצגים את המורכבות האינסופית של הבריאה. \u200Fכל טסלציה מזמינה אותנו להתבונן באחדות שמתחת לריבוי.",
       "\u200Fמסך המשרביה מסנן אור כמו שירה מסננת משמעות — \u200Fדרך דפוס, דרך איפוק, דרך מלאכת האומן המכובדת. \u200Fבמסורת זו, לא מפרידים יופי מתפקוד.",
     ],
-  },
-  climax: {
+  }),
+  climax: langRecord({
     en: [
       "\u200FHere we arrive at the mihrab — the focal point of devotion... \u200FThis is not merely architecture. \u200FIn this culture's own terms, the zellige mosaic surrounding it is an act of reverence, each tile placed as prayer. \u200FWe respectfully witness a tradition that sees art as sacred service.",
       "\u200FPause before this calligraphic masterwork... \u200FThe khat here transcends writing. \u200FIt is worth contemplating: in this tradition, the word itself is cherished as the highest form of beauty.",
@@ -528,8 +529,8 @@ const ARABIC_NARRATION: Record<NarrativePhaseS44, Record<Language, string[]>> = 
       "\u200Fכאן אנו מגיעים אל המיחראב — נקודת המוקד של הדבקות... \u200Fזו לא רק אדריכלות. \u200Fבמונחים שלהם, פסיפס הזליג' שמקיף אותו הוא מעשה של יראת כבוד, כל אריח מונח כתפילה. \u200Fאנו מעידים בכבוד על מסורת שרואה באמנות שירות קדוש.",
       "\u200Fעצרו מול יצירת מופת קליגרפית זו... \u200Fה-khat כאן חורג מכתיבה. \u200Fראוי להתבונן: במסורת זו, המילה עצמה מוקירה כצורת היופי הגבוהה ביותר.",
     ],
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: [
       "\u200FAs we leave this space... \u200FWhat this tradition asks of us is not analysis but contemplation. \u200FThe geometric patterns continue beyond what the eye can hold — and that is the point. \u200FCarry the reverence, not the explanation.",
       "\u200FWe depart with gratitude. \u200FIn this culture's terms, the beauty we encountered is not ours to possess — only to witness. \u200FThat witnessing is enough.",
@@ -542,11 +543,11 @@ const ARABIC_NARRATION: Record<NarrativePhaseS44, Record<Language, string[]>> = 
       "\u200Fכשאנו עוזבים מרחב זה... \u200Fמה שמסורת זו מבקשת מאיתנו הוא לא ניתוח אלא התבוננות. \u200Fהדפוסים הגאומטריים ממשיכים מעבר למה שהעין יכולה להכיל — וזו הנקודה. \u200Fקחו את יראת הכבוד, לא את ההסבר.",
       "\u200Fאנו עוזבים בהכרת תודה. \u200Fבמונחים של תרבות זו, היופי שפגשנו אינו שלנו — רק להעיד עליו. \u200Fהעדות הזו מספיקה.",
     ],
-  },
-};
+  }),
+});
 
-const LATIN_AMERICAN_NARRATION: Record<NarrativePhaseS44, Record<Language, string[]>> = {
-  orientation: {
+const LATIN_AMERICAN_NARRATION: Record<NarrativePhaseS44, FullLanguageRecord<string[]>> = langRecordMap({
+  orientation: langRecord({
     en: [
       "Step into this space where old and new breathe together. In this tradition, art is not separate from life — it is woven into community, into resistance, into celebration. The muralismo movement understood this deeply.",
       "Welcome to a place of mestizaje — where cultures meet and something new emerges. From within this tradition, the contemporary does not erase the ancestral. It carries it forward.",
@@ -559,8 +560,8 @@ const LATIN_AMERICAN_NARRATION: Record<NarrativePhaseS44, Record<Language, strin
       "היכנסו למרחב שבו ישן וחדש נושמים יחד. במסורת זו, אמנות אינה נפרדת מהחיים — היא שזורה בקהילה, בהתנגדות, בחגיגה. תנועת המורליסמו הבינה זאת עמוקות.",
       "ברוכים הבאים למקום של mestizaje — שם תרבויות נפגשות ומשהו חדש צומח. מתוך מסורת זו, העכשווי לא מוחק את הקדום. הוא נושא אותו קדימה.",
     ],
-  },
-  rising: {
+  }),
+  rising: langRecord({
     en: [
       "This work carries the weight of community memory. In their tradition, the retablo is not decoration — it is testimony. Notice how personal and political weave together without apology.",
       "The colors here are not accidental. From the perspective of this culture, each pigment connects to the earth, to the ceiba tree, to the ofrenda. The artist does not separate aesthetics from belonging.",
@@ -573,8 +574,8 @@ const LATIN_AMERICAN_NARRATION: Record<NarrativePhaseS44, Record<Language, strin
       "יצירה זו נושאת את משקל הזיכרון הקהילתי. במסורת שלהם, הרטאבלו אינו קישוט — הוא עדות. שימו לב כיצד האישי והפוליטי שזורים יחד ללא התנצלות.",
       "הצבעים כאן אינם מקריים. מנקודת המבט של תרבות זו, כל פיגמנט מתחבר לאדמה, לעץ הסייבה, לאופרנדה. האמן לא מפריד אסתטיקה משייכות.",
     ],
-  },
-  climax: {
+  }),
+  climax: langRecord({
     en: [
       "This is where the personal becomes universal. In this tradition, the codex is not a historical relic — it is a living document. The tlacuilo who painted it was artist, historian, and spiritual guide in one.",
       "Stand with this piece. It asks us to encounter history not as something finished, but as something we are still inside. The sincretismo visible here is not confusion — it is resilience.",
@@ -587,8 +588,8 @@ const LATIN_AMERICAN_NARRATION: Record<NarrativePhaseS44, Record<Language, strin
       "כאן האישי הופך לאוניברסלי. במסורת זו, הקודקס אינו שריד היסטורי — הוא מסמך חי. הטלאקווילו שצייר אותו היה אמן, היסטוריון ומדריך רוחני באחד.",
       "עמדו עם היצירה הזו. היא מבקשת מאיתנו לפגוש היסטוריה לא כמשהו שנגמר, אלא כמשהו שאנחנו עדיין בתוכו. הסינקרטיזם הנראה כאן אינו בלבול — הוא חוסן.",
     ],
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: [
       "What stays with you is not an object — it is a relationship. In this tradition, art carries the community forward. You are now part of that chain.",
       "We leave this space richer. The mestizaje we witnessed is not history — it is happening now, in this encounter between you and this tradition.",
@@ -601,11 +602,11 @@ const LATIN_AMERICAN_NARRATION: Record<NarrativePhaseS44, Record<Language, strin
       "מה שנשאר איתכם הוא לא חפץ — הוא יחס. במסורת זו, אמנות נושאת את הקהילה קדימה. אתם עכשיו חלק מהשרשרת הזו.",
       "אנחנו עוזבים את המרחב עשירים יותר. ה-mestizaje שהעדנו אינו היסטוריה — הוא קורה עכשיו, במפגש הזה בינכם ובין מסורת זו.",
     ],
-  },
-};
+  }),
+});
 
-const AFRICAN_HERITAGE_NARRATION: Record<NarrativePhaseS44, Record<Language, string[]>> = {
-  orientation: {
+const AFRICAN_HERITAGE_NARRATION: Record<NarrativePhaseS44, FullLanguageRecord<string[]>> = langRecordMap({
+  orientation: langRecord({
     en: [
       "Welcome. In this tradition, we do not just look — we listen. Art here is communal. It speaks and asks you to respond. The griot tradition teaches: every object carries a voice. Are you ready to hear it?",
       "Gather around. In the spirit of ubuntu — I am because we are — this museum invites us to encounter these works not as individuals but as a community. Let us approach together.",
@@ -618,8 +619,8 @@ const AFRICAN_HERITAGE_NARRATION: Record<NarrativePhaseS44, Record<Language, str
       "ברוכים הבאים. במסורת זו, אנחנו לא רק מביטים — אנחנו מקשיבים. אמנות כאן היא קהילתית. היא מדברת ומבקשת מכם להגיב. מסורת הגריוט מלמדת: כל חפץ נושא קול. האם אתם מוכנים לשמוע?",
       "התקבצו. ברוח ubuntu — אני קיים כי אנחנו קיימים — המוזיאון מזמין אותנו לפגוש את היצירות לא כפרטים אלא כקהילה. בואו ניגש ביחד.",
     ],
-  },
-  rising: {
+  }),
+  rising: langRecord({
     en: [
       "This Yoruba work is not decoration. In their tradition, the Ife bronze tells the story of divine kingship. The adinkra symbol here — sankofa — means: look back to move forward. What does it say to you?",
       "Listen to the rhythm of this piece. In the oral-communal tradition, art is call-and-response. The djembe pattern carved here is an invitation: I speak, you answer. In this culture's terms, silence is not empty — it is waiting.",
@@ -632,8 +633,8 @@ const AFRICAN_HERITAGE_NARRATION: Record<NarrativePhaseS44, Record<Language, str
       "יצירת היורובה הזו אינה קישוט. במסורת שלהם, ברונזת איפה מספרת את סיפור המלכות האלוהית. סמל האדינקרה כאן — sankofa — פירושו: הבט לאחור כדי להתקדם. מה הוא אומר לכם?",
       "הקשיבו לקצב של היצירה. במסורת האוראלית-קהילתית, אמנות היא קריאה ותגובה. דפוס הג'מבה החרוט כאן הוא הזמנה: אני מדבר, אתם עונים. במונחים של תרבות זו, שקט אינו ריק — הוא ממתין.",
     ],
-  },
-  climax: {
+  }),
+  climax: langRecord({
     en: [
       "Here is the sacred heart of this collection. The Nok terracotta before you is among the oldest sculpture traditions in the world — on its own terms, not measured against any other. We approach with reverence.",
       "This kente cloth is not fabric. In this tradition, each pattern tells an Ashanti proverb. It is testimony woven in thread. We are guests before cherished communal knowledge.",
@@ -646,8 +647,8 @@ const AFRICAN_HERITAGE_NARRATION: Record<NarrativePhaseS44, Record<Language, str
       "כאן הלב הקדוש של האוסף. טרקוטת הנוק שלפניכם היא בין מסורות הפיסול העתיקות ביותר בעולם — במונחים שלה, לא נמדדת כנגד שום מסורת אחרת. אנו מתקרבים ביראת כבוד.",
       "בד הקנטה הזה אינו בד. במסורת זו, כל דפוס מספר פתגם אשנטי. זו עדות ארוגה בחוט. אנחנו אורחים מול ידע קהילתי מוקיר.",
     ],
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: [
       "What will you carry from here? In the sankofa spirit: you looked back. Now carry it forward. This tradition asks not for your opinion — but for your participation.",
       "We leave together, as we came. The ubuntu philosophy reminds us: what we witnessed belongs to no one and to everyone. That is the gift.",
@@ -660,11 +661,11 @@ const AFRICAN_HERITAGE_NARRATION: Record<NarrativePhaseS44, Record<Language, str
       "מה תקחו מכאן? ברוח sankofa: הבטתם לאחור. עכשיו קחו קדימה. מסורת זו לא מבקשת את דעתכם — אלא את השתתפותכם.",
       "אנחנו עוזבים ביחד, כפי שבאנו. פילוסופיית ubuntu מזכירה לנו: מה שהעדנו לא שייך לאיש ולכולם. זו המתנה.",
     ],
-  },
-};
+  }),
+});
 
-const SMALL_REGIONAL_NARRATION: Record<NarrativePhaseS44, Record<Language, string[]>> = {
-  orientation: {
+const SMALL_REGIONAL_NARRATION: Record<NarrativePhaseS44, FullLanguageRecord<string[]>> = langRecordMap({
+  orientation: langRecord({
     en: [
       "Welcome to this collection. What you see here may not carry famous names, but every piece carries local memory. In this tradition, the community practice behind these works is what gives them meaning. We approach with respect.",
       "This is a modest space with deep roots. The folk art tradition here speaks of daily life, not grand narratives. From the perspective of this community, that is its strength — authenticity over spectacle. We are guests in their story.",
@@ -677,8 +678,8 @@ const SMALL_REGIONAL_NARRATION: Record<NarrativePhaseS44, Record<Language, strin
       "ברוכים הבאים לאוסף. מה שאתם רואים כאן אולי לא נושא שמות מפורסמים, אבל כל יצירה נושאת זיכרון מקומי. במסורת זו, הפרקטיקה הקהילתית היא מה שנותן להן משמעות. אנחנו אורחים כאן.",
       "זהו מרחב צנוע עם שורשים עמוקים. מסורת האמנות העממית כאן מדברת על חיי יומיום, לא על נרטיבים גדולים. מנקודת המבט של הקהילה, זו הכוח שלה — אותנטיות מעל מופע.",
     ],
-  },
-  rising: {
+  }),
+  rising: langRecord({
     en: [
       "This handmade piece shows the vernacular craft of the region. We may not know the maker's name, but we can read their hand. In this tradition, skill was honored as it passed between generations.",
       "Notice the materials — regional, available, chosen with care. From the perspective of this community, the object itself speaks when records are sparse. This folk art carries its own authority.",
@@ -691,8 +692,8 @@ const SMALL_REGIONAL_NARRATION: Record<NarrativePhaseS44, Record<Language, strin
       "יצירה עבודת יד זו מציגה את המלאכה המקומית של האזור. אולי לא נדע את שם היוצר, אבל אנחנו יכולים לקרוא את ידו. במסורת זו, מיומנות נערצת כשהיא עוברת בין דורות.",
       "שימו לב לחומרים — אזוריים, זמינים, נבחרו בקפידה. מנקודת המבט של הקהילה, החפץ עצמו מדבר כשהמידע דליל. אמנות עממית זו נושאת סמכות משלה.",
     ],
-  },
-  climax: {
+  }),
+  climax: langRecord({
     en: [
       "This is the centerpiece of the collection. It may lack a provenance label, but the community practice it represents is unmistakable. In this tradition, the maker served the community, not the market. We encounter this on its own terms.",
       "Stand with this one. The regional craft tradition invites us to value the handmade — the imperfect, the local, the honest. From the perspective of this culture, that is what makes it sacred.",
@@ -705,8 +706,8 @@ const SMALL_REGIONAL_NARRATION: Record<NarrativePhaseS44, Record<Language, strin
       "זו יצירת המרכז של האוסף. אולי חסרה לה תווית מקור, אבל הפרקטיקה הקהילתית שהיא מייצגת אינה ניתנת לטעות. במסורת זו, היוצר שירת את הקהילה, לא את השוק. אנחנו אורחים כאן.",
       "עמדו עם זו. מסורת המלאכה האזורית מזמינה אותנו להעריך את עשוי היד — הלא מושלם, המקומי, הכנה. מנקודת המבט של תרבות זו, זה מה שקדוש.",
     ],
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: [
       "What you saw here will not make headlines. But it invites us to notice the handmade in our own lives. In this tradition, the local is cherished, not dismissed. That is the gift of small museums.",
       "We leave this place as guests who were honored with a glimpse. Not every tradition needs a grand institution. In their own terms, the folk art on the wall is more than enough.",
@@ -719,11 +720,11 @@ const SMALL_REGIONAL_NARRATION: Record<NarrativePhaseS44, Record<Language, strin
       "מה שראיתם כאן לא יעשה כותרות. אבל מזמינה אותנו לשים לב לעשוי יד בחיינו. במסורת זו, המקומי מוקיר ולא נדחה. זו המתנה של מוזיאונים קטנים.",
       "אנחנו עוזבים כאורחים שנערצו במבט. לא כל מסורת צריכה מוסד גדול. במונחים שלהם, האמנות העממית על הקיר היא יותר ממספיק.",
     ],
-  },
-};
+  }),
+});
 
-const WESTERN_DEFAULT_NARRATION: Record<NarrativePhaseS44, Record<Language, string[]>> = {
-  orientation: {
+const WESTERN_DEFAULT_NARRATION: Record<NarrativePhaseS44, FullLanguageRecord<string[]>> = langRecordMap({
+  orientation: langRecord({
     en: [
       "Welcome. This piece is from the collection. Take a moment to look at it.",
       "Let us begin. Here is the first work in our tour.",
@@ -736,8 +737,8 @@ const WESTERN_DEFAULT_NARRATION: Record<NarrativePhaseS44, Record<Language, stri
       "ברוכים הבאים. יצירה זו מהאוסף. קחו רגע להביט בה.",
       "בואו נתחיל. הנה היצירה הראשונה בסיור.",
     ],
-  },
-  rising: {
+  }),
+  rising: langRecord({
     en: [
       "Notice the composition and technique. The artist used standard methods.",
       "This work shows skill. Look at the formal qualities.",
@@ -750,8 +751,8 @@ const WESTERN_DEFAULT_NARRATION: Record<NarrativePhaseS44, Record<Language, stri
       "שימו לב לקומפוזיציה ולטכניקה. האמן השתמש בשיטות סטנדרטיות.",
       "יצירה זו מציגה מיומנות. הביטו בתכונות הפורמליות.",
     ],
-  },
-  climax: {
+  }),
+  climax: langRecord({
     en: [
       "This is the highlight. It is considered important in art history.",
       "The centerpiece of the collection. A significant work.",
@@ -764,8 +765,8 @@ const WESTERN_DEFAULT_NARRATION: Record<NarrativePhaseS44, Record<Language, stri
       "זהו שיא הסיור. נחשב חשוב בתולדות האמנות.",
       "יצירת המרכז של האוסף. עבודה משמעותית.",
     ],
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: [
       "What did you think? The tour is complete.",
       "That concludes our visit. Thank you.",
@@ -778,16 +779,16 @@ const WESTERN_DEFAULT_NARRATION: Record<NarrativePhaseS44, Record<Language, stri
       "מה חשבתם? הסיור הסתיים.",
       "כאן מסתיים הביקור. תודה.",
     ],
-  },
-};
+  }),
+});
 
-const CULTURE_NARRATION_POOLS: Record<MuseumCulture, Record<NarrativePhaseS44, Record<Language, string[]>>> = {
+const CULTURE_NARRATION_POOLS: Record<MuseumCulture, Record<NarrativePhaseS44, FullLanguageRecord<string[]>>> = langRecordMap({
   japanese: JAPANESE_NARRATION,
   arabic: ARABIC_NARRATION,
   "latin-american": LATIN_AMERICAN_NARRATION,
   "african-heritage": AFRICAN_HERITAGE_NARRATION,
   "small-regional": SMALL_REGIONAL_NARRATION,
-};
+});
 
 // =============================================================================
 // 5. ANALYSIS FUNCTIONS

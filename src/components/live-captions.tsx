@@ -7,6 +7,7 @@
  * Essential for visitors with hearing impairments.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 

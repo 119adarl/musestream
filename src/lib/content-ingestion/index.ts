@@ -16,6 +16,10 @@ export {
   checkDataSufficiency,
   checkDataSufficiencyInMemory,
   formatSufficiencyError,
+  checkUnifiedSufficiency,
+  type UnifiedSufficiencyInput,
+  type UnifiedSufficiencyResult,
+  type ObjectCountSource,
 } from "./sufficiency-check";
 
 // Pipeline

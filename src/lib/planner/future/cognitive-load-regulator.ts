@@ -32,7 +32,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -401,7 +402,7 @@ function reduceFacts(text: string, _lang: Language): { result: string; adjustmen
   };
 }
 
-const REFLECTION_INSERTS: Record<Language, Record<string, string[]>> = {
+const REFLECTION_INSERTS: FullLanguageRecord<Record<string, string[]>> = langRecord({
   en: {
     orientation: [
       "Take a moment to let that settle before we continue.",
@@ -456,7 +457,7 @@ const REFLECTION_INSERTS: Record<Language, Record<string, string[]>> = {
       "קחו נשימה. אנחנו כמעט בסוף, אבל אין לחץ לעזוב את זה מאחור.",
     ],
   },
-};
+});
 
 function insertReflection(text: string, phase: string, lang: Language): { result: string; adjustment?: LoadAdjustment } {
   const pool = (REFLECTION_INSERTS[lang] ?? REFLECTION_INSERTS.en)[phase]
@@ -483,7 +484,7 @@ function insertReflection(text: string, phase: string, lang: Language): { result
   };
 }
 
-const QUESTION_INSERTS: Record<Language, Record<string, string[]>> = {
+const QUESTION_INSERTS: FullLanguageRecord<Record<string, string[]>> = langRecord({
   en: {
     orientation: ["What catches your eye first?", "What do you notice about the surface?"],
     rising: ["Can you see where the tension builds?", "What do you think the maker was trying to solve?"],
@@ -502,7 +503,7 @@ const QUESTION_INSERTS: Record<Language, Record<string, string[]>> = {
     climax: ["האם זה משנה איך אתם רואים את מה שבא קודם?", "מה הייתם שואלים את האמן אם יכולתם?"],
     reflection: ["מה תזכרו מהיום?", "איך זה מתחבר למשהו בחיים שלכם?"],
   },
-};
+});
 
 function addQuestion(text: string, phase: string, lang: Language): { result: string; adjustment?: LoadAdjustment } {
   const pool = (QUESTION_INSERTS[lang] ?? QUESTION_INSERTS.en)[phase]
@@ -795,28 +796,28 @@ function generateTestNarration(
   const medium = exhibit.medium ?? "its medium";
 
   // Base narration per phase
-  const baseTemplates: Record<string, Record<Language, string>> = {
-    orientation: {
+  const baseTemplates: Record<string, FullLanguageRecord<string>> = langRecordMap({
+    orientation: langRecord({
       en: `Let's start with "${title}" by ${artist}. This piece was created during the ${period} period using ${medium}. What catches your eye first? Take a moment to look before I say anything more.`,
       es: `Comencemos con "${title}" de ${artist}. Esta pieza fue creada durante el período ${period} usando ${medium}. ¿Qué te llama la atención primero? Tómate un momento para mirar antes de que diga algo más.`,
       he: `בואו נתחיל עם "${title}" מאת ${artist}. יצירה זו נוצרה בתקופת ${period} באמצעות ${medium}. מה תופס את העין שלכם קודם? קחו רגע להסתכל לפני שאגיד משהו נוסף.`,
-    },
-    rising: {
+    }),
+    rising: langRecord({
       en: `Now look at "${title}" by ${artist}. Created in the ${period} period, this work in ${medium} shows us something important about how artists of this era thought about their craft. Notice how the surface tells its own story.`,
       es: `Ahora mira "${title}" de ${artist}. Creada en el período ${period}, esta obra en ${medium} nos muestra algo importante sobre cómo los artistas de esta era pensaban en su oficio. Nota cómo la superficie cuenta su propia historia.`,
       he: `עכשיו הסתכלו על "${title}" מאת ${artist}. נוצרה בתקופת ${period}, יצירה זו ב-${medium} מראה לנו משהו חשוב על איך אמנים של התקופה חשבו על האומנות שלהם. שימו לב איך המשטח מספר סיפור משלו.`,
-    },
-    climax: {
+    }),
+    climax: langRecord({
       en: `This is it. "${title}" by ${artist}. Everything we've seen has been building to this moment. Stand here and take it in. Think about what this means — not just as art, but as a statement about being human. Let that settle.`,
       es: `Aquí estamos. "${title}" de ${artist}. Todo lo que hemos visto ha estado construyendo hacia este momento. Quédate aquí y absórbelo. Piensa en lo que esto significa — no solo como arte, sino como una declaración sobre ser humano. Deja que eso se asiente.`,
       he: `הגענו. "${title}" מאת ${artist}. כל מה שראינו בנה לרגע הזה. עמדו כאן וספגו. חשבו על מה זה אומר — לא רק כאמנות, אלא כהצהרה על להיות אנושי. תנו לזה לשקוע.`,
-    },
-    reflection: {
+    }),
+    reflection: langRecord({
       en: `As we end with "${title}", consider what will stay with you from today. Not the dates or names — the feeling. What did this tour make you notice that you wouldn't have seen on your own? That noticing doesn't stop when you leave.`,
       es: `Al terminar con "${title}", considera qué se quedará contigo de hoy. No las fechas o nombres — el sentimiento. ¿Qué te hizo notar este recorrido que no habrías visto por tu cuenta? Ese notar no se detiene cuando te vas.`,
       he: `כשאנחנו מסיימים עם "${title}", שקלו מה יישאר אתכם מהיום. לא התאריכים או השמות — התחושה. מה הסיור הזה גרם לכם להבחין שלא הייתם רואים לבד? ההבחנה הזו לא נעצרת כשאתם יוצאים.`,
-    },
-  };
+    }),
+  });
 
   let text = (baseTemplates[phase] ?? baseTemplates.rising)[lang]
     ?? (baseTemplates[phase] ?? baseTemplates.rising).en;
@@ -824,11 +825,11 @@ function generateTestNarration(
   // Add overload based on level
   if (overload === "high" || (overload === "medium" && idx % 3 === 0)) {
     // Add fact-heavy content (overloaded)
-    const factDump: Record<Language, string> = {
+    const factDump: FullLanguageRecord<string> = langRecord({
       en: ` This ${medium} work measures 73.7 cm × 92.1 cm (c. 1889). The artist, born in Zundert, Netherlands in 1853, used Prussian blue pigment imported from Berlin alongside cadmium yellow sourced from French mines. The canvas was prepared with a lead-white ground over commercial priming, typical of French suppliers in the 1880s. The frame dates to 1901 and was added by Paul Gachet Jr., son of the physician who treated the artist.`,
       es: ` Esta obra en ${medium} mide 73.7 cm × 92.1 cm (c. 1889). El artista, nacido en Zundert, Países Bajos en 1853, utilizó pigmento azul de Prusia importado de Berlín junto con amarillo de cadmio de minas francesas.`,
       he: ` יצירה זו ב-${medium} מידותיה 73.7 ס"מ × 92.1 ס"מ (בערך 1889). האמן, שנולד בזונדרט, הולנד ב-1853, השתמש בפיגמנט כחול פרוסי מיובא מברלין לצד צהוב קדמיום ממכרות צרפתיים.`,
-    };
+    });
     text += (factDump[lang] ?? factDump.en);
   }
 

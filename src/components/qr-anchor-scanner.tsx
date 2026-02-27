@@ -15,6 +15,8 @@
  * - Works offline with cached anchors
  */
 
+import type { Language } from "@/lib/i18n/languages";
+import { getLocalizedTemplate } from "@/lib/i18n/languages";
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -70,7 +72,7 @@ export interface QrAnchorScannerProps {
   /** Callback to close scanner */
   onClose: () => void;
   /** Language */
-  language?: "en" | "es" | "he";
+  language?: Language;
 }
 
 // =============================================================================
@@ -153,7 +155,7 @@ export function QrAnchorScanner({
   onClose,
   language = "en",
 }: QrAnchorScannerProps) {
-  const text = UI_TEXT[language];
+  const text = getLocalizedTemplate(UI_TEXT, language);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -615,7 +617,7 @@ export interface LocationIndicatorProps {
   nextDirection?: DirectionToStop;
   onRescan?: () => void;
   onSpeakDirections?: () => void;
-  language?: "en" | "es" | "he";
+  language?: Language;
 }
 
 export function LocationIndicator({
@@ -625,7 +627,7 @@ export function LocationIndicator({
   onSpeakDirections,
   language = "en",
 }: LocationIndicatorProps) {
-  const text = UI_TEXT[language];
+  const text = getLocalizedTemplate(UI_TEXT, language);
   
   return (
     <Card className="bg-[var(--terracotta)]/5 border-[var(--terracotta)]/20">

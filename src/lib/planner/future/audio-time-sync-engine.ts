@@ -42,7 +42,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // 1. TYPES
@@ -229,11 +230,11 @@ const HARD_FAIL_PCT = 0.10;   // >10% is hard fail
 const MUSEUM_WALKING_SPEED = 1.2;
 
 /** WPM baselines per language (empirical TTS rates) */
-const BASE_WPM: Record<Language, number> = {
+const BASE_WPM: FullLanguageRecord<number> = langRecord({
   en: 150,
   es: 140,
   he: 130,
-};
+});
 
 /** Mode adjustments to WPM */
 const MODE_WPM_FACTOR: Record<ListenerMode, number> = {
@@ -272,18 +273,18 @@ const TOUR_PHASES: Record<TourShape, string[]> = {
 };
 
 /** Visual focal point terms (trigger micro-pauses) */
-const FOCAL_TERMS: Record<Language, RegExp[]> = {
+const FOCAL_TERMS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [/\b(?:look\s+at|notice|see\s+how|observe|the\s+detail|the\s+texture|the\s+surface|the\s+brushwork|the\s+color|the\s+light)\b/gi],
   es: [/\b(?:miren|observen|noten|vean\s+cómo|el\s+detalle|la\s+textura|la\s+superficie|la\s+pincelada|el\s+color|la\s+luz)\b/gi],
   he: [/(?:הביטו|שימו\s+לב|ראו\s+כיצד|הפרט|המרקם|המשטח|המכחול|הצבע|האור)/gi],
-};
+});
 
 /** Dependent-clause markers for stacking detection */
-const DEPENDENT_CLAUSE_MARKERS: Record<Language, RegExp> = {
+const DEPENDENT_CLAUSE_MARKERS: FullLanguageRecord<RegExp> = langRecord({
   en: /\b(?:which|that|who|whom|whose|where|when|while|although|because|since|if|unless|whereas|whereby|wherein)\b/gi,
   es: /\b(?:que|quien|cuyo|donde|cuando|mientras|aunque|porque|desde|si|salvo|mientras\s+que)\b/gi,
   he: /(?:אשר|כאשר|מפני\s+ש|למרות\s+ש|בזמן\s+ש|היכן\s+ש|משום\s+ש|כיוון\s+ש|בגלל\s+ש)/gi,
-};
+});
 
 // =============================================================================
 // 3. WPM MODEL
@@ -321,7 +322,7 @@ function generateStopNarration(
 }
 
 /** Sentence pools per phase for building narration to target word count */
-const SENTENCE_POOLS: Record<Language, Record<string, (stop: number, tour: number, mode: ListenerMode) => string[]>> = {
+const SENTENCE_POOLS: FullLanguageRecord<Record<string, (stop: number, tour: number, mode: ListenerMode) => string[]>> = langRecord({
   en: {
     orientation: (s, t, m) => {
       const a = ["remarkable", "striking", "compelling", "arresting", "notable"][(s+t)%5];
@@ -542,9 +543,9 @@ const SENTENCE_POOLS: Record<Language, Record<string, (stop: number, tour: numbe
       ];
     },
   },
-};
+});
 
-const NARRATION_TEMPLATES: Record<Language, (phase: string, stop: number, tour: number, mode: ListenerMode, targetWords: number) => string> = {
+const NARRATION_TEMPLATES: FullLanguageRecord<(phase: string, stop: number, tour: number, mode: ListenerMode, targetWords: number) => string> = langRecord({
   en: (phase, stop, tour, mode, targetWords) => {
     const pool = (SENTENCE_POOLS.en[phase] ?? SENTENCE_POOLS.en.orientation)(stop, tour, mode);
     return buildToWordCount(pool, targetWords, stop, tour);
@@ -557,7 +558,7 @@ const NARRATION_TEMPLATES: Record<Language, (phase: string, stop: number, tour: 
     const pool = (SENTENCE_POOLS.he[phase] ?? SENTENCE_POOLS.he.orientation)(stop, tour, mode);
     return buildToWordCount(pool, targetWords, stop, tour);
   },
-};
+});
 
 /** Build narration to target word count by cycling through sentence pool */
 function buildToWordCount(pool: string[], targetWords: number, stop: number, tour: number): string {

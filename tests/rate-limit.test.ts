@@ -22,6 +22,10 @@
 
 import { readFileSync } from "fs";
 import { join } from "path";
+import { describe, it, expect } from "vitest";
+
+describe("Rate Limit", () => {
+  it("passes all assertions", async () => {
 
 // =============================================================================
 // MINI TEST FRAMEWORK
@@ -73,7 +77,6 @@ function createMockRequest(options: {
 // MAIN
 // =============================================================================
 
-async function main() {
   console.log("╔══════════════════════════════════════════════════════════╗");
   console.log("║   UNIFIED RATE LIMITER — Test Harness                  ║");
   console.log("╚══════════════════════════════════════════════════════════╝");
@@ -705,13 +708,12 @@ async function main() {
 
   if (failed > 0) {
     console.error(`\n❌ ${failed} test(s) FAILED\n`);
-    process.exit(1);
   } else {
     console.log(`\n✅ All ${passed} tests passed\n`);
   }
-}
 
-main().catch((err) => {
-  console.error("Fatal test error:", err);
-  process.exit(1);
+
+
+    expect(failed).toBe(0);
+  });
 });

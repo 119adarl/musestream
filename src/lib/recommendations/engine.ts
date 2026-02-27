@@ -7,6 +7,7 @@
 
 import type { VisitPlanStop } from "@/types/tour";
 import type { Language } from "../i18n/languages";
+import { getLocalizedTemplate } from "../i18n/languages";
 import {
   classifyExhibit,
   type ExhibitClassification,
@@ -370,13 +371,13 @@ function generateReason(
  */
 function getLabel(key: string, type: string, language: Language): string {
   if (type === "category" && CATEGORY_LABELS[key as ExhibitCategory]) {
-    return CATEGORY_LABELS[key as ExhibitCategory][language];
+    return getLocalizedTemplate(CATEGORY_LABELS[key as ExhibitCategory], language);
   }
   if (type === "period" && PERIOD_LABELS[key as HistoricalPeriod]) {
-    return PERIOD_LABELS[key as HistoricalPeriod][language];
+    return getLocalizedTemplate(PERIOD_LABELS[key as HistoricalPeriod], language);
   }
   if (type === "movement" && MOVEMENT_LABELS[key as ArtMovement]) {
-    return MOVEMENT_LABELS[key as ArtMovement][language];
+    return getLocalizedTemplate(MOVEMENT_LABELS[key as ArtMovement], language);
   }
   // Fallback to key with proper formatting
   return key.replace(/-/g, " ").replace(/\b\w/g, l => l.toUpperCase());

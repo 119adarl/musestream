@@ -32,7 +32,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // 1. MODALITY TYPES
@@ -251,7 +252,7 @@ export interface ARDirectionalDescriptor {
   /** Gallery name (human-readable) */
   galleryName?: string;
   /** Localized prose fallback (for text/audio modality) */
-  proseFallback: Record<Language, string>;
+  proseFallback: FullLanguageRecord<string>;
 }
 
 // =============================================================================
@@ -460,11 +461,11 @@ export function generateModalityEnvelopes(
           floor: gd.floor,
           galleryId: `gallery-${stop.index}`,
           galleryName: gd.gallery,
-          proseFallback: {
+          proseFallback: langRecord({
             en: transText,
             es: getTransitionText(stop, gd, "es"),
             he: getTransitionText(stop, gd, "he"),
-          },
+          }),
         },
       });
     }
@@ -564,29 +565,29 @@ export function generateNaiveEnvelopes(
 // =============================================================================
 
 function getNarrationText(stop: StopData, lang: Language): string {
-  const texts: Record<Language, (s: StopData) => string> = {
+  const texts: FullLanguageRecord<(s: StopData) => string> = langRecord({
     en: (s) => `Welcome to ${s.title}. This work invites close attention — notice how the composition guides your eye across the surface.`,
     es: (s) => `Bienvenidos a ${s.title}. Esta obra invita a una atención cercana — observa cómo la composición guía tu mirada a través de la superficie.`,
     he: (s) => `ברוכים הבאים ל${s.title}. יצירה זו מזמינה התבוננות מקרוב — שימו לב כיצד הקומפוזיציה מנחה את עיניכם על פני השטח.`,
-  };
+  });
   return (texts[lang] ?? texts.en)(stop);
 }
 
 function getTransitionText(stop: StopData, gd: { gallery: string; distance: number; landmark: string }, lang: Language): string {
-  const texts: Record<Language, string> = {
+  const texts: FullLanguageRecord<string> = langRecord({
     en: `Head toward ${gd.landmark} — about ${gd.distance} meters — to reach the ${gd.gallery} for ${stop.title}.`,
     es: `Dirígete hacia ${gd.landmark} — unos ${gd.distance} metros — para llegar a ${gd.gallery} y ver ${stop.title}.`,
     he: `פנו לכיוון ${gd.landmark} — כ-${gd.distance} מטרים — כדי להגיע ל${gd.gallery} ולראות את ${stop.title}.`,
-  };
+  });
   return texts[lang] ?? texts.en;
 }
 
 function getAnnotationText(stop: StopData, lang: Language): string {
-  const texts: Record<Language, string> = {
+  const texts: FullLanguageRecord<string> = langRecord({
     en: `Focus on the central detail of ${stop.title} — the technique here reveals the artist's intention.`,
     es: `Enfócate en el detalle central de ${stop.title} — la técnica aquí revela la intención del artista.`,
     he: `התמקדו בפרט המרכזי של ${stop.title} — הטכניקה כאן חושפת את כוונת האמן.`,
-  };
+  });
   return texts[lang] ?? texts.en;
 }
 

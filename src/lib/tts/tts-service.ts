@@ -1,23 +1,19 @@
 /**
  * TTS Service
- * Orchestrates TTS providers with caching and fallback logic
+ * Orchestrates neural TTS providers with caching and fallback logic
  * 
  * ============================================================================
- * CRITICAL RULE: Neural TTS Only - Browser Default Voices FORBIDDEN
+ * Neural TTS Only — Browser/OS Default Voices DELETED
  * ============================================================================
  * 
- * This service enforces the Neural TTS Only policy:
- *   1. Primary: ElevenLabs (neural, cloud-based)
- *   2. Fallback: Google Cloud TTS, Azure Neural, or OpenAI TTS
- *   3. FORBIDDEN: Browser speechSynthesis / Web Speech API
+ * Provider priority chain (all neural):
+ *   1. ElevenLabs  (highest quality, requires ELEVENLABS_API_KEY)
+ *   2. HuggingFace (open-source models, requires HUGGINGFACE_API_TOKEN)
+ *   3. Edge TTS    (Azure-quality neural voices, FREE, no key needed)
  * 
- * If no neural TTS provider is available:
- *   - Return explicit error (not silent fallback)
- *   - Client should offer text-only mode
- *   - NEVER use browser TTS silently
- * 
- * Browser TTS provider exists ONLY for local development when
- * API keys are unavailable. It MUST log prominent warnings.
+ * Edge TTS is the zero-config safety net: the guide ALWAYS speaks.
+ * If even Edge TTS is unavailable (client-side / no Node.js), the system
+ * returns a clear error and the client offers text-only mode.
  */
 
 import type { Language } from "../i18n/languages";
@@ -35,41 +31,15 @@ import type {
 import { 
   DEFAULT_VOICE_PREFERENCES,
   isApprovedTTSProvider,
-  isForbiddenTTSProvider,
 } from "./types";
 import { elevenlabsProvider } from "./elevenlabs-provider";
-import { browserProvider } from "./browser-provider";
 import { huggingFaceProvider } from "./huggingface-provider";
 import { 
   performHumanityCheck, 
   enhanceForHumanity,
   type HumanityCheckResult,
 } from "./humanity-check";
-
-/**
- * Whether to allow browser TTS as fallback.
- * MUST be false in production.
- * Only set to true for local development without API keys.
- */
-import { env } from "@/lib/env";
-
-const ALLOW_BROWSER_TTS_FALLBACK = process.env.NODE_ENV === "development" && 
-  env.ALLOW_BROWSER_TTS_DEV;
-
-/**
- * Log level for browser TTS warnings.
- */
-const BROWSER_TTS_WARNING = `
-╔══════════════════════════════════════════════════════════════════════════════╗
-║  ⚠️  WARNING: USING BROWSER TTS (FORBIDDEN FOR PRODUCTION)                   ║
-║                                                                              ║
-║  Browser TTS (speechSynthesis) provides LOW QUALITY robotic voices.          ║
-║  This violates the Neural TTS Only policy.                                   ║
-║                                                                              ║
-║  To fix: Configure ELEVENLABS_API_KEY environment variable.                  ║
-║  Approved providers: ElevenLabs, Google Cloud TTS, Azure Neural, OpenAI TTS  ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-`;
+import { FAILURE_CODES } from "../pipeline-telemetry";
 
 /**
  * Cache TTL in milliseconds (1 hour)
@@ -155,77 +125,76 @@ function storeInCache(key: string, response: TTSSynthesisResponse): void {
 
 /**
  * TTS Service Class
- * 
- * Enforces Neural TTS Only policy - browser voices are FORBIDDEN.
+ *
+ * Provider priority chain (all neural, no browser voices):
+ *   1. ElevenLabs   (requires ELEVENLABS_API_KEY)
+ *   2. HuggingFace  (requires HUGGINGFACE_API_TOKEN)
+ *   3. Edge TTS     (free, no key — Azure-quality neural voices)
  */
 class TTSService {
   private providers: TTSProvider[] = [];
   private primaryProvider: TTSProvider | null = null;
   private fallbackProvider: TTSProvider | null = null;
-  private browserTTSWarningLogged = false;
+
+  /** Which provider was selected as primary at startup */
+  private selectedPrimaryName: string = "none";
+  /** Edge TTS availability (always true server-side) */
+  private edgeAvailable: boolean = false;
 
   constructor() {
-    // Initialize APPROVED providers only
-    // Browser provider is excluded from the main list
     this.providers = [elevenlabsProvider];
-    
+    this.edgeAvailable = typeof process !== "undefined" && typeof window === "undefined";
+
     // ══════════════════════════════════════════════════════════════════════
-    // PROVIDER PRIORITY:
-    //   1. ElevenLabs (highest quality, requires API key)
-    //   2. Hugging Face open-source models (good quality, requires HF token)
-    //   3. Browser TTS (FORBIDDEN in production, dev-only emergency fallback)
+    // PROVIDER PRIORITY (all neural):
+    //   1. ElevenLabs  — highest quality, requires API key
+    //   2. HuggingFace — open-source models, requires HF token
+    //   3. Edge TTS    — free Azure-quality neural voices (server-side only)
     // ══════════════════════════════════════════════════════════════════════
-    
+
     if (elevenlabsProvider.isAvailable()) {
       this.primaryProvider = elevenlabsProvider;
-      // Use Hugging Face as fallback if available
-      this.fallbackProvider = null;
-      console.log("[TTS] ✓ Using ElevenLabs neural TTS (primary provider)");
-      if (huggingFaceProvider.isAvailable()) {
-        console.log("[TTS] ✓ Hugging Face TTS available as fallback");
-      }
+      this.selectedPrimaryName = "ElevenLabs";
     } else if (huggingFaceProvider.isAvailable()) {
-      // ElevenLabs not available, use Hugging Face as primary
-      this.primaryProvider = null; // Legacy provider system — HF uses NeuralTTSProvider
-      this.fallbackProvider = null;
-      console.log("[TTS] ✓ Using Hugging Face open-source TTS (primary provider)");
-      console.log("[TTS]   Models: VibeVoice-1.5B → XTTS-v2 → Parler-TTS → Kokoro-82M → Chatterbox");
-    } else {
-      // No neural TTS available
+      // HF uses NeuralTTSProvider interface — no legacy TTSProvider wrapper
       this.primaryProvider = null;
-      this.fallbackProvider = null;
-      
-      // Check if browser fallback is allowed (development only)
-      if (ALLOW_BROWSER_TTS_FALLBACK) {
-        console.warn(BROWSER_TTS_WARNING);
-        console.warn("[TTS] ⚠️ Falling back to browser TTS (DEVELOPMENT ONLY)");
-        this.primaryProvider = browserProvider;
-        this.providers.push(browserProvider);
-      } else {
-        console.error("[TTS] ✗ No neural TTS provider available.");
-        console.error("[TTS]   Set ELEVENLABS_API_KEY or HUGGINGFACE_API_TOKEN.");
-        console.error("[TTS]   Text-only mode will be offered to users.");
-      }
+      this.selectedPrimaryName = "HuggingFace";
+    } else if (this.edgeAvailable) {
+      // Edge TTS is always available server-side (no API key needed)
+      this.primaryProvider = null; // handled specially in synthesize()
+      this.selectedPrimaryName = "Edge";
+    } else {
+      this.primaryProvider = null;
+      this.selectedPrimaryName = "none";
     }
+
+    // Startup health check log
+    this.logHealthCheck();
   }
 
   /**
-   * Check if any approved (neural) TTS provider is available.
+   * Log which TTS providers are available at startup.
+   */
+  private logHealthCheck(): void {
+    console.log("[TTS] ─── Provider Health Check ───");
+    console.log(`[TTS]   ElevenLabs  : ${elevenlabsProvider.isAvailable() ? "✓ available (ELEVENLABS_API_KEY set)" : "✗ unavailable (no API key)"}`);
+    console.log(`[TTS]   HuggingFace : ${huggingFaceProvider.isAvailable() ? "✓ available (HUGGINGFACE_API_TOKEN set)" : "✗ unavailable (no token)"}`);
+    console.log(`[TTS]   Edge TTS    : ${this.edgeAvailable ? "✓ available (free, no key needed)" : "✗ unavailable (client-side — server only)"}`);
+    console.log(`[TTS]   Selected    : ${this.selectedPrimaryName}`);
+    console.log("[TTS] ────────────────────────────");
+  }
+
+  /**
+   * Check if any neural TTS provider is available.
+   * Edge TTS counts — it provides real Azure-quality neural voices.
    */
   isNeuralTTSAvailable(): boolean {
-    return elevenlabsProvider.isAvailable() || huggingFaceProvider.isAvailable();
-  }
-  
-  /**
-   * Check if currently using forbidden browser TTS.
-   * Returns true if degraded to browser voices.
-   */
-  isUsingBrowserTTS(): boolean {
-    return this.primaryProvider?.id === "browser";
+    return elevenlabsProvider.isAvailable() || huggingFaceProvider.isAvailable() || this.edgeAvailable;
   }
 
   /**
-   * Check if premium TTS (ElevenLabs or Hugging Face) is available
+   * Check if premium TTS (ElevenLabs or HuggingFace) is available.
+   * Edge TTS is not "premium" but IS neural and free.
    */
   isPremiumAvailable(): boolean {
     return elevenlabsProvider.isAvailable() || huggingFaceProvider.isAvailable();
@@ -239,7 +208,21 @@ class TTSService {
   }
 
   /**
-   * Get the current primary provider
+   * Check if Edge TTS is available (server-side only)
+   */
+  isEdgeAvailable(): boolean {
+    return this.edgeAvailable;
+  }
+
+  /**
+   * Get the name of the selected primary provider
+   */
+  getSelectedProvider(): string {
+    return this.selectedPrimaryName;
+  }
+
+  /**
+   * Get the current primary provider (legacy TTSProvider interface)
    */
   getPrimaryProvider(): TTSProvider | null {
     return this.primaryProvider;
@@ -313,14 +296,15 @@ class TTSService {
     humanityCheck?: HumanityCheckResult;
     textEnhanced?: boolean;
   }> {
-    // Check if we have any provider at all
-    if (!this.primaryProvider) {
+    // Check if we have any provider at all (ElevenLabs, HuggingFace, or Edge)
+    if (!this.isNeuralTTSAvailable()) {
       return {
         success: false,
-        provider: "browser",
-        error: "NO_NEURAL_TTS_AVAILABLE: No approved neural TTS provider is configured. " +
-               "Set ELEVENLABS_API_KEY environment variable. " +
-               "Browser TTS is forbidden for production use.",
+        provider: "edge" as TTSProviderType,
+        error: "NO_NEURAL_TTS_AVAILABLE: No neural TTS provider is available. " +
+               "Set ELEVENLABS_API_KEY or HUGGINGFACE_API_TOKEN, or ensure server-side " +
+               "execution for Edge TTS. Client should offer text-only mode.",
+        failureCode: FAILURE_CODES.TTS_SVC_NO_NEURAL,
       };
     }
     
@@ -365,12 +349,6 @@ class TTSService {
       console.log(`[TTS] ✓ Humanity check passed (score: ${humanityResult.score}/100)`);
     }
     
-    // Warn if using browser TTS (development only)
-    if (this.isUsingBrowserTTS() && !this.browserTTSWarningLogged) {
-      console.warn(BROWSER_TTS_WARNING);
-      this.browserTTSWarningLogged = true;
-    }
-    
     // Check cache first (use enhanced text for cache key if enhanced)
     const cacheRequest = textEnhanced 
       ? { ...request, text: textToSynthesize }
@@ -379,11 +357,7 @@ class TTSService {
     const cached = getFromCache(cacheKey);
     
     if (cached) {
-      if (isForbiddenTTSProvider(cached.provider)) {
-        console.warn("[TTS] ⚠️ Serving cached browser TTS (forbidden provider)");
-      } else {
-        console.log("[TTS] ✓ Cache hit for:", cacheKey);
-      }
+      console.log("[TTS] ✓ Cache hit for:", cacheKey);
       return {
         success: true,
         audio: cached.audio,
@@ -396,28 +370,16 @@ class TTSService {
       };
     }
 
-    // Try primary provider (should be ElevenLabs or other approved provider)
-    if (this.primaryProvider.isAvailable()) {
-      if (isForbiddenTTSProvider(this.primaryProvider.id)) {
-        console.warn("[TTS] ⚠️ Using forbidden browser TTS provider (development mode only)");
-      }
-      
-      // Synthesize with potentially enhanced text
+    // ── 1. Try ElevenLabs (primary, legacy TTSProvider interface) ──────────
+    if (this.primaryProvider && this.primaryProvider.isAvailable()) {
       const result = await this.primaryProvider.synthesize({
         ...request,
         text: textToSynthesize,
       });
       
       if (result.success) {
-        if (isApprovedTTSProvider(result.provider)) {
-          console.log(`[TTS] ✓ Synthesis successful: ${result.provider}`);
-        } else {
-          console.warn(`[TTS] ⚠️ Synthesis used non-approved provider: ${result.provider}`);
-        }
-        
-        // Cache successful results
+        console.log(`[TTS] ✓ Synthesis successful: ${result.provider}`);
         storeInCache(cacheKey, result);
-        
         return {
           ...result,
           humanityCheck: humanityResult,
@@ -425,7 +387,7 @@ class TTSService {
         };
       }
       
-      console.warn("[TTS] Primary provider failed:", result.error);
+      console.warn("[TTS] ElevenLabs provider failed:", result.error);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -472,41 +434,51 @@ class TTSService {
       }
     }
 
-    // ══════════════════════════════════════════════════════════════════════
-    // EDGE TTS GUARANTEED FALLBACK — last resort before text-only
-    // ══════════════════════════════════════════════════════════════════════
-    try {
-      const { synthesizeWithEdge, isEdgeTTSAvailable } = await import("./edge-provider");
-      if (isEdgeTTSAvailable()) {
-        console.log("[TTS] Attempting Edge TTS guaranteed fallback...");
-        const edgeResult = await synthesizeWithEdge(textToSynthesize, request.language);
-        if (edgeResult.audioBuffer && edgeResult.audioBuffer.length > 0) {
-          console.log("[TTS] ✓ Edge TTS fallback succeeded");
-          const response: TTSSynthesisResponse = {
-            success: true,
-            audio: edgeResult.audioBuffer.toString("base64"),
-            format: "mp3",
-            isUrl: false,
-            durationSec: edgeResult.durationSec,
-            provider: "edge" as TTSSynthesisResponse["provider"],
-            voiceId: edgeResult.voiceId,
-          };
-          storeInCache(cacheKey, response);
-          return { ...response, humanityCheck: humanityResult, textEnhanced };
-        }
+    // ── 3. Try Edge TTS (free, no API key, server-side only) ───────────
+    if (this.edgeAvailable) {
+      console.log("[TTS] Attempting Edge TTS fallback (free neural)...");
+      try {
+        const { synthesizeWithEdge, getPacingRate, getPacingPitch } =
+          await import("./edge-provider");
+
+        const edgeResult = await synthesizeWithEdge(textToSynthesize, request.language, {
+          rate: getPacingRate(request.pacing || "normal"),
+          pitch: getPacingPitch(request.pacing || "normal"),
+        });
+
+        const response: TTSSynthesisResponse = {
+          success: true,
+          audio: edgeResult.audioBuffer.toString("base64"),
+          format: "mp3",
+          isUrl: false,
+          durationSec: edgeResult.durationSec,
+          provider: "edge" as TTSProviderType,
+          voiceId: edgeResult.voiceName,
+          guideCharacter: request.guideCharacter,
+        };
+
+        console.log(`[TTS] ✓ Edge TTS fallback success: ${edgeResult.durationSec.toFixed(1)}s`);
+        storeInCache(cacheKey, response);
+
+        return {
+          ...response,
+          humanityCheck: humanityResult,
+          textEnhanced,
+        };
+      } catch (edgeError) {
+        console.warn("[TTS] Edge TTS fallback failed:", edgeError instanceof Error ? edgeError.message : edgeError);
       }
-    } catch (edgeErr) {
-      console.warn("[TTS] Edge TTS fallback failed:", edgeErr instanceof Error ? edgeErr.message : edgeErr);
     }
 
-    // NO SILENT FALLBACK TO BROWSER TTS
+    // All neural providers exhausted — return clear error for text-only mode
     return {
       success: false,
-      provider: this.primaryProvider?.id || "none",
-      error: "TTS_SYNTHESIS_FAILED: All neural TTS providers failed. " +
-             "Please try again or use text-only mode. " +
-             "Browser TTS fallback is disabled.",
+      provider: (this.primaryProvider?.id || "edge") as TTSProviderType,
+      error: "TTS_SYNTHESIS_FAILED: All neural TTS providers failed " +
+             "(ElevenLabs, HuggingFace, Edge). " +
+             "Please try again or use text-only mode.",
       humanityCheck: humanityResult,
+      failureCode: FAILURE_CODES.TTS_SVC_ALL_SYNTHESIS_FAILED,
     };
   }
 

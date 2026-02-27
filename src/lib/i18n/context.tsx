@@ -1,135 +1,73 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  useCallback,
-  useRef,
-  ReactNode,
-} from "react";
-import type { UILanguage, Translations, StaticLanguage } from "./languages";
-import { translations as staticTranslations, SUPPORTED_LANGUAGES, STATIC_LANGUAGES } from "./languages";
-import {
-  loadCachedTranslations,
-  saveCachedTranslations,
-  fetchTranslations,
-} from "./translator";
+import type { Language } from "../i18n/languages";
+import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import type { UILanguage } from "./languages";
+import { translations, SUPPORTED_LANGUAGES } from "./languages";
 
 const LANGUAGE_STORAGE_KEY = "museum_language";
 
 interface I18nContextValue {
   language: UILanguage;
   setLanguage: (lang: UILanguage) => void;
-  t: Translations;
-  isTranslating: boolean;
+  t: typeof translations.en;
 }
 
 const I18nContext = createContext<I18nContextValue | undefined>(undefined);
 
-function isStaticLanguage(lang: UILanguage): lang is StaticLanguage {
-  return (STATIC_LANGUAGES as string[]).includes(lang);
-}
-
+/**
+ * Get initial language from localStorage or browser preference
+ */
 function getInitialLanguage(): UILanguage {
   if (typeof window === "undefined") return "en";
-
+  
   const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-  if (stored && (SUPPORTED_LANGUAGES as string[]).includes(stored)) {
+  if (stored && SUPPORTED_LANGUAGES.includes(stored as UILanguage)) {
     return stored as UILanguage;
   }
-
+  
+  // Try to detect from browser
   const browserLang = navigator.language.split("-")[0];
-  if ((SUPPORTED_LANGUAGES as string[]).includes(browserLang)) {
-    return browserLang as UILanguage;
-  }
-
+  if (browserLang === "es") return "es";
+  if (browserLang === "fr") return "fr";
+  if (browserLang === "he") return "he";
+  
   return "en";
 }
 
-function getTranslationsSync(lang: UILanguage): Translations {
-  if (isStaticLanguage(lang)) {
-    return staticTranslations[lang];
-  }
-  const cached = loadCachedTranslations(lang);
-  if (cached) return cached;
-  return staticTranslations.en;
-}
-
+/**
+ * I18n Provider component
+ */
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<UILanguage>(getInitialLanguage);
-  const [currentTranslations, setCurrentTranslations] = useState<Translations>(
-    () => getTranslationsSync(getInitialLanguage()),
-  );
-  const [isTranslating, setIsTranslating] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
 
-  const loadDynamicTranslations = useCallback(async (lang: UILanguage) => {
-    if (isStaticLanguage(lang)) {
-      setCurrentTranslations(staticTranslations[lang]);
-      return;
-    }
-
-    const cached = loadCachedTranslations(lang);
-    if (cached) {
-      setCurrentTranslations(cached);
-      return;
-    }
-
-    setIsTranslating(true);
-    // Fall back to English immediately while we fetch
-    setCurrentTranslations(staticTranslations.en);
-
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    try {
-      const translated = await fetchTranslations(lang, controller.signal);
-      if (!controller.signal.aborted) {
-        saveCachedTranslations(lang, translated);
-        setCurrentTranslations(translated);
-      }
-    } catch {
-      // On failure, keep English — the UI is still usable
-    } finally {
-      if (!controller.signal.aborted) {
-        setIsTranslating(false);
-      }
+  useEffect(() => {
+    // Sync with localStorage
+    const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    if (stored && SUPPORTED_LANGUAGES.includes(stored as UILanguage)) {
+      setLanguageState(stored as UILanguage);
     }
   }, []);
 
-  useEffect(() => {
-    const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    if (stored && (SUPPORTED_LANGUAGES as string[]).includes(stored)) {
-      const lang = stored as UILanguage;
-      setLanguageState(lang);
-      loadDynamicTranslations(lang);
+  const setLanguage = (lang: UILanguage) => {
+    setLanguageState(lang);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
     }
-  }, [loadDynamicTranslations]);
-
-  const setLanguage = useCallback(
-    (lang: UILanguage) => {
-      setLanguageState(lang);
-      if (typeof window !== "undefined") {
-        localStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
-      }
-      loadDynamicTranslations(lang);
-    },
-    [loadDynamicTranslations],
-  );
+  };
 
   const value: I18nContextValue = {
     language,
     setLanguage,
-    t: currentTranslations,
-    isTranslating,
+    t: translations[language],
   };
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
+/**
+ * Hook to use i18n translations
+ */
 export function useI18n() {
   const context = useContext(I18nContext);
   if (!context) {
@@ -139,12 +77,12 @@ export function useI18n() {
 }
 
 /**
- * Helper to format strings with placeholders.
+ * Helper to format strings with placeholders
  * Example: format("Found {count} items", { count: 5 })
  */
 export function formatTranslation(
   template: string,
-  values: Record<string, string | number>,
+  values: Record<string, string | number>
 ): string {
   let result = template;
   for (const [key, value] of Object.entries(values)) {

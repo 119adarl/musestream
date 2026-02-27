@@ -32,7 +32,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // 1. TYPES
@@ -95,7 +96,7 @@ export interface SimilarityViolation {
 // =============================================================================
 
 /** Observation scaffolding markers: layered noticing cues */
-const OBSERVATION_MARKERS: Record<Language, { pattern: RegExp; weight: number; layer: string }[]> = {
+const OBSERVATION_MARKERS: FullLanguageRecord<{ pattern: RegExp; weight: number; layer: string }[]> = langRecord({
   en: [
     { pattern: /\b(?:look\s+at|notice\s+how|see\s+(?:how|where|the))\b/gi, weight: 1.0, layer: "basic-noticing" },
     { pattern: /\b(?:trace\s+(?:the|your)|follow\s+(?:the|your)\s+(?:eye|gaze))\b/gi, weight: 1.5, layer: "guided-scanning" },
@@ -126,10 +127,10 @@ const OBSERVATION_MARKERS: Record<Language, { pattern: RegExp; weight: number; l
     { pattern: /(?:התרחקו|ממרחק|הקומפוזיציה כולה)/gi, weight: 1.3, layer: "macro-reading" },
     { pattern: /(?:מה תופס|מה מושך|מה בולט)/gi, weight: 1.0, layer: "visitor-agency" },
   ],
-};
+});
 
 /** Narrative intentionality markers: deliberate arc and threading */
-const INTENTIONALITY_MARKERS: Record<Language, { pattern: RegExp; weight: number; aspect: string }[]> = {
+const INTENTIONALITY_MARKERS: FullLanguageRecord<{ pattern: RegExp; weight: number; aspect: string }[]> = langRecord({
   en: [
     { pattern: /\b(?:but\s+(?:here|now|look|wait|then)|and\s+yet|however)\b/gi, weight: 1.2, aspect: "tension-pivot" },
     { pattern: /\b(?:remember\s+(?:earlier|when|how)|recall\s+(?:the|what))\b/gi, weight: 1.5, aspect: "callback" },
@@ -160,10 +161,10 @@ const INTENTIONALITY_MARKERS: Record<Language, { pattern: RegExp; weight: number
     { pattern: /(?:תנו לזה (?:לשקוע|להירגע))/gi, weight: 1.4, aspect: "reflective-pause" },
     { pattern: /(?:הנה (?:הפתעה|הפרדוקס|התפנית))/gi, weight: 1.6, aspect: "dramatic-reveal" },
   ],
-};
+});
 
 /** Identity distinctiveness markers: unique guide voice */
-const IDENTITY_MARKERS: Record<Language, { pattern: RegExp; weight: number; trait: string }[]> = {
+const IDENTITY_MARKERS: FullLanguageRecord<{ pattern: RegExp; weight: number; trait: string }[]> = langRecord({
   en: [
     { pattern: /\b(?:I\s+(?:love|find|think)|personally|between\s+you\s+and\s+me)\b/gi, weight: 1.5, trait: "personal-voice" },
     { pattern: /\b(?:honestly|I(?:'ll)?\s+admit|confession)\b/gi, weight: 1.6, trait: "vulnerability" },
@@ -194,7 +195,7 @@ const IDENTITY_MARKERS: Record<Language, { pattern: RegExp; weight: number; trai
     { pattern: /(?:לא (?:רק|סתם|פשוט) )/gi, weight: 1.0, trait: "depth-signal" },
     { pattern: /(?:מה ש(?:אני |אנחנו )?(?:אוהב|מוצא מרתק|נהנה))/gi, weight: 1.5, trait: "guide-warmth" },
   ],
-};
+});
 
 // =============================================================================
 // 3. SCORING ENGINE
@@ -284,7 +285,7 @@ const EXHIBITS: ExhibitData[] = [
 
 /** Generate our narration — rich in observation, intentionality, and identity */
 function generateOurNarration(exhibit: ExhibitData, lang: Language): string {
-  const t: Record<Language, (e: ExhibitData) => string> = {
+  const t: FullLanguageRecord<(e: ExhibitData) => string> = langRecord({
     en: (e) => {
       let text = `I love this one. Before we even talk about ${e.title}, just look at it — what draws your eye first? `;
       text += `Notice how the composition pulls you in from the left, and trace your eye across the surface. `;
@@ -327,13 +328,13 @@ function generateOurNarration(exhibit: ExhibitData, lang: Language): string {
       text += `מזווית זו, אתם רואים את הפרט שמשנה הכל. התקרבו לפיגמנט — זה מדהים.`;
       return text;
     },
-  };
+  });
   return (t[lang] ?? t.en)(exhibit);
 }
 
 /** Generic GPT-style: competent but flat, informative but unguided */
 function generateGenericGPT(exhibit: ExhibitData, lang: Language): string {
-  const t: Record<Language, (e: ExhibitData) => string> = {
+  const t: FullLanguageRecord<(e: ExhibitData) => string> = langRecord({
     en: (e) => {
       return `${e.title} is a ${e.medium.toLowerCase()} by ${e.artist}, created in ${e.date}. This work is considered an important example of ${e.culture} art. ${e.description} The painting demonstrates the artist's skill in composition and use of color. It is one of the most well-known works in the collection. The piece reflects the cultural and historical context of its time period. Many scholars have analyzed this work for its artistic significance. The use of light and shadow creates a sense of depth and drama. This artwork continues to inspire visitors and artists alike.`;
     },
@@ -343,13 +344,13 @@ function generateGenericGPT(exhibit: ExhibitData, lang: Language): string {
     he: (e) => {
       return `${e.title} היא יצירת ${e.medium} של ${e.artist}, שנוצרה ב-${e.date}. יצירה זו נחשבת לדוגמה חשובה של אמנות ${e.culture}. ${e.description} הציור מדגים את מיומנות האמן בקומפוזיציה ובשימוש בצבע. זוהי אחת היצירות המוכרות ביותר באוסף. היצירה משקפת את ההקשר התרבותי וההיסטורי של תקופתה. חוקרים רבים ניתחו יצירה זו בשל חשיבותה האמנותית. השימוש באור וצל יוצר תחושה של עומק ודרמה. יצירת אמנות זו ממשיכה לעורר השראה אצל מבקרים ואמנים כאחד.`;
     },
-  };
+  });
   return (t[lang] ?? t.en)(exhibit);
 }
 
 /** Wikipedia-style: encyclopedic, factual, zero guidance */
 function generateWikipedia(exhibit: ExhibitData, lang: Language): string {
-  const t: Record<Language, (e: ExhibitData) => string> = {
+  const t: FullLanguageRecord<(e: ExhibitData) => string> = langRecord({
     en: (e) => {
       return `${e.title} is a ${e.medium.toLowerCase()} created by ${e.artist} in ${e.date}. The work measures approximately 378.5 cm by 647.7 cm and is housed in the permanent collection. ${e.description} The painting was commissioned and subsequently exhibited at various institutions. Art historians categorize this work within the ${e.culture} tradition. The composition employs techniques typical of the period, including the use of chiaroscuro and atmospheric perspective. The work has been the subject of numerous art-historical studies and has been reproduced extensively. Conservation efforts have been undertaken to preserve the original pigments and canvas support.`;
     },
@@ -359,13 +360,13 @@ function generateWikipedia(exhibit: ExhibitData, lang: Language): string {
     he: (e) => {
       return `${e.title} היא יצירת ${e.medium} שנוצרה על ידי ${e.artist} ב-${e.date}. ממדי היצירה כ-378.5 ס"מ על 647.7 ס"מ והיא שוכנת באוסף הקבוע. ${e.description} הציור הוזמן ולאחר מכן הוצג במוסדות שונים. היסטוריונים של אמנות מסווגים יצירה זו במסורת ה${e.culture}. הקומפוזיציה מעסיקה טכניקות אופייניות לתקופה, כולל שימוש בקיארוסקורו ובפרספקטיבה אטמוספרית. היצירה היוותה נושא למחקרים היסטוריים-אמנותיים רבים.`;
     },
-  };
+  });
   return (t[lang] ?? t.en)(exhibit);
 }
 
 /** Museum audio script: polished but institutional, label-driven */
 function generateMuseumAudio(exhibit: ExhibitData, lang: Language): string {
-  const t: Record<Language, (e: ExhibitData) => string> = {
+  const t: FullLanguageRecord<(e: ExhibitData) => string> = langRecord({
     en: (e) => {
       return `Welcome to ${e.title} by ${e.artist}. This ${e.medium.toLowerCase()}, dating from ${e.date}, is one of the highlights of our ${e.culture} collection. ${e.description} As you look at this work, you may notice the artist's masterful use of composition to create a sense of movement and depth. The painting was acquired by the museum in the early twentieth century and has been a beloved part of our collection ever since. We invite you to spend a few moments with this remarkable work. Please proceed to the next gallery when you are ready.`;
     },
@@ -375,7 +376,7 @@ function generateMuseumAudio(exhibit: ExhibitData, lang: Language): string {
     he: (e) => {
       return `ברוכים הבאים ל${e.title} של ${e.artist}. יצירה זו של ${e.medium}, מ-${e.date}, היא אחד מהדגשים של אוסף ה${e.culture} שלנו. ${e.description} בהתבוננותכם ביצירה, תוכלו להבחין בשימוש המופלא של האמן בקומפוזיציה ליצירת תחושה של תנועה ועומק. הציור נרכש על ידי המוזיאון בראשית המאה העשרים ומאז היווה חלק אהוב מהאוסף שלנו. אנו מזמינים אתכם לבלות מספר רגעים עם יצירה מרשימה זו.`;
     },
-  };
+  });
   return (t[lang] ?? t.en)(exhibit);
 }
 

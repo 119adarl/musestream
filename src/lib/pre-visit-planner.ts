@@ -10,7 +10,8 @@
  * Data is derived from MuseumProfile + MUSEUMS section layout.
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 import { MUSEUM_PROFILES, type MuseumProfile } from "./museum-profiles";
 import { MUSEUMS, type MuseumSection } from "./museum-data";
 
@@ -64,7 +65,7 @@ export interface Amenity {
     | "nursing_room"
     | "first_aid";
   /** Human-readable name */
-  name: Record<Language, string>;
+  name: FullLanguageRecord<string>;
   /** Where inside the museum */
   location: string;
   /** Additional info */
@@ -74,9 +75,9 @@ export interface Amenity {
 export interface ThemeSuggestion {
   id: string;
   /** Theme name in each language */
-  name: Record<Language, string>;
+  name: FullLanguageRecord<string>;
   /** One-line hook explaining why this theme is interesting */
-  hook: Record<Language, string>;
+  hook: FullLanguageRecord<string>;
   /** Section IDs that belong to this theme (in walking order) */
   sectionIds: string[];
   /** Estimated time in minutes */
@@ -93,13 +94,13 @@ export interface TimeBasedRoute {
   /** Duration bucket — must match TourDuration in start page */
   minutes: 30 | 60 | 120;
   /** Label in each language */
-  label: Record<Language, string>;
+  label: FullLanguageRecord<string>;
   /** Sections included (in walking order) */
   sectionIds: string[];
   /** Number of stops */
   stopCount: number;
   /** What you'll see */
-  preview: Record<Language, string>;
+  preview: FullLanguageRecord<string>;
 }
 
 export interface PreVisitPlan {
@@ -116,19 +117,19 @@ export interface PreVisitPlan {
   /** Time-based route options */
   timeRoutes: TimeBasedRoute[];
   /** Quick practical tips */
-  tips: Record<Language, string[]>;
+  tips: FullLanguageRecord<string[]>;
   /** URL to the museum's official website for verification */
   officialWebsite?: string;
   /**
    * Freshness disclaimer — MUST be displayed alongside hours/prices.
    * Format: "Hours and prices last verified {date}. Always confirm at the museum's official website."
    */
-  freshnessDisclaimer: Record<Language, string>;
+  freshnessDisclaimer: FullLanguageRecord<string>;
 }
 
 // ─── Museum-specific data ────────────────────────────────────────────────────
 
-const MUSEUM_HOURS: Record<string, VisitHours> = {
+const MUSEUM_HOURS: Record<string, VisitHours> = langRecordMap({
   met: {
     standard: "10:00 AM – 5:00 PM",
     lateNight: "Fridays & Saturdays: 10:00 AM – 9:00 PM",
@@ -213,7 +214,7 @@ const MUSEUM_HOURS: Record<string, VisitHours> = {
     lastVerified: "2026-02-09",
     sourceUrl: "https://www.imj.org.il/en",
   },
-};
+});
 
 const MUSEUM_TICKETS: Record<string, TicketInfo> = {
   met: {
@@ -315,135 +316,135 @@ const MUSEUM_TICKETS: Record<string, TicketInfo> = {
 
 const MUSEUM_AMENITIES: Record<string, Amenity[]> = {
   met: [
-    { type: "restroom", name: { en: "Restrooms", es: "Baños", he: "שירותים" }, location: "Every floor, near stairs" },
-    { type: "cafe", name: { en: "The American Wing Café", es: "Café del Ala Americana", he: "קפה הכנף האמריקאית" }, location: "1st Floor, American Wing" },
-    { type: "restaurant", name: { en: "The Met Dining Room", es: "Comedor del Met", he: "חדר אוכל של המט" }, location: "Balcony, 2nd Floor", note: "Reservations recommended" },
-    { type: "coat_check", name: { en: "Coat Check", es: "Guardarropa", he: "מלתחה" }, location: "Great Hall, ground level" },
-    { type: "gift_shop", name: { en: "Museum Store", es: "Tienda del Museo", he: "חנות המוזיאון" }, location: "Great Hall & Exit" },
-    { type: "wheelchair", name: { en: "Wheelchair Access", es: "Acceso silla de ruedas", he: "נגישות כיסא גלגלים" }, location: "All galleries — elevators at every wing" },
-    { type: "audio_guide", name: { en: "Audio Guide Desk", es: "Audioguía", he: "מדריך שמע" }, location: "Great Hall, left side" },
-    { type: "wifi", name: { en: "Free WiFi", es: "WiFi gratis", he: "WiFi חינם" }, location: "Museum-wide" },
+    { type: "restroom", name: langRecord({ en: "Restrooms", es: "Baños", he: "שירותים" }), location: "Every floor, near stairs" },
+    { type: "cafe", name: langRecord({ en: "The American Wing Café", es: "Café del Ala Americana", he: "קפה הכנף האמריקאית" }), location: "1st Floor, American Wing" },
+    { type: "restaurant", name: langRecord({ en: "The Met Dining Room", es: "Comedor del Met", he: "חדר אוכל של המט" }), location: "Balcony, 2nd Floor", note: "Reservations recommended" },
+    { type: "coat_check", name: langRecord({ en: "Coat Check", es: "Guardarropa", he: "מלתחה" }), location: "Great Hall, ground level" },
+    { type: "gift_shop", name: langRecord({ en: "Museum Store", es: "Tienda del Museo", he: "חנות המוזיאון" }), location: "Great Hall & Exit" },
+    { type: "wheelchair", name: langRecord({ en: "Wheelchair Access", es: "Acceso silla de ruedas", he: "נגישות כיסא גלגלים" }), location: "All galleries — elevators at every wing" },
+    { type: "audio_guide", name: langRecord({ en: "Audio Guide Desk", es: "Audioguía", he: "מדריך שמע" }), location: "Great Hall, left side" },
+    { type: "wifi", name: langRecord({ en: "Free WiFi", es: "WiFi gratis", he: "WiFi חינם" }), location: "Museum-wide" },
   ],
   louvre: [
-    { type: "restroom", name: { en: "Restrooms", es: "Baños", he: "שירותים" }, location: "Under the Pyramid and every wing" },
-    { type: "cafe", name: { en: "Café Mollien", es: "Café Mollien", he: "קפה מולייאן" }, location: "Denon Wing, 1st Floor", note: "Beautiful terrace overlooking the Pyramid" },
-    { type: "restaurant", name: { en: "Le Grand Louvre", es: "Le Grand Louvre", he: "לה גראנד לובר" }, location: "Under the Pyramid" },
-    { type: "coat_check", name: { en: "Cloakroom", es: "Guardarropa", he: "מלתחה" }, location: "Under the Pyramid, Hall Napoléon" },
-    { type: "gift_shop", name: { en: "Librairie-Boutique", es: "Librería-Boutique", he: "חנות ספרים" }, location: "Under the Pyramid" },
-    { type: "lockers", name: { en: "Lockers", es: "Taquillas", he: "לוקרים" }, location: "Under the Pyramid", note: "Free — max bag size enforced" },
-    { type: "wheelchair", name: { en: "Wheelchair Access", es: "Acceso silla de ruedas", he: "נגישות כיסא גלגלים" }, location: "Elevators in all wings" },
-    { type: "wifi", name: { en: "Free WiFi", es: "WiFi gratis", he: "WiFi חינם" }, location: "Museum-wide" },
+    { type: "restroom", name: langRecord({ en: "Restrooms", es: "Baños", he: "שירותים" }), location: "Under the Pyramid and every wing" },
+    { type: "cafe", name: langRecord({ en: "Café Mollien", es: "Café Mollien", he: "קפה מולייאן" }), location: "Denon Wing, 1st Floor", note: "Beautiful terrace overlooking the Pyramid" },
+    { type: "restaurant", name: langRecord({ en: "Le Grand Louvre", es: "Le Grand Louvre", he: "לה גראנד לובר" }), location: "Under the Pyramid" },
+    { type: "coat_check", name: langRecord({ en: "Cloakroom", es: "Guardarropa", he: "מלתחה" }), location: "Under the Pyramid, Hall Napoléon" },
+    { type: "gift_shop", name: langRecord({ en: "Librairie-Boutique", es: "Librería-Boutique", he: "חנות ספרים" }), location: "Under the Pyramid" },
+    { type: "lockers", name: langRecord({ en: "Lockers", es: "Taquillas", he: "לוקרים" }), location: "Under the Pyramid", note: "Free — max bag size enforced" },
+    { type: "wheelchair", name: langRecord({ en: "Wheelchair Access", es: "Acceso silla de ruedas", he: "נגישות כיסא גלגלים" }), location: "Elevators in all wings" },
+    { type: "wifi", name: langRecord({ en: "Free WiFi", es: "WiFi gratis", he: "WiFi חינם" }), location: "Museum-wide" },
   ],
   "british-museum": [
-    { type: "restroom", name: { en: "Restrooms", es: "Baños", he: "שירותים" }, location: "Ground and upper floors" },
-    { type: "cafe", name: { en: "Great Court Restaurant", es: "Restaurante del Gran Patio", he: "מסעדת החצר הגדולה" }, location: "Great Court, upper level" },
-    { type: "coat_check", name: { en: "Cloakroom", es: "Guardarropa", he: "מלתחה" }, location: "Near main entrance" },
-    { type: "gift_shop", name: { en: "Museum Shop", es: "Tienda del Museo", he: "חנות המוזיאון" }, location: "Great Court" },
-    { type: "wheelchair", name: { en: "Wheelchair Access", es: "Acceso silla de ruedas", he: "נגישות כיסא גלגלים" }, location: "All galleries accessible" },
-    { type: "wifi", name: { en: "Free WiFi", es: "WiFi gratis", he: "WiFi חינם" }, location: "Museum-wide" },
+    { type: "restroom", name: langRecord({ en: "Restrooms", es: "Baños", he: "שירותים" }), location: "Ground and upper floors" },
+    { type: "cafe", name: langRecord({ en: "Great Court Restaurant", es: "Restaurante del Gran Patio", he: "מסעדת החצר הגדולה" }), location: "Great Court, upper level" },
+    { type: "coat_check", name: langRecord({ en: "Cloakroom", es: "Guardarropa", he: "מלתחה" }), location: "Near main entrance" },
+    { type: "gift_shop", name: langRecord({ en: "Museum Shop", es: "Tienda del Museo", he: "חנות המוזיאון" }), location: "Great Court" },
+    { type: "wheelchair", name: langRecord({ en: "Wheelchair Access", es: "Acceso silla de ruedas", he: "נגישות כיסא גלגלים" }), location: "All galleries accessible" },
+    { type: "wifi", name: langRecord({ en: "Free WiFi", es: "WiFi gratis", he: "WiFi חינם" }), location: "Museum-wide" },
   ],
 };
 
 // ─── Theme suggestion builder ────────────────────────────────────────────────
 
 /** Maps section keywords to thematic categories */
-const SECTION_THEMES: Record<string, { theme: string; icon: string; name: Record<Language, string>; hook: Record<Language, string> }> = {
+const SECTION_THEMES: Record<string, { theme: string; icon: string; name: FullLanguageRecord<string>; hook: FullLanguageRecord<string> }> = {
   // Egyptian
   egyptian: {
     theme: "ancient-egypt", icon: "🏺",
-    name: { en: "Ancient Egypt", es: "Egipto Antiguo", he: "מצרים העתיקה" },
-    hook: { en: "Mummies, temples, and 3,000-year-old mysteries", es: "Momias, templos y misterios de 3.000 años", he: "מומיות, מקדשים ותעלומות בנות 3,000 שנה" },
+    name: langRecord({ en: "Ancient Egypt", es: "Egipto Antiguo", he: "מצרים העתיקה" }),
+    hook: langRecord({ en: "Mummies, temples, and 3,000-year-old mysteries", es: "Momias, templos y misterios de 3.000 años", he: "מומיות, מקדשים ותעלומות בנות 3,000 שנה" }),
   },
   // Greek & Roman
   greek: {
     theme: "classical-world", icon: "🏛️",
-    name: { en: "The Classical World", es: "El Mundo Clásico", he: "העולם הקלאסי" },
-    hook: { en: "Where Western art and philosophy were born", es: "Donde nacieron el arte y la filosofía occidentales", he: "שם נולדו האמנות והפילוסופיה המערבית" },
+    name: langRecord({ en: "The Classical World", es: "El Mundo Clásico", he: "העולם הקלאסי" }),
+    hook: langRecord({ en: "Where Western art and philosophy were born", es: "Donde nacieron el arte y la filosofía occidentales", he: "שם נולדו האמנות והפילוסופיה המערבית" }),
   },
   roman: {
     theme: "classical-world", icon: "🏛️",
-    name: { en: "The Classical World", es: "El Mundo Clásico", he: "העולם הקלאסי" },
-    hook: { en: "Where Western art and philosophy were born", es: "Donde nacieron el arte y la filosofía occidentales", he: "שם נולדו האמנות והפילוסופיה המערבית" },
+    name: langRecord({ en: "The Classical World", es: "El Mundo Clásico", he: "העולם הקלאסי" }),
+    hook: langRecord({ en: "Where Western art and philosophy were born", es: "Donde nacieron el arte y la filosofía occidentales", he: "שם נולדו האמנות והפילוסופיה המערבית" }),
   },
   // European painting
   european: {
     theme: "european-masters", icon: "🎨",
-    name: { en: "European Masters", es: "Maestros Europeos", he: "אמני אירופה" },
-    hook: { en: "From Renaissance genius to Impressionist light", es: "Del genio renacentista a la luz impresionista", he: "מגאונות הרנסנס ועד אור האימפרסיוניזם" },
+    name: langRecord({ en: "European Masters", es: "Maestros Europeos", he: "אמני אירופה" }),
+    hook: langRecord({ en: "From Renaissance genius to Impressionist light", es: "Del genio renacentista a la luz impresionista", he: "מגאונות הרנסנס ועד אור האימפרסיוניזם" }),
   },
   painting: {
     theme: "european-masters", icon: "🎨",
-    name: { en: "European Masters", es: "Maestros Europeos", he: "אמני אירופה" },
-    hook: { en: "From Renaissance genius to Impressionist light", es: "Del genio renacentista a la luz impresionista", he: "מגאונות הרנסנס ועד אור האימפרסיוניזם" },
+    name: langRecord({ en: "European Masters", es: "Maestros Europeos", he: "אמני אירופה" }),
+    hook: langRecord({ en: "From Renaissance genius to Impressionist light", es: "Del genio renacentista a la luz impresionista", he: "מגאונות הרנסנס ועד אור האימפרסיוניזם" }),
   },
   // Asian art
   asian: {
     theme: "asian-art", icon: "🏯",
-    name: { en: "Asian Art & Culture", es: "Arte y Cultura Asiática", he: "אמנות ותרבות אסיה" },
-    hook: { en: "Silk, ceramics, and centuries of contemplation", es: "Seda, cerámica y siglos de contemplación", he: "משי, קרמיקה ומאות שנים של התבוננות" },
+    name: langRecord({ en: "Asian Art & Culture", es: "Arte y Cultura Asiática", he: "אמנות ותרבות אסיה" }),
+    hook: langRecord({ en: "Silk, ceramics, and centuries of contemplation", es: "Seda, cerámica y siglos de contemplación", he: "משי, קרמיקה ומאות שנים של התבוננות" }),
   },
   // American
   american: {
     theme: "american-story", icon: "🗽",
-    name: { en: "The American Story", es: "La Historia Americana", he: "הסיפור האמריקאי" },
-    hook: { en: "Art that shaped a nation's identity", es: "Arte que forjó la identidad de una nación", he: "אמנות שעיצבה את הזהות של אומה" },
+    name: langRecord({ en: "The American Story", es: "La Historia Americana", he: "הסיפור האמריקאי" }),
+    hook: langRecord({ en: "Art that shaped a nation's identity", es: "Arte que forjó la identidad de una nación", he: "אמנות שעיצבה את הזהות של אומה" }),
   },
   // Medieval
   medieval: {
     theme: "medieval", icon: "⚔️",
-    name: { en: "The Medieval World", es: "El Mundo Medieval", he: "ימי הביניים" },
-    hook: { en: "Knights, cathedrals, and illuminated manuscripts", es: "Caballeros, catedrales y manuscritos iluminados", he: "אבירים, קתדרלות וכתבי יד מוארים" },
+    name: langRecord({ en: "The Medieval World", es: "El Mundo Medieval", he: "ימי הביניים" }),
+    hook: langRecord({ en: "Knights, cathedrals, and illuminated manuscripts", es: "Caballeros, catedrales y manuscritos iluminados", he: "אבירים, קתדרלות וכתבי יד מוארים" }),
   },
   // Modern / Contemporary
   modern: {
     theme: "modern-contemporary", icon: "🖼️",
-    name: { en: "Modern & Contemporary", es: "Moderno y Contemporáneo", he: "מודרני ועכשווי" },
-    hook: { en: "Art that broke rules and started conversations", es: "Arte que rompió reglas e inició conversaciones", he: "אמנות ששברה כללים ופתחה שיחות" },
+    name: langRecord({ en: "Modern & Contemporary", es: "Moderno y Contemporáneo", he: "מודרני ועכשווי" }),
+    hook: langRecord({ en: "Art that broke rules and started conversations", es: "Arte que rompió reglas e inició conversaciones", he: "אמנות ששברה כללים ופתחה שיחות" }),
   },
   contemporary: {
     theme: "modern-contemporary", icon: "🖼️",
-    name: { en: "Modern & Contemporary", es: "Moderno y Contemporáneo", he: "מודרני ועכשווי" },
-    hook: { en: "Art that broke rules and started conversations", es: "Arte que rompió reglas e inició conversaciones", he: "אמנות ששברה כללים ופתחה שיחות" },
+    name: langRecord({ en: "Modern & Contemporary", es: "Moderno y Contemporáneo", he: "מודרני ועכשווי" }),
+    hook: langRecord({ en: "Art that broke rules and started conversations", es: "Arte que rompió reglas e inició conversaciones", he: "אמנות ששברה כללים ופתחה שיחות" }),
   },
   // Arms and armor
   armor: {
     theme: "arms-armor", icon: "🛡️",
-    name: { en: "Arms & Armor", es: "Armas y Armaduras", he: "נשק ושריון" },
-    hook: { en: "The art and engineering of historical warfare", es: "El arte e ingeniería de la guerra histórica", he: "אמנות וההנדסה של מלחמות היסטוריות" },
+    name: langRecord({ en: "Arms & Armor", es: "Armas y Armaduras", he: "נשק ושריון" }),
+    hook: langRecord({ en: "The art and engineering of historical warfare", es: "El arte e ingeniería de la guerra histórica", he: "אמנות וההנדסה של מלחמות היסטוריות" }),
   },
   arms: {
     theme: "arms-armor", icon: "🛡️",
-    name: { en: "Arms & Armor", es: "Armas y Armaduras", he: "נשק ושריון" },
-    hook: { en: "The art and engineering of historical warfare", es: "El arte e ingeniería de la guerra histórica", he: "אמנות וההנדסה של מלחמות היסטוריות" },
+    name: langRecord({ en: "Arms & Armor", es: "Armas y Armaduras", he: "נשק ושריון" }),
+    hook: langRecord({ en: "The art and engineering of historical warfare", es: "El arte e ingeniería de la guerra histórica", he: "אמנות וההנדסה של מלחמות היסטוריות" }),
   },
   // Sculpture
   sculpture: {
     theme: "sculpture", icon: "🗿",
-    name: { en: "Sculpture Through the Ages", es: "Escultura a Través de los Siglos", he: "פיסול לאורך הדורות" },
-    hook: { en: "From ancient marble to modern bronze — stories in three dimensions", es: "Del mármol antiguo al bronce moderno — historias en tres dimensiones", he: "משיש עתיק ועד ברונזה מודרנית — סיפורים בשלושה ממדים" },
+    name: langRecord({ en: "Sculpture Through the Ages", es: "Escultura a Través de los Siglos", he: "פיסול לאורך הדורות" }),
+    hook: langRecord({ en: "From ancient marble to modern bronze — stories in three dimensions", es: "Del mármol antiguo al bronce moderno — historias en tres dimensiones", he: "משיש עתיק ועד ברונזה מודרנית — סיפורים בשלושה ממדים" }),
   },
   // Decorative arts
   decorative: {
     theme: "decorative", icon: "✨",
-    name: { en: "Decorative Arts", es: "Artes Decorativas", he: "אמנות דקורטיבית" },
-    hook: { en: "Beauty in everyday objects — furniture, glass, and design", es: "Belleza en objetos cotidianos — muebles, vidrio y diseño", he: "יופי בחפצי יום-יום — רהיטים, זכוכית ועיצוב" },
+    name: langRecord({ en: "Decorative Arts", es: "Artes Decorativas", he: "אמנות דקורטיבית" }),
+    hook: langRecord({ en: "Beauty in everyday objects — furniture, glass, and design", es: "Belleza en objetos cotidianos — muebles, vidrio y diseño", he: "יופי בחפצי יום-יום — רהיטים, זכוכית ועיצוב" }),
   },
   // Photography
   photo: {
     theme: "photography", icon: "📷",
-    name: { en: "Photography", es: "Fotografía", he: "צילום" },
-    hook: { en: "Capturing moments that changed how we see the world", es: "Capturando momentos que cambiaron cómo vemos el mundo", he: "תפיסת רגעים ששינו את הדרך שבה אנו רואים את העולם" },
+    name: langRecord({ en: "Photography", es: "Fotografía", he: "צילום" }),
+    hook: langRecord({ en: "Capturing moments that changed how we see the world", es: "Capturando momentos que cambiaron cómo vemos el mundo", he: "תפיסת רגעים ששינו את הדרך שבה אנו רואים את העולם" }),
   },
   // Antiquities / Ancient Near East
   ancient: {
     theme: "ancient-civilizations", icon: "🏺",
-    name: { en: "Ancient Civilizations", es: "Civilizaciones Antiguas", he: "ציביליזציות עתיקות" },
-    hook: { en: "The origins of writing, cities, and human imagination", es: "Los orígenes de la escritura, las ciudades y la imaginación humana", he: "מקורות הכתיבה, הערים והדמיון האנושי" },
+    name: langRecord({ en: "Ancient Civilizations", es: "Civilizaciones Antiguas", he: "ציביליזציות עתיקות" }),
+    hook: langRecord({ en: "The origins of writing, cities, and human imagination", es: "Los orígenes de la escritura, las ciudades y la imaginación humana", he: "מקורות הכתיבה, הערים והדמיון האנושי" }),
   },
   near_east: {
     theme: "ancient-civilizations", icon: "🏺",
-    name: { en: "Ancient Civilizations", es: "Civilizaciones Antiguas", he: "ציביליזציות עתיקות" },
-    hook: { en: "The origins of writing, cities, and human imagination", es: "Los orígenes de la escritura, las ciudades y la imaginación humana", he: "מקורות הכתיבה, הערים והדמיון האנושי" },
+    name: langRecord({ en: "Ancient Civilizations", es: "Civilizaciones Antiguas", he: "ציביליזציות עתיקות" }),
+    hook: langRecord({ en: "The origins of writing, cities, and human imagination", es: "Los orígenes de la escritura, las ciudades y la imaginación humana", he: "מקורות הכתיבה, הערים והדמיון האנושי" }),
   },
 };
 
@@ -532,10 +533,10 @@ function buildTimeRoutes(museumId: string): TimeBasedRoute[] {
     sectionTimes.push({ section, cumMinutes: cumulative });
   }
 
-  const budgets: { minutes: 30 | 60 | 120; label: Record<Language, string> }[] = [
-    { minutes: 30, label: { en: "Quick Visit (30 min)", es: "Visita Rápida (30 min)", he: "ביקור מהיר (30 דק')" } },
-    { minutes: 60, label: { en: "Standard Tour (1 hour)", es: "Tour Estándar (1 hora)", he: "סיור סטנדרטי (שעה)" } },
-    { minutes: 120, label: { en: "Deep Dive (2 hours)", es: "Inmersión Profunda (2 horas)", he: "צלילה עמוקה (שעתיים)" } },
+  const budgets: { minutes: 30 | 60 | 120; label: FullLanguageRecord<string> }[] = [
+    { minutes: 30, label: langRecord({ en: "Quick Visit (30 min)", es: "Visita Rápida (30 min)", he: "ביקור מהיר (30 דק')" }) },
+    { minutes: 60, label: langRecord({ en: "Standard Tour (1 hour)", es: "Tour Estándar (1 hora)", he: "סיור סטנדרטי (שעה)" }) },
+    { minutes: 120, label: langRecord({ en: "Deep Dive (2 hours)", es: "Inmersión Profunda (2 horas)", he: "צלילה עמוקה (שעתיים)" }) },
   ];
 
   for (const budget of budgets) {
@@ -556,11 +557,11 @@ function buildTimeRoutes(museumId: string): TimeBasedRoute[] {
       label: budget.label,
       sectionIds,
       stopCount: Math.min(stopCount, budget.minutes === 30 ? 5 : budget.minutes === 60 ? 8 : 15),
-      preview: {
+      preview: langRecord({
         en: `You'll see ${topNames.slice(0, 3).join(", ")} and more`,
         es: `Verás ${topNames.slice(0, 3).join(", ")} y más`,
         he: `תראו ${topNames.slice(0, 3).join(", ")} ועוד`,
-      },
+      }),
     });
   }
 
@@ -569,8 +570,8 @@ function buildTimeRoutes(museumId: string): TimeBasedRoute[] {
 
 // ─── Practical tips ──────────────────────────────────────────────────────────
 
-const MUSEUM_TIPS: Record<string, Record<Language, string[]>> = {
-  met: {
+const MUSEUM_TIPS: Record<string, FullLanguageRecord<string[]>> = langRecordMap({
+  met: langRecord({
     en: [
       "Wear comfortable shoes — the Met covers 2 million sq ft.",
       "The rooftop garden (seasonal) offers stunning Central Park views.",
@@ -589,8 +590,8 @@ const MUSEUM_TIPS: Record<string, Record<Language, string[]>> = {
       "שאלו שומר על הגלריות השקטות ביותר — הם מכירים את הפנינים הנסתרות.",
       "הכנף המצרית מומלצת בשעות הבוקר לפני שמגיעים ההמונים.",
     ],
-  },
-  louvre: {
+  }),
+  louvre: langRecord({
     en: [
       "Enter through the Richelieu passage or Carrousel du Louvre to avoid the Pyramid line.",
       "The Mona Lisa room is busiest 11 AM – 2 PM. Visit early or late.",
@@ -609,23 +610,23 @@ const MUSEUM_TIPS: Record<string, Record<Language, string[]>> = {
       "אל תפספסו את הניצחון מסמותרקי בראש מדרגות דרו — זה עוצר נשימה.",
       "הלובר גדול מדי לביקור אחד. בחרו 2-3 כנפיים ותהנו מהן.",
     ],
-  },
-};
+  }),
+});
 
 // ─── Default amenities fallback ──────────────────────────────────────────────
 
 function getDefaultAmenities(): Amenity[] {
   return [
-    { type: "restroom", name: { en: "Restrooms", es: "Baños", he: "שירותים" }, location: "Near entrance and each floor" },
-    { type: "coat_check", name: { en: "Coat Check", es: "Guardarropa", he: "מלתחה" }, location: "Near main entrance" },
-    { type: "gift_shop", name: { en: "Gift Shop", es: "Tienda", he: "חנות מזכרות" }, location: "Near exit" },
-    { type: "wheelchair", name: { en: "Wheelchair Access", es: "Acceso silla de ruedas", he: "נגישות כיסא גלגלים" }, location: "Elevators available" },
-    { type: "wifi", name: { en: "Free WiFi", es: "WiFi gratis", he: "WiFi חינם" }, location: "Museum-wide" },
+    { type: "restroom", name: langRecord({ en: "Restrooms", es: "Baños", he: "שירותים" }), location: "Near entrance and each floor" },
+    { type: "coat_check", name: langRecord({ en: "Coat Check", es: "Guardarropa", he: "מלתחה" }), location: "Near main entrance" },
+    { type: "gift_shop", name: langRecord({ en: "Gift Shop", es: "Tienda", he: "חנות מזכרות" }), location: "Near exit" },
+    { type: "wheelchair", name: langRecord({ en: "Wheelchair Access", es: "Acceso silla de ruedas", he: "נגישות כיסא גלגלים" }), location: "Elevators available" },
+    { type: "wifi", name: langRecord({ en: "Free WiFi", es: "WiFi gratis", he: "WiFi חינם" }), location: "Museum-wide" },
   ];
 }
 
-function getDefaultTips(): Record<Language, string[]> {
-  return {
+function getDefaultTips(): FullLanguageRecord<string[]> {
+  return langRecord({
     en: [
       "Wear comfortable shoes — museums involve a lot of walking.",
       "Ask staff for recommendations — they often know the best hidden pieces.",
@@ -641,7 +642,7 @@ function getDefaultTips(): Record<Language, string[]> {
       "שאלו את הצוות להמלצות — הם לרוב מכירים את היצירות הנסתרות.",
       "קחו הפסקות — עייפות מוזיאון היא אמיתית. עצירה בקפה מרעננת את הריכוז.",
     ],
-  };
+  });
 }
 
 // ─── Main builder ────────────────────────────────────────────────────────────
@@ -687,24 +688,24 @@ export function buildPreVisitPlan(museumId: string): PreVisitPlan | null {
 function buildFreshnessDisclaimer(
   verifiedDate: string | undefined,
   websiteDomain: string,
-): Record<Language, string> {
+): FullLanguageRecord<string> {
   if (verifiedDate) {
-    return {
+    return langRecord({
       en: `Hours and prices last verified ${verifiedDate}. Always confirm at ${websiteDomain} before your visit.`,
       es: `Horarios y precios verificados por última vez el ${verifiedDate}. Confirma siempre en ${websiteDomain} antes de tu visita.`,
       he: `שעות ומחירים אומתו לאחרונה ב-${verifiedDate}. תמיד אשרו ב-${websiteDomain} לפני הביקור.`,
-    };
+    });
   }
-  return {
+  return langRecord({
     en: `Hours and prices may change. Always verify at ${websiteDomain} before your visit.`,
     es: `Los horarios y precios pueden cambiar. Verifica siempre en ${websiteDomain} antes de tu visita.`,
     he: `שעות ומחירים עשויים להשתנות. בדקו תמיד ב-${websiteDomain} לפני הביקור.`,
-  };
+  });
 }
 
 // ─── Amenity icon helper ─────────────────────────────────────────────────────
 
-export const AMENITY_ICONS: Record<Amenity["type"], string> = {
+export const AMENITY_ICONS: Record<Amenity["type"], string> = langRecordMap({
   restroom: "🚻",
   cafe: "☕",
   restaurant: "🍽️",
@@ -718,4 +719,4 @@ export const AMENITY_ICONS: Record<Amenity["type"], string> = {
   water_fountain: "🚰",
   nursing_room: "🤱",
   first_aid: "🏥",
-};
+});

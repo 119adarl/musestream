@@ -35,11 +35,12 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_TOUR_GENERATE } from "@/lib/rate-limit";
+import { emitFailure, FAILURE_CODES } from "@/lib/pipeline-telemetry";
 import { getMuseum, isFamousArtwork, findSectionForHighlight, getWalkingDirection, getPassByNarration, type MuseumInfo, type MuseumSection } from "@/lib/museum-data";
+import { generateWalkingDirection, buildDirectionOptionsFromLayout, type WalkingStop, type DirectionOptions } from "@/lib/navigation/universal-walking-directions";
 import { getSyncedMuseum } from "@/lib/providers";
 import { prisma } from "@/lib/db";
 import { generateSpokenContent, generateFallbackPassBy, type SpokenStopContent } from "@/lib/spoken-script";
-import { generateWalkingCommentary } from "@/lib/scriptwriter/walking-commentary";
 import {
   fetchLiveMuseumData,
   applyAvailabilityFilter,
@@ -79,14 +80,16 @@ import {
   type ReturnVisitMode,
 } from "@/lib/return-visit-digest";
 import { transformGalleryTitle } from "@/lib/tour-content-generator";
-import type { VisitPlan, VisitPlanStop, GenerateTourResponse, DataProvenance, ProvenanceInfo, TourConflict, FloorplanUrlEntry } from "@/types/tour";
+import type { VisitPlan, VisitPlanStop, GenerateTourResponse, DataProvenance, ProvenanceInfo, TourConflict } from "@/types/tour";
 import type { RichTourStop } from "@/types/tour-stop";
 import type { Language } from "@/lib/i18n/languages";
 import {
   validateTourQuality,
   formatQualityGateError,
+  buildDegradedTourMeta,
   type TourForValidation,
   type QualityGateResult,
+  type DegradedTourMeta,
   MIN_STOPS,
   MIN_SCRIPT_WORDS,
 } from "@/lib/tour-quality-gate";
@@ -108,7 +111,17 @@ import {
   generateEmbodiedContent,
   generateSpokenText,
   generateWalkingText,
+  generateTemplateTour,
+  detectMuseumType,
+  shouldUseTemplateTour,
 } from "@/lib/tour-generation";
+import {
+  attemptRecovery,
+  resolveTourQuality,
+  type TourQualityTier,
+  type TourQualityInfo,
+  type MuseumStub,
+} from "@/lib/tour-generation/resilience";
 
 import type { SocialMode } from "@/lib/social-context";
 import type { AudienceType, FamilyOptions, ExpertOptions, GroupOptions } from "@/lib/audience/types";
@@ -137,8 +150,6 @@ import {
   type ExhibitData,
   type MuseumContext,
 } from "@/lib/two-stage-tour";
-import { generateAutoFloorplans, type GalleryInfo } from "@/lib/map/auto-floorplan";
-
 import {
   buildVisitorPathProfile,
   inferEngagementStyle,
@@ -151,55 +162,6 @@ import {
   type VisitorPathProfile,
   type PersonalizedOpening,
 } from "@/lib/path-personalization";
-
-/**
- * Collect floorplan URLs for embedding in the tour response.
- * Tries admin-uploaded floorplans first, falls back to auto-generated SVGs.
- */
-async function collectFloorplanUrls(museumId: string): Promise<FloorplanUrlEntry[]> {
-  try {
-    const museum = await prisma.museum.findFirst({
-      where: { OR: [{ id: museumId }, { externalId: museumId }] },
-      include: { floorplans: { orderBy: { floorOrder: "asc" } } },
-    });
-
-    if (museum?.floorplans && museum.floorplans.length > 0) {
-      return museum.floorplans.map((fp) => ({
-        floor: fp.floor,
-        floorLabel: fp.floorLabel || `Floor ${fp.floor}`,
-        imageUrl: fp.imageUrl,
-        imageWidth: fp.imageWidth,
-        imageHeight: fp.imageHeight,
-      }));
-    }
-
-    if (museum) {
-      const galleries = await prisma.gallery.findMany({
-        where: { museumId: museum.id },
-        select: { id: true, name: true, floor: true, galleryNumber: true, _count: { select: { objects: true } } },
-        orderBy: { name: "asc" },
-      });
-
-      if (galleries.length > 0) {
-        const infos: GalleryInfo[] = galleries.map((g) => ({
-          id: g.id, name: g.name, floor: g.floor,
-          galleryNumber: g.galleryNumber, objectCount: g._count.objects,
-        }));
-        const auto = generateAutoFloorplans(museum.externalId || museum.id, infos);
-        return auto.floorplans.map((fp) => ({
-          floor: fp.floor,
-          floorLabel: fp.floorLabel || fp.floor,
-          imageUrl: fp.imageUrl,
-          imageWidth: fp.imageWidth,
-          imageHeight: fp.imageHeight,
-        }));
-      }
-    }
-  } catch (err) {
-    console.warn("[TourGen] Failed to collect floorplan URLs:", err instanceof Error ? err.message : err);
-  }
-  return [];
-}
 
 /**
  * POST /api/tour/generate
@@ -231,10 +193,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const { recordTourUsage } = await import("@/lib/billing/usage");
     const usage = await recordTourUsage(authSession.user.id);
     if (!usage.allowed) {
+      const msg = `You've used all ${usage.tourLimit} tour${usage.tourLimit === 1 ? "" : "s"} for this billing period. Upgrade your plan for more tours.`;
+      const fe = emitFailure(FAILURE_CODES.TOUR_GEN_BILLING_LIMIT, "tour_generate", 402, msg, { toursUsed: usage.toursUsed, tourLimit: usage.tourLimit });
       return NextResponse.json(
         {
           success: false,
-          error: `You've used all ${usage.tourLimit} tour${usage.tourLimit === 1 ? "" : "s"} for this billing period. Upgrade your plan for more tours.`,
+          error: msg,
+          failureEvent: fe,
           usageInfo: {
             toursUsed: usage.toursUsed,
             tourLimit: usage.tourLimit,
@@ -258,11 +223,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       },
     });
     if (tourCount >= MAX_TOURS_PER_VISITOR) {
+      const msg = "You've generated 50 tours — that's a lot of exploring! To create more, you can clear some older tours in your history.";
+      const fe = emitFailure(FAILURE_CODES.TOUR_GEN_VISITOR_CAP, "tour_generate", 429, msg, { tourCount, max: MAX_TOURS_PER_VISITOR });
       return NextResponse.json(
         {
           success: false,
-          error: "You've generated 50 tours — that's a lot of exploring! To create more, you can clear some older tours in your history.",
-        } as Record<string, unknown>,
+          error: msg,
+          failureEvent: fe,
+        } as GenerateTourResponse,
         { status: 429 },
       );
     }
@@ -270,6 +238,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   // ── Pipeline step tracker ──
   let currentStep: PipelineStep = "preferences_received";
+  let museumId: string | undefined;
 
   try {
     // ══════════════════════════════════════════════════════════════════════════
@@ -284,13 +253,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // museumId: must be a short alphanumeric+hyphen string
     if (!rawMuseumId || typeof rawMuseumId !== "string" || rawMuseumId.length > 100
         || !/^[a-zA-Z0-9_-]+$/.test(rawMuseumId)) {
+      const fe = emitFailure(FAILURE_CODES.TOUR_GEN_INVALID_MUSEUM_ID, "tour_generate", 400, "Invalid museumId", { rawMuseumId: typeof rawMuseumId === "string" ? rawMuseumId.slice(0, 20) : typeof rawMuseumId });
       return NextResponse.json({
         success: false,
         error: "Invalid museumId",
         pipelineStep: "preferences_received",
-      } as Record<string, unknown>, { status: 400 });
+        failureEvent: fe,
+      } as GenerateTourResponse, { status: 400 });
     }
-    const museumId = rawMuseumId;
+    museumId = rawMuseumId;
 
     const rawPrefs = (preferences || {}) as TourPreferences;
 
@@ -304,16 +275,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const VALID_LANGS = ["en", "es", "he", "fr", "de", "zh", "ja", "ar"];
     const language = VALID_LANGS.includes(rawPrefs.language as string) ? rawPrefs.language as Language : "en" as Language;
 
-    const VALID_SOCIAL = ["solo", "couple", "date", "friends", "family", "group", "kids", "scholarly", "field-trip", "field_trip"];
+    const VALID_SOCIAL = [
+      "solo", "couple", "date", "friends", "family", "group", "kids", "scholarly",
+      "field_trip", "field-trip", "creator", "visually_impaired", "analytical", "decolonial",
+      "speed", "relaxed", "intellectual",
+    ];
     const rawSocial = rawPrefs.socialMode as string;
-    // Normalize: "couple" → "date", "family"→"kids", "field-trip"→"field_trip"
+    // Normalize: "couple" → "date", "family" → "kids", "field-trip" → "field_trip"
     const SOCIAL_ALIASES: Record<string, string> = {
       couple: "date",
       family: "kids",
       "field-trip": "field_trip",
     };
-    const socialMode: SocialMode = VALID_SOCIAL.includes(rawSocial)
-      ? (SOCIAL_ALIASES[rawSocial] || rawSocial) as SocialMode
+    const socialMode = VALID_SOCIAL.includes(rawSocial)
+      ? (SOCIAL_ALIASES[rawSocial] || rawSocial)
       : "solo";
 
     const VALID_AUDIENCE = ["casual", "family", "expert", "group", "student"];
@@ -324,6 +299,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const SOCIAL_TO_AUDIENCE: Record<string, string> = {
       kids: "family",
       scholarly: "expert",
+      field_trip: "student",
+      creator: "expert",
+      visually_impaired: "casual",
+      analytical: "expert",
+      decolonial: "expert",
+      speed: "casual",
+      relaxed: "casual",
+      intellectual: "expert",
     };
     const audienceType = (rawAudience === "casual" && SOCIAL_TO_AUDIENCE[socialMode]
       ? SOCIAL_TO_AUDIENCE[socialMode]
@@ -411,8 +394,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         { received: { museumId, duration, vibe, language: tourLanguage } },
       );
       logPipelineStep("preferences_received", "failed", failure.reason);
+      const fe = emitFailure(FAILURE_CODES.TOUR_GEN_NO_MUSEUM_SELECTED, "tour_generate", 400, failure.reason);
       return NextResponse.json(
-        { success: false, error: failure.reason, pipelineFailure: failure },
+        { success: false, error: failure.reason, pipelineFailure: failure, failureEvent: fe },
         { status: 400 },
       );
     }
@@ -421,18 +405,49 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const { assessMuseumCoverage } = await import("@/lib/live-museum-data");
     const coverage = await assessMuseumCoverage(museumId);
     if (!coverage.canGenerateTour) {
+      logPipelineStep("museum_resolved", "failed", `Museum ${museumId}: coverage tier "${coverage.tier}" — attempting resilience recovery`);
+
+      // ── RESILIENCE: attempt universal provider + template tour ──
+      const museumStub: MuseumStub = { id: museumId, name: museumId, city: "Unknown" };
+      const recovery = await attemptRecovery(
+        FAILURE_CODES.TOUR_GEN_MUSEUM_NOT_COVERED,
+        museumStub,
+      );
+
+      if (recovery) {
+        logPipelineStep("museum_resolved", "completed", `Resilience recovery succeeded — tier="${recovery.quality.tier}"`);
+        return NextResponse.json({
+          success: true,
+          visitPlan: recovery.plan,
+          isTemplateTour: recovery.isTemplateTour,
+          tourQuality: {
+            tier: recovery.quality.tier,
+            label: recovery.quality.label,
+            description: recovery.quality.description,
+          },
+          recoveryPath: recovery.quality.recoveryPath?.map((e) => ({
+            failureCode: e.failureCode,
+            strategy: e.strategy,
+            succeeded: e.succeeded,
+            durationMs: e.durationMs,
+            detail: e.detail,
+          })),
+        } as GenerateTourResponse);
+      }
+
       const failure = pipelineFailure(
         "museum_resolved",
         coverage.userMessage,
         { coverageTier: coverage.tier, missingSources: coverage.missingSources },
       );
-      logPipelineStep("museum_resolved", "failed", `Museum ${museumId}: coverage tier "${coverage.tier}" — cannot generate tour`);
+      const fe = emitFailure(FAILURE_CODES.TOUR_GEN_MUSEUM_NOT_COVERED, "tour_generate", 422, coverage.userMessage, { museumId, coverageTier: coverage.tier });
       return NextResponse.json(
         {
           success: false,
           error: coverage.userMessage,
           pipelineFailure: failure,
-        } as Record<string, unknown>,
+          failureEvent: fe,
+        } as GenerateTourResponse,
         { status: 422 },
       );
     }
@@ -458,6 +473,48 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     console.log(`[MuseumRefresh] Summary:\n${getRefreshSummary(refreshResult)}`);
 
     if (!refreshResult.canProceed) {
+      logPipelineStep("museum_resolved", "failed",
+        `Museum data unavailable for "${museumId}" — attempting resilience recovery`);
+
+      // ── RESILIENCE: try stale cache, then template tour ──
+      const recoveryMuseum: MuseumStub = {
+        id: museumId,
+        name: refreshResult.snapshot?.museumName || museumId,
+        city: refreshResult.snapshot?.city || "Unknown",
+      };
+      const recovery = await attemptRecovery(
+        FAILURE_CODES.TOUR_GEN_MUSEUM_DATA_UNAVAILABLE,
+        recoveryMuseum,
+        {
+          description: refreshResult.snapshot?.description,
+          sectionNames: refreshResult.snapshot?.galleries?.map(
+            (g: { name: string }) => g.name,
+          ),
+        },
+      );
+
+      if (recovery) {
+        logPipelineStep("museum_resolved", "completed",
+          `Resilience recovery succeeded — tier="${recovery.quality.tier}"`);
+        return NextResponse.json({
+          success: true,
+          visitPlan: recovery.plan,
+          isTemplateTour: recovery.isTemplateTour,
+          tourQuality: {
+            tier: recovery.quality.tier,
+            label: recovery.quality.label,
+            description: recovery.quality.description,
+          },
+          recoveryPath: recovery.quality.recoveryPath?.map((e) => ({
+            failureCode: e.failureCode,
+            strategy: e.strategy,
+            succeeded: e.succeeded,
+            durationMs: e.durationMs,
+            detail: e.detail,
+          })),
+        } as GenerateTourResponse);
+      }
+
       const failure = pipelineFailure(
         "museum_resolved",
         refreshResult.rejectReason || `Museum "${museumId}" data unavailable.`,
@@ -469,10 +526,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           freshness: refreshResult.freshnessCertificate,
         },
       );
-      logPipelineStep("museum_resolved", "failed", failure.reason);
+      const httpCode = refreshResult.snapshot ? 422 : 404;
+      const fe = emitFailure(FAILURE_CODES.TOUR_GEN_MUSEUM_DATA_UNAVAILABLE, "tour_generate", httpCode, failure.reason, { museumId });
       return NextResponse.json(
-        { success: false, error: failure.reason, pipelineFailure: failure },
-        { status: refreshResult.snapshot ? 422 : 404 },
+        { success: false, error: failure.reason, pipelineFailure: failure, failureEvent: fe },
+        { status: httpCode },
       );
     }
 
@@ -542,90 +600,171 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     currentStep = "data_availability";
     logPipelineStep("data_availability", "started");
     
-    // Count available objects from the LIVE snapshot
+    // Count available objects from every source
     const dbObjectCount = dbMuseum?.objects.length || 0;
     const syncedObjectCount = syncedMuseum?.sections.reduce((acc: number, s: { artworks?: unknown[] }) => 
       acc + (s.artworks?.length || 0), 0) || 0;
     const staticObjectCount = staticMuseum?.sections.reduce((acc: number, s: { highlights: unknown[] }) => 
       acc + (s.highlights?.length || 0), 0) || 0;
-    
-    // Use live snapshot count as the authoritative availability number
-    const totalObjectCount = tourReadyData.availableExhibitCount || 
-      (hasDbObjects ? dbObjectCount : (syncedObjectCount + staticObjectCount));
-    
-    // Static museums are hand-curated — skip strict sufficiency checks
+    const snapshotExhibitCount = tourReadyData.availableExhibitCount || 0;
+
+    const dbGalleryCount = dbMuseum?.galleries.length || 0;
+    const syncedGalleryCount = syncedMuseum?.sections.length || 0;
+    const staticGalleryCount = staticMuseum?.sections.length || 0;
+
     const isStaticMuseum = !!staticMuseum && staticObjectCount >= 5;
-    
-    // Also use the live snapshot's sufficiency check
-    const snapshotSufficiency = isSnapshotSufficient(tourReadyData);
-    
-    if (!isStaticMuseum) {
-      if (!snapshotSufficiency.sufficient) {
-        const failure = pipelineFailure(
-          "data_availability",
-          `${liveSnapshot.museumName}: ${snapshotSufficiency.reason}`,
-          {
-            museumId,
-            museumName: liveSnapshot.museumName,
-            availableExhibits: tourReadyData.availableExhibitCount,
-            availableGalleries: tourReadyData.availableGalleries.length,
-            excludedGalleries: tourReadyData.excludedGalleries.length,
-            excludedExhibits: tourReadyData.excludedExhibitCount,
+
+    const hasOfficialWebsite = !!(dbMuseum?.officialWebsite || syncedMuseum?.website);
+    const hasApiOrIiif = !!(
+      dbMuseum?.apiEndpoint || 
+      dbMuseum?.iiifManifest ||
+      syncedMuseum?.syncMeta?.sources?.some((s: { type: string }) => s.type === "api" || s.type === "iiif")
+    );
+
+    const sufficiencyCheck = checkUnifiedSufficiency({
+      snapshotExhibitCount,
+      snapshotGalleryCount: tourReadyData.availableGalleries.length,
+      dbObjectCount,
+      syncedObjectCount,
+      staticObjectCount,
+      dbGalleryCount,
+      syncedGalleryCount,
+      staticGalleryCount,
+      hasOfficialWebsite,
+      hasApiOrIiif,
+      isStaticMuseum,
+    });
+
+    const totalObjectCount = sufficiencyCheck.winningCount;
+
+    if (!sufficiencyCheck.isSufficient) {
+      const museumDisplayName = liveSnapshot.museumName;
+
+      if (shouldUseTemplateTour(totalObjectCount)) {
+        logPipelineStep("data_availability", "completed",
+          `Insufficient data (${totalObjectCount} objects, need ${sufficiencyCheck.effectiveMinimum}). ` +
+          `Falling back to template tour for "${museumDisplayName}".`);
+
+        const sectionNames = [
+          ...(syncedMuseum?.sections?.map((s: { name: string }) => s.name) ?? []),
+          ...(staticMuseum?.sections.map((s: { name: string }) => s.name) ?? []),
+          ...(dbMuseum?.galleries.map((g: { name: string }) => g.name) ?? []),
+        ].filter((n, i, arr) => arr.indexOf(n) === i);
+
+        const description = syncedMuseum?.description
+          ?? staticMuseum?.character
+          ?? undefined;
+
+        const templatePlan = generateTemplateTour({
+          museumId,
+          museumName: museumDisplayName,
+          city: liveSnapshot.city,
+          description,
+          sectionNames: sectionNames.length > 0 ? sectionNames : undefined,
+          duration,
+        });
+
+        console.log(
+          `[Pipeline] Template tour generated for "${museumDisplayName}": ` +
+          `${templatePlan.stops.length} stops, type=${detectMuseumType(museumDisplayName, description)}`);
+
+        return NextResponse.json({
+          success: true,
+          visitPlan: templatePlan,
+          isTemplateTour: true,
+          tourQuality: {
+            tier: "basic" as const,
+            label: "General Tour",
+            description: "This tour is based on general knowledge about this museum, not museum-verified data.",
           },
-        );
-        logPipelineStep("data_availability", "failed", failure.reason);
-        
-        return NextResponse.json(
-          { success: false, error: failure.reason, pipelineFailure: failure },
-          { status: 422 },
-        );
+        } as GenerateTourResponse);
       }
-      
-      // Also run the legacy sufficiency check for non-static museums
-      const dbGalleryCount = dbMuseum?.galleries.length || 0;
-      const syncedGalleryCount = syncedMuseum?.sections.length || 0;
-      const staticGalleryCount = staticMuseum?.sections.length || 0;
-      const totalGalleryCount = hasDbObjects ? dbGalleryCount : (syncedGalleryCount + staticGalleryCount);
-      
-      const hasOfficialWebsite = !!(dbMuseum?.officialWebsite || syncedMuseum?.website);
-      const hasApiOrIiif = !!(
-        dbMuseum?.apiEndpoint || 
-        dbMuseum?.iiifManifest ||
-        syncedMuseum?.syncMeta?.sources?.some((s: { type: string }) => s.type === "api" || s.type === "iiif")
+
+      // ── RESILIENCE: try universal provider, then template tour ──
+      logPipelineStep("data_availability", "failed",
+        `Insufficient data (${totalObjectCount} objects) — attempting resilience recovery`);
+
+      const recoveryMuseum: MuseumStub = {
+        id: museumId,
+        name: museumDisplayName,
+        city: liveSnapshot.city,
+        website: dbMuseum?.officialWebsite || syncedMuseum?.website || undefined,
+      };
+      const sectionNamesForRecovery = [
+        ...(syncedMuseum?.sections?.map((s: { name: string }) => s.name) ?? []),
+        ...(staticMuseum?.sections.map((s: { name: string }) => s.name) ?? []),
+        ...(dbMuseum?.galleries.map((g: { name: string }) => g.name) ?? []),
+      ].filter((n, i, arr) => arr.indexOf(n) === i);
+
+      const recovery = await attemptRecovery(
+        FAILURE_CODES.TOUR_GEN_DATA_INSUFFICIENT,
+        recoveryMuseum,
+        {
+          currentObjectCount: totalObjectCount,
+          requiredMinimum: sufficiencyCheck.effectiveMinimum,
+          sectionNames: sectionNamesForRecovery.length > 0 ? sectionNamesForRecovery : undefined,
+          description: syncedMuseum?.description ?? staticMuseum?.character ?? undefined,
+        },
       );
-      
-      const sufficiencyCheck = checkDataSufficiencyInMemory(
-        totalObjectCount,
-        totalGalleryCount,
-        hasOfficialWebsite,
-        hasApiOrIiif
-      );
-      
-      if (!sufficiencyCheck.isSufficient) {
-        const museumDisplayName = liveSnapshot.museumName;
-        const failure = pipelineFailure(
-          "data_availability",
-          `${museumDisplayName} doesn't have enough exhibit data yet (${totalObjectCount} objects, need ${MIN_OBJECTS_FOR_TOUR}). ${sufficiencyCheck.suggestions[0] || "Try a different museum."}`,
-          {
-            museumId,
-            museumName: museumDisplayName,
-            objectCount: totalObjectCount,
-            requiredMinimum: MIN_OBJECTS_FOR_TOUR,
-            galleryCount: totalGalleryCount,
-            reasons: sufficiencyCheck.reasons,
+
+      if (recovery) {
+        logPipelineStep("data_availability", "completed",
+          `Resilience recovery succeeded — tier="${recovery.quality.tier}"`);
+        return NextResponse.json({
+          success: true,
+          visitPlan: recovery.plan,
+          isTemplateTour: recovery.isTemplateTour,
+          tourQuality: {
+            tier: recovery.quality.tier,
+            label: recovery.quality.label,
+            description: recovery.quality.description,
           },
-        );
-        logPipelineStep("data_availability", "failed", failure.reason);
-        
-        return NextResponse.json(
-          { success: false, error: failure.reason, pipelineFailure: failure },
-          { status: 422 },
-        );
+          recoveryPath: recovery.quality.recoveryPath?.map((e) => ({
+            failureCode: e.failureCode,
+            strategy: e.strategy,
+            succeeded: e.succeeded,
+            durationMs: e.durationMs,
+            detail: e.detail,
+          })),
+        } as GenerateTourResponse);
       }
+
+      const failure = pipelineFailure(
+        "data_availability",
+        `${museumDisplayName} doesn't have enough exhibit data yet ` +
+        `(best: ${sufficiencyCheck.winningCount} from ${sufficiencyCheck.winningSource}, ` +
+        `need ${sufficiencyCheck.effectiveMinimum}). ` +
+        `${sufficiencyCheck.suggestions[0] || "Try a different museum."}`,
+        {
+          museumId,
+          museumName: museumDisplayName,
+          objectCount: totalObjectCount,
+          requiredMinimum: sufficiencyCheck.effectiveMinimum,
+          winningSource: sufficiencyCheck.winningSource,
+          allCounts: sufficiencyCheck.allCounts,
+          galleryCount: sufficiencyCheck.galleryCount,
+          reasons: sufficiencyCheck.reasons,
+        },
+      );
+      logPipelineStep("data_availability", "failed", failure.reason);
+      const fe = emitFailure(FAILURE_CODES.TOUR_GEN_DATA_INSUFFICIENT, "tour_generate", 422, failure.reason, {
+        museumId,
+        objectCount: totalObjectCount,
+        required: sufficiencyCheck.effectiveMinimum,
+        winningSource: sufficiencyCheck.winningSource,
+      });
+
+      return NextResponse.json(
+        { success: false, error: failure.reason, pipelineFailure: failure, failureEvent: fe },
+        { status: 422 },
+      );
     }
-    
+
     logPipelineStep("data_availability", "completed",
-      `${totalObjectCount} available objects (static=${isStaticMuseum}), ` +
+      `${totalObjectCount} available objects (source=${sufficiencyCheck.winningSource}, static=${isStaticMuseum}), ` +
+      `all counts: snapshot=${sufficiencyCheck.allCounts.snapshot} db=${sufficiencyCheck.allCounts.db} ` +
+      `synced=${sufficiencyCheck.allCounts.synced} static=${sufficiencyCheck.allCounts.static}, ` +
+      `effective minimum=${sufficiencyCheck.effectiveMinimum}, ` +
       `freshness=${liveSnapshot.dataFreshnessTimestamp}, ` +
       `excluded: ${tourReadyData.excludedGalleries.length} galleries, ${tourReadyData.excludedExhibitCount} exhibits`);
 
@@ -793,9 +932,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           },
         });
         
-        // Collect floorplan URLs for offline caching
-        const floorplanUrls = await collectFloorplanUrls(museumId);
-
         // Build response
         const visitPlan = {
           id: dbVisitPlan.id,
@@ -810,7 +946,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             sources: liveSnapshot.dataSources.map(s => s.type),
           },
           floorplanUrls: floorplanUrls.length > 0 ? floorplanUrls : undefined,
-          stops: dbVisitPlan.stops.map((s) => ({
+          stops: dbVisitPlan.stops.map((s): VisitPlanStop => ({
             id: s.id,
             order: s.order,
             title: s.title,
@@ -1073,7 +1209,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       console.log(`[NarrativeFirst] Spine ending insight: "${_endInsight.slice(0, 80)}…"`);
       console.log(`[NarrativeFirst] Narrative completeness: ${narrativeTour.narrativeCompleteness}`);
     } catch (err) {
-      console.warn(`[NarrativeFirst] Outer safety catch — narrative builder should have handled this internally: ${err}`);
+      console.warn(`[NarrativeFirst] Could not build narrative tour, falling back: ${err}`);
     }
     
     // Build the visit plan from narrative tour
@@ -1136,7 +1272,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         }
       : undefined;
 
-    if (narrativeTour && narrativeTour.stops.length >= 3) {
+    if (narrativeTour && narrativeTour.stops.length >= 5) {
       for (const narrativeStop of narrativeTour.stops) {
         const exhibit = narrativeStop.exhibit;
         const isLastStop = stopOrder === narrativeTour.stops.length;
@@ -1232,8 +1368,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         
         // Build walking + pass-by + transition text
         // WALKING PATH: Physical directions → pass-by narration → narrative thread
-        let passBy = "";
-        let walkingCommentaryKind: "thematic-transition" | "ambient-atmosphere" | "nearby-object" | "generic" | undefined;
         const transitionText = (() => {
           // LAST STOP: the "transition" is the journey-aware closing —
           // the guide reflects on the whole tour, not a walking direction.
@@ -1243,11 +1377,42 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
           // 1. Try to get real walking direction from museum data
           let walking = "";
+          let passBy = "";
           if (stopOrder > 1 && exhibit.sectionId) {
             const prevExhibit = narrativeTour.stops[stopOrder - 2]?.exhibit;
             const prevSectionId = prevExhibit?.sectionId;
             if (prevSectionId && prevSectionId !== exhibit.sectionId) {
               walking = getWalkingDirection(museumId, prevSectionId, exhibit.sectionId) || "";
+
+              // 1b. UNIVERSAL FALLBACK: if no static walking data, generate one
+              if (!walking) {
+                const prevSection = staticMuseum?.sections.find(s => s.id === prevSectionId);
+                const currSection = staticMuseum?.sections.find(s => s.id === exhibit.sectionId);
+                const prevStop: WalkingStop = {
+                  title: narrativeTour.stops[stopOrder - 2]?.exhibit.title || "",
+                  sectionId: prevSectionId,
+                  sectionName: prevSection?.name,
+                  floor: prevSection?.floor,
+                  walkingOrder: prevSection?.walkingOrder,
+                };
+                const currStop: WalkingStop = {
+                  title: exhibit.title,
+                  sectionId: exhibit.sectionId,
+                  sectionName: currSection?.name,
+                  floor: currSection?.floor,
+                  walkingOrder: currSection?.walkingOrder,
+                };
+                const walkOpts: DirectionOptions = { language: tourLanguage };
+                if (dbMuseum?.layoutType && dbMuseum?.layoutData) {
+                  const layoutAware = buildDirectionOptionsFromLayout(
+                    dbMuseum.layoutData as { layoutType: string; floorCount: number; galleryNames: string[]; walkingSequence?: string[]; floors?: Array<{ name: string; level?: number; galleries: Array<{ name: string; floor?: string; wing?: string; walkingOrder: number }> }> },
+                    tourLanguage,
+                    dbMuseum.name,
+                  );
+                  Object.assign(walkOpts, layoutAware);
+                }
+                walking = generateWalkingDirection(stopOrder - 1, currStop, prevStop, walkOpts);
+              }
               // 2. Get pass-by narration (things we mention while walking)
               passBy = getPassByNarration(museumId, prevSectionId, exhibit.sectionId) || "";
               // If no static pass-by, use the visitor's profile to decide
@@ -1351,6 +1516,27 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           // Combine: decision → walking direction → decision/pass-by → narrative → decision → masterpiece tease
           const parts = [decisionBefore, walking, decisionDuring, passBy, narrative, decisionArrival, masterpieceTease].filter(Boolean);
           if (parts.length > 0) return parts.join(" ");
+
+          // UNIVERSAL FALLBACK: if nothing produced text, generate a direction
+          if (!spokenContent.transitionSpoken && stopOrder > 1) {
+            const currStop: WalkingStop = {
+              title: exhibit.title,
+              sectionId: exhibit.sectionId,
+              sectionName: exhibit.section,
+              floor: exhibit.floor,
+            };
+            const fallbackWalkOpts: DirectionOptions = { language: tourLanguage };
+            if (dbMuseum?.layoutType && dbMuseum?.layoutData) {
+              const layoutAware = buildDirectionOptionsFromLayout(
+                dbMuseum.layoutData as { layoutType: string; floorCount: number; galleryNames: string[]; walkingSequence?: string[]; floors?: Array<{ name: string; level?: number; galleries: Array<{ name: string; floor?: string; wing?: string; walkingOrder: number }> }> },
+                tourLanguage,
+                dbMuseum.name,
+              );
+              Object.assign(fallbackWalkOpts, layoutAware);
+            }
+            return generateWalkingDirection(stopOrder - 1, currStop, null, fallbackWalkOpts);
+          }
+
           return spokenContent.transitionSpoken || "";
         })();
         
@@ -1429,8 +1615,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           },
           shortSpokenText: spokenContent.shortSpoken,
           walkingInstruction: transitionText,
-          walkingCommentaryText: passBy || undefined,
-          walkingCommentaryKind,
           arrivalSpoken: arrivalText,
           lookAtSpoken: spokenContent.lookAtSpoken,
           contextSpoken: spokenContent.contextSpoken,
@@ -1442,7 +1626,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             whatToNotice: spokenContent.lookAtSpoken,
             humanStory: spokenContent.contextSpoken,
             emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
-            spokenNarration: spokenContent.spokenNarration || spokenContent.shortSpoken,
+            spokenNarration: spokenContent.shortSpoken,
             emotionalTone: {
               primaryTone: emotionalTone,
               expressionPhrase: getEmotionalExpression(emotionalTone, tourLanguage),
@@ -1518,7 +1702,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
               whatToNotice: spokenContent.lookAtSpoken,
               humanStory: spokenContent.contextSpoken,
               emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
-              spokenNarration: spokenContent.spokenNarration || spokenContent.shortSpoken,
+              spokenNarration: spokenContent.shortSpoken,
               emotionalTone: {
                 primaryTone: "wonder",
                 expressionPhrase: "Welcome. Let me orient you...",
@@ -1603,7 +1787,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
                   whatToNotice: spokenContent.lookAtSpoken,
                   humanStory: spokenContent.contextSpoken,
                   emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
-                  spokenNarration: spokenContent.spokenNarration || spokenContent.shortSpoken,
+                  spokenNarration: spokenContent.shortSpoken,
                   emotionalTone: {
                     primaryTone: "wonder",
                     expressionPhrase: "There's something remarkable here...",
@@ -1673,7 +1857,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
                 whatToNotice: spokenContent.lookAtSpoken,
                 humanStory: spokenContent.contextSpoken,
                 emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
-                spokenNarration: spokenContent.spokenNarration || spokenContent.shortSpoken,
+                spokenNarration: spokenContent.shortSpoken,
                 emotionalTone: {
                   primaryTone: "curiosity",
                   expressionPhrase: "I find this fascinating...",
@@ -1714,30 +1898,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             const walkingDir = prevStaticSectionId
               ? getWalkingDirection(museumId, prevStaticSectionId, section.id) || ""
               : "";
-            let staticPassBy = prevStaticSectionId
+            const staticPassBy = prevStaticSectionId
               ? getPassByNarration(museumId, prevStaticSectionId, section.id) || ""
               : "";
-            let staticWalkingKind: "thematic-transition" | "ambient-atmosphere" | "nearby-object" | "generic" | undefined;
-
-            // Universal walking commentary for static path
-            if (!staticPassBy && stopOrder > 1) {
-              const prevSection = staticMuseum?.sections.find(s => s.id === prevStaticSectionId);
-              const commentary = generateWalkingCommentary({
-                prevStopTitle: stops[stops.length - 1]?.title || "",
-                nextStopTitle: highlight.title,
-                fromSectionName: prevSection?.name,
-                toSectionName: section.name,
-                nearbyObjects: section.highlights
-                  .filter(h => h.title !== highlight.title)
-                  .slice(0, 3)
-                  .map(h => ({ title: h.title })),
-                stopOrder,
-                totalStops: targetStops,
-                language: tourLanguage,
-              });
-              staticPassBy = commentary.text;
-              staticWalkingKind = commentary.kind;
-            }
 
             // Generate embodied spoken content with rich tour guide narration
             const isLastStop = stops.length === targetStops - 1;
@@ -1780,8 +1943,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
               guideConfidence: { confidenceLevel: "measured" as const, toneMarker: "thoughtful pacing, slight pauses", calibrationReason: "Default measured confidence — balanced authority." },
               shortSpokenText: spokenContent.shortSpoken,
               walkingInstruction: actualWalking,
-              walkingCommentaryText: staticPassBy || undefined,
-              walkingCommentaryKind: staticWalkingKind,
               arrivalSpoken: spokenContent.arrivalSpoken,
               lookAtSpoken: spokenContent.lookAtSpoken,
               contextSpoken: spokenContent.contextSpoken,
@@ -1793,7 +1954,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
                 whatToNotice: spokenContent.lookAtSpoken,
                 humanStory: spokenContent.contextSpoken,
                 emotionalHook: spokenContent.lookAtSpoken?.slice(0, 150) || "",
-                spokenNarration: spokenContent.spokenNarration || spokenContent.shortSpoken,
+                spokenNarration: spokenContent.shortSpoken,
                 emotionalTone: {
                   primaryTone: "admiration",
                   expressionPhrase: "This is truly remarkable...",
@@ -1810,415 +1971,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    // =========================================================================
-    // ROOT CAUSE OF SHALLOW TOURS (REMOVED):
-    // =========================================================================
-    // Previously, this code generated "filler stops" when museum data was
-    // insufficient. These filler stops used:
-    //   - generateExplorationText() → generic "wander around" content
-    //   - transformGalleryTitle() → fake "Gallery X" titles
-    //   - Placeholder provenance with "general-context" label
-    // 
-    // This produced shallow, meaningless tours like:
-    //   "Take a moment to appreciate this space. What catches your eye?"
-    //
-    // FIX: Instead of generating fake content, we now FAIL FAST with an
-    // explicit INSUFFICIENT_MUSEUM_DATA error. This forces:
-    //   1. Museum providers to supply real, substantive data
-    //   2. The system to never produce tours without real content
-    //   3. Users to see honest feedback rather than hollow experiences
-    // =========================================================================
-    
-    const museumName = liveSnapshot.museumName || dbMuseum?.name || syncedMuseum?.name || staticMuseum?.name || "Museum";
-
-    // ══════════════════════════════════════════════════════════════════════════
-    // STEP 4.5 — ENFORCE NARRATIVE ORDERING (no famous-first tours)
-    // ══════════════════════════════════════════════════════════════════════════
-    // If any of the first 2 stops is a famous artwork, push it later in the
-    // tour. This applies to BOTH the narrative builder output and the fallback.
-    // ══════════════════════════════════════════════════════════════════════════
-
-    if (stops.length > 2) {
-      const MIN_BUILDUP = 2; // famous works must not appear before position 3
-      for (let i = 0; i < MIN_BUILDUP && i < stops.length; i++) {
-        if (isFamousArtwork(stops[i].title, museumId)) {
-          // Find the first non-famous stop after position MIN_BUILDUP to swap with
-          const swapIdx = stops.findIndex(
-            (s, idx) => idx >= MIN_BUILDUP && !isFamousArtwork(s.title, museumId)
-          );
-          if (swapIdx !== -1) {
-            console.log(
-              `[NarrativeOrder] Swapping famous stop #${i + 1} "${stops[i].title}" with #${swapIdx + 1} "${stops[swapIdx].title}"`
-            );
-            [stops[i], stops[swapIdx]] = [stops[swapIdx], stops[i]];
-            // Re-number orders
-            stops.forEach((s, idx) => { s.order = idx + 1; s.id = `stop_${idx + 1}`; });
-          }
-        }
-      }
-    }
-
-    // ══════════════════════════════════════════════════════════════════════════
-    // STEP 5 — Tour validation (quality gate)
-    // ══════════════════════════════════════════════════════════════════════════
-    currentStep = "tour_validation";
-    logPipelineStep("tour_validation", "started");
-    
-    // Convert stops to RichTourStop format for quality validation
-    //
-    // CALIBRATION FIX: The quality gate checks specific fields:
-    //   - guideScriptPlainText → must be ≥110 words (MIN_SCRIPT_WORDS)
-    //   - storyHook → must be ≥10 words (NO_HOOK)
-    //   - context → must be ≥50 words (NO_CONTEXT)
-    //
-    // Previously, guideScriptPlainText mapped to shortSpokenText alone (~40 words).
-    // The ACTUAL spoken content is arrival + lookAt + context combined (~120-200 words).
-    // The script field must reflect the FULL narration the visitor actually hears.
-    const richStopsForValidation: Partial<RichTourStop>[] = stops.map((stop) => {
-      // Map confidence number to level
-      const confLevel = stop.provenanceInfo.confidence;
-      const confidenceLevel: "high" | "medium" | "low" = 
-        confLevel >= 0.8 ? "high" : confLevel >= 0.5 ? "medium" : "low";
-      
-      // Map provenance type
-      const provType = stop.dataProvenance as "museum-verified" | "web-sourced" | "general-context";
-
-      // ── Build the FULL spoken script (what the visitor actually hears) ──
-      // The spoken content is split across multiple fields by the generator:
-      //   arrivalSpoken: spatial positioning + narrative opening
-      //   lookAtSpoken: directing visual attention
-      //   contextSpoken: rich context, stories, observations
-      //   shortSpokenText: the narrative.spokenNarration (full composed text)
-      // For the quality gate, we need the COMPLETE narration.
-      const fullScript = [
-        stop.arrivalSpoken,
-        stop.lookAtSpoken,
-        stop.contextSpoken,
-      ].filter(Boolean).join(" ");
-      // Use the composed narration if richer, otherwise the concatenated fields
-      const bestScript = (stop.shortSpokenText || "").split(/\s+/).length > fullScript.split(/\s+/).length
-        ? stop.shortSpokenText || ""
-        : fullScript;
-
-      // ── Build a real story hook ──
-      // The hook should be the narrative role explanation + the opening
-      // emotional invitation — NOT a truncated "look at" directive.
-      const hookParts = [
-        stop.narrative?.whyThisStopMatters,
-        stop.narrative?.emotionalHook,
-      ].filter(Boolean);
-      const storyHook = hookParts.join(" ").trim() || stop.arrivalSpoken || "";
-
-      // ── Build rich context ──
-      // Combine all narrative material for human-story and emotion detection.
-      const contextParts = [
-        stop.narrative?.humanStory || stop.contextSpoken,
-        stop.narrative?.whyThisStopMatters,
-      ].filter(Boolean);
-      const richContext = contextParts.join(" ").trim();
-      
-      return {
-        id: stop.id,
-        order: stop.order,
-        objectTitle: stop.title,
-        objectArtist: "Unknown",
-        objectDate: "Unknown",
-        objectVisualDescription: stop.lookAtSpoken || "",
-        storyHook,
-        context: richContext,
-        whyItMattersNow: stop.narrative?.conflict?.tension || "",
-        guideScriptSSML: `<speak>${bestScript}</speak>`,
-        guideScriptPlainText: bestScript,
-        guideScriptDurationSec: Math.round((bestScript.split(/\s+/).length || 0) / 150 * 60),
-        navigationInstruction: stop.walkingInstruction || stop.transitionSpoken || "",
-        arrivalSpoken: stop.arrivalSpoken || "",
-        sectionHint: stop.sectionHint,
-        durationMin: stop.durationMin,
-        provenance: {
-          provenance: provType,
-          confidence: confidenceLevel,
-          sources: stop.provenanceInfo.sources.map((s: { title?: string; url: string }) => ({
-            type: "other" as const,
-            name: s.title || s.url,
-            url: s.url,
-          })),
-        },
-      };
-    });
-    
-    // Compute spine-relevance scores for each stop (for quality gate)
-    const spineForValidation = narrativeTour?.spine
-      ?? (staticMuseum ? generateSpine(selectBestTheme(exhibitCandidates), tourLanguage) : null);
-
-    // When the narrative-first builder selected the stops, it already ensured
-    // each one serves the narrative arc. The keyword-based spine scoring here
-    // is a secondary heuristic — it can produce false 0% scores when a stop
-    // serves the spine through contrast, juxtaposition, or emotional pacing
-    // rather than keyword overlap.  We therefore set a baseline of 0.15 for
-    // any stop that the narrative builder chose (i.e. present in narrativeTour),
-    // and let the keyword score only add on top of that.
-    const narrativeBuilderSelectedTitles = new Set(
-      (narrativeTour?.stops ?? []).map(ns => ns.exhibit.title.toLowerCase())
-    );
-
-    const spineRelevanceScores: number[] | undefined = spineForValidation
-      ? stops.map(s => {
-          // Find the matching ExhibitCandidate for this stop
-          const candidate = exhibitCandidates.find(
-            ec => ec.title.toLowerCase() === s.title.toLowerCase()
-          );
-          const keywordScore = candidate
-            ? scoreExhibitForSpine(candidate, spineForValidation).score
-            : 0;
-
-          // If the narrative builder intentionally selected this stop, grant a
-          // minimum baseline — the builder already validated narrative fit.
-          const wasNarrativeSelected = narrativeBuilderSelectedTitles.has(
-            s.title.toLowerCase()
-          );
-          const baseline = wasNarrativeSelected ? 0.15 : 0;
-
-          return Math.max(keywordScore, baseline);
-        })
-      : undefined;
-
-    // ── Measure personalization fit ──
-    // If the visitor declared interests, check that the tour actually reflects them.
-    // This feeds into the quality gate to reject tours that ignore preferences.
-    const personalFit = resolvedInterests.length > 0
-      ? measurePersonalizationFit(
-          exhibitCandidates.filter(ec =>
-            stops.some(s => s.title.toLowerCase() === ec.title.toLowerCase())
-          ),
-          visitorPathProfile,
-        )
-      : null;
-
-    if (personalFit) {
-      console.log(
-        `[PersonalizationFit] Score: ${(personalFit.score * 100).toFixed(0)}%`,
-        `(${personalFit.matchedStops}/${personalFit.totalStops} stops match interests)`,
-        `topAffinities=[${personalFit.topAffinities.join(", ")}]`,
-      );
-    }
-
-    // ── Extract conflicts from narrative tour stops ──
-    // Each stop may carry a `narrative.conflict` field from the narrative builder.
-    // The quality gate requires at least MIN_CONFLICTS (1) conflict/tension moments.
-    // Previously this was hardcoded to [] — the conflicts existed in the data but
-    // were never extracted.
-    const extractedConflicts: TourConflict[] = [];
-    for (const stop of stops) {
-      const conflict = stop.narrative?.conflict;
-      if (conflict && conflict.tension) {
-        extractedConflicts.push({
-          type: (conflict.type as "moral" | "cultural" | "historical" | "technological") || "cultural",
-          label: `${stop.title}: ${conflict.type || "tension"}`,
-          narration: conflict.tension,
-          uncertaintyAcknowledgment: conflict.resolution || "Scholars continue to debate this question.",
-          stopId: stop.id,
-        });
-      }
-    }
-    // If the narrative builder provided no conflicts but we have narrative stops
-    // with emotional roles suggesting tension, synthesize conflict entries from
-    // narrative role explanations that indicate conflict/contrast.
-    if (extractedConflicts.length === 0) {
-      for (const stop of stops) {
-        const role = stop.narrativeRole || "";
-        const explanation = stop.narrativeRoleExplanation || "";
-        if (/contrast|tension|conflict|challenge|struggle|clash|paradox|question/i.test(`${role} ${explanation}`)) {
-          extractedConflicts.push({
-            type: "cultural",
-            label: `${stop.title}: ${role}`,
-            narration: explanation,
-            uncertaintyAcknowledgment: "The interpretation of this moment remains open to discussion.",
-            stopId: stop.id,
-          });
-        }
-      }
-    }
-
-    // ── Build a rich ending reflection ──
-    // The gate requires ≥30 words. Use the last stop's transition + narrative context.
-    const lastStop = stops.length > 0 ? stops[stops.length - 1] : null;
-    const endingParts = [
-      lastStop?.transitionSpoken,
-      lastStop?.contextSpoken,
-      lastStop?.narrative?.whyThisStopMatters,
-    ].filter(Boolean);
-    const endingReflection = endingParts.join(" ").trim();
-
-    // ── Build opening hook ──
-    // The gate requires ≥20 words. Use the first stop's arrival + narrative opening.
-    const firstStop = stops.length > 0 ? stops[0] : null;
-    const openingParts = [
-      firstStop?.arrivalSpoken,
-      firstStop?.narrative?.emotionalHook,
-    ].filter(Boolean);
-    const openingHookText = openingParts.join(" ").trim()
-      || firstStop?.shortSpokenText || "";
-
-    // Build tour for validation
-    const tourForValidation: TourForValidation = {
-      stops: richStopsForValidation as RichTourStop[],
-      conflicts: extractedConflicts,
-      narrativeTheme: narrativeStructure?.theme || undefined,
-      endingReflection,
-      openingHook: openingHookText,
-      museumId, // For famous-artwork detection in quality gate
-      // Section IDs for spatial-continuity check
-      stopSectionIds: stops.map(s => {
-        if (!staticMuseum) return undefined;
-        const sec = findSectionForHighlight(museumId, s.title);
-        return sec?.id;
-      }),
-      // Spine-relevance scores for narrative coherence check
-      spineRelevanceScores,
-      // Personalization fit — reject tours that don't adapt to visitor interests
-      personalizationFit: personalFit && resolvedInterests.length > 0
-        ? {
-            score: personalFit.score,
-            matchedStops: personalFit.matchedStops,
-            totalStops: personalFit.totalStops,
-            declaredInterests: resolvedInterests,
-          }
-        : undefined,
-      // Narrative arc completeness — lets the quality gate adjust expectations
-      narrativeCompleteness: narrativeTour?.narrativeCompleteness,
-    };
-    
-    // Run quality gate validation
-    const qualityResult = validateTourQuality(tourForValidation);
-    
-    console.log(`[QualityGate] Tour validation result:`, {
-      passed: qualityResult.passed,
-      score: qualityResult.score,
-      stats: qualityResult.stats,
-      rejectionReasons: qualityResult.rejectionReasons.map(r => r.message),
-      isStaticMuseum,
-    });
-    
-    // FAMOUS_FIRST, STARTS_MID_MUSEUM, SPATIAL_JUMP, and
-    // ROUTE_NOT_PERSONALIZED rejections are NEVER bypassed — even for static museums.
-    // These are hard architectural rules:
-    // - Tours must earn their famous pieces through narrative buildup
-    // - Tours must begin at the museum entrance, not mid-gallery
-    // - Tours must follow a continuous walkable path
-    // - Tours must adapt to the visitor's declared interests
-    //
-    // NOTE: OFF_SPINE is intentionally NOT a hard rejection. The narrative-first
-    // builder already selects stops for narrative reasons; the keyword-based
-    // spine-relevance re-check is a heuristic that can produce false negatives
-    // (e.g. "Seated Scribe" serving a "Breaking the Rules" theme through contrast).
-    // Treat OFF_SPINE as advisory (score penalty + warning) instead.
-    //
-    // SPATIAL_JUMP: For static/curated museums, spatial jumps are advisory.
-    // The walkingOrder sorting already ensures a reasonable physical path.
-    // The adjacency graph only tracks direct neighbors, but real museums
-    // have corridors and shortcuts between non-adjacent galleries.
-    // The warm-up stop insertion can also create intentional "jumps" that
-    // are narratively justified (guide says "let me show you something
-    // most people walk past" before the main path).
-    const hasHardRejection = qualityResult.rejectionReasons.some(
-      r => r.code === "FAMOUS_FIRST" || r.code === "STARTS_MID_MUSEUM" || r.code === "ROUTE_NOT_PERSONALIZED"
-        || (r.code === "SPATIAL_JUMP" && !isStaticMuseum) // Spatial jumps only block non-curated museums
-    );
-
-    // Static/curated museums bypass MOST quality gate failures — their data
-    // is hand-picked — but NOT the narrative ordering rules.
-    if (!qualityResult.passed && (!isStaticMuseum || hasHardRejection)) {
-      const errorResponse = formatQualityGateError({
-        success: false,
-        quality: qualityResult,
-        attempts: 1,
-      });
-      
-      const reasons = qualityResult.rejectionReasons.map(r => r.message);
-      const failure = pipelineFailure(
-        "tour_validation",
-        `Tour quality too low (score ${qualityResult.score}/100). ${reasons[0] || "The generated content did not meet quality standards."}`,
-        {
-          score: qualityResult.score,
-          stats: qualityResult.stats,
-          rejectionReasons: reasons,
-          errorCode: errorResponse.errorCode,
-        },
-      );
-      logPipelineStep("tour_validation", "failed", failure.reason);
-      
-      return NextResponse.json(
-        { success: false, error: failure.reason, pipelineFailure: failure },
-        { status: 422 },
-      );
-    }
-    
-    if (isStaticMuseum && !qualityResult.passed) {
-      console.log(`[QualityGate] Bypassed for curated static museum "${museumId}" (score ${qualityResult.score}/100)`);
-    }
-    
-    logPipelineStep("tour_validation", "completed", `score ${qualityResult.score}/100`);
-
-    // Persist to database (graceful fallback to in-memory if DB unavailable)
-    let planId = `local_${Date.now()}`;
-    let sessionId = `session_${Date.now()}`;
-    try {
-      const dbVisitPlan = await prisma.visitPlan.create({
-        data: {
-          museumId,
-          museumName,
-          estimatedDurationMin: Math.min(totalDuration, duration + 10),
-          preferences: JSON.stringify({ duration, vibe }),
-          stops: {
-            create: stops.map((stop) => ({
-              order: stop.order,
-              title: stop.title,
-              sectionHint: stop.sectionHint,
-              durationMin: stop.durationMin,
-              shortSpokenText: stop.shortSpokenText || "",
-              walkingInstruction: stop.walkingInstruction || stop.transitionSpoken || "",
-              arrivalSpoken: stop.arrivalSpoken || "",
-              lookAtSpoken: stop.lookAtSpoken || "",
-              contextSpoken: stop.contextSpoken || "",
-              transitionSpoken: stop.transitionSpoken || "",
-              dataProvenance: stop.dataProvenance,
-              provenanceSources: serializeSources(stop.provenanceInfo.sources),
-              provenanceConfidence: stop.provenanceInfo.confidence,
-              provenanceNote: stop.provenanceInfo.note,
-            })),
-          },
-        },
-        include: { stops: { orderBy: { order: "asc" } } },
-      });
-      planId = dbVisitPlan.id;
-
-      const finalVisitorId = visitorId || `visitor_${Date.now()}`;
-      const session = await prisma.visitSession.create({
-        data: { visitorId: finalVisitorId, visitPlanId: planId, currentStopIndex: 0, status: "active" },
-      });
-      sessionId = session.id;
-    } catch {
-      console.log("[Pipeline] Database unavailable — returning in-memory tour");
-    }
-
-    // Add personalized greeting to first stop if preferences exist
-    if (visitorPreferences && visitorPreferences.topics.length > 0 && stops.length > 0) {
-      const greeting = generatePersonalizedGreeting(visitorPreferences, museumName, tourLanguage);
-      stops[0].arrivalSpoken = `${greeting} ${stops[0].arrivalSpoken || stops[0].shortSpokenText}`;
-    }
-
-    // Collect floorplan URLs for offline caching
-    const floorplanUrls = await collectFloorplanUrls(museumId);
-
-    // Build visit plan from in-memory data (works with or without DB)
-    const visitPlan = {
-      id: planId,
-      museumId,
-      museumName,
-      createdAt: new Date().toISOString(),
-      estimatedDurationMin: Math.min(totalDuration, duration + 10),
-      conflicts: [],
-      dataFreshness: {
+    // ==================================================================      dataFreshness: {
         fetchedAt: liveSnapshot.dataFreshnessTimestamp,
         label: liveSnapshot.freshnessLabel,
         sources: liveSnapshot.dataSources.map(s => s.type),
@@ -2253,46 +2006,31 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         spokenText: "Tonight, before you sleep, ask yourself: which piece is still in your head? Don't think about why — just notice which one stuck.",
         narrativeConnection: "Invites the visitor to let the tour's narrative settle naturally.",
       },
+      ...(degradedMeta ? { degraded: degradedMeta } : {}),
     };
 
-    // ══════════════════════════════════════════════════════════════════════
-    // PRE-GENERATE TTS for the first 3 stops (fire-and-forget)
-    // Ensures the tour STARTS with audio even if TTS becomes unavailable.
-    // This runs in the background — we don't await it before returning.
-    // ══════════════════════════════════════════════════════════════════════
-    const pregenStops = visitPlan.stops.slice(0, 3);
-    if (pregenStops.length > 0) {
-      const pregenTexts = pregenStops
-        .map(s => s.shortSpokenText || s.narrative?.spokenNarration || "")
-        .filter(t => t.length > 10);
-
-      if (pregenTexts.length > 0) {
-        console.log(`[TourGen] Pre-generating TTS for first ${pregenTexts.length} stops`);
-        import("@/lib/tts/tier-router").then(({ synthesizeWithTier }) => {
-          Promise.allSettled(
-            pregenTexts.map(text =>
-              synthesizeWithTier({
-                text,
-                language: tourLanguage as Language,
-                pacing: "normal",
-                userTier: "free",
-              }),
-            ),
-          ).then(results => {
-            const succeeded = results.filter(r => r.status === "fulfilled" && r.value.success).length;
-            console.log(`[TourGen] TTS pre-gen: ${succeeded}/${pregenTexts.length} stops cached`);
-          });
-        }).catch(err => {
-          console.warn("[TourGen] TTS pre-gen import failed:", err instanceof Error ? err.message : err);
-        });
-      }
-    }
-
+    // Commit rate limit ticket only on success — failed attempts don't count
     commitRateLimitTicket(rateLimitTicket);
+
+    // Resolve the tour quality tier based on data sources
+    const tourQualityInfo = resolveTourQuality({
+      isTemplateTour: false,
+      isDegraded: !!degradedMeta,
+      hasStaticMuseum: isStaticMuseum,
+      hasSyncedData: !!syncedMuseum,
+      hasDbData: !!dbMuseum && hasDbObjects,
+    });
+
     return NextResponse.json({
       success: true,
       visitPlan,
-      sessionId,
+      sessionId: session.id,
+      tourQuality: {
+        tier: tourQualityInfo.tier,
+        label: tourQualityInfo.label,
+        description: tourQualityInfo.description,
+      },
+      ...(degradedMeta ? { degraded: degradedMeta } : {}),
       personalization: personalizedOpening ? {
         interests: personalizedOpening.interests,
         engagementStyle: personalizedOpening.engagementStyle,
@@ -2301,14 +2039,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         matchedStops: personalFit ? personalFit.matchedStops : undefined,
       } : undefined,
       freshness: freshnessCertificate,
-      exhibitions: activeExhibitions.map((e: any) => ({
+      exhibitions: activeExhibitions.map(e => ({
         title: e.title,
         startDate: e.startDate,
         endDate: e.endDate,
         objectCount: e.objectCount,
         galleryIds: e.galleryIds,
         description: e.description,
-        isTicketed: !!e.isTicketed,
+        isTicketed: !!(e as any).isTicketed,
       })),
       closures: refreshResult.closures.map(c => ({
         gallery: c.galleryName,
@@ -2322,12 +2060,47 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   } catch (err) {
     const internalReason = err instanceof Error ? err.message : "An unexpected error occurred";
     console.error("[/api/tour/generate]", internalReason, err);
+
+    // ── RESILIENCE: last-resort template tour on internal errors ──
+    if (museumId) {
+      try {
+        const recovery = await attemptRecovery(
+          FAILURE_CODES.TOUR_GEN_INTERNAL_ERROR,
+          { id: museumId, name: museumId, city: "Unknown" },
+        );
+        if (recovery) {
+          logPipelineStep(currentStep, "completed",
+            `Internal error recovered with template tour — tier="${recovery.quality.tier}"`);
+          return NextResponse.json({
+            success: true,
+            visitPlan: recovery.plan,
+            isTemplateTour: true,
+            tourQuality: {
+              tier: recovery.quality.tier,
+              label: recovery.quality.label,
+              description: recovery.quality.description,
+            },
+            recoveryPath: recovery.quality.recoveryPath?.map((e) => ({
+              failureCode: e.failureCode,
+              strategy: e.strategy,
+              succeeded: e.succeeded,
+              durationMs: e.durationMs,
+              detail: e.detail,
+            })),
+          } as GenerateTourResponse);
+        }
+      } catch {
+        // Recovery itself failed — fall through to error response
+      }
+    }
+
     const safeReason = "Tour generation failed. Please try again.";
     const failure = pipelineFailure(currentStep, safeReason);
     logPipelineStep(currentStep, "failed", internalReason);
+    const fe = emitFailure(FAILURE_CODES.TOUR_GEN_INTERNAL_ERROR, "tour_generate", 500, safeReason, { pipelineStep: currentStep, internalReason });
 
     return NextResponse.json(
-      { success: false, error: safeReason, pipelineFailure: failure },
+      { success: false, error: safeReason, pipelineFailure: failure, failureEvent: fe },
       { status: 500 },
     );
   }

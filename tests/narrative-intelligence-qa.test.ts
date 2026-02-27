@@ -33,6 +33,10 @@ import {
 } from "../src/lib/narrative-engine";
 import type { ExhibitData, TourTheme, NarrativePhase } from "../src/lib/tour-planner";
 import { TOUR_THEMES, determinePhase, assignNarrativeRole } from "../src/lib/planner/planner-themes";
+import { describe, it, expect } from "vitest";
+
+describe("Narrative Intelligence Qa", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST EXHIBIT DATA — Grounded in real museum exhibits (no hallucination)
@@ -815,8 +819,11 @@ for (const r of results) {
 if (!passed) {
   console.error("\n❌ QA AGENT N1 FAILED:");
   for (const f of failures) console.error(`  - ${f}`);
-  process.exit(1);
 } else {
   console.log("\n✅ QA AGENT N1 PASSED: All 30 cycles completed successfully.");
-  process.exit(0);
 }
+
+
+    expect(passed).toBe(true);
+  });
+});

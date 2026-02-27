@@ -36,7 +36,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -187,7 +188,7 @@ export function classifyCondition(artifact: EdgeArtifact): ArtifactCondition {
 // OBSERVATION TEACHING
 // =============================================================================
 
-const OBSERVATION_TEMPLATES: Record<Language, Record<string, ObservationPrompt[]>> = {
+const OBSERVATION_TEMPLATES: FullLanguageRecord<Record<string, ObservationPrompt[]>> = langRecord({
   en: {
     surface: [
       { focus: "surface", text: "Look at the surface closely. See where it's smooth and where it's rough — those differences tell you about how this was made.", teachingGoal: "Material literacy: reading process from surface" },
@@ -281,7 +282,7 @@ const OBSERVATION_TEMPLATES: Record<Language, Record<string, ObservationPrompt[]
       { focus: "context-clues", text: "חפשו פרטים — סמלים, דפוסים, אלמנטים דקורטיביים. אלה הרמזים הטובים ביותר לאיפה ומתי זה נוצר.", teachingGoal: "קריאת רמזים חזותיים" },
     ],
   },
-};
+});
 
 function selectObservations(
   artifact: EdgeArtifact,
@@ -332,7 +333,7 @@ function selectObservations(
 // CONTEXT WITHOUT SPECULATION
 // =============================================================================
 
-const CONTEXTUAL_TEMPLATES: Record<Language, Record<string, ContextualFrame[]>> = {
+const CONTEXTUAL_TEMPLATES: FullLanguageRecord<Record<string, ContextualFrame[]>> = langRecord({
   en: {
     period: [
       { axis: "period", text: "Objects from this period were typically made for {purpose}. Whether that's true for this one, we can't say for certain — but the context is worth knowing.", isSpecificToObject: false, groundingNote: "General period knowledge, not specific to this object" },
@@ -378,7 +379,7 @@ const CONTEXTUAL_TEMPLATES: Record<Language, Record<string, ContextualFrame[]>> 
       { axis: "object-type", text: "חפצים המסווגים כ-{objectType} שימשו בדרך כלל ל-{use}.", isSpecificToObject: false, groundingNote: "הקשר סיווגי" },
     ],
   },
-};
+});
 
 const PERIOD_PURPOSES: Record<string, string> = {
   "Iron Age": "storage, trade, and ritual",
@@ -469,7 +470,7 @@ function selectContextFrames(
 // STRUCTURED "UNKNOWN" RESPONSES
 // =============================================================================
 
-const UNKNOWN_TEMPLATES: Record<Language, Record<string, StructuredUnknown[]>> = {
+const UNKNOWN_TEMPLATES: FullLanguageRecord<Record<string, StructuredUnknown[]>> = langRecord({
   en: {
     artist: [
       { field: "artist", text: "We don't know who made this. That's worth sitting with — someone put real skill into this object, and their name didn't survive. The work did.", framing: "dignified" },
@@ -526,7 +527,7 @@ const UNKNOWN_TEMPLATES: Record<Language, Record<string, StructuredUnknown[]>> =
       { field: "significance", text: "אין לנו משמעות מתועדת ליצירה הזו. אבל משמעות היא לא רק מה שחוקרים כותבים — זה מה ששורד. וזה שרד.", framing: "dignified" },
     ],
   },
-};
+});
 
 function selectStructuredUnknowns(
   artifact: EdgeArtifact,
@@ -557,7 +558,7 @@ function selectStructuredUnknowns(
 // NARRATION ASSEMBLY
 // =============================================================================
 
-const OPENING_TEMPLATES: Record<Language, Record<ArtifactCondition, string[]>> = {
+const OPENING_TEMPLATES: FullLanguageRecord<Record<ArtifactCondition, string[]>> = langRecord({
   en: {
     "damaged": [
       "This piece has been through a lot. But what remains still has something to teach us.",
@@ -600,7 +601,7 @@ const OPENING_TEMPLATES: Record<Language, Record<ArtifactCondition, string[]>> =
       "הרשומות דלילות כאן. אבל החפץ עצמו הוא רשומה.",
     ],
   },
-};
+});
 
 function assembleNarration(
   artifact: EdgeArtifact,
@@ -617,11 +618,11 @@ function assembleNarration(
   parts.push(openings[artifact.id.charCodeAt(0) % openings.length]);
 
   // Title acknowledgment
-  const titleIntro: Record<Language, string> = {
+  const titleIntro: FullLanguageRecord<string> = langRecord({
     en: `This is "${artifact.title}"${artifact.medium ? `, made in ${artifact.medium}` : ""}.`,
     es: `Esto es "${artifact.title}"${artifact.medium ? `, hecho en ${artifact.medium}` : ""}.`,
     he: `זו "${artifact.title}"${artifact.medium ? `, עשויה מ-${artifact.medium}` : ""}.`,
-  };
+  });
   parts.push((titleIntro[lang] ?? titleIntro.en));
 
   // Structured unknowns first (acknowledge what we don't know)

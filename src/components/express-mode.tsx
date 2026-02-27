@@ -16,6 +16,8 @@
  * =============================================================================
  */
 
+import type { Language } from "@/lib/i18n/languages";
+import { getLocalizedTemplate } from "@/lib/i18n/languages";
 import React, { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -46,7 +48,7 @@ import type {
 export interface ClosingBannerProps {
   closingInfo: ClosingTimeInfo;
   onActivateExpress: () => void;
-  language?: "en" | "es" | "he";
+  language?: Language;
 }
 
 export function ClosingBanner({
@@ -103,7 +105,7 @@ export interface ExpressOfferProps {
   minutesLeft: number;
   onAccept: () => void;
   onDismiss: () => void;
-  language?: "en" | "es" | "he";
+  language?: Language;
 }
 
 export function ExpressOffer({
@@ -136,7 +138,7 @@ export function ExpressOffer({
     },
   };
 
-  const l = labels[language] || labels.en;
+  const l = getLocalizedTemplate(labels, language);
 
   return (
     <motion.div
@@ -184,7 +186,7 @@ export interface ExpressShortlistProps {
   session: ExpressModeSession;
   currentStopIndex: number;
   onStartStop: (index: number) => void;
-  language?: "en" | "es" | "he";
+  language?: Language;
 }
 
 export function ExpressShortlist({
@@ -295,7 +297,7 @@ export function ExpressShortlist({
 export interface ExpressRouteCardProps {
   step: ExpressRouteStep;
   isActive: boolean;
-  language?: "en" | "es" | "he";
+  language?: Language;
 }
 
 export function ExpressRouteCard({
@@ -343,7 +345,7 @@ export interface ExpressModeOverlayProps {
   session: ExpressModeSession;
   onStart: () => void;
   onDismiss: () => void;
-  language?: "en" | "es" | "he";
+  language?: Language;
 }
 
 export function ExpressModeOverlay({
@@ -379,7 +381,7 @@ export function ExpressModeOverlay({
     },
   };
 
-  const l = labels[language] || labels.en;
+  const l = getLocalizedTemplate(labels, language);
 
   return (
     <motion.div

@@ -30,6 +30,7 @@
  * =============================================================================
  */
 
+import type { Language } from "../i18n/languages";
 import type { ConflictType, TourConflict } from "@/types/tour";
 import type { ExhibitData } from "./planner-types";
 
@@ -678,15 +679,97 @@ export const CONFLICT_MARKER_PHRASES = [
   "shouldn't be here",
 ];
 
+/** Spanish conflict marker phrases */
+export const CONFLICT_MARKER_PHRASES_ES = [
+  "los académicos no se ponen de acuerdo",
+  "los historiadores discuten",
+  "no todos lo ven de esta manera",
+  "el debate continúa",
+  "el debate sigue",
+  "profundamente dividido",
+  "controvertido",
+  "controversia",
+  "disputado",
+  "narrativas contrapuestas",
+  "dilema ético",
+  "verdad incómoda",
+  "pregunta incómoda",
+  "nadie sabe",
+  "nunca se resolvió",
+  "tensión entre",
+  "cuestión moral",
+  "quién tiene derecho",
+  "repatriación",
+  "saqueado",
+  "robado",
+  "colonialismo",
+  "colonial",
+  "explotación",
+  "no hay consenso",
+  "la gente no está de acuerdo",
+  "no todos están de acuerdo",
+  "algunos piensan",
+  "otros argumentan",
+  "historia complicada",
+  "tomado sin permiso",
+];
+
+/** Hebrew conflict marker phrases */
+export const CONFLICT_MARKER_PHRASES_HE = [
+  "חוקרים עדיין חלוקים",
+  "היסטוריונים חולקים",
+  "לא כולם רואים את זה כך",
+  "הוויכוח נמשך",
+  "הדיון ממשיך",
+  "מחלוקת עמוקה",
+  "שנוי במחלוקת",
+  "מחלוקת",
+  "נרטיבים מתחרים",
+  "דילמה מוסרית",
+  "אמת לא נוחה",
+  "שאלה לא נוחה",
+  "אף אחד לא יודע",
+  "מעולם לא נפתר",
+  "מתח בין",
+  "שאלה מוסרית",
+  "מי מחליט",
+  "השבת מורשת",
+  "נבזז",
+  "נגנב",
+  "קולוניאליזם",
+  "קולוניאלי",
+  "ניצול",
+  "אין הסכמה",
+  "אנשים חולקים",
+  "לא כולם מסכימים",
+  "יש הטוענים",
+  "אחרים טוענים",
+  "היסטוריה מסובכת",
+];
+
+/**
+ * Get conflict marker phrases for a given language.
+ */
+export function getConflictMarkerPhrases(lang: string): string[] {
+  if (lang === "es") return [...CONFLICT_MARKER_PHRASES, ...CONFLICT_MARKER_PHRASES_ES];
+  if (lang === "he") return [...CONFLICT_MARKER_PHRASES, ...CONFLICT_MARKER_PHRASES_HE];
+  return CONFLICT_MARKER_PHRASES;
+}
+
 /**
  * Check if a narration script contains genuine conflict markers.
  * Returns the number of distinct conflict phrases found.
+ *
+ * LOCALE-AWARE: When a language is provided, checks both English and
+ * target-language conflict markers. This prevents false negatives
+ * for translated tours that use native conflict language.
  */
-export function countConflictMarkers(script: string): number {
+export function countConflictMarkers(script: string, lang: string = "en"): number {
   if (!script) return 0;
   const lower = script.toLowerCase();
+  const phrases = getConflictMarkerPhrases(lang);
   let count = 0;
-  for (const phrase of CONFLICT_MARKER_PHRASES) {
+  for (const phrase of phrases) {
     if (lower.includes(phrase)) count++;
   }
   return count;

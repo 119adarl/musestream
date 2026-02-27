@@ -39,7 +39,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -154,7 +155,7 @@ export const PHASE_INTENSITY_CAPS: Record<NarrativePhaseS16, PhaseIntensityCap> 
 // EMOTIONAL PHRASE PATTERNS
 // =============================================================================
 
-const EMOTIONAL_PATTERNS: Record<Language, RegExp[]> = {
+const EMOTIONAL_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:breathtaking|awe-?inspiring|stunning|magnificent|overwhelming|soul-?stirring)\b/i,
     /\b(?:heart-?breaking|heart-?wrenching|gut-?wrenching|devastating|haunting)\b/i,
@@ -178,9 +179,9 @@ const EMOTIONAL_PATTERNS: Record<Language, RegExp[]> = {
     /(?:עמוק\s+(?:ומרגש|ואישי|ואינטימי))/i,
     /(?:קסום|מהפנט|שובה\s+לב|מכשף)/i,
   ],
-};
+});
 
-const INVITATION_PATTERNS: Record<Language, RegExp[]> = {
+const INVITATION_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:feel\s+the|let\s+(?:yourself|this|it)\s+(?:wash|sink|settle))\b/i,
     /\b(?:imagine\s+(?:yourself|standing|being|what\s+it))\b/i,
@@ -197,9 +198,9 @@ const INVITATION_PATTERNS: Record<Language, RegExp[]> = {
     /(?:הרגישו|דמיינו|תנו\s+ל|הרשו\s+ל|נשמו)/i,
     /(?:עצמו\s+את\s+העיניים|פתחו\s+את\s+הלב)/i,
   ],
-};
+});
 
-const REFLECTIVE_PATTERNS: Record<Language, RegExp[]> = {
+const REFLECTIVE_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:take\s+a\s+moment|sit\s+with\s+this|let\s+that\s+(?:land|settle|sink\s+in))\b/i,
     /\b(?:what\s+does\s+this\s+(?:stir|evoke|awaken|bring\s+up)\s+in\s+you)\b/i,
@@ -215,9 +216,9 @@ const REFLECTIVE_PATTERNS: Record<Language, RegExp[]> = {
     /(?:קחו\s+רגע|שבו\s+עם\s+זה|תנו\s+לזה\s+(?:לנחות|לשקוע))/i,
     /(?:מה\s+(?:זה\s+מעורר|אתם\s+מרגישים))/i,
   ],
-};
+});
 
-const ANALYTICAL_PATTERNS: Record<Language, RegExp[]> = {
+const ANALYTICAL_PATTERNS: FullLanguageRecord<RegExp[]> = langRecord({
   en: [
     /\b(?:technique|composition|perspective|proportion|brushwork|brushstroke)\b/i,
     /\b(?:notice\s+(?:how|the|that)|look\s+(?:at|closely)|observe)\b/i,
@@ -242,7 +243,7 @@ const ANALYTICAL_PATTERNS: Record<Language, RegExp[]> = {
     /(?:האמן\s+(?:השתמש|בחר|יצר)|עשוי\s+(?:מ|ב))/i,
     /(?:הוזמן|סדנה|סטודיו|ב-?\d{3,4}|המאה\s+ה)/i,
   ],
-};
+});
 
 // =============================================================================
 // MEASUREMENT
@@ -304,7 +305,7 @@ export function measureEmotionalContent(
 // REGULATION
 // =============================================================================
 
-const EMOTIONAL_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacement: string }>> = {
+const EMOTIONAL_REPLACEMENTS: FullLanguageRecord<Array<{ pattern: RegExp; replacement: string }>> = langRecord({
   en: [
     { pattern: /\bbreahtaking\b/i, replacement: "striking" },
     { pattern: /\bawe-?inspiring\b/i, replacement: "notable" },
@@ -344,9 +345,9 @@ const EMOTIONAL_REPLACEMENTS: Record<Language, Array<{ pattern: RegExp; replacem
     { pattern: /קסום/i, replacement: "מרתק" },
     { pattern: /מהפנט/i, replacement: "שובה" },
   ],
-};
+});
 
-const INVITATION_REMOVALS: Record<Language, Array<{ pattern: RegExp; replacement: string }>> = {
+const INVITATION_REMOVALS: FullLanguageRecord<Array<{ pattern: RegExp; replacement: string }>> = langRecord({
   en: [
     { pattern: /\bfeel\s+the\s+(?:power|beauty|weight|emotion|presence)\s+of\b/i, replacement: "consider" },
     { pattern: /\blet\s+(?:yourself|this|it)\s+(?:wash|sink|settle)\s+(?:over|in|into)\b/i, replacement: "notice" },
@@ -363,9 +364,9 @@ const INVITATION_REMOVALS: Record<Language, Array<{ pattern: RegExp; replacement
     { pattern: /הרגישו\s+את/i, replacement: "שימו לב ל" },
     { pattern: /עצמו\s+את\s+העיניים/i, replacement: "" },
   ],
-};
+});
 
-const ANALYTICAL_INJECTIONS: Record<Language, string[]> = {
+const ANALYTICAL_INJECTIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Notice the technique here —",
     "Look at the composition:",
@@ -400,7 +401,7 @@ const ANALYTICAL_INJECTIONS: Record<Language, string[]> = {
     "הסתכלו מקרוב על הטכניקה והפרופורציה.",
     "הוזמן במאה ה-15, שימו לב לטכניקה של הסטודיו.",
   ],
-};
+});
 
 /**
  * Strip ALL matchable emotional phrases from the text, replacing with neutral alternatives.
@@ -775,7 +776,7 @@ function generateEmotionallyOverloadedNarration(
   phase: NarrativePhaseS16,
   lang: Language,
 ): string {
-  const baseTemplates: Record<Language, Record<NarrativePhaseS16, string>> = {
+  const baseTemplates: FullLanguageRecord<Record<NarrativePhaseS16, string>> = langRecord({
     en: {
       orientation: `Welcome. This stunning, breathtaking gallery is awe-inspiring. Feel the overwhelming beauty that washes over you. Imagine yourself transported. Take a moment. What does this stir in you? Let yourself sink into this soul-stirring space. Close your eyes and breathe this in. What are you feeling? The transcendent, ethereal, sublime atmosphere is magnificent.`,
       rising: `This heart-wrenching piece is gut-wrenching in its intensity. The profoundly moving brushwork is spellbinding and mesmerizing. Feel the power of this captivating work — let it wash over you. Take a moment to sit with this. Imagine standing before the artist. What does this stir in you? Close your eyes. Soak this in. The glorious, radiant light fills your soul with wonder.`,
@@ -794,7 +795,7 @@ function generateEmotionallyOverloadedNarration(
       climax: `עוצר נשימה. מטלטל. מרגש עד דמעות. היצירה הנשגב הזו מביאה דמעות. הרגישו את היופי הנצחי. דמיינו את עצמכם במקום האמן. קחו רגע. מה אתם מרגישים? תנו לזה לשקוע. נשמו את זה פנימה.`,
       reflection: `החוויה הזו עמוק ומרגש הייתה מטלטל. הרגישו את היופי הנצחי לאחרונה. קחו רגע. מה זה מעורר בכם? המסע הקסום ומהפנט מגיע לסיומו. שבו עם זה. דמיינו את עצמכם לוקחים את זה הלאה.`,
     },
-  };
+  });
 
   return (baseTemplates[lang] ?? baseTemplates.en)[phase] ?? baseTemplates.en[phase];
 }

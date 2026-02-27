@@ -311,7 +311,7 @@ export async function verifyResendWebhook(
     "svix-signature"?: string | null;
   },
 ): Promise<boolean> {
-  const secret = env.RESEND_WEBHOOK_SECRET;
+  const secret = process.env.RESEND_WEBHOOK_SECRET || env.RESEND_WEBHOOK_SECRET;
 
   // No secret configured — accept in development, reject in production
   if (!secret) {

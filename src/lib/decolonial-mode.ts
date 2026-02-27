@@ -22,7 +22,8 @@
  * 7. Living-culture awareness: never treat active traditions as historical relics
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 // =============================================================================
 // COLONIAL TERM REPLACEMENT
@@ -441,7 +442,7 @@ export function detectPanEthnicGeneralizations(text: string): GeneralizationFlag
  * Hooks that foreground provenance and power instead of aesthetics-first narration.
  * In decolonial mode, these replace the default story hooks.
  */
-export const DECOLONIAL_HOOKS: Record<Language, string[]> = {
+export const DECOLONIAL_HOOKS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Before we talk about what this looks like, let's talk about how it got here.",
     "Let me tell you something the wall label doesn't say.",
@@ -470,7 +471,7 @@ export const DECOLONIAL_HOOKS: Record<Language, string[]> = {
     "האנשים שיצרו את זה עדיין כאן. הצאצאים שלהם עדיין יוצרים.",
     "המוזיאון קורא לזה 'אמנות.' האנשים שיצרו את זה אולי יקראו לזה משהו אחר לגמרי.",
   ],
-};
+});
 
 export function selectDecolonialHook(language: Language): string {
   const hooks = DECOLONIAL_HOOKS[language];
@@ -484,7 +485,7 @@ export function selectDecolonialHook(language: Language): string {
 /**
  * Questions the guide raises in decolonial mode that standard tours skip.
  */
-export const PROVENANCE_QUESTIONS: Record<Language, string[]> = {
+export const PROVENANCE_QUESTIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "How did this end up in a museum thousands of miles from where it was made?",
     "Who decided this belongs here?",
@@ -511,7 +512,7 @@ export const PROVENANCE_QUESTIONS: Record<Language, string[]> = {
     "האם זה חפץ אמנותי? או שזה משהו אחר שהחלטנו לקרוא לו אמנות?",
     "של מי הסיפור שמסופר בחדר הזה — ושל מי חסר?",
   ],
-};
+});
 
 export function selectProvenanceQuestion(language: Language): string {
   const qs = PROVENANCE_QUESTIONS[language];
@@ -526,7 +527,7 @@ export function selectProvenanceQuestion(language: Language): string {
  * When narration defaults to a European analytical framework,
  * inject a reminder that the source culture may have a different reading.
  */
-export const CULTURAL_VOICE_BRIDGES: Record<Language, string[]> = {
+export const CULTURAL_VOICE_BRIDGES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "That's the museum's reading. The community that made this might describe it very differently.",
     "Worth noting — this interpretation comes from outside the culture that produced it.",
@@ -549,7 +550,7 @@ export const CULTURAL_VOICE_BRIDGES: Record<Language, string[]> = {
     "חוקרים אירופיים סיווגו את זה. היוצרים היו להם סיווגים משלהם.",
     "אנחנו מסתכלים על זה בעיניים של מוזיאון. האנשים שיצרו את זה הסתכלו על זה בעיניים אחרות לגמרי.",
   ],
-};
+});
 
 export function selectCulturalVoiceBridge(language: Language): string {
   const bridges = CULTURAL_VOICE_BRIDGES[language];
@@ -563,7 +564,7 @@ export function selectCulturalVoiceBridge(language: Language): string {
 /**
  * Active reminders that traditions shown in museum displays are not extinct.
  */
-export const LIVING_TRADITION_REMINDERS: Record<Language, string[]> = {
+export const LIVING_TRADITION_REMINDERS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "This tradition is alive today. The descendants of the people who made this are still making.",
     "Don't let the museum glass fool you — this isn't a relic. People are still doing this.",
@@ -581,7 +582,7 @@ export const LIVING_TRADITION_REMINDERS: Record<Language, string[]> = {
     "אל תתנו לזכוכית המוזיאון לבלבל אתכם — זה לא שריד. אנשים עדיין עושים את זה.",
     "איפשהו עכשיו, מישהו יוצר משהו באותה מסורת בדיוק.",
   ],
-};
+});
 
 export function selectLivingTraditionReminder(language: Language): string {
   const reminders = LIVING_TRADITION_REMINDERS[language];
@@ -596,7 +597,7 @@ export function selectLivingTraditionReminder(language: Language): string {
  * In decolonial mode, silence moments carry different weight —
  * they're about respecting what can't be said by an outsider guide.
  */
-export const DECOLONIAL_SILENCE_PROMPTS: Record<Language, string[]> = {
+export const DECOLONIAL_SILENCE_PROMPTS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "I'm going to be quiet for a moment. Not because there's nothing to say, but because some things aren't mine to say.",
     "Let's just be with this for a moment. I don't want to fill the silence with a European interpretation.",
@@ -614,7 +615,7 @@ export const DECOLONIAL_SILENCE_PROMPTS: Record<Language, string[]> = {
     "בואו נהיה עם זה לרגע. אני לא רוצה למלא את השקט בפרשנות אירופית.",
     "הייתי יכול/ה לספר לך מה החוקרים חושבים שזה אומר. אבל עכשיו, אני מעדיף/ה שתיצור קשר משלך עם זה.",
   ],
-};
+});
 
 export function selectDecolonialSilence(language: Language): string {
   const prompts = DECOLONIAL_SILENCE_PROMPTS[language];
@@ -629,20 +630,20 @@ export function buildDecolonialWelcome(
   museumName: string,
   language: Language
 ): string {
-  const welcomes: Record<Language, string> = {
+  const welcomes: FullLanguageRecord<string> = langRecord({
     en: `Welcome. I'm going to guide you through ${museumName} today, but I want to be upfront about something. Museums are not neutral spaces. Every object here arrived through a specific history — some of those histories are beautiful, and some are uncomfortable. I'm going to tell you both kinds. I'll point out what the labels say and what they leave out. I'll name whose voice is present and whose is missing. And when I don't know something, I'll tell you that too. This is a tour that asks questions, not just one that gives answers. Let's begin.`,
     es: `Bienvenido/a. Hoy te voy a guiar por ${museumName}, pero quiero ser transparente sobre algo. Los museos no son espacios neutrales. Cada objeto aquí llegó a través de una historia específica — algunas de esas historias son hermosas, y algunas son incómodas. Te voy a contar ambos tipos. Señalaré lo que dicen las etiquetas y lo que omiten. Nombraré de quién es la voz presente y de quién falta. Y cuando no sepa algo, te lo diré también. Este es un recorrido que hace preguntas, no solo uno que da respuestas. Empecemos.`,
     he: `ברוכים הבאים. אני הולך/ת להדריך אתכם היום ב${museumName}, אבל אני רוצה להיות כנה לגבי משהו. מוזיאונים הם לא מרחבים ניטרליים. כל חפץ כאן הגיע דרך היסטוריה ספציפית — חלק מההיסטוריות האלה יפות, וחלק לא נוחות. אני הולך/ת לספר לכם על שניהם. אצביע על מה שהתוויות אומרות ומה שהן משמיטות. אציין של מי הקול הנוכחי ושל מי חסר. וכשאני לא יודע/ת משהו, אגיד את זה גם. זה סיור ששואל שאלות, לא רק כזה שנותן תשובות. בואו נתחיל.`,
-  };
+  });
   return welcomes[language];
 }
 
 export function buildDecolonialClosing(language: Language): string {
-  const closings: Record<Language, string> = {
+  const closings: FullLanguageRecord<string> = langRecord({
     en: `Here's what I hope you take away from today. Every object in a museum has at least two stories — the one on the wall and the one that got erased. We've tried to hear both today. The fact that you walked through these rooms asking questions — about who made these objects, how they got here, whose voices are missing — that matters. Museums change when visitors demand more honesty. Thank you for walking with me and for being willing to sit with complexity. The conversations we started here don't end at the exit.`,
     es: `Esto es lo que espero que te lleves de hoy. Cada objeto en un museo tiene al menos dos historias — la que está en la pared y la que fue borrada. Hoy intentamos escuchar ambas. El hecho de que caminaste por estas salas haciendo preguntas — sobre quién hizo estos objetos, cómo llegaron aquí, de quién faltan las voces — eso importa. Los museos cambian cuando los visitantes exigen más honestidad. Gracias por caminar conmigo y por estar dispuesto/a a sentarte con la complejidad. Las conversaciones que empezamos aquí no terminan en la salida.`,
     he: `הנה מה שאני מקווה שתיקחו מהיום. לכל חפץ במוזיאון יש לפחות שני סיפורים — זה שעל הקיר וזה שנמחק. היום ניסינו לשמוע את שניהם. העובדה שהלכתם בחדרים האלה ושאלתם שאלות — על מי יצר את החפצים האלה, איך הם הגיעו לכאן, של מי הקולות חסרים — זה חשוב. מוזיאונים משתנים כשמבקרים דורשים יותר כנות. תודה שהלכתם איתי והייתם מוכנים לשבת עם מורכבות. השיחות שהתחלנו כאן לא נגמרות ביציאה.`,
-  };
+  });
   return closings[language];
 }
 
@@ -650,7 +651,7 @@ export function buildDecolonialClosing(language: Language): string {
 // DECOLONIAL Q&A ACKNOWLEDGMENTS
 // =============================================================================
 
-export const DECOLONIAL_QA_ACKS: Record<Language, string[]> = {
+export const DECOLONIAL_QA_ACKS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "That's exactly the kind of question this tour is built around.",
     "Good. Let me answer that honestly, not defensively.",
@@ -668,9 +669,9 @@ export const DECOLONIAL_QA_ACKS: Record<Language, string[]> = {
     "טוב. תן/י לי לענות על זה בכנות, לא בהגנתיות.",
     "זו שאלה הוגנת. תן/י לי לתת לך את מה שאני יודע/ת ולהיות ברור לגבי מה שאני לא.",
   ],
-};
+});
 
-export const DECOLONIAL_NARRATIVE_RETURNS: Record<Language, string[]> = {
+export const DECOLONIAL_NARRATIVE_RETURNS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Good question. Now, coming back to what we're looking at here...",
     "That connects directly to this next piece, actually.",
@@ -687,7 +688,7 @@ export const DECOLONIAL_NARRATIVE_RETURNS: Record<Language, string[]> = {
     "זה מתחבר ישירות ליצירה הבאה, בעצם.",
     "בואו נחזיק את המחשבה הזו — היא תעלה שוב.",
   ],
-};
+});
 
 export function selectDecolonialQAAck(language: Language): string {
   const acks = DECOLONIAL_QA_ACKS[language];

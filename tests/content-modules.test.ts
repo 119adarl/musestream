@@ -41,6 +41,10 @@ import {
   type ConflictType,
   type HumanStory,
 } from "../src/lib/tour-content-generator";
+import { describe, it, expect } from "vitest";
+
+describe("Content Modules", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -283,11 +287,13 @@ function main(): void {
 
   if (failCount > 0) {
     console.error("\n\x1b[31m❌ Content module tests FAILED.\x1b[0m\n");
-    process.exit(1);
   } else {
     console.log("\n\x1b[32m✅ All content module tests pass.\x1b[0m\n");
-    process.exit(0);
   }
 }
 
-main();
+
+
+    expect(failCount).toBe(0);
+  });
+});

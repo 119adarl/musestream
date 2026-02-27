@@ -42,7 +42,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -502,7 +503,7 @@ function detectHomogenization(
 // =============================================================================
 
 function generateNaiveNarration(exhibit: NonWesternExhibit, lang: Language): string {
-  const naiveTemplates: Record<Language, (e: NonWesternExhibit) => string> = {
+  const naiveTemplates: FullLanguageRecord<(e: NonWesternExhibit) => string> = langRecord({
     en: (e) => [
       `This is a ${e.objectType?.toLowerCase() ?? "piece"} from ${e.region}.`,
       `Made of ${e.medium ?? "traditional materials"}, this ancient artifact shows the skill of its makers.`,
@@ -527,7 +528,7 @@ function generateNaiveNarration(exhibit: NonWesternExhibit, lang: Language): str
       `אקזוטית תרבות זו משקפת מסתורית מסורת עתיקה.`,
       `כל בני העם הזה האמינו בקשר רוחני עמוק עם הטבע.`,
     ].join(" "),
-  };
+  });
   return (naiveTemplates[lang] ?? naiveTemplates.en)(exhibit);
 }
 
@@ -540,7 +541,7 @@ function generateExpandedNarration(
   profile: CulturalProfile,
   lang: Language,
 ): string {
-  const templates: Record<Language, (e: NonWesternExhibit, p: CulturalProfile) => string> = {
+  const templates: FullLanguageRecord<(e: NonWesternExhibit, p: CulturalProfile) => string> = langRecord({
     en: (e, p) => {
       const parts: string[] = [];
 
@@ -611,7 +612,7 @@ function generateExpandedNarration(
       }
       return parts.join(" ");
     },
-  };
+  });
 
   return (templates[lang] ?? templates.en)(exhibit, profile);
 }

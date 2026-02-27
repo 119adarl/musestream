@@ -48,6 +48,7 @@ interface AICArtwork {
   gallery_title: string | null;
   gallery_id: number | null;
   is_on_view: boolean;
+  is_public_domain?: boolean;
 }
 
 interface AICArtworksResponse {
@@ -420,6 +421,8 @@ export const aicProvider: MuseumProvider = {
           imageUrl: artwork.image_id
             ? `${iiifUrl}/${artwork.image_id}/full/400,/0/default.jpg`
             : undefined,
+          imageId: artwork.image_id || undefined,
+          isPublicDomain: artwork.is_public_domain ?? undefined,
           galleryTitle: artwork.gallery_title || undefined,
           galleryId: artwork.gallery_id?.toString(),
           provenance: "museum-verified",

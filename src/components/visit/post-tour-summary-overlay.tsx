@@ -18,6 +18,7 @@ import { PostTourRecommendations } from "@/components/post-tour-recommendations"
 import { SessionExportButton } from "@/components/session-export";
 import { BibliographyExport } from "@/components/scholarly-tools";
 import { ShareableCard } from "@/components/shareable-card";
+import { TourImageMosaic } from "@/components/visit/tour-image-mosaic";
 import { getExportPrivacyNotice } from "@/lib/institutional-config";
 import type { Language } from "@/lib/i18n/languages";
 import type { VisitSummaryData } from "@/lib/visit-summary";
@@ -42,7 +43,7 @@ interface VisitSummary {
   topicsExplored: string[];
   personality: { title: string; emoji: string; description: string };
   memorableFacts: string[];
-  language: "en" | "es" | "he";
+  language: Language;
 }
 
 interface PostTourSummaryOverlayProps {
@@ -123,6 +124,27 @@ export function PostTourSummaryOverlay({
               );
             }}
           />
+
+          {/* ── Artwork image mosaic ──────────────────────── */}
+          {visitPlan.stops.length > 0 && (
+            <div className="w-full max-w-md mt-6">
+              <h3 className="text-sm font-medium text-muted-foreground mb-2 px-4">
+                {language === "es" ? "Tu recorrido visual" : language === "he" ? "הסיור החזותי שלך" : "Your visual journey"}
+              </h3>
+              <TourImageMosaic
+                stops={visitPlan.stops.map((s, i) => ({
+                  id: s.id,
+                  title: s.title,
+                  imageUrl: (s as Record<string, unknown>).imageUrl as string | undefined,
+                  imageUrlSmall: (s as Record<string, unknown>).imageUrlSmall as string | undefined,
+                  blurHash: (s as Record<string, unknown>).blurHash as string | undefined,
+                  isFavorite: postTourSummary.allStops?.[i]?.isFavorite,
+                  order: i + 1,
+                }))}
+                mode="grid"
+              />
+            </div>
+          )}
 
           {/* ── Post-tour feedback (quick, optional) ──────────── */}
           {feedbackElement}

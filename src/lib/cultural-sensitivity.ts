@@ -4,7 +4,8 @@
  * and multiple interpretations with thoughtful, respectful language
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 /**
  * Types of cultural context to acknowledge
@@ -38,7 +39,7 @@ export interface CulturalContext {
 /**
  * Origin acknowledgment phrases
  */
-const ORIGIN_ACKNOWLEDGMENTS: Record<Language, string[]> = {
+const ORIGIN_ACKNOWLEDGMENTS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "This comes from {origin}, and carries the traditions of that culture.",
     "Created within {origin} traditions, this piece reflects a worldview that may differ from Western perspectives.",
@@ -58,12 +59,12 @@ const ORIGIN_ACKNOWLEDGMENTS: Record<Language, string[]> = {
     "זה מ{origin}. האנשים שיצרו את זה היו להם סיבות ומשמעויות עמוקות משלהם.",
     "במקור מ{origin} — תרבות עם היסטוריה וערכים עשירים משלה.",
   ],
-};
+});
 
 /**
  * Acquisition context phrases (how objects came to be in museums)
  */
-const ACQUISITION_CONTEXT: Record<Language, Record<string, string[]>> = {
+const ACQUISITION_CONTEXT: FullLanguageRecord<Record<string, string[]>> = langRecord({
   en: {
     neutral: [
       "This came to the museum through {method}.",
@@ -133,12 +134,12 @@ const ACQUISITION_CONTEXT: Record<Language, Record<string, string[]>> = {
       "הבעלות על חפץ זה שנויה במחלוקת. יש הסוברים שצריך להחזיר אותו.",
     ],
   },
-};
+});
 
 /**
  * Multiple interpretation phrases
  */
-const INTERPRETATION_PHRASES: Record<Language, string[]> = {
+const INTERPRETATION_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "There are different ways to understand this.",
     "Scholars have debated what this means.",
@@ -166,12 +167,12 @@ const INTERPRETATION_PHRASES: Record<Language, string[]> = {
     "מה שזה מייצג תלוי במי שאתה שואל.",
     "המשמעות המקורית אולי הייתה שונה מאיך שאנחנו רואים את זה היום.",
   ],
-};
+});
 
 /**
  * Sacred/spiritual context phrases
  */
-const SACRED_CONTEXT: Record<Language, string[]> = {
+const SACRED_CONTEXT: FullLanguageRecord<string[]> = langRecord({
   en: [
     "This is sacred to the {culture} people. Please approach it with respect.",
     "For the {culture} community, this has deep spiritual significance.",
@@ -192,12 +193,12 @@ const SACRED_CONTEXT: Record<Language, string[]> = {
     "זה נוצר למטרות דתיות, לא כ'אמנות' במובן המערבי.",
     "החפץ הזה מעולם לא נועד להיות מוצג במוזיאון — הוא נוצר לשימוש קדוש.",
   ],
-};
+});
 
 /**
  * Representation acknowledgment phrases
  */
-const REPRESENTATION_PHRASES: Record<Language, string[]> = {
+const REPRESENTATION_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "This depicts people from {culture}. The way they're shown reflects the views of the artist's time.",
     "The portrayal here may not match how {culture} people see themselves.",
@@ -216,12 +217,12 @@ const REPRESENTATION_PHRASES: Record<Language, string[]> = {
     "הייצוג כאן אולי לא תואם לאיך שאנשי {culture} רואים את עצמם.",
     "זכרו שזה נוצר על ידי מישהו מחוץ לתרבות המתוארת.",
   ],
-};
+});
 
 /**
  * Living culture acknowledgments
  */
-const LIVING_CULTURE: Record<Language, string[]> = {
+const LIVING_CULTURE: FullLanguageRecord<string[]> = langRecord({
   en: [
     "The {culture} people are still here. This isn't just history — it's part of a living tradition.",
     "These traditions continue today among {culture} communities.",
@@ -239,12 +240,12 @@ const LIVING_CULTURE: Record<Language, string[]> = {
     "המסורות האלה ממשיכות היום בקרב קהילות {culture}.",
     "זה מייצג תרבות שחיה מאוד, לא משהו מהעבר.",
   ],
-};
+});
 
 /**
  * Hedging phrases for uncertain meanings
  */
-const HEDGING_PHRASES: Record<Language, string[]> = {
+const HEDGING_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "It's thought that",
     "Many believe",
@@ -275,12 +276,12 @@ const HEDGING_PHRASES: Record<Language, string[]> = {
     "ייתכן ש",
     "יש הטוענים ש",
   ],
-};
+});
 
 /**
  * Absolute statement softeners
  */
-const SOFTENERS: Record<Language, Record<string, string>> = {
+const SOFTENERS: Record<string, Record<string, string>> = langRecord({
   en: {
     "means": "is often interpreted as",
     "represents": "has been understood to represent",
@@ -306,7 +307,7 @@ const SOFTENERS: Record<Language, Record<string, string>> = {
     "מייצג": "מובן כמייצג",
     "מראה": "נראה שמראה",
   },
-};
+});
 
 /**
  * Get a random item from array
@@ -627,7 +628,7 @@ export function getContestedObjectPolicy(level: SensitivityLevel): ContestedObje
 /**
  * Generate contested-name context — when the object's name itself is debated
  */
-const CONTESTED_NAME_CONTEXT: Record<Language, string[]> = {
+const CONTESTED_NAME_CONTEXT: FullLanguageRecord<string[]> = langRecord({
   en: [
     "The name commonly used for this object is itself a subject of discussion. Some scholars and communities prefer alternative terminology.",
     "It\u2019s worth noting that the naming of this object reflects historical conventions that are being reconsidered.",
@@ -640,7 +641,7 @@ const CONTESTED_NAME_CONTEXT: Record<Language, string[]> = {
     "\u05d4\u05e9\u05dd \u05d4\u05de\u05e7\u05d5\u05d1\u05dc \u05dc\u05d7\u05e4\u05e5 \u05d6\u05d4 \u05d4\u05d5\u05d0 \u05e2\u05e6\u05de\u05d5 \u05e0\u05d5\u05e9\u05d0 \u05dc\u05d3\u05d9\u05d5\u05df. \u05d7\u05d5\u05e7\u05e8\u05d9\u05dd \u05d5\u05e7\u05d4\u05d9\u05dc\u05d5\u05ea \u05de\u05e1\u05d5\u05d9\u05de\u05d5\u05ea \u05de\u05e2\u05d3\u05d9\u05e4\u05d5\u05ea \u05de\u05d5\u05e0\u05d7\u05d9\u05dd \u05d7\u05dc\u05d5\u05e4\u05d9\u05d9\u05dd.",
     "\u05e9\u05d5\u05d5\u05d4 \u05dc\u05e6\u05d9\u05d9\u05df \u05e9\u05d4\u05e9\u05dd \u05e9\u05dc \u05d7\u05e4\u05e5 \u05d6\u05d4 \u05de\u05e9\u05e7\u05e3 \u05de\u05d5\u05e1\u05db\u05de\u05d5\u05ea \u05d4\u05d9\u05e1\u05d8\u05d5\u05e8\u05d9\u05d5\u05ea \u05e9\u05e0\u05d1\u05d7\u05e0\u05d5\u05ea \u05de\u05d7\u05d3\u05e9.",
   ],
-};
+});
 
 export function generateContestedNameContext(language: Language): string {
   return randomFrom(CONTESTED_NAME_CONTEXT[language]);

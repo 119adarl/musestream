@@ -1,0 +1,85 @@
+# =============================================================================
+# D17 Kubernetes — Worker Deployment (D1–D10 Intelligence Engines)
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: museum-platform
+  labels:
+    app: worker
+    app.kubernetes.io/part-of: museum-intelligence
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: worker
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 2
+  template:
+    metadata:
+      labels:
+        app: worker
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9092"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: museum-sa
+      containers:
+        - name: worker
+          image: museum-platform/worker:latest
+          ports:
+            - name: http
+              containerPort: 8002
+            - name: metrics
+              containerPort: 9092
+          envFrom:
+            - configMapRef:
+                name: museum-config
+            - secretRef:
+                name: museum-secrets
+          env:
+            - name: SERVICE_NAME
+              value: "worker"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "2000m"
+              memory: "1Gi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8002
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8002
+            initialDelaySeconds: 15
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: worker-service
+  namespace: museum-platform
+  labels:
+    app: worker
+spec:
+  selector:
+    app: worker
+  ports:
+    - name: http
+      port: 8002
+      targetPort: 8002
+    - name: metrics
+      port: 9092
+      targetPort: 9092
+  type: ClusterIP

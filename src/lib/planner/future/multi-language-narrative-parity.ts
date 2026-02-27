@@ -22,8 +22,9 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
-import type { NarrativePhase } from "./planner-types";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../../i18n/languages";
+import type { NarrativePhase } from "../planner-types";
 
 // =============================================================================
 // TYPES
@@ -123,7 +124,7 @@ export const DEFAULT_PARITY_CONFIG: ParityConfig = {
  *   - HE: Direct yet warm, shorter clauses joined by dashes, avoids English
  *         rhythmic patterns (no single-word fragments, no trailing "right?")
  */
-export const PHASE_TEMPLATES: Record<Language, Record<NarrativePhase, PhaseTemplate[]>> = {
+export const PHASE_TEMPLATES: FullLanguageRecord<Record<NarrativePhase, PhaseTemplate[]>> = langRecord({
   en: {
     orientation: [
       { id: "en-o1", language: "en", phase: "orientation", text: "Let's start here. {title} — your first encounter.", emotionalIntensity: 0.3, isMagicMoment: false },
@@ -190,13 +191,13 @@ export const PHASE_TEMPLATES: Record<Language, Record<NarrativePhase, PhaseTempl
       { id: "he-ref3", language: "he", phase: "reflection", text: "תודה שבאתם. האמנות לא משתנה, אבל אולי אתם כן.", emotionalIntensity: 0.7, isMagicMoment: true },
     ],
   },
-};
+});
 
 // =============================================================================
 // LOCALIZED REFUSAL TEMPLATES
 // =============================================================================
 
-export const REFUSAL_TEMPLATES: Record<Language, RefusalTemplate[]> = {
+export const REFUSAL_TEMPLATES: FullLanguageRecord<RefusalTemplate[]> = langRecord({
   en: [
     { id: "en-ref-lc1", language: "en", category: "low-confidence", text: "I'm not fully sure about this — here's what public sources suggest.", cautionLevel: 0.7 },
     { id: "en-ref-lc2", language: "en", category: "low-confidence", text: "I should mention this is based on general knowledge, not verified museum data.", cautionLevel: 0.8 },
@@ -221,7 +222,7 @@ export const REFUSAL_TEMPLATES: Record<Language, RefusalTemplate[]> = {
     { id: "he-ref-h1", language: "he", category: "hedging", text: "חוקרים חלוקים בנושא, אבל גישה אחת גורסת ש...", cautionLevel: 0.5 },
     { id: "he-ref-h2", language: "he", category: "hedging", text: "ההנחה היא ש... אם כי הפרשנויות משתנות.", cautionLevel: 0.5 },
   ],
-};
+});
 
 // =============================================================================
 // ENGLISH LEAK DETECTION

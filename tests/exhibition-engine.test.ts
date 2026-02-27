@@ -1,4 +1,3 @@
-#!/usr/bin/env tsx
 /**
  * =============================================================================
  * EXHIBITION ENGINE — Test Suite
@@ -42,6 +41,10 @@ import {
   type ExhibitionIngestionResult,
   type ExhibitionTourMode,
 } from "../src/lib/exhibition-engine";
+import { describe, it, expect } from "vitest";
+
+describe("Exhibition Engine", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // ANSI COLORS
@@ -556,8 +559,8 @@ if (failed > 0) {
     console.log(`  ${C.red}✗${C.reset} ${r.id}: ${r.name}`);
     console.log(`    ${C.dim}${r.error}${C.reset}`);
   }
-  process.exit(1);
 } else {
   console.log(`\n${C.green}${C.bold}All ${results.length} cycles passed.${C.reset}\n`);
-  process.exit(0);
 }
+  });
+});

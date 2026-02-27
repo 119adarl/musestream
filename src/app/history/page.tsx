@@ -20,6 +20,7 @@
  *   - Language shown per tour (when available)
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -128,7 +129,7 @@ const COPY: Partial<Record<UILanguage, HistoryCopy>> & Record<"en", HistoryCopy>
     nearCap: "כמעט מלא — הסיור הישן ביותר שלך יוחלף בהמשך.",
     oldestLabel: "הישן ביותר — יוחלף הבא",
   },
-};
+});
 
 // =============================================================================
 // LANGUAGE DISPLAY NAMES (for the per-tour badge)

@@ -30,6 +30,10 @@ import {
   generateReturnIncentives,
   validateSouvenirOutput,
 } from "../src/lib/planner/tour-memory-souvenir-engine";
+import { describe, it, expect } from "vitest";
+
+describe("Tour Memory Souvenir Engine", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -662,7 +666,11 @@ console.log("═".repeat(70));
 
 if (failed > 0) {
   console.log(`\n  ⚠ ${failed} assertions failed. Review output above.`);
-  process.exit(1);
 } else {
   console.log(`\n  ✓ ALL ${passed} ASSERTIONS PASSED across 30 CYCLES.`);
 }
+
+
+    expect(failed).toBe(0);
+  });
+});

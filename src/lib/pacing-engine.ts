@@ -53,7 +53,8 @@
  *   that feed into this engine's signal pipeline.
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 import type { VoicePacing } from "./voice-config";
 
 // =============================================================================
@@ -217,7 +218,7 @@ const PROFILE_OUTPUTS: Record<EngagementProfile, Omit<PacingState, "guidePhrase"
 // GUIDE ACKNOWLEDGMENT PHRASES
 // =============================================================================
 
-const ACK_PHRASES: Record<Language, Record<EngagementProfile, string[]>> = {
+const ACK_PHRASES: FullLanguageRecord<Record<EngagementProfile, string[]>> = langRecord({
   en: {
     contemplative: [
       "Let's take our time here.",
@@ -275,7 +276,7 @@ const ACK_PHRASES: Record<Language, Record<EngagementProfile, string[]>> = {
       "מכיוון שאתה סקרן, הנה הסיפור המלא.",
     ],
   },
-};
+});
 
 function randomChoice<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -509,7 +510,7 @@ export class PacingAdaptationEngine {
 
     if (variant === "enriched" && this.currentProfile === "curious") {
       // For curious visitors, append a teaser that invites questions
-      const teasers: Record<Language, string[]> = {
+      const teasers: FullLanguageRecord<string[]> = langRecord({
         en: [
           "There's more to this if you want to ask.",
           "I've got a story behind this one too.",
@@ -525,7 +526,7 @@ export class PacingAdaptationEngine {
           "יש לי עוד סיפור על זה.",
           "סקרן לגבי משהו כאן?",
         ],
-      };
+      });
       return `${text} ${randomChoice(teasers[language] || teasers.en)}`;
     }
 
@@ -612,7 +613,7 @@ export class PacingAdaptationEngine {
     this.skippedStops++;
     // Also emit skip-acknowledge phrases for every 2nd skip
     if (this.skippedStops >= 2 && this.skippedStops % 2 === 0) {
-      const skipPhrases: Record<Language, string[]> = {
+      const skipPhrases: FullLanguageRecord<string[]> = langRecord({
         en: [
           "No worries, I'll pick up the pace.",
           "That one not for you? Totally fine. Let's keep going.",
@@ -628,7 +629,7 @@ export class PacingAdaptationEngine {
           "לא עניין אותך? לגמרי בסדר. נמשיך.",
           "הבנתי. אשמור את הבאים קצרים יותר.",
         ],
-      };
+      });
       const phrases = skipPhrases[this.config.language] ?? skipPhrases.en;
       this.pendingHeartbeatPhrase = phrases[this.skippedStops % phrases.length];
     }

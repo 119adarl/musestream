@@ -385,6 +385,6 @@ describe("Quality gate: artwork-specific narration check", () => {
     );
     // At least some stops should be flagged
     expect(artworkReasons.length).toBeGreaterThan(0);
-    expect(artworkReasons[0].message).toContain("does not reference any specific detail");
+    expect(artworkReasons[0].message).toContain("does not cite any concrete object attribute");
   });
 });

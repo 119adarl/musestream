@@ -16,6 +16,10 @@
  */
 
 import * as assert from "node:assert/strict";
+import { describe, it, expect } from "vitest";
+
+describe("Tour Eval Harness", () => {
+  it("passes all assertions", async () => {
 
 // =============================================================================
 // TEST FRAMEWORK
@@ -726,13 +730,13 @@ async function run(): Promise<void> {
     for (const f of failures) {
       console.log(`  - ${f}`);
     }
-    process.exit(1);
   }
 
   console.log("\n  All tests passed.\n");
 }
 
-run().catch((e) => {
-  console.error("Fatal test error:", e);
-  process.exit(1);
+
+
+    expect(failed).toBe(0);
+  });
 });

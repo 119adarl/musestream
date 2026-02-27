@@ -35,6 +35,10 @@ import type {
   LiveExhibit,
   TourReadyMuseumData,
 } from "../src/lib/live-museum-data";
+import { describe, it, expect } from "vitest";
+
+describe("Museum Refresh", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -454,5 +458,9 @@ console.log(
 );
 
 if (failCount > 0) {
-  process.exit(1);
 }
+
+
+    expect(failCount).toBe(0);
+  });
+});

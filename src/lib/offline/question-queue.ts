@@ -224,6 +224,181 @@ export async function pruneAnsweredQuestions(days: number = 7): Promise<number> 
 }
 
 // =============================================================================
+// STRUCTURAL Q&A — Offline answers from cached fact sheets
+// =============================================================================
+
+export type StructuralQuestionType = "artist" | "date" | "medium" | "dimensions" | "department" | "title";
+
+/**
+ * Fact sheet for a stop, used to answer structural questions offline.
+ */
+export interface StopFactSheet {
+  stopId: string;
+  title: string;
+  artist: string | null;
+  date: string | null;
+  medium: string | null;
+  dimensions: string | null;
+  department: string | null;
+  description: string;
+}
+
+const STRUCTURAL_PATTERNS: Array<{
+  type: StructuralQuestionType;
+  patterns: RegExp[];
+}> = [
+  {
+    type: "artist",
+    patterns: [
+      /who (?:made|created|painted|sculpted|designed|built)\b/i,
+      /(?:who(?:'s| is| was) the|by which) artist/i,
+      /artist\??$/i,
+      /who is (?:the artist|this by)/i,
+    ],
+  },
+  {
+    type: "date",
+    patterns: [
+      /when was (?:this|it) (?:made|created|painted|built)/i,
+      /what year/i,
+      /how old is/i,
+      /what (?:date|period|era|century)/i,
+    ],
+  },
+  {
+    type: "medium",
+    patterns: [
+      /what (?:is it|was it) made (?:of|from|with)/i,
+      /what (?:material|medium)/i,
+      /what kind of paint/i,
+    ],
+  },
+  {
+    type: "dimensions",
+    patterns: [
+      /how (?:big|large|tall|wide|small)/i,
+      /what (?:size|dimensions)/i,
+    ],
+  },
+  {
+    type: "department",
+    patterns: [
+      /what (?:department|gallery|section|wing)/i,
+      /where (?:in the museum|is it located)/i,
+    ],
+  },
+  {
+    type: "title",
+    patterns: [
+      /what(?:'s| is) (?:this|it) called/i,
+      /what(?:'s| is) the (?:name|title)/i,
+    ],
+  },
+];
+
+/**
+ * Classify a question as structural (answerable from fact sheets) or interpretive.
+ */
+export function classifyQuestion(
+  question: string,
+): { isStructural: boolean; type: StructuralQuestionType | null } {
+  for (const { type, patterns } of STRUCTURAL_PATTERNS) {
+    for (const pattern of patterns) {
+      if (pattern.test(question)) {
+        return { isStructural: true, type };
+      }
+    }
+  }
+  return { isStructural: false, type: null };
+}
+
+/**
+ * Answer a structural question from a cached fact sheet.
+ * Returns the answer text, or null if the fact sheet doesn't have the data.
+ */
+export function answerFromFactSheet(
+  type: StructuralQuestionType,
+  factSheet: StopFactSheet,
+): string | null {
+  switch (type) {
+    case "artist":
+      return factSheet.artist
+        ? `This is by ${factSheet.artist}.`
+        : null;
+    case "date":
+      return factSheet.date
+        ? `This was created ${factSheet.date}.`
+        : null;
+    case "medium":
+      return factSheet.medium
+        ? `This is made with ${factSheet.medium}.`
+        : null;
+    case "dimensions":
+      return factSheet.dimensions
+        ? `The dimensions are ${factSheet.dimensions}.`
+        : null;
+    case "department":
+      return factSheet.department
+        ? `This is in the ${factSheet.department} department.`
+        : null;
+    case "title":
+      return `This is called "${factSheet.title}".`;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Try to answer a question offline using cached fact sheet data.
+ * Returns the answer if possible, or null to queue for later.
+ */
+export function tryOfflineAnswer(
+  question: string,
+  factSheet: StopFactSheet | null,
+): { answered: boolean; answer: string | null; queued: boolean } {
+  if (!factSheet) {
+    return { answered: false, answer: null, queued: true };
+  }
+
+  const { isStructural, type } = classifyQuestion(question);
+  if (!isStructural || !type) {
+    return { answered: false, answer: null, queued: true };
+  }
+
+  const answer = answerFromFactSheet(type, factSheet);
+  if (answer) {
+    return { answered: true, answer, queued: false };
+  }
+
+  return { answered: false, answer: null, queued: true };
+}
+
+/**
+ * Group pending questions by stop for efficient replay.
+ */
+export async function groupPendingQuestionsByStop(
+  tourId: string,
+): Promise<Map<string, QueuedQuestion[]>> {
+  const pending = await getPendingQuestions(tourId);
+  const grouped = new Map<string, QueuedQuestion[]>();
+
+  for (const q of pending) {
+    const existing = grouped.get(q.stopId) || [];
+    existing.push(q);
+    grouped.set(q.stopId, existing);
+  }
+
+  return grouped;
+}
+
+/**
+ * Format a "welcome back" answer context for a question answered on reconnect.
+ */
+export function formatDelayedAnswer(question: QueuedQuestion, answer: string): string {
+  return `Earlier you asked about "${question.stopTitle}": "${question.question}"\n\n${answer}`;
+}
+
+// =============================================================================
 // LOCALIZED MESSAGES
 // =============================================================================
 

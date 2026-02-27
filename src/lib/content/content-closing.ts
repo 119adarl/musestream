@@ -3,7 +3,8 @@
  * Extracted from tour-content-generator.ts (ARCH-04).
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 import type { GeneratedContent } from "./content-types";
 
 // ============================================================================
@@ -48,7 +49,7 @@ export function generateTourClosing(language: Language): TourClosing {
  * Generate tour reflection - looking back on the journey
  */
 function generateTourReflection(language: Language): string {
-  const reflections: Record<Language, string[]> = {
+  const reflections: FullLanguageRecord<string[]> = langRecord({
     en: [
       "What we've really seen today isn't just objects in cases. It's people. People who lived, loved, struggled, and created. Every piece we stopped at carries someone's story.",
       "Looking back on our journey, I hope you see what I see: not a collection of artifacts, but a conversation across time. These aren't dead things. They're still speaking to us.",
@@ -68,7 +69,7 @@ function generateTourReflection(language: Language): string {
       "הנה מה שאני רוצה שתיקחו איתכם: הלכנו דרך מאות שנים, אבל החוט שמחבר את כל זה הוא אנושי. התקוות, הפחדים, הרצון להשאיר משהו מאחור—זה אף פעם לא משתנה.",
       "חשבו על כל מה שראינו. החוט המשותף? אנשים שמנסים להבין את העולם, למצוא יופי, לשרוד, להיזכר.",
     ],
-  };
+  });
   
   const options = reflections[language] || reflections.en;
   return options[Math.floor(Math.random() * options.length)];
@@ -78,7 +79,7 @@ function generateTourReflection(language: Language): string {
  * Generate present-day connection - why it matters now
  */
 function generatePresentDayConnection(language: Language): string {
-  const connections: Record<Language, string[]> = {
+  const connections: FullLanguageRecord<string[]> = langRecord({
     en: [
       "And here's the thing—this isn't ancient history trapped behind glass. The same desires live in you. The same questions keep us up at night. We're not so different from the people who made these things.",
       "Why does this matter today? Because you're part of the same story. The questions they asked, we're still asking. The beauty they sought, we still seek. Nothing about being human has really changed.",
@@ -98,7 +99,7 @@ function generatePresentDayConnection(language: Language): string {
       "זה מתחבר לחיים שלכם יותר ממה שאתם חושבים. עכשיו ממש, מישהו יוצר משהו בתקווה שישרוד אותו. מישהו נאבק באותם ספקות.",
       "הסיפורים האלה לא נגמרו. הם ממשיכים דרככם, דרך הבחירות שאתם עושים, הדברים שאתם יוצרים, האנשים שאתם אוהבים.",
     ],
-  };
+  });
   
   const options = connections[language] || connections.en;
   return options[Math.floor(Math.random() * options.length)];
@@ -108,7 +109,7 @@ function generatePresentDayConnection(language: Language): string {
  * Generate human thank-you - genuine appreciation and invitation
  */
 function generateHumanThankYou(language: Language): string {
-  const thankYous: Record<Language, string[]> = {
+  const thankYous: FullLanguageRecord<string[]> = langRecord({
     en: [
       "Thank you for walking through this with me. I genuinely enjoyed sharing these moments with you. Come back anytime—there's always more to discover, and I'd love to show you.",
       "I appreciate you taking this journey with me today. These objects deserve people who really look, and you did. Come back whenever you want—I'll be here.",
@@ -128,7 +129,7 @@ function generateHumanThankYou(language: Language): string {
       "תודה. לא רק על הזמן שלכם, אלא על תשומת הלב. זה מה שהדברים האלה צריכים—מישהו שבאמת רואה אותם. אני מקווה שתחזרו.",
       "זה היה תענוג. באמת. תודה שהייתם סקרנים, שהאטתם, שנתתם לסיפורים האלה להיכנס. חזרו בקרוב.",
     ],
-  };
+  });
   
   const options = thankYous[language] || thankYous.en;
   return options[Math.floor(Math.random() * options.length)];

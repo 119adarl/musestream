@@ -6,6 +6,7 @@
  * walking direction card, transcript toggle, sources, scholarly/creator tools.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -14,7 +15,6 @@ import {
   AlertTriangle,
   RefreshCw,
   Check,
-  MapPin,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SpeakingAvatar } from "@/components/speaking-avatar";
@@ -26,6 +26,7 @@ import { StopSourcesView } from "@/components/stop-sources-view";
 import { StopIssueReport } from "@/components/stop-issue-report";
 import { ScholarlyToolbar } from "@/components/scholarly-tools";
 import { CreatorToolbar } from "@/components/creator-tools";
+import { ArtworkHero } from "@/components/artwork-hero";
 import type { VisitPlan, VisitPlanStop } from "@/types/tour";
 import type { NavigationContext as NavContextType } from "@/lib/navigation-engine";
 import type { ContextualTip } from "@/lib/first-timer-experience";
@@ -38,15 +39,11 @@ export interface AudioControllerProps {
   isPlaying: boolean;
   isInterrupted: boolean;
   isTextOnlyMode: boolean;
-  /** Non-premium neural TTS — audio plays but at lower quality */
-  isReducedQualityAudio?: boolean;
-  /** Data staleness for the current tour */
-  dataStaleness?: "fresh" | "aging" | "stale";
   isFirstTimerMode: boolean;
   isScholarlyMode: boolean;
   isCreatorMode: boolean;
   museumId: string;
-  language: string;
+  language: Language;
   guideStateLabel: string;
 
   // ── Audio chunk progress ──
@@ -63,7 +60,6 @@ export interface AudioControllerProps {
   navContext: NavContextType | null;
   walkingProgress: number;
   onSkipWalking: () => void;
-  onShowOnMap?: () => void;
   nextStopData: VisitPlanStop | null;
 
   // ── Gallery reroute ──
@@ -95,8 +91,6 @@ export function AudioController({
   isPlaying,
   isInterrupted,
   isTextOnlyMode,
-  isReducedQualityAudio,
-  dataStaleness,
   isFirstTimerMode,
   isScholarlyMode,
   isCreatorMode,
@@ -112,7 +106,6 @@ export function AudioController({
   navContext,
   walkingProgress,
   onSkipWalking,
-  onShowOnMap,
   nextStopData,
   hasReroute,
   galleryReroutePlan,
@@ -128,60 +121,79 @@ export function AudioController({
     ? currentStopIndex < visitPlan.stops.length - 1
     : false;
 
+  const artworkImageUrl = (currentStop as any)?.narrative?.imageUrl || (currentStop as any)?.imageUrl || null;
+  const artworkArtist = (currentStop as any)?.narrative?.artistName || (currentStop as any)?.artistName || undefined;
+
   return (
     <div
-      className={`flex-1 flex flex-col items-center px-6 overflow-y-auto ${
-        isTextOnlyMode ? "justify-start pt-6" : "pt-[12vh]"
+      className={`flex-1 flex flex-col overflow-y-auto ${
+        isTextOnlyMode ? "pt-0" : ""
       }`}
     >
-      {/* Giant guide avatar */}
-      <SpeakingAvatar
-        isSpeaking={isPlaying}
-        isListening={isInterrupted}
-        size="xl"
-        progress={currentChunkIndex / Math.max(totalChunks, 1)}
-        tourProgress={
-          visitPlan ? currentStopIndex / visitPlan.stops.length : 0
-        }
-      />
-
-      {/* State label — one word */}
-      <AnimatePresence mode="wait">
-        <motion.p
-          key={guideStateLabel}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          aria-live="polite"
-          aria-atomic="true"
-          role="status"
-          className="mt-6 text-sm font-medium uppercase tracking-widest text-muted-foreground"
-        >
-          {guideStateLabel}
-        </motion.p>
-
-        {/* Screen reader tour progress */}
-        <span
-          className="sr-only"
-          aria-live="assertive"
-          aria-atomic="true"
-          data-focus="stop-title"
-          tabIndex={-1}
-          role="heading"
-          aria-level={2}
-        >
-          {currentStop
-            ? `Stop ${currentStopIndex + 1} of ${visitPlan?.stops.length ?? 0}: ${currentStop.title}`
-            : ""}
-        </span>
-      </AnimatePresence>
-
-      {/* ── Reduced quality audio badge ── */}
-      {isReducedQualityAudio && !isTextOnlyMode && (
-        <p className="mt-1 text-[11px] text-muted-foreground/60 tracking-wide">
-          Free voice quality
-        </p>
+      {/* ── Artwork hero image (top 40% of screen) ── */}
+      {currentStop && !walkingTransition && (
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`hero-${currentStop.id}`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3, ease: "easeOut" }}
+          >
+            <ArtworkHero
+              imageUrl={artworkImageUrl}
+              title={currentStop.title}
+              artist={artworkArtist}
+              factConfidence={currentStop.factConfidence}
+            />
+          </motion.div>
+        </AnimatePresence>
       )}
+
+      {/* Guide avatar — smaller, positioned below the hero */}
+      <div className="flex flex-col items-center px-6">
+        <div className={walkingTransition ? "mt-6" : "-mt-6 relative z-10"}>
+          <SpeakingAvatar
+            isSpeaking={isPlaying}
+            isListening={isInterrupted}
+            size="xl"
+            progress={currentChunkIndex / Math.max(totalChunks, 1)}
+            tourProgress={
+              visitPlan ? currentStopIndex / visitPlan.stops.length : 0
+            }
+          />
+        </div>
+
+        {/* State label */}
+        <AnimatePresence mode="wait">
+          <motion.p
+            key={guideStateLabel}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            aria-live="polite"
+            aria-atomic="true"
+            role="status"
+            className="mt-3 text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground"
+          >
+            {guideStateLabel}
+          </motion.p>
+
+          <span
+            className="sr-only"
+            aria-live="assertive"
+            aria-atomic="true"
+            data-focus="stop-title"
+            tabIndex={-1}
+            role="heading"
+            aria-level={2}
+          >
+            {currentStop
+              ? `Stop ${currentStopIndex + 1} of ${visitPlan?.stops.length ?? 0}: ${currentStop.title}`
+              : ""}
+          </span>
+        </AnimatePresence>
 
       {/* ── Gallery reroute notification banner ── */}
       <AnimatePresence>
@@ -283,7 +295,7 @@ export function AudioController({
         enabled={isFirstTimerMode}
       />
 
-      {/* ── Walking direction card (shown between stops) ── */}
+      {/* ── Walking direction card (slides up cleanly between stops) ── */}
       <AnimatePresence mode="wait">
         {walkingTransition && navContext ? (
           <NavigationCard
@@ -291,120 +303,75 @@ export function AudioController({
             nav={navContext}
             passBy={undefined}
             onArrive={onSkipWalking}
-            onShowOnMap={onShowOnMap}
             isSpeaking={isPlaying}
             compact={false}
             walkingProgress={walkingProgress}
             className="mt-5"
           />
         ) : walkingTransition ? (
-          /* Fallback: "Walk to next stop" card when navContext isn't built */
           <motion.div
             key="walking-simple"
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
-            className="mt-5 w-full max-w-sm"
+            transition={{ type: "spring", damping: 25, stiffness: 200 }}
+            className="mt-5 w-full max-w-sm mx-auto"
             role="status"
             aria-live="assertive"
             data-focus="walking-direction"
             tabIndex={-1}
           >
-            <div className="bg-background border border-border rounded-2xl shadow-lg overflow-hidden">
-              {/* Header */}
-              <div className="px-4 pt-4 pb-3 border-b border-border/50">
-                <div className="flex items-center gap-2">
-                  <Footprints className="w-5 h-5 text-[var(--sage)]" />
-                  <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    Walk to next stop
-                  </span>
+            <div className="bg-card border border-border rounded-2xl p-5 shadow-sm museum-card">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[var(--sage)]/10 flex items-center justify-center shrink-0">
+                  <Footprints className="w-5 h-5 text-[var(--sage)]" aria-hidden="true" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-foreground mb-0.5">
+                    {language === "es" ? "Caminando" : language === "he" ? "הליכה" : "Walking"}
+                  </p>
+                  <p className="text-sm text-muted-foreground leading-relaxed">
+                    {walkingTransition}
+                  </p>
                 </div>
               </div>
-
-              {/* Walking instruction */}
-              <div className="px-4 py-4">
-                <p className="text-base text-foreground leading-relaxed">
-                  {walkingTransition}
-                </p>
-
-                {/* Walking progress bar */}
-                <div className="mt-3 h-1 rounded-full bg-[var(--sage)]/10 overflow-hidden">
-                  <div
-                    className="h-full bg-[var(--sage)]/60 rounded-full transition-all duration-200"
-                    style={{ width: `${walkingProgress * 100}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* Action buttons */}
-              <div className="px-4 pb-4 flex gap-2">
-                {onShowOnMap && (
-                  <button
-                    onClick={onShowOnMap}
-                    className="h-12 px-4 rounded-xl border border-[var(--terracotta)]/30 text-[var(--terracotta)] text-sm font-medium hover:bg-[var(--terracotta)]/5 active:scale-[0.98] transition-all flex items-center gap-1.5"
-                  >
-                    <MapPin className="w-4 h-4" />
-                    Map
-                  </button>
-                )}
-                <button
-                  onClick={onSkipWalking}
-                  className="flex-1 h-12 rounded-xl bg-[var(--sage)] hover:bg-[var(--sage)]/90 text-white text-base font-medium active:scale-[0.98] transition-all flex items-center justify-center gap-2"
-                >
-                  <Check className="w-5 h-5" />
-                  I&apos;m there
-                </button>
+              <div className="mt-3 h-1.5 rounded-full bg-muted overflow-hidden">
+                <motion.div
+                  className="h-full bg-[var(--sage)] rounded-full"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${walkingProgress * 100}%` }}
+                  transition={{ duration: 0.3 }}
+                />
               </div>
             </div>
           </motion.div>
         ) : (
           <motion.div
             key="current"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            className="mt-6 w-full max-w-sm mx-auto"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3 }}
+            className="mt-4 text-center"
           >
-            {/* Stop card — fills the space with clear structure */}
-            <div className="bg-card/50 border border-border/40 rounded-2xl p-5">
-              {/* Stop counter + section */}
-              <div className="flex items-center justify-between mb-3">
+            {/* Stop title (only if no hero image showed it) */}
+            {!artworkImageUrl && currentStop && (
+              <>
                 {visitPlan && (
-                  <span className="text-[11px] uppercase tracking-widest text-muted-foreground/70 font-medium">
-                    {t.visit.stop} {currentStopIndex + 1} {t.visit.of} {visitPlan.stops.length}
-                  </span>
+                  <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground/50 mb-2">
+                    {currentStopIndex + 1} / {visitPlan.stops.length}
+                  </p>
                 )}
-                {currentStop?.sectionHint && (
-                  <span className="text-xs text-muted-foreground bg-muted/40 px-2 py-0.5 rounded-full truncate max-w-[45%]">
+                <h1 className="font-serif text-2xl text-foreground leading-tight max-w-xs mx-auto">
+                  {currentStop.title}
+                </h1>
+                {currentStop.sectionHint && (
+                  <p className="mt-1 text-sm text-muted-foreground italic">
                     {currentStop.sectionHint}
-                  </span>
+                  </p>
                 )}
-              </div>
-
-              {/* Stop title — large, serif, prominent */}
-              <h1 className="font-serif text-2xl text-foreground leading-tight">
-                {currentStop?.title ?? "Loading\u2026"}
-              </h1>
-
-              {/* Emotional hook or narration teaser */}
-              {currentStop?.narrative?.emotionalHook && !showNarrationText && (
-                <p className="mt-3 text-sm text-muted-foreground/80 italic leading-relaxed line-clamp-2">
-                  &ldquo;{currentStop.narrative.emotionalHook}&rdquo;
-                </p>
-              )}
-
-              {/* Walking instruction preview when guide is ready */}
-              {guideStateLabel === labels.stReady &&
-                hasNextStop &&
-                nextStopData?.walkingInstruction && (
-                  <div className="mt-4 pt-3 border-t border-border/30 flex items-start gap-2 text-sm text-muted-foreground">
-                    <Footprints className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span className="line-clamp-2 leading-relaxed">
-                      {nextStopData.walkingInstruction}
-                    </span>
-                  </div>
-                )}
-            </div>
+              </>
+            )}
 
             {/* ── Narration panel ── */}
             {isTextOnlyMode && currentStop ? (
@@ -429,7 +396,6 @@ export function AudioController({
                     <StopSourcesView
                       provenance={(currentStop as any).provenance}
                       scholarlyMode={isScholarlyMode}
-                      staleness={dataStaleness}
                     />
                     <StopIssueReport
                       stopId={currentStop.id}
@@ -473,7 +439,7 @@ export function AudioController({
                       <VocabularyTooltipText
                         text={currentSpokenText}
                         language={
-                          (language as "en" | "es" | "he") || "en"
+                          language
                         }
                         enabled={isFirstTimerMode}
                         className="leading-relaxed text-sm text-muted-foreground"
@@ -497,7 +463,6 @@ export function AudioController({
                       <StopSourcesView
                         provenance={(currentStop as any).provenance}
                         scholarlyMode={isScholarlyMode}
-                        staleness={dataStaleness}
                       />
                       <StopIssueReport
                         stopId={currentStop.id}
@@ -547,9 +512,26 @@ export function AudioController({
                 </motion.button>
               )}
 
+            {/* Subtle next-direction hint when guide is ready */}
+            {guideStateLabel === labels.stReady &&
+              hasNextStop &&
+              nextStopData?.walkingInstruction && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 0.5 }}
+                  className="mt-4 flex items-center justify-center gap-2 text-sm text-muted-foreground"
+                >
+                  <Footprints className="w-4 h-4 shrink-0" />
+                  <span className="line-clamp-1">
+                    {nextStopData.walkingInstruction}
+                  </span>
+                </motion.div>
+              )}
           </motion.div>
         )}
       </AnimatePresence>
+      </div>
     </div>
   );
 }

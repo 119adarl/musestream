@@ -99,7 +99,6 @@ const PAUSE_MARKERS = [
 
 /** Natural speech markers that indicate human-like delivery */
 const NATURAL_MARKERS = {
-  // Conversational starters
   conversational: [
     "you know",
     "I think",
@@ -115,7 +114,6 @@ const NATURAL_MARKERS = {
     "Okay,",
     "Right,",
   ],
-  // Emotional expressions
   emotional: [
     "love",
     "beautiful",
@@ -128,7 +126,6 @@ const NATURAL_MARKERS = {
     "moved",
     "touched",
   ],
-  // Uncertainty/hedging (human trait)
   uncertainty: [
     "perhaps",
     "maybe",
@@ -141,7 +138,6 @@ const NATURAL_MARKERS = {
     "not sure",
     "hard to say",
   ],
-  // Direct address (speaking TO someone)
   directAddress: [
     "you",
     "your",
@@ -154,7 +150,6 @@ const NATURAL_MARKERS = {
     "Look at",
     "See how",
   ],
-  // Rhetorical questions
   rhetorical: [
     "?",
     "Why?",
@@ -165,6 +160,64 @@ const NATURAL_MARKERS = {
     "Can you imagine",
   ],
 };
+
+type MarkerSet = typeof NATURAL_MARKERS;
+
+const LANGUAGE_MARKERS: Partial<Record<Language, MarkerSet>> = {
+  fr: {
+    conversational: ["Vous savez", "Je pense", "Regardez", "Voyez", "Alors,", "Bon,", "Eh bien,", "En fait,", "Écoutez,", "Tenez,", "Justement,", "Figurez-vous,", "D'ailleurs,"],
+    emotional: ["magnifique", "sublime", "incroyable", "émouvant", "fascinant", "merveilleux", "touchant", "saisissant", "bouleversant", "splendide"],
+    uncertainty: ["peut-être", "sans doute", "probablement", "il semble", "je crois", "on dirait", "il paraît", "apparemment", "il se pourrait"],
+    directAddress: ["vous", "votre", "nous", "notre", "Venez", "Remarquez", "Observez", "Regardez"],
+    rhetorical: ["?", "Pourquoi ?", "N'est-ce pas", "Imaginez", "Vous voyez ?", "Comment ?"],
+  },
+  de: {
+    conversational: ["Wissen Sie", "Ich denke", "Schauen Sie", "Sehen Sie", "Also,", "Nun,", "Eigentlich,", "Ehrlich gesagt,", "Stellen Sie sich vor,", "Übrigens,"],
+    emotional: ["wunderbar", "faszinierend", "unglaublich", "berührend", "erstaunlich", "beeindruckend", "atemberaubend", "ergreifend", "schön", "großartig"],
+    uncertainty: ["vielleicht", "wahrscheinlich", "möglicherweise", "es scheint", "ich glaube", "vermutlich", "anscheinend", "offenbar"],
+    directAddress: ["Sie", "Ihr", "wir", "uns", "unser", "Kommen Sie", "Beachten Sie", "Schauen Sie"],
+    rhetorical: ["?", "Warum?", "Oder?", "Nicht wahr?", "Können Sie sich vorstellen"],
+  },
+  es: {
+    conversational: ["Fíjese", "Mire", "Verá", "Bueno,", "Pues,", "A ver,", "Es que,", "La verdad,", "De hecho,", "¿Sabe qué?"],
+    emotional: ["hermoso", "increíble", "fascinante", "conmovedor", "maravilloso", "impresionante", "magnífico", "extraordinario", "emocionante"],
+    uncertainty: ["quizás", "tal vez", "probablemente", "parece que", "creo que", "posiblemente", "puede ser", "al parecer"],
+    directAddress: ["usted", "ustedes", "nosotros", "nuestro", "Mire", "Venga", "Note", "Observe"],
+    rhetorical: ["?", "¿Por qué?", "¿No le parece?", "¿Se imagina?", "¿Verdad?"],
+  },
+  he: {
+    conversational: ["תראו", "שימו לב", "בואו", "אז,", "טוב,", "בעצם,", "תשמעו,", "הנה,", "יופי,", "רגע,"],
+    emotional: ["מרהיב", "מדהים", "מרגש", "מופלא", "נפלא", "מקסים", "יפהפה", "מרתק", "מטריף", "עוצר נשימה"],
+    uncertainty: ["אולי", "כנראה", "יתכן", "נדמה", "אני חושב", "ייתכן ש", "נראה ש", "קשה לדעת"],
+    directAddress: ["אתם", "שלכם", "אנחנו", "שלנו", "בואו", "הסתכלו", "ראו", "שימו לב"],
+    rhetorical: ["?", "למה?", "איך?", "נכון?", "תארו לעצמכם", "אתם מבינים?"],
+  },
+  zh: {
+    conversational: ["你看", "你知道吗", "其实", "说实话", "想想看", "对了", "来", "那么", "好了", "注意看"],
+    emotional: ["美丽", "惊人", "感人", "了不起", "精彩", "震撼", "难以置信", "壮观", "迷人", "非凡"],
+    uncertainty: ["也许", "可能", "大概", "似乎", "好像", "或许", "据说", "看起来"],
+    directAddress: ["你", "你们", "我们", "咱们", "大家", "来看", "请注意", "请看"],
+    rhetorical: ["？", "为什么？", "怎么样？", "对吧？", "你觉得呢？", "想象一下"],
+  },
+  ja: {
+    conversational: ["ご覧ください", "実は", "さて", "では", "ところで", "ちょっと見てください", "いいですか", "注目してください", "ここで", "つまり"],
+    emotional: ["美しい", "素晴らしい", "感動的", "驚くべき", "見事", "心を打つ", "圧巻", "魅力的", "壮大", "印象的"],
+    uncertainty: ["おそらく", "たぶん", "かもしれません", "ようです", "と思われます", "でしょう", "らしい", "のではないか"],
+    directAddress: ["皆さん", "ご覧の通り", "お気づきですか", "ご想像ください", "一緒に", "私たち"],
+    rhetorical: ["？", "なぜでしょう", "ではないでしょうか", "想像してみてください", "どう思いますか"],
+  },
+  ar: {
+    conversational: ["انظروا", "تأملوا", "لاحظوا", "في الواقع", "حسناً", "إذاً", "تعالوا", "اسمعوا", "بصراحة", "والآن"],
+    emotional: ["رائع", "مذهل", "جميل", "مؤثر", "خلاب", "مبهر", "فريد", "عظيم", "استثنائي", "ساحر"],
+    uncertainty: ["ربما", "لعل", "يبدو أن", "قد يكون", "على الأرجح", "يُعتقد أن", "من المحتمل", "يُقال أن"],
+    directAddress: ["أنتم", "لكم", "نحن", "لنا", "تعالوا", "لاحظوا", "انظروا", "تأملوا"],
+    rhetorical: ["؟", "لماذا؟", "أليس كذلك؟", "تخيلوا", "كيف؟", "ما رأيكم؟"],
+  },
+};
+
+function getMarkersForLanguage(language: Language): MarkerSet {
+  return LANGUAGE_MARKERS[language] || NATURAL_MARKERS;
+}
 
 // ========== MAIN CHECK FUNCTION ==========
 
@@ -369,7 +422,8 @@ function checkNaturalMarkers(text: string, language: Language): CheckDetail {
   const lowerText = text.toLowerCase();
   const wordCount = text.split(/\s+/).length;
   
-  // Count markers by category
+  const markers = getMarkersForLanguage(language);
+  
   const counts = {
     conversational: 0,
     emotional: 0,
@@ -378,8 +432,8 @@ function checkNaturalMarkers(text: string, language: Language): CheckDetail {
     rhetorical: 0,
   };
   
-  for (const [category, markers] of Object.entries(NATURAL_MARKERS)) {
-    for (const marker of markers) {
+  for (const [category, categoryMarkers] of Object.entries(markers)) {
+    for (const marker of categoryMarkers) {
       if (lowerText.includes(marker.toLowerCase())) {
         counts[category as keyof typeof counts]++;
       }
@@ -633,4 +687,5 @@ export {
   NATURAL_MARKERS,
   CHECK_WEIGHTS,
   DEFAULT_MIN_SCORE,
+  getMarkersForLanguage,
 };

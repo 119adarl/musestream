@@ -19,7 +19,8 @@
  * =============================================================================
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 import type { MuseumSection, MuseumInfo } from "./museum-data";
 
 // =============================================================================
@@ -504,11 +505,11 @@ function buildSpokenSummary(
   language: Language,
 ): string {
   if (steps.length === 0) {
-    const templates: Record<Language, string> = {
+    const templates: FullLanguageRecord<string> = langRecord({
       en: `We're heading to ${toTitle} now.`,
       es: `Nos dirigimos a ${toTitle} ahora.`,
       he: `אנחנו נעים עכשיו לעבר ${toTitle}.`,
-    };
+    });
     return templates[language];
   }
 
@@ -516,11 +517,11 @@ function buildSpokenSummary(
 
   // Add floor change notification if crossing floors
   if (crossesFloors) {
-    const floorChanges: Record<Language, string> = {
+    const floorChanges: FullLanguageRecord<string> = langRecord({
       en: `We're moving from ${fromFloor} to ${toFloor}.`,
       es: `Nos movemos del ${fromFloor} al ${toFloor}.`,
       he: `אנחנו עוברים מ${fromFloor} ל${toFloor}.`,
-    };
+    });
     parts.unshift(floorChanges[language]);
   }
 
@@ -541,7 +542,7 @@ export function generateFallbackGuidance(
   toSection: string,
   language: Language = "en",
 ): string {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `Come with me — we're heading to ${toSection} to see "${toTitle}."`,
       `Next up: "${toTitle}" in ${toSection}. Walk with me.`,
@@ -557,7 +558,7 @@ export function generateFallbackGuidance(
       `הבא בתור: "${toTitle}" ב${toSection}. לך איתי.`,
       `בוא נלך ל${toSection}. "${toTitle}" מחכה.`,
     ],
-  };
+  });
 
   const options = templates[language];
   return options[Math.floor(Math.random() * options.length)];

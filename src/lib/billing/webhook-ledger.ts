@@ -29,6 +29,8 @@
  * =============================================================================
  */
 
+import { env } from "@/lib/env";
+
 // =============================================================================
 // TYPES
 // =============================================================================
@@ -246,7 +248,7 @@ function createRedisStore(): WebhookLedgerStore {
 
   async function getRedis() {
     const { default: Redis } = await import("ioredis");
-    const url = process.env.REDIS_URL || "redis://localhost:6379";
+    const url = env.REDIS_URL || "redis://localhost:6379";
     return new Redis(url, { maxRetriesPerRequest: 2, lazyConnect: true });
   }
 
@@ -429,7 +431,7 @@ let _store: WebhookLedgerStore | null = null;
 export function getLedgerStore(): WebhookLedgerStore {
   if (_store) return _store;
 
-  if (process.env.REDIS_URL && process.env.NODE_ENV === "production") {
+  if (env.REDIS_URL && process.env.NODE_ENV === "production") {
     _store = createRedisStore();
   } else {
     _store = createMemoryStore();

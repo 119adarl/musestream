@@ -1,3 +1,4 @@
+import type { Language } from "./i18n/languages";
 /**
  * Emotional awareness system for the guide
  * Detects user emotional state from behavior patterns
@@ -146,9 +147,9 @@ export function getEmotionalAdjustments(state: EmotionalState): {
  */
 export function generateEmotionalPrompt(
   state: EmotionalState,
-  language: "en" | "es" | "he" = "en"
+  language: Language = "en"
 ): string | null {
-  const prompts: Record<EmotionalState, Record<"en" | "es" | "he", string[]>> = {
+  const prompts: Record<EmotionalState, Record<string, string[]>> = {
     bored: {
       en: [
         "Want to speed things up? We can move faster if you'd like.",

@@ -7,9 +7,6 @@
  * =============================================================================
  */
 
-import { describe, test } from "node:test";
-import assert from "node:assert/strict";
-
 import {
   // Sprint Plan
   generateSprintPlan,
@@ -69,6 +66,16 @@ import {
   totalAutomationInvestmentDays,
   getScalingTarget,
 } from "../src/lib/museum-launch-sprint";
+import { describe, it, expect } from "vitest";
+
+function assert(condition: unknown, msg?: string): asserts condition {
+  expect(condition, msg).toBeTruthy();
+}
+assert.ok = (value: unknown, msg?: string) => expect(value, msg).toBeTruthy();
+assert.equal = (a: unknown, b: unknown, msg?: string) => expect(a, msg).toBe(b);
+assert.notEqual = (a: unknown, b: unknown, msg?: string) => expect(a, msg).not.toBe(b);
+assert.deepEqual = (a: unknown, b: unknown, msg?: string) => expect(a, msg).toEqual(b);
+assert.fail = (msg?: string) => { throw new Error(msg ?? "Assertion failed"); };
 
 // =============================================================================
 // HELPERS
@@ -93,13 +100,13 @@ let plan: SprintDay[];
 // =============================================================================
 
 describe("Sprint Plan", () => {
-  test("generateSprintPlan returns expected day count", () => {
+  it("generateSprintPlan returns expected day count", () => {
     plan = generateSprintPlan(TEST_CONFIG);
     // 14 sprint days + 1 post-launch entry (covering days 15-19)
     assert.ok(plan.length >= 14, `Expected >= 14 days, got ${plan.length}`);
   });
 
-  test("every day has a theme, standupFocus, endOfDayGate, keyRisk", () => {
+  it("every day has a theme, standupFocus, endOfDayGate, keyRisk", () => {
     for (const day of plan) {
       assert.ok(day.theme.length > 0, `Day ${day.day} missing theme`);
       assert.ok(day.standupFocus.length > 0, `Day ${day.day} missing standupFocus`);
@@ -108,7 +115,7 @@ describe("Sprint Plan", () => {
     }
   });
 
-  test("every task has required fields", () => {
+  it("every task has required fields", () => {
     const allTasks = plan.flatMap((d) => d.tasks);
     assert.ok(allTasks.length >= 40, `Expected >= 40 tasks, got ${allTasks.length}`);
     for (const t of allTasks) {
@@ -123,14 +130,14 @@ describe("Sprint Plan", () => {
     }
   });
 
-  test("task IDs are unique", () => {
+  it("task IDs are unique", () => {
     const allTasks = plan.flatMap((d) => d.tasks);
     const ids = allTasks.map((t) => t.id);
     const uniqueIds = new Set(ids);
     assert.equal(ids.length, uniqueIds.size, "Duplicate task IDs found");
   });
 
-  test("all sprint phases are covered", () => {
+  it("all sprint phases are covered", () => {
     const phases = new Set(plan.map((d) => d.phase));
     const expected = ["data_foundation", "provenance_mapping", "tour_generation", "onsite_validation", "moderation_signoff", "launch_prep", "launch_day", "post_launch"];
     for (const p of expected) {
@@ -138,31 +145,31 @@ describe("Sprint Plan", () => {
     }
   });
 
-  test("getTasksForDay returns correct tasks", () => {
+  it("getTasksForDay returns correct tasks", () => {
     const day1Tasks = getTasksForDay(plan, 1);
     assert.ok(day1Tasks.length >= 2, `Day 1 should have >= 2 tasks, got ${day1Tasks.length}`);
     assert.ok(day1Tasks.every((t) => t.day === 1));
   });
 
-  test("getTasksForPhase returns correct tasks", () => {
+  it("getTasksForPhase returns correct tasks", () => {
     const dataFoundation = getTasksForPhase(plan, "data_foundation");
     assert.ok(dataFoundation.length >= 5, `data_foundation should have >= 5 tasks, got ${dataFoundation.length}`);
     assert.ok(dataFoundation.every((t) => t.phase === "data_foundation"));
   });
 
-  test("getTasksForOwner returns correct tasks", () => {
+  it("getTasksForOwner returns correct tasks", () => {
     const tlTasks = getTasksForOwner(plan, "TL");
     assert.ok(tlTasks.length >= 5, `TL should own >= 5 tasks, got ${tlTasks.length}`);
     assert.ok(tlTasks.every((t) => t.owner === "TL"));
   });
 
-  test("getBlockerTasks returns only P0_blocker tasks", () => {
+  it("getBlockerTasks returns only P0_blocker tasks", () => {
     const blockers = getBlockerTasks(plan);
     assert.ok(blockers.length >= 15, `Should have >= 15 blocker tasks, got ${blockers.length}`);
     assert.ok(blockers.every((t) => t.priority === "P0_blocker"));
   });
 
-  test("getRoleWorkload returns positive hours for every role", () => {
+  it("getRoleWorkload returns positive hours for every role", () => {
     const roles: SprintRole[] = ["TL", "AI", "FE", "BD", "QA", "PM"];
     for (const role of roles) {
       const hours = getRoleWorkload(plan, role);
@@ -170,13 +177,13 @@ describe("Sprint Plan", () => {
     }
   });
 
-  test("getGates returns gate for every day", () => {
+  it("getGates returns gate for every day", () => {
     const gates = getGates(plan);
     assert.equal(gates.length, plan.length);
     assert.ok(gates.every((g) => g.gate.length > 0));
   });
 
-  test("getSprintProgress all tasks are not_started initially", () => {
+  it("getSprintProgress all tasks are not_started initially", () => {
     const progress = getSprintProgress(plan);
     const allTasks = plan.flatMap((d) => d.tasks);
     assert.equal(progress.not_started, allTasks.length);
@@ -184,7 +191,7 @@ describe("Sprint Plan", () => {
     assert.equal(progress.blocked, 0);
   });
 
-  test("no task has more than 8 estimated hours (single day constraint)", () => {
+  it("no task has more than 8 estimated hours (single day constraint)", () => {
     const allTasks = plan.flatMap((d) => d.tasks);
     for (const t of allTasks) {
       assert.ok(t.estimatedHours <= 8, `Task ${t.id} exceeds 8 hours: ${t.estimatedHours}h`);
@@ -197,11 +204,11 @@ describe("Sprint Plan", () => {
 // =============================================================================
 
 describe("Launch Checklist", () => {
-  test("LAUNCH_CHECKLIST has >= 25 items", () => {
+  it("LAUNCH_CHECKLIST has >= 25 items", () => {
     assert.ok(LAUNCH_CHECKLIST.length >= 25, `Expected >= 25 items, got ${LAUNCH_CHECKLIST.length}`);
   });
 
-  test("every check item has required fields", () => {
+  it("every check item has required fields", () => {
     for (const c of LAUNCH_CHECKLIST) {
       assert.ok(c.id.length > 0, "Check missing id");
       assert.ok(c.name.length > 0, `Check ${c.id} missing name`);
@@ -212,18 +219,18 @@ describe("Launch Checklist", () => {
     }
   });
 
-  test("check IDs are unique", () => {
+  it("check IDs are unique", () => {
     const ids = LAUNCH_CHECKLIST.map((c) => c.id);
     assert.equal(ids.length, new Set(ids).size, "Duplicate check IDs");
   });
 
-  test("getBlockers returns only blocker items", () => {
+  it("getBlockers returns only blocker items", () => {
     const blockers = getBlockers();
     assert.ok(blockers.length >= 15, `Expected >= 15 blockers, got ${blockers.length}`);
     assert.ok(blockers.every((c) => c.blocker));
   });
 
-  test("getChecksByCategory returns items for each category", () => {
+  it("getChecksByCategory returns items for each category", () => {
     const categories: Array<"data" | "content" | "quality" | "tours" | "audio" | "wayfinding" | "analytics"> = ["data", "content", "quality", "tours", "audio", "wayfinding", "analytics"];
     for (const cat of categories) {
       const items = getChecksByCategory(cat);
@@ -231,11 +238,11 @@ describe("Launch Checklist", () => {
     }
   });
 
-  test("isLaunchReady returns false initially (all not_tested)", () => {
+  it("isLaunchReady returns false initially (all not_tested)", () => {
     assert.equal(isLaunchReady(), false);
   });
 
-  test("getLaunchReadiness reports correct counts", () => {
+  it("getLaunchReadiness reports correct counts", () => {
     const readiness = getLaunchReadiness();
     assert.equal(readiness.ready, false);
     assert.ok(readiness.blockersTotal >= 15);
@@ -243,11 +250,11 @@ describe("Launch Checklist", () => {
     assert.equal(readiness.totalItems, LAUNCH_CHECKLIST.length);
   });
 
-  test("QA_SCRIPTS has >= 4 scripts", () => {
+  it("QA_SCRIPTS has >= 4 scripts", () => {
     assert.ok(QA_SCRIPTS.length >= 4, `Expected >= 4 QA scripts, got ${QA_SCRIPTS.length}`);
   });
 
-  test("every QA script has steps", () => {
+  it("every QA script has steps", () => {
     for (const s of QA_SCRIPTS) {
       assert.ok(s.steps.length >= 3, `QA script ${s.id} has < 3 steps`);
       for (const step of s.steps) {
@@ -258,29 +265,29 @@ describe("Launch Checklist", () => {
     }
   });
 
-  test("getQAScript returns correct script by ID", () => {
+  it("getQAScript returns correct script by ID", () => {
     const script = getQAScript("qa_entry_flow");
     assert.ok(script);
     assert.equal(script.id, "qa_entry_flow");
     assert.equal(script.location, "museum");
   });
 
-  test("getOnsiteScripts returns only museum scripts", () => {
+  it("getOnsiteScripts returns only museum scripts", () => {
     const scripts = getOnsiteScripts();
     assert.ok(scripts.length >= 3);
     assert.ok(scripts.every((s) => s.location === "museum"));
   });
 
-  test("totalOnsiteQAMinutes returns positive number", () => {
+  it("totalOnsiteQAMinutes returns positive number", () => {
     const mins = totalOnsiteQAMinutes();
     assert.ok(mins > 0, `Expected positive minutes, got ${mins}`);
   });
 
-  test("DEVICE_MATRIX has >= 4 devices", () => {
+  it("DEVICE_MATRIX has >= 4 devices", () => {
     assert.ok(DEVICE_MATRIX.length >= 4);
   });
 
-  test("DEVICE_TESTS has >= 10 tests", () => {
+  it("DEVICE_TESTS has >= 10 tests", () => {
     assert.ok(DEVICE_TESTS.length >= 10);
   });
 });
@@ -290,7 +297,7 @@ describe("Launch Checklist", () => {
 // =============================================================================
 
 describe("Launch Report", () => {
-  test("createLaunchReportTemplate generates valid template", () => {
+  it("createLaunchReportTemplate generates valid template", () => {
     const report = createLaunchReportTemplate("test_001", "Test Museum", "2026-03-14", "2026-03-01");
     assert.equal(report.museumId, "test_001");
     assert.equal(report.museumName, "Test Museum");
@@ -302,14 +309,14 @@ describe("Launch Report", () => {
     assert.ok(report.visitorMetrics.modeBreakdown.length >= 5);
   });
 
-  test("calculateLaunchHealth returns low score for empty report", () => {
+  it("calculateLaunchHealth returns low score for empty report", () => {
     const report = createLaunchReportTemplate("t", "T", "2026-03-14", "2026-03-01");
     const health = calculateLaunchHealth(report);
     // errorRate is 0 by default (which is good), so technical health passes → score is 25
     assert.ok(health <= 25, `Expected <= 25, got ${health}`);
   });
 
-  test("calculateLaunchHealth returns 100 for perfect report", () => {
+  it("calculateLaunchHealth returns 100 for perfect report", () => {
     const report = createLaunchReportTemplate("t", "T", "2026-03-14", "2026-03-01");
     report.visitorMetrics.completionRate = 0.7;
     report.qualityMetrics.avgUserRating = 4.5;
@@ -319,7 +326,7 @@ describe("Launch Report", () => {
     assert.equal(health, 100);
   });
 
-  test("calculateLaunchHealth returns intermediate score for mixed report", () => {
+  it("calculateLaunchHealth returns intermediate score for mixed report", () => {
     const report = createLaunchReportTemplate("t", "T", "2026-03-14", "2026-03-01");
     report.visitorMetrics.completionRate = 0.5;  // 70% of 25 = 17.5
     report.qualityMetrics.avgUserRating = 3.6;   // 70% of 25 = 17.5
@@ -329,7 +336,7 @@ describe("Launch Report", () => {
     assert.equal(health, 70);
   });
 
-  test("getVerdict maps correctly", () => {
+  it("getVerdict maps correctly", () => {
     assert.equal(getVerdict(90), "strong_launch");
     assert.equal(getVerdict(80), "strong_launch");
     assert.equal(getVerdict(70), "solid_launch");
@@ -338,7 +345,7 @@ describe("Launch Report", () => {
     assert.equal(getVerdict(30), "troubled_launch");
   });
 
-  test("feedbackSentimentBreakdown counts correctly", () => {
+  it("feedbackSentimentBreakdown counts correctly", () => {
     const feedback: FeedbackItem[] = [
       { id: "f1", source: "in_app_rating", date: "2026-03-15", content: "Great!", sentiment: "positive", category: "general", actionable: false, notes: "" } as any,
       { id: "f2", source: "in_app_rating", date: "2026-03-15", content: "OK", sentiment: "neutral", category: "general", actionable: false } as any,
@@ -351,7 +358,7 @@ describe("Launch Report", () => {
     assert.equal(breakdown.negative, 1);
   });
 
-  test("getActionableFeedback filters correctly", () => {
+  it("getActionableFeedback filters correctly", () => {
     const feedback: FeedbackItem[] = [
       { id: "f1", source: "in_app_rating", date: "", content: "A", sentiment: "positive", category: "general", actionable: true } as any,
       { id: "f2", source: "in_app_rating", date: "", content: "B", sentiment: "neutral", category: "general", actionable: false } as any,
@@ -361,7 +368,7 @@ describe("Launch Report", () => {
     assert.equal(actionable[0].id, "f1");
   });
 
-  test("getOpenIssues returns open and investigating", () => {
+  it("getOpenIssues returns open and investigating", () => {
     const issues: PostLaunchIssue[] = [
       { id: "i1", severity: "P0_critical", title: "A", description: "", discoveredVia: "", status: "open", visitorImpact: "" },
       { id: "i2", severity: "P1_high", title: "B", description: "", discoveredVia: "", status: "investigating", visitorImpact: "" },
@@ -371,7 +378,7 @@ describe("Launch Report", () => {
     assert.equal(open.length, 2);
   });
 
-  test("getV2ByPriority filters correctly", () => {
+  it("getV2ByPriority filters correctly", () => {
     const v2: V2Improvement[] = [
       { id: "v1", priority: "P0_hotfix", title: "A", description: "", rationale: "", source: "in_app_rating", effortHours: 4, owner: "AI", targetDate: "", expectedImpact: "", status: "planned" },
       { id: "v2", priority: "P1_this_week", title: "B", description: "", rationale: "", source: "in_app_rating", effortHours: 6, owner: "FE", targetDate: "", expectedImpact: "", status: "planned" },
@@ -381,7 +388,7 @@ describe("Launch Report", () => {
     assert.equal(hotfixes.length, 2);
   });
 
-  test("totalV2Effort sums hours", () => {
+  it("totalV2Effort sums hours", () => {
     const v2: V2Improvement[] = [
       { id: "v1", priority: "P0_hotfix", title: "", description: "", rationale: "", source: "in_app_rating", effortHours: 4, owner: "", targetDate: "", expectedImpact: "", status: "planned" },
       { id: "v2", priority: "P1_this_week", title: "", description: "", rationale: "", source: "in_app_rating", effortHours: 6, owner: "", targetDate: "", expectedImpact: "", status: "planned" },
@@ -389,11 +396,11 @@ describe("Launch Report", () => {
     assert.equal(totalV2Effort(v2), 10);
   });
 
-  test("COMMON_V2_IMPROVEMENTS has >= 5 items", () => {
+  it("COMMON_V2_IMPROVEMENTS has >= 5 items", () => {
     assert.ok(COMMON_V2_IMPROVEMENTS.length >= 5);
   });
 
-  test("COMMON_LESSONS has >= 4 entries", () => {
+  it("COMMON_LESSONS has >= 4 entries", () => {
     assert.ok(COMMON_LESSONS.length >= 4);
     for (const l of COMMON_LESSONS) {
       assert.ok(l.recommendation.length > 0, `Lesson ${l.id} missing recommendation`);
@@ -406,11 +413,11 @@ describe("Launch Report", () => {
 // =============================================================================
 
 describe("Reusable Playbook", () => {
-  test("INTAKE_QUESTIONS has >= 15 questions", () => {
+  it("INTAKE_QUESTIONS has >= 15 questions", () => {
     assert.ok(INTAKE_QUESTIONS.length >= 15, `Expected >= 15 questions, got ${INTAKE_QUESTIONS.length}`);
   });
 
-  test("every intake question has required fields", () => {
+  it("every intake question has required fields", () => {
     for (const q of INTAKE_QUESTIONS) {
       assert.ok(q.id.length > 0, "Question missing id");
       assert.ok(q.question.length > 0, `Question ${q.id} missing question text`);
@@ -419,67 +426,67 @@ describe("Reusable Playbook", () => {
     }
   });
 
-  test("getBlockingIntakeQuestions returns only blocking questions", () => {
+  it("getBlockingIntakeQuestions returns only blocking questions", () => {
     const blocking = getBlockingIntakeQuestions();
     assert.ok(blocking.length >= 4, `Expected >= 4 blocking questions, got ${blocking.length}`);
     assert.ok(blocking.every((q) => q.blocking));
   });
 
-  test("SPRINT_VARIANTS has >= 5 configurations", () => {
+  it("SPRINT_VARIANTS has >= 5 configurations", () => {
     assert.ok(SPRINT_VARIANTS.length >= 5);
   });
 
-  test("every sprint variant has valid estimated days", () => {
+  it("every sprint variant has valid estimated days", () => {
     for (const v of SPRINT_VARIANTS) {
       assert.ok(v.estimatedDays >= 7, `Variant ${v.variant} has < 7 days: ${v.estimatedDays}`);
       assert.ok(v.estimatedDays <= 30, `Variant ${v.variant} has > 30 days: ${v.estimatedDays}`);
     }
   });
 
-  test("selectSprintVariant returns express for experienced team + small museum", () => {
+  it("selectSprintVariant returns express for experienced team + small museum", () => {
     const variant = selectSprintVariant("small_boutique", "api_ready", 6);
     assert.ok(variant);
     assert.equal(variant.variant, "express_7day");
   });
 
-  test("selectSprintVariant returns standard for first museum", () => {
+  it("selectSprintVariant returns standard for first museum", () => {
     const variant = selectSprintVariant("large_encyclopedic", "api_ready", 0);
     assert.ok(variant);
     assert.equal(variant.variant, "standard_14day");
   });
 
-  test("selectSprintVariant returns custom for minimal_digital", () => {
+  it("selectSprintVariant returns custom for minimal_digital", () => {
     const variant = selectSprintVariant("historic_site", "minimal_digital", 0);
     assert.ok(variant);
     assert.equal(variant.variant, "custom");
   });
 
-  test("selectSprintVariant returns accelerated for mid_specialty with experience", () => {
+  it("selectSprintVariant returns accelerated for mid_specialty with experience", () => {
     const variant = selectSprintVariant("mid_specialty", "api_ready", 4);
     assert.ok(variant);
     assert.equal(variant.variant, "accelerated_10day");
   });
 
-  test("AUTOMATION_TARGETS has >= 6 targets", () => {
+  it("AUTOMATION_TARGETS has >= 6 targets", () => {
     assert.ok(AUTOMATION_TARGETS.length >= 6);
   });
 
-  test("getAutomationTargetsForLaunch returns more targets over time", () => {
+  it("getAutomationTargetsForLaunch returns more targets over time", () => {
     const atLaunch2 = getAutomationTargetsForLaunch(2);
     const atLaunch5 = getAutomationTargetsForLaunch(5);
     assert.ok(atLaunch5.length >= atLaunch2.length, "More automation should unlock with more launches");
   });
 
-  test("estimateTimeSaved returns positive for later launches", () => {
+  it("estimateTimeSaved returns positive for later launches", () => {
     const saved = estimateTimeSaved(5);
     assert.ok(saved > 0, `Expected positive time saved, got ${saved}`);
   });
 
-  test("SCALING_METRICS has >= 6 metrics", () => {
+  it("SCALING_METRICS has >= 6 metrics", () => {
     assert.ok(SCALING_METRICS.length >= 6);
   });
 
-  test("getScalingTarget returns different targets for different museum numbers", () => {
+  it("getScalingTarget returns different targets for different museum numbers", () => {
     const t1 = getScalingTarget("sm_sprint_days", 1);
     const t20 = getScalingTarget("sm_sprint_days", 20);
     assert.ok(t1);
@@ -487,11 +494,11 @@ describe("Reusable Playbook", () => {
     assert.notEqual(t1, t20, "Museum 1 and museum 20 should have different targets");
   });
 
-  test("RISK_LIBRARY has >= 6 entries", () => {
+  it("RISK_LIBRARY has >= 6 entries", () => {
     assert.ok(RISK_LIBRARY.length >= 6);
   });
 
-  test("every risk has valid probability and impact", () => {
+  it("every risk has valid probability and impact", () => {
     for (const r of RISK_LIBRARY) {
       assert.ok(["high", "medium", "low"].includes(r.probability), `Risk ${r.id} has invalid probability`);
       assert.ok(["critical", "high", "medium", "low"].includes(r.impact), `Risk ${r.id} has invalid impact`);
@@ -500,12 +507,12 @@ describe("Reusable Playbook", () => {
     }
   });
 
-  test("getRisksForArchetype returns risks for large_encyclopedic", () => {
+  it("getRisksForArchetype returns risks for large_encyclopedic", () => {
     const risks = getRisksForArchetype("large_encyclopedic");
     assert.ok(risks.length >= 3, `Expected >= 3 risks for large_encyclopedic, got ${risks.length}`);
   });
 
-  test("STAFFING_MODELS covers 1, 2, and 4 launches/month", () => {
+  it("STAFFING_MODELS covers 1, 2, and 4 launches/month", () => {
     assert.ok(STAFFING_MODELS.length >= 3);
     const rates = STAFFING_MODELS.map((m) => m.launchesPerMonth);
     assert.ok(rates.includes(1));
@@ -513,14 +520,14 @@ describe("Reusable Playbook", () => {
     assert.ok(rates.includes(4));
   });
 
-  test("getStaffingModel returns correct model", () => {
+  it("getStaffingModel returns correct model", () => {
     const model = getStaffingModel(2);
     assert.ok(model);
     assert.ok(model.launchesPerMonth >= 2);
     assert.ok(model.requiredRoles.length >= 4);
   });
 
-  test("totalAutomationInvestmentDays is positive", () => {
+  it("totalAutomationInvestmentDays is positive", () => {
     const days = totalAutomationInvestmentDays();
     assert.ok(days > 0);
   });
@@ -531,7 +538,7 @@ describe("Reusable Playbook", () => {
 // =============================================================================
 
 describe("Cross-Module Consistency", () => {
-  test("sprint plan covers all launch checklist categories", () => {
+  it("sprint plan covers all launch checklist categories", () => {
     const sprintPhases = new Set(plan.map((d) => d.phase));
     // Sprint must cover data, quality, tours, wayfinding, analytics, and partner aspects
     assert.ok(sprintPhases.has("data_foundation"), "Sprint missing data_foundation phase");
@@ -540,19 +547,19 @@ describe("Cross-Module Consistency", () => {
     assert.ok(sprintPhases.has("launch_prep"), "Sprint missing launch_prep phase");
   });
 
-  test("every QA script location=museum is feasible during on-site days", () => {
+  it("every QA script location=museum is feasible during on-site days", () => {
     const onsiteDays = plan.filter((d) => d.phase === "onsite_validation");
     assert.ok(onsiteDays.length >= 1, "Need at least 1 on-site day for museum QA scripts");
   });
 
-  test("common v2 improvements have valid priorities", () => {
+  it("common v2 improvements have valid priorities", () => {
     const validPriorities = ["P0_hotfix", "P1_this_week", "P2_next_sprint", "P3_backlog"];
     for (const v of COMMON_V2_IMPROVEMENTS) {
       assert.ok(validPriorities.includes(v.priority), `Invalid priority: ${v.priority}`);
     }
   });
 
-  test("risk library archetypes match playbook archetypes", () => {
+  it("risk library archetypes match playbook archetypes", () => {
     const playbookArchetypes = new Set(SPRINT_VARIANTS.map((v) => v.archetype));
     const riskArchetypes = new Set(RISK_LIBRARY.flatMap((r) => r.affectedArchetypes));
     // Some risk archetypes may not have dedicated sprint variants yet (they use standard/custom)
@@ -565,7 +572,7 @@ describe("Cross-Module Consistency", () => {
     }
   });
 
-  test("staffing models cover all sprint roles", () => {
+  it("staffing models cover all sprint roles", () => {
     const sprintRoles = new Set<string>(["Tech Lead", "AI/Narration Engineer", "Frontend Engineer", "QA Engineer", "Business Development", "Product Manager"]);
     for (const model of STAFFING_MODELS) {
       const modelRoles = new Set(model.requiredRoles.map((r) => r.role));
@@ -575,7 +582,7 @@ describe("Cross-Module Consistency", () => {
     }
   });
 
-  test("scaling metrics have progressively better targets", () => {
+  it("scaling metrics have progressively better targets", () => {
     // Sprint duration should decrease from museum 1 to museum 20
     const m1 = getScalingTarget("sm_sprint_days", 1);
     const m5 = getScalingTarget("sm_sprint_days", 5);

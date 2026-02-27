@@ -40,7 +40,7 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language } from "../../i18n/languages";
 
 // =============================================================================
 // 1. TYPES — SAFETY INVARIANTS (FROZEN)

@@ -21,7 +21,8 @@
  * and the sharing flows.
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 import type { SensitivityLevel } from "./cultural-sensitivity";
 
 // =============================================================================
@@ -55,10 +56,10 @@ export interface MuseumBrandProfile {
   /** Whether to include provenance/acquisition context by default */
   includeProvenanceByDefault: boolean;
   /** Custom AI disclaimer override (must still convey "I am AI, not museum staff") */
-  customAiDisclaimer?: Record<Language, string>;
+  customAiDisclaimer?: FullLanguageRecord<string>;
 }
 
-export const DEFAULT_BRAND_PROFILE: MuseumBrandProfile = {
+export const DEFAULT_BRAND_PROFILE: MuseumBrandProfile = langRecordMap({
   museumId: "",
   displayName: "",
   tone: "warm",
@@ -69,7 +70,7 @@ export const DEFAULT_BRAND_PROFILE: MuseumBrandProfile = {
   hasAvailabilityFeed: false,
   noShareZones: [],
   includeProvenanceByDefault: true,
-};
+});
 
 // =============================================================================
 // SCHOLARLY MODE
@@ -231,7 +232,7 @@ export function getProvenancePolicy(confidenceScore: number): ProvenancePolicy {
 }
 
 /** Observation-first intro phrases per language */
-export const OBSERVATION_FIRST_INTROS: Record<Language, string[]> = {
+export const OBSERVATION_FIRST_INTROS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Let me describe what we can see here.",
     "I don\u2019t have confirmed details about this piece, so let me share what\u2019s visible.",
@@ -247,7 +248,7 @@ export const OBSERVATION_FIRST_INTROS: Record<Language, string[]> = {
     "\u05d0\u05d9\u05df \u05dc\u05d9 \u05e4\u05e8\u05d8\u05d9\u05dd \u05de\u05d0\u05d5\u05e9\u05e8\u05d9\u05dd \u05e2\u05dc \u05d4\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05d6\u05d5, \u05d0\u05d6 \u05d0\u05e1\u05e4\u05e8 \u05de\u05d4 \u05e0\u05e8\u05d0\u05d4.",
     "\u05d4\u05e0\u05d4 \u05de\u05d4 \u05d1\u05d5\u05dc\u05d8 \u05d1\u05d9\u05e6\u05d9\u05e8\u05d4 \u05d4\u05d6\u05d5 \u2014 \u05d0\u05e6\u05d9\u05d9\u05df \u05d0\u05d9\u05e4\u05d4 \u05d0\u05e0\u05d9 \u05e4\u05d7\u05d5\u05ea \u05d1\u05d8\u05d5\u05d7.",
   ],
-};
+});
 
 // =============================================================================
 // EXHIBIT AVAILABILITY
@@ -315,11 +316,11 @@ export const DEFAULT_SHARE_ETHICS: ShareEthicsConfig = {
 // =============================================================================
 
 /** Quality gate adaptation for special/limited-data exhibits */
-export const SPECIAL_EXHIBIT_CAVEATS: Record<Language, {
+export const SPECIAL_EXHIBIT_CAVEATS: FullLanguageRecord<{
   intro: string;
   limitation: string;
   encouragement: string;
-}> = {
+}> = langRecord({
   en: {
     intro: "This is a special exhibit tour. I have limited information about some of these works.",
     limitation: "Where I\u2019m less certain, I\u2019ll describe what I see and invite you to look closely rather than making claims.",
@@ -335,7 +336,7 @@ export const SPECIAL_EXHIBIT_CAVEATS: Record<Language, {
     limitation: "\u05db\u05e9\u05d0\u05e0\u05d9 \u05e4\u05d7\u05d5\u05ea \u05d1\u05d8\u05d5\u05d7, \u05d0\u05ea\u05d0\u05e8 \u05de\u05d4 \u05e9\u05d0\u05e0\u05d9 \u05e8\u05d5\u05d0\u05d4 \u05d5\u05d0\u05d6\u05de\u05d9\u05df \u05dc\u05d4\u05ea\u05d1\u05d5\u05e0\u05df \u05de\u05e7\u05e8\u05d5\u05d1 \u05d1\u05de\u05e7\u05d5\u05dd \u05dc\u05d4\u05e6\u05d4\u05d9\u05e8.",
     encouragement: "\u05d4\u05e9\u05dc\u05d8\u05d9\u05dd \u05e9\u05dc \u05d4\u05ea\u05e2\u05e8\u05d5\u05db\u05d4 \u05d5\u05d4\u05e6\u05d5\u05d5\u05ea \u05d4\u05dd \u05d4\u05de\u05e7\u05d5\u05e8 \u05d4\u05d8\u05d5\u05d1 \u05d1\u05d9\u05d5\u05ea\u05e8 \u05dc\u05d9\u05e6\u05d9\u05e8\u05d5\u05ea \u05d4\u05d7\u05d3\u05e9\u05d5\u05ea.",
   },
-};
+});
 
 // =============================================================================
 // RESEARCHER-GRADE SESSION EXPORT
@@ -385,11 +386,11 @@ export interface SessionExport {
 
 /** Generate privacy notice for exports */
 export function getExportPrivacyNotice(language: Language): string {
-  const notices: Record<Language, string> = {
+  const notices: FullLanguageRecord<string> = langRecord({
     en: "This export contains no personally identifiable information. It is intended for educational and research use only. Do not redistribute without appropriate context.",
     es: "Esta exportaci\u00f3n no contiene informaci\u00f3n de identificaci\u00f3n personal. Est\u00e1 destinada \u00fanicamente para uso educativo y de investigaci\u00f3n. No redistribuir sin el contexto apropiado.",
     he: "\u05d9\u05d9\u05e6\u05d5\u05d0 \u05d6\u05d4 \u05d0\u05d9\u05e0\u05d5 \u05de\u05db\u05d9\u05dc \u05de\u05d9\u05d3\u05e2 \u05de\u05d6\u05d4\u05d4 \u05d0\u05d9\u05e9\u05d9. \u05d4\u05d5\u05d0 \u05de\u05d9\u05d5\u05e2\u05d3 \u05dc\u05e9\u05d9\u05de\u05d5\u05e9 \u05d7\u05d9\u05e0\u05d5\u05db\u05d9 \u05d5\u05de\u05d7\u05e7\u05e8\u05d9 \u05d1\u05dc\u05d1\u05d3. \u05d0\u05d9\u05df \u05dc\u05d4\u05e4\u05d9\u05e5 \u05dc\u05dc\u05d0 \u05d4\u05e7\u05e9\u05e8 \u05de\u05ea\u05d0\u05d9\u05dd.",
-  };
+  });
   return notices[language] ?? notices.en;
 }
 

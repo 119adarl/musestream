@@ -323,16 +323,11 @@ const ELEVENLABS_MODELS = {
  * Get the best model for a language
  */
 function getModelForLanguage(language: Language): string {
-  // Hebrew MUST use multilingual v2 for proper pronunciation and emotional expression
-  if (language === "he") {
-    return ELEVENLABS_MODELS.multilingual_v2;
+  if (language === "en") {
+    return ELEVENLABS_MODELS.turbo_v2_5;
   }
-  // Spanish also benefits from multilingual
-  if (language === "es") {
-    return ELEVENLABS_MODELS.multilingual_v2;
-  }
-  // English can use turbo for faster response
-  return ELEVENLABS_MODELS.turbo_v2_5;
+  // All non-English languages MUST use multilingual v2 for correct pronunciation
+  return ELEVENLABS_MODELS.multilingual_v2;
 }
 
 /**

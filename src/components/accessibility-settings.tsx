@@ -7,6 +7,7 @@
  * and motor accessibility needs.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {

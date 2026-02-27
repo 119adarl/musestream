@@ -20,23 +20,23 @@ export function chooseHookTypeWithTracker(
   const allTypes: (keyof typeof STORY_HOOK_TEMPLATES.en)[] = [
     "timeTravel", "question", "tension", "sensory",
     "humanMoment", "stakes", "twist",
+    "personalRevelation", "visitorConspiracy", "physicalPrompt",
   ];
   const phase = stop.phase;
 
-  // Build a phase-appropriate candidate set (same logic as chooseHookType)
   let candidates: (keyof typeof STORY_HOOK_TEMPLATES.en)[];
   switch (phase) {
     case "orientation":
-      candidates = ["sensory", "question", "stakes", "humanMoment"];
+      candidates = ["sensory", "question", "stakes", "humanMoment", "physicalPrompt", "personalRevelation"];
       break;
     case "rising":
-      candidates = ["tension", "timeTravel", "twist", "question"];
+      candidates = ["tension", "timeTravel", "twist", "question", "visitorConspiracy", "physicalPrompt"];
       break;
     case "climax":
-      candidates = ["stakes", "humanMoment", "tension", "twist"];
+      candidates = ["stakes", "humanMoment", "tension", "twist", "personalRevelation", "visitorConspiracy"];
       break;
     case "reflection":
-      candidates = ["question", "sensory", "twist", "humanMoment"];
+      candidates = ["question", "sensory", "twist", "humanMoment", "personalRevelation", "physicalPrompt"];
       break;
     default:
       candidates = allTypes;

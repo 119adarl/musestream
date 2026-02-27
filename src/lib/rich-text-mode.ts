@@ -26,7 +26,8 @@
  */
 
 import type { VisitPlanStop } from "@/types/tour";
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -569,7 +570,7 @@ interface SectionLabels {
   silence: string;
 }
 
-const SECTION_LABELS: Record<Language, SectionLabels> = {
+const SECTION_LABELS: FullLanguageRecord<SectionLabels> = langRecord({
   en: {
     hook: "The story",
     lookAt: "What to notice",
@@ -606,7 +607,7 @@ const SECTION_LABELS: Record<Language, SectionLabels> = {
     narration: "המדריך שלכם אומר",
     silence: "קחו רגע",
   },
-};
+});
 
 // =============================================================================
 // 6. READING MODE PREFERENCE

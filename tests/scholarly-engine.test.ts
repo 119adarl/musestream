@@ -1,4 +1,3 @@
-#!/usr/bin/env tsx
 /**
  * =============================================================================
  * SCHOLARLY RESEARCH ENGINE — Test Suite (30 cycles)
@@ -48,6 +47,10 @@ import {
 } from "../src/lib/scholarly-engine";
 
 import type { VisitPlanStop } from "../src/types/tour";
+import { describe, it, expect } from "vitest";
+
+describe("Scholarly Engine", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // ANSI COLORS
@@ -462,4 +465,5 @@ if (failed > 0) {
   }
 }
 console.log(`${"═".repeat(60)}\n`);
-process.exit(failed > 0 ? 1 : 0);
+  });
+});

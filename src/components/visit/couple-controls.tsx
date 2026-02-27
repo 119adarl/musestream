@@ -12,6 +12,7 @@
  *   - "Our Evening" souvenir button
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Heart, Headphones, Volume1, Timer, Layers, Sparkles } from "lucide-react";

@@ -13,12 +13,14 @@
  *   - Haptic-feel colour flash on selection before fading out
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Heart, Minus, SkipForward, Users } from "lucide-react";
 import type { FeedbackRating } from "@/lib/pacing-engine";
 import { useI18n } from "@/lib/i18n/context";
-import type { UILanguage } from "@/lib/i18n/languages";
+import type { UILanguage, FullLanguageRecord } from "@/lib/i18n/languages";
+import { langRecord, getLocalizedTemplate } from "@/lib/i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -77,7 +79,7 @@ interface FeedbackCopy {
 // - "Meh" is English slang — use universally understood sentiment instead.
 // - "Too long" → "Move on" (less judgmental, still tells the system to shorten).
 // - Spanish tú form. Hebrew present-tense natural phrasing.
-const FEEDBACK_COPY: Partial<Record<UILanguage, FeedbackCopy>> = {
+const FEEDBACK_COPY: FullLanguageRecord<FeedbackCopy> = langRecord({
   en: {
     heading: "How was that?", loved: "Great", meh: "It was okay", tooLong: "Move on", notNow: "not now",
     coupleHeading: "How was that for both of you?", bothLoved: "We both loved it", splitOpinion: "We disagreed", bothMoveOn: "Let\u2019s move on",
@@ -106,7 +108,7 @@ const FEEDBACK_COPY: Partial<Record<UILanguage, FeedbackCopy>> = {
     friendsHeading: "Verdict du groupe ?", friendsLoved: "On a tous aim\u00e9", friendsMeh: "Avis mitig\u00e9s", friendsMoveOn: "On continue",
     scholarlyHeading: "Profondeur ?", scholarlyLoved: "\u00c9clairant", scholarlyMeh: "Superficiel", scholarlyMoveOn: "\u0152uvre suivante",
   },
-};
+});
 
 // =============================================================================
 // RATING BUTTON CONFIGS

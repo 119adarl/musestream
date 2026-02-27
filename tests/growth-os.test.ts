@@ -90,6 +90,10 @@ import {
   createReviewTemplate,
   getReviewSchedule,
 } from "../src/lib/growth-os/growth-review";
+import { describe, it, expect } from "vitest";
+
+describe("Growth Os", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST RUNNER
@@ -681,4 +685,8 @@ if (failures.length > 0) {
 }
 console.log("═══════════════════════════════════════════════════════════\n");
 
-process.exit(failed > 0 ? 1 : 0);
+
+
+    expect(failed).toBe(0);
+  });
+});

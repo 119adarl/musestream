@@ -20,6 +20,7 @@
  *        engine.submitFeedback({ stopIndex, stopId, rating, ... });
  */
 
+import type { Language } from "./i18n/languages";
 import {
   PacingAdaptationEngine,
   createPacingEngine,
@@ -145,7 +146,7 @@ export function createFeedbackEngine(
   initialLanguage: string = "en",
 ): FeedbackEngine {
   const engine = createPacingEngine({
-    language: initialLanguage as "en" | "es" | "he",
+    language: initialLanguage as Language,
   });
 
   // Track submitted feedback as legacy StopFeedback for the history() method

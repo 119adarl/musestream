@@ -1,0 +1,347 @@
+# =============================================================================
+# D17 Prometheus Alert Rules
+# Alerts on: Hard fails, Latency spikes, Revenue anomalies, Provenance violations
+# =============================================================================
+
+groups:
+  # ─── Hard Fail Alerts (CRITICAL — D17 Hard Fail Condition) ──────
+  - name: hard_fail_alerts
+    rules:
+      - alert: HardFailDetected
+        expr: increase(museum_hard_fail_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          category: hard_fail
+        annotations:
+          summary: "HARD FAIL: {{ $labels.agent }} — {{ $labels.fail_type }}"
+          description: >
+            Agent {{ $labels.agent }} triggered hard fail {{ $labels.fail_type }}
+            on service {{ $labels.instance }}.
+            Value: {{ $value }} failures in last 5 minutes.
+            This MUST be logged and alerted per D17 hard-fail constraint.
+          runbook_url: "https://wiki.museum-platform.io/runbooks/hard-fail"
+
+      - alert: HardFailNotLogged
+        expr: |
+          increase(museum_hard_fail_total[5m]) > 0
+          unless
+          increase(museum_hard_fail_logged_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          category: hard_fail
+        annotations:
+          summary: "D17 VIOLATION: Hard fail event NOT logged"
+          description: >
+            A hard fail was detected but NOT logged to the audit system.
+            This is a D17 hard-fail condition itself.
+            Agent: {{ $labels.agent }}, Type: {{ $labels.fail_type }}.
+
+      - alert: HardFailNotAlerted
+        expr: |
+          increase(museum_hard_fail_total[10m]) > 0
+          unless on(agent, fail_type)
+          increase(museum_hard_fail_alert_sent_total[10m]) > 0
+        for: 2m
+        labels:
+          severity: critical
+          category: hard_fail
+        annotations:
+          summary: "D17 VIOLATION: Hard fail event NOT alerted"
+          description: >
+            A hard fail was detected but alert delivery was NOT confirmed.
+            Agent: {{ $labels.agent }}, Type: {{ $labels.fail_type }}.
+
+      - alert: CircuitBreakerTripped
+        expr: museum_circuit_breaker_state == 1
+        for: 0m
+        labels:
+          severity: critical
+          category: hard_fail
+        annotations:
+          summary: "Circuit breaker OPEN for {{ $labels.agent }}"
+          description: >
+            Agent {{ $labels.agent }} circuit breaker is open due to repeated
+            hard fails. All downstream processing is halted.
+
+      # Per-agent hard fail alerts
+      - alert: D1NarrativeArcBreak
+        expr: increase(museum_hard_fail_total{agent="d1", fail_type="narrative_arc_break"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          category: hard_fail
+          agent: d1
+        annotations:
+          summary: "D1: Narrative arc break from real-time adjustment"
+
+      - alert: D1EmotionalStabilityViolation
+        expr: increase(museum_hard_fail_total{agent="d1", fail_type="tonal_shift_exceeded"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          category: hard_fail
+          agent: d1
+        annotations:
+          summary: "D1: Abrupt tonal shift exceeded 0.25 register distance"
+
+      - alert: D4PIIDetected
+        expr: increase(museum_hard_fail_total{agent="d4", fail_type="pii_detected"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          category: hard_fail
+          agent: d4
+        annotations:
+          summary: "D4: PII detected in question pipeline"
+
+      - alert: D7FalseCausation
+        expr: increase(museum_hard_fail_total{agent="d7", fail_type="false_causation"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          category: hard_fail
+          agent: d7
+        annotations:
+          summary: "D7: Causation claimed without statistical confidence"
+
+      - alert: D10IdentityLeak
+        expr: increase(museum_hard_fail_total{agent="d10", fail_type="identity_leak"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          category: hard_fail
+          agent: d10
+        annotations:
+          summary: "D10: User-identifiable data revealed in collective insights"
+
+      - alert: D13HallucinationDetected
+        expr: increase(museum_hard_fail_total{agent="d13", fail_type="unverified_metadata"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          category: hard_fail
+          agent: d13
+        annotations:
+          summary: "D13: LLM output contains unverified metadata"
+
+      - alert: D13ToneViolation
+        expr: increase(museum_hard_fail_total{agent="d13", fail_type="tone_violation"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          category: hard_fail
+          agent: d13
+        annotations:
+          summary: "D13: Narration tone violates museum-approved mode"
+
+      - alert: D16DeletionIncomplete
+        expr: increase(museum_hard_fail_total{agent="d16", fail_type="deletion_incomplete"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          category: hard_fail
+          agent: d16
+        annotations:
+          summary: "D16: User data deletion request NOT fully honored"
+
+  # ─── Latency Spike Alerts ──────────────────────────────────────
+  - name: latency_alerts
+    rules:
+      - alert: APILatencyHigh
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job="api"}[5m])) by (le)) > 2
+        for: 5m
+        labels:
+          severity: warning
+          category: latency
+        annotations:
+          summary: "API p95 latency > 2s (current: {{ $value }}s)"
+          description: "API response times are degraded. Check DB connections, query plans."
+
+      - alert: APILatencyCritical
+        expr: histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{job="api"}[5m])) by (le)) > 5
+        for: 3m
+        labels:
+          severity: critical
+          category: latency
+        annotations:
+          summary: "API p99 latency > 5s (current: {{ $value }}s)"
+
+      - alert: NarrationLatencyHigh
+        expr: histogram_quantile(0.95, sum(rate(museum_narration_generation_seconds_bucket[5m])) by (le)) > 10
+        for: 5m
+        labels:
+          severity: warning
+          category: latency
+        annotations:
+          summary: "Narration generation p95 > 10s (current: {{ $value }}s)"
+          description: "LLM narration is slow. Check provider status, consider fallback."
+
+      - alert: NarrationLatencyCritical
+        expr: histogram_quantile(0.99, sum(rate(museum_narration_generation_seconds_bucket[5m])) by (le)) > 30
+        for: 3m
+        labels:
+          severity: critical
+          category: latency
+        annotations:
+          summary: "Narration generation p99 > 30s — triggering safe fallback"
+
+      - alert: EventBusBackpressure
+        expr: museum_event_bus_queue_size > 5000
+        for: 2m
+        labels:
+          severity: warning
+          category: latency
+        annotations:
+          summary: "Event bus queue depth {{ $value }} — processing falling behind"
+
+      - alert: OrchestratorProcessingLag
+        expr: histogram_quantile(0.95, sum(rate(museum_agent_processing_seconds_bucket[5m])) by (le, agent)) > 5
+        for: 5m
+        labels:
+          severity: warning
+          category: latency
+        annotations:
+          summary: "Agent {{ $labels.agent }} processing p95 > 5s"
+
+  # ─── Revenue Anomaly Alerts ────────────────────────────────────
+  - name: revenue_alerts
+    rules:
+      - alert: RevenueAttributionAnomaly
+        expr: |
+          abs(
+            museum_d7_revenue_lift_percent
+            - avg_over_time(museum_d7_revenue_lift_percent[7d])
+          ) > 2 * stddev_over_time(museum_d7_revenue_lift_percent[7d])
+        for: 30m
+        labels:
+          severity: warning
+          category: revenue
+        annotations:
+          summary: "Revenue attribution anomaly detected for {{ $labels.museum_id }}"
+          description: >
+            Revenue lift deviated >2 sigma from 7-day average.
+            Current: {{ $value }}%. Review D7 causal gates.
+
+      - alert: RevenueDataGap
+        expr: absent_over_time(museum_d7_revenue_lift_percent[1h])
+        for: 15m
+        labels:
+          severity: warning
+          category: revenue
+        annotations:
+          summary: "No revenue attribution data for 1+ hours"
+          description: "D7 engine may be stalled or disconnected."
+
+      - alert: RevenueNegativeLift
+        expr: museum_d7_revenue_lift_percent < -5
+        for: 1h
+        labels:
+          severity: critical
+          category: revenue
+        annotations:
+          summary: "Negative revenue lift ({{ $value }}%) for {{ $labels.museum_id }}"
+          description: "Platform may be hurting revenue. Investigate immediately."
+
+  # ─── Provenance Violation Alerts ───────────────────────────────
+  - name: provenance_alerts
+    rules:
+      - alert: ProvenanceViolation
+        expr: increase(museum_provenance_violation_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          category: provenance
+        annotations:
+          summary: "Provenance violation: {{ $labels.agent }} — {{ $labels.violation_type }}"
+          description: >
+            Content generated without verified provenance.
+            Agent: {{ $labels.agent }}, Exhibit: {{ $labels.exhibit_id }}.
+
+      - alert: D9LocationProvenanceFail
+        expr: increase(museum_hard_fail_total{agent="d9", fail_type="provenance_missing"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          category: provenance
+          agent: d9
+        annotations:
+          summary: "D9: Location history generated without provenance confidence"
+
+      - alert: AuditChainBroken
+        expr: museum_audit_chain_integrity == 0
+        for: 0m
+        labels:
+          severity: critical
+          category: provenance
+        annotations:
+          summary: "Audit log chain integrity BROKEN — possible tampering"
+          description: "The D16 audit log hash chain has failed verification."
+
+      - alert: LowProvenanceConfidence
+        expr: museum_avg_provenance_confidence < 0.6
+        for: 15m
+        labels:
+          severity: warning
+          category: provenance
+        annotations:
+          summary: "Average provenance confidence dropped to {{ $value }}"
+          description: "Content quality may be degrading. Review D6 training pipeline."
+
+  # ─── Infrastructure Health Alerts ──────────────────────────────
+  - name: infrastructure_alerts
+    rules:
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: infrastructure
+        annotations:
+          summary: "Service {{ $labels.job }} is DOWN"
+
+      - alert: HighMemoryUsage
+        expr: container_memory_usage_bytes / container_spec_memory_limit_bytes > 0.9
+        for: 5m
+        labels:
+          severity: warning
+          category: infrastructure
+        annotations:
+          summary: "Container {{ $labels.container }} memory > 90%"
+
+      - alert: HighCPUUsage
+        expr: rate(container_cpu_usage_seconds_total[5m]) / container_spec_cpu_quota * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+          category: infrastructure
+        annotations:
+          summary: "Container {{ $labels.container }} CPU > 85%"
+
+      - alert: PodCrashLooping
+        expr: increase(kube_pod_container_status_restarts_total[1h]) > 3
+        for: 5m
+        labels:
+          severity: critical
+          category: infrastructure
+        annotations:
+          summary: "Pod {{ $labels.pod }} crash-looping ({{ $value }} restarts/hr)"
+
+      - alert: PostgresConnectionPoolExhausted
+        expr: pg_stat_activity_count / pg_settings_max_connections > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          category: infrastructure
+        annotations:
+          summary: "PostgreSQL connection pool > 85% utilized"
+
+      - alert: RedisMemoryHigh
+        expr: redis_memory_used_bytes / redis_memory_max_bytes > 0.9
+        for: 5m
+        labels:
+          severity: warning
+          category: infrastructure
+        annotations:
+          summary: "Redis memory > 90%"

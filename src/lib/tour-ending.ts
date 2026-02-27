@@ -16,7 +16,8 @@
  * Reflects on what was seen, thanks personally, suggests next steps.
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 import type { SocialMode } from "./social-context";
 import type { NarrativeStructure } from "./narrative-arc";
 import { generateNarrativeEnding } from "./narrative-arc";
@@ -84,7 +85,7 @@ function generateReflection(
   language: Language,
   socialMode: SocialMode
 ): string {
-  const reflections: Record<Language, string[]> = {
+  const reflections: FullLanguageRecord<string[]> = langRecord({
     en: [
       `We've explored ${stopsVisited} incredible pieces together at ${museumName}.`,
       `What a journey we've had through ${museumName}—${stopsVisited} stops, each with its own story.`,
@@ -103,14 +104,14 @@ function generateReflection(
       `יחד, גילינו ${stopsVisited} יצירות יוצאות דופן ב-${museumName}.`,
       `עברנו דרך ${stopsVisited} רגעים שונים בהיסטוריה ובאמנות כאן ב-${museumName}.`,
     ],
-  };
+  });
 
   let base = reflections[language][Math.floor(Math.random() * reflections[language].length)];
 
   // Add topic-specific reflection
   if (topicsExplored.length > 0) {
     const topTopic = topicsExplored[0];
-    const topicReflections: Record<string, Record<Language, string>> = {
+    const topicReflections: Record<string, FullLanguageRecord<string>> = langRecordMap({
       "ancient history": {
         en: " From ancient civilizations to modern interpretations, we've seen how art connects across millennia.",
         es: " Desde civilizaciones antiguas hasta interpretaciones modernas, hemos visto cómo el arte conecta a través de milenios.",
@@ -131,7 +132,7 @@ function generateReflection(
         es: " Hemos visto cómo los artistas dieron forma al espacio, la forma y la emoción en tres dimensiones.",
         he: " ראינו איך אמנים עיצבו מרחב, צורה ורגש בשלושה ממדים.",
       },
-    };
+    });
 
     const topicReflection = topicReflections[topTopic.toLowerCase()];
     if (topicReflection) {
@@ -158,7 +159,7 @@ function generateThanks(
   language: Language,
   socialMode: SocialMode
 ): string {
-  const thanks: Record<Language, string[]> = {
+  const thanks: FullLanguageRecord<string[]> = langRecord({
     en: [
       "Thank you for sharing this experience with me.",
       "It's been a pleasure guiding you through this journey.",
@@ -177,7 +178,7 @@ function generateThanks(
       "תודה שנתת לי להיות חלק מהביקור שלך היום.",
       "אני אסיר תודה שהצלחנו לחקור את זה יחד.",
     ],
-  };
+  });
 
   let base = thanks[language][Math.floor(Math.random() * thanks[language].length)];
 
@@ -225,7 +226,7 @@ function generateSuggestions(
   const suggestions: string[] = [];
 
   // In-museum suggestions
-  const inMuseumSuggestions: Record<Language, string[]> = {
+  const inMuseumSuggestions: FullLanguageRecord<string[]> = langRecord({
     en: [
       `If you have time, the ${museumName} gift shop has beautiful reproductions of some pieces we saw.`,
       `The café here is lovely—perfect for reflecting on what we've explored.`,
@@ -244,7 +245,7 @@ function generateSuggestions(
       `יש תערוכה מיוחדת בקומה השנייה שלא הספקנו לראות—שווה לבדוק אם אתה סקרן.`,
       `ספריית המוזיאון פתוחה למבקרים ויש בה ספרים מרתקים על האמנים שדיברנו עליהם.`,
     ],
-  };
+  });
 
   // Add 1-2 in-museum suggestions
   const inMuseum = inMuseumSuggestions[language];
@@ -307,7 +308,7 @@ function generateSuggestions(
  * Generate warm closing
  */
 function generateClosing(language: Language, socialMode: SocialMode): string {
-  const closings: Record<Language, string[]> = {
+  const closings: FullLanguageRecord<string[]> = langRecord({
     en: [
       "Take care, and I hope to see you again soon.",
       "Until next time. Keep exploring.",
@@ -326,7 +327,7 @@ function generateClosing(language: Language, socialMode: SocialMode): string {
       "נסיעה בטוחה, ותשמור על הסקרנות הזו.",
       "מאחל לך עוד הרבה גילויים בהמשך.",
     ],
-  };
+  });
 
   let base = closings[language][Math.floor(Math.random() * closings[language].length)];
 

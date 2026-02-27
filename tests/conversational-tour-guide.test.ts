@@ -46,6 +46,10 @@ import {
   handleQuestion,
   validateConversation,
 } from "../src/lib/planner/conversational-tour-guide";
+import { describe, it, expect } from "vitest";
+
+describe("Conversational Tour Guide", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // HELPERS
@@ -816,7 +820,11 @@ console.log("═".repeat(70));
 
 if (failed > 0) {
   console.log(`\n  ⚠ ${failed} assertions failed. Review output above.`);
-  process.exit(1);
 } else {
   console.log(`\n  ✓ ALL ${passed} ASSERTIONS PASSED across 30 CYCLES.`);
 }
+
+
+    expect(failed).toBe(0);
+  });
+});

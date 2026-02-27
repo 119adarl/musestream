@@ -15,9 +15,6 @@
  * =============================================================================
  */
 
-import { describe, test } from "vitest";
-import assert from "node:assert/strict";
-
 import {
   // SLO
   SLO_CATALOG,
@@ -70,17 +67,26 @@ import {
   exportDashboardsJSON,
   exportAlertRulesYAML,
 } from "../src/lib/reliability/index";
+import { describe, it, expect } from "vitest";
+
+function assert(condition: unknown, msg?: string): asserts condition {
+  expect(condition, msg).toBeTruthy();
+}
+assert.equal = (a: unknown, b: unknown, msg?: string) => expect(a, msg).toBe(b);
+assert.notEqual = (a: unknown, b: unknown, msg?: string) => expect(a, msg).not.toBe(b);
+assert.deepEqual = (a: unknown, b: unknown, msg?: string) => expect(a, msg).toEqual(b);
+assert.fail = (msg?: string) => { throw new Error(msg ?? "Assertion failed"); };
 
 // =============================================================================
 // 1. SLO DEFINITIONS
 // =============================================================================
 
 describe("SLO Definitions", () => {
-  test("SLO catalog has expected number of SLOs", () => {
+  it("SLO catalog has expected number of SLOs", () => {
     assert(SLO_CATALOG.length >= 7, `Expected >= 7 SLOs, got ${SLO_CATALOG.length}`);
   });
 
-  test("every SLO has required fields", () => {
+  it("every SLO has required fields", () => {
     for (const slo of SLO_CATALOG) {
       assert(slo.id, `SLO missing id`);
       assert(slo.name, `SLO ${slo.id} missing name`);
@@ -93,12 +99,12 @@ describe("SLO Definitions", () => {
     }
   });
 
-  test("SLO IDs are unique", () => {
+  it("SLO IDs are unique", () => {
     const ids = SLO_CATALOG.map((s) => s.id);
     assert.equal(ids.length, new Set(ids).size, "Duplicate SLO IDs found");
   });
 
-  test("every SLO has SLI with PromQL queries", () => {
+  it("every SLO has SLI with PromQL queries", () => {
     for (const slo of SLO_CATALOG) {
       assert(slo.sli.goodEventsQuery, `SLO ${slo.id} SLI missing goodEventsQuery`);
       assert(slo.sli.totalEventsQuery, `SLO ${slo.id} SLI missing totalEventsQuery`);
@@ -106,22 +112,22 @@ describe("SLO Definitions", () => {
     }
   });
 
-  test("getSLO returns correct SLO", () => {
+  it("getSLO returns correct SLO", () => {
     const slo = getSLO("slo-tour-gen-success");
     assert(slo, "getSLO should find slo-tour-gen-success");
     assert.equal(slo.name, "Tour Generation Success Rate");
   });
 
-  test("getSLO returns undefined for unknown ID", () => {
+  it("getSLO returns undefined for unknown ID", () => {
     assert.equal(getSLO("nonexistent"), undefined);
   });
 
-  test("getSLOsByJourney returns all SLOs for a journey", () => {
+  it("getSLOsByJourney returns all SLOs for a journey", () => {
     const tourSLOs = getSLOsByJourney("Tour Generation");
     assert(tourSLOs.length >= 2, "Should have at least 2 Tour Generation SLOs (success + latency)");
   });
 
-  test("getAllBurnRateAlerts returns flattened list", () => {
+  it("getAllBurnRateAlerts returns flattened list", () => {
     const alerts = getAllBurnRateAlerts();
     assert(alerts.length > SLO_CATALOG.length, "Should have more alerts than SLOs (some have multiple)");
     for (const { slo, alert } of alerts) {
@@ -131,7 +137,7 @@ describe("SLO Definitions", () => {
   });
 
   // ── Error Budget Computation ──────────────────────────────────────
-  test("computeErrorBudget: healthy system on track", () => {
+  it("computeErrorBudget: healthy system on track", () => {
     const slo = getSLO("slo-tour-gen-success")!;
     const result = computeErrorBudget(slo, 0.998, 0.5); // 50% through window
     assert(result.onTrack, "System at 99.8% should be on track");
@@ -139,26 +145,26 @@ describe("SLO Definitions", () => {
     assert(result.budgetRemainingPct > 0, "Budget percentage remaining");
   });
 
-  test("computeErrorBudget: system consuming budget too fast", () => {
+  it("computeErrorBudget: system consuming budget too fast", () => {
     const slo = getSLO("slo-tour-gen-success")!;
     const result = computeErrorBudget(slo, 0.98, 0.1); // Only 10% through window but 2% error rate
     assert(!result.onTrack, "System at 98% early in window should not be on track");
   });
 
-  test("computeErrorBudget: system at target", () => {
+  it("computeErrorBudget: system at target", () => {
     const slo = getSLO("slo-tour-gen-success")!;
     const result = computeErrorBudget(slo, 0.995, 1.0); // End of window, exactly at target
     assert(result.budgetRemaining >= 0, "Budget should be exactly 0 or slightly positive");
   });
 
   // ── Burn Rate Checks ──────────────────────────────────────────────
-  test("checkBurnRate: no alert when error rate is low", () => {
+  it("checkBurnRate: no alert when error rate is low", () => {
     const slo = getSLO("slo-tour-gen-success")!;
     const alert = checkBurnRate(slo, 0.001); // 0.1% error rate, budget is 0.5%
     assert.equal(alert, null, "Should not trigger alert at low error rate");
   });
 
-  test("checkBurnRate: triggers critical alert at high burn", () => {
+  it("checkBurnRate: triggers critical alert at high burn", () => {
     const slo = getSLO("slo-tour-gen-success")!;
     const alert = checkBurnRate(slo, 0.08); // 8% error rate, 16x the budget
     assert(alert, "Should trigger alert at 16x burn rate");
@@ -166,7 +172,7 @@ describe("SLO Definitions", () => {
   });
 
   // ── SLO Review ────────────────────────────────────────────────────
-  test("generateSLOReview produces formatted report", () => {
+  it("generateSLOReview produces formatted report", () => {
     const review = generateSLOReview(
       [
         {
@@ -206,18 +212,18 @@ describe("SLO Definitions", () => {
 // =============================================================================
 
 describe("Circuit Breaker", () => {
-  test("starts in closed state", () => {
+  it("starts in closed state", () => {
     const cb = new CircuitBreaker({ name: "test" });
     assert.equal(cb.state.state, "closed");
   });
 
-  test("allows requests in closed state", async () => {
+  it("allows requests in closed state", async () => {
     const cb = new CircuitBreaker({ name: "test" });
     const result = await cb.execute(async () => 42);
     assert.equal(result, 42);
   });
 
-  test("opens after failure threshold", async () => {
+  it("opens after failure threshold", async () => {
     const cb = new CircuitBreaker({ name: "test", failureThreshold: 3, windowSizeMs: 60000 });
     for (let i = 0; i < 3; i++) {
       try {
@@ -227,7 +233,7 @@ describe("Circuit Breaker", () => {
     assert.equal(cb.state.state, "open");
   });
 
-  test("fails fast when open", async () => {
+  it("fails fast when open", async () => {
     const cb = new CircuitBreaker({ name: "test", failureThreshold: 1, windowSizeMs: 60000 });
     try { await cb.execute(async () => { throw new Error("fail"); }); } catch { /* expected */ }
     assert.equal(cb.state.state, "open");
@@ -241,7 +247,7 @@ describe("Circuit Breaker", () => {
     }
   });
 
-  test("transitions to half-open after reset timeout", async () => {
+  it("transitions to half-open after reset timeout", async () => {
     const cb = new CircuitBreaker({ name: "test", failureThreshold: 1, resetTimeoutMs: 50, windowSizeMs: 60000 });
     try { await cb.execute(async () => { throw new Error("fail"); }); } catch { /* expected */ }
     assert.equal(cb.state.state, "open");
@@ -250,7 +256,7 @@ describe("Circuit Breaker", () => {
     assert.equal(cb.state.state, "half_open");
   });
 
-  test("closes after successful probes in half-open", async () => {
+  it("closes after successful probes in half-open", async () => {
     const cb = new CircuitBreaker({ name: "test", failureThreshold: 1, resetTimeoutMs: 50, halfOpenMaxProbes: 2, windowSizeMs: 60000 });
     try { await cb.execute(async () => { throw new Error("fail"); }); } catch { /* expected */ }
     await new Promise((r) => setTimeout(r, 60));
@@ -262,7 +268,7 @@ describe("Circuit Breaker", () => {
     assert.equal(cb.state.state, "closed");
   });
 
-  test("returns to open on failure in half-open", async () => {
+  it("returns to open on failure in half-open", async () => {
     const cb = new CircuitBreaker({ name: "test", failureThreshold: 1, resetTimeoutMs: 50, windowSizeMs: 60000 });
     try { await cb.execute(async () => { throw new Error("fail"); }); } catch { /* expected */ }
     await new Promise((r) => setTimeout(r, 60));
@@ -272,7 +278,7 @@ describe("Circuit Breaker", () => {
     assert.equal(cb.state.state, "open");
   });
 
-  test("reset() returns to closed", async () => {
+  it("reset() returns to closed", async () => {
     const cb = new CircuitBreaker({ name: "test", failureThreshold: 1, windowSizeMs: 60000 });
     try { await cb.execute(async () => { throw new Error("fail"); }); } catch { /* expected */ }
     assert.equal(cb.state.state, "open");
@@ -280,7 +286,7 @@ describe("Circuit Breaker", () => {
     assert.equal(cb.state.state, "closed");
   });
 
-  test("tracks state changes", async () => {
+  it("tracks state changes", async () => {
     const cb = new CircuitBreaker({ name: "test", failureThreshold: 1, windowSizeMs: 60000 });
     try { await cb.execute(async () => { throw new Error("fail"); }); } catch { /* expected */ }
     const changes = cb.state.stateChanges;
@@ -289,7 +295,7 @@ describe("Circuit Breaker", () => {
     assert.equal(changes[0].to, "open");
   });
 
-  test("pre-configured breakers exist", () => {
+  it("pre-configured breakers exist", () => {
     assert(elevenLabsBreaker, "elevenLabsBreaker should exist");
     assert(edgeTTSBreaker, "edgeTTSBreaker should exist");
     assert(dbBreaker, "dbBreaker should exist");
@@ -303,14 +309,14 @@ describe("Circuit Breaker", () => {
 // =============================================================================
 
 describe("Retry with Jitter", () => {
-  test("succeeds on first attempt", async () => {
+  it("succeeds on first attempt", async () => {
     const result = await retryWithJitter(async () => "ok");
     assert.equal(result.result, "ok");
     assert.equal(result.attempts, 1);
     assert.equal(result.totalDelayMs, 0);
   });
 
-  test("retries on failure and succeeds", async () => {
+  it("retries on failure and succeeds", async () => {
     let attempts = 0;
     const result = await retryWithJitter(async () => {
       attempts++;
@@ -321,7 +327,7 @@ describe("Retry with Jitter", () => {
     assert.equal(result.attempts, 3);
   });
 
-  test("throws after max attempts", async () => {
+  it("throws after max attempts", async () => {
     try {
       await retryWithJitter(
         async () => { throw new Error("always fail"); },
@@ -334,7 +340,7 @@ describe("Retry with Jitter", () => {
     }
   });
 
-  test("respects non-retryable errors", async () => {
+  it("respects non-retryable errors", async () => {
     let attempts = 0;
     try {
       await retryWithJitter(
@@ -345,7 +351,7 @@ describe("Retry with Jitter", () => {
     assert.equal(attempts, 1, "Should not retry non-retryable errors");
   });
 
-  test("computeRetryDelay grows exponentially", () => {
+  it("computeRetryDelay grows exponentially", () => {
     const delay1 = computeRetryDelay(1, { baseDelayMs: 100, backoffMultiplier: 2 }, 1);
     const delay2 = computeRetryDelay(2, { baseDelayMs: 100, backoffMultiplier: 2 }, 1);
     const delay3 = computeRetryDelay(3, { baseDelayMs: 100, backoffMultiplier: 2 }, 1);
@@ -353,25 +359,25 @@ describe("Retry with Jitter", () => {
     assert(delay3 > delay2, "Delay should continue increasing");
   });
 
-  test("computeRetryDelay respects max delay", () => {
+  it("computeRetryDelay respects max delay", () => {
     const delay = computeRetryDelay(10, { baseDelayMs: 1000, maxDelayMs: 5000, backoffMultiplier: 2 }, 1);
     assert(delay <= 5000, `Delay ${delay} should be capped at 5000`);
   });
 });
 
 describe("Idempotency Key Manager", () => {
-  test("stores and retrieves results", () => {
+  it("stores and retrieves results", () => {
     const mgr = new IdempotencyKeyManager<string>();
     mgr.set("key1", "result1");
     assert.equal(mgr.get("key1"), "result1");
   });
 
-  test("returns undefined for unknown keys", () => {
+  it("returns undefined for unknown keys", () => {
     const mgr = new IdempotencyKeyManager<string>();
     assert.equal(mgr.get("unknown"), undefined);
   });
 
-  test("expires entries after TTL", async () => {
+  it("expires entries after TTL", async () => {
     const mgr = new IdempotencyKeyManager<string>({ ttlMs: 50 });
     mgr.set("key1", "result1");
     assert.equal(mgr.get("key1"), "result1");
@@ -379,7 +385,7 @@ describe("Idempotency Key Manager", () => {
     assert.equal(mgr.get("key1"), undefined);
   });
 
-  test("executeOnce returns cached result", async () => {
+  it("executeOnce returns cached result", async () => {
     const mgr = new IdempotencyKeyManager<string>();
     const first = await mgr.executeOnce("key1", async () => "computed");
     assert.equal(first.result, "computed");
@@ -390,7 +396,7 @@ describe("Idempotency Key Manager", () => {
     assert.equal(second.cached, true);
   });
 
-  test("reports stats", () => {
+  it("reports stats", () => {
     const mgr = new IdempotencyKeyManager<string>({ ttlMs: 5000, maxEntries: 100 });
     mgr.set("a", "1");
     mgr.set("b", "2");
@@ -402,7 +408,7 @@ describe("Idempotency Key Manager", () => {
 });
 
 describe("Bulkhead", () => {
-  test("allows concurrent requests up to limit", async () => {
+  it("allows concurrent requests up to limit", async () => {
     const bh = new Bulkhead("test", 2, 10);
     let active = 0;
     let maxActive = 0;
@@ -418,7 +424,7 @@ describe("Bulkhead", () => {
     assert(maxActive <= 2, `Max active ${maxActive} should be <= 2`);
   });
 
-  test("rejects when queue is full", async () => {
+  it("rejects when queue is full", async () => {
     const bh = new Bulkhead("test", 1, 1);
 
     // Fill the slot and queue
@@ -444,7 +450,7 @@ describe("Bulkhead", () => {
     await Promise.allSettled([slow1, slow2]);
   });
 
-  test("reports stats", () => {
+  it("reports stats", () => {
     const bh = new Bulkhead("test", 5, 10);
     const stats = bh.stats;
     assert.equal(stats.name, "test");
@@ -457,7 +463,7 @@ describe("Bulkhead", () => {
 // =============================================================================
 
 describe("Degradation Paths", () => {
-  test("degradation paths defined for all critical dependencies", () => {
+  it("degradation paths defined for all critical dependencies", () => {
     const deps = DEGRADATION_PATHS.map((p) => p.dependency);
     assert(deps.includes("elevenlabs"), "Should have ElevenLabs path");
     assert(deps.includes("edge-tts"), "Should have Edge TTS path");
@@ -468,7 +474,7 @@ describe("Degradation Paths", () => {
     assert(deps.includes("cdn"), "Should have CDN path");
   });
 
-  test("every degradation path has fallback chain", () => {
+  it("every degradation path has fallback chain", () => {
     for (const path of DEGRADATION_PATHS) {
       assert(path.fallbackChain.length > 0, `${path.dependency} should have fallbacks`);
       assert(path.circuitBreaker, `${path.dependency} should reference a circuit breaker`);
@@ -476,7 +482,7 @@ describe("Degradation Paths", () => {
     }
   });
 
-  test("fallback steps are ordered", () => {
+  it("fallback steps are ordered", () => {
     for (const path of DEGRADATION_PATHS) {
       for (let i = 0; i < path.fallbackChain.length; i++) {
         assert.equal(path.fallbackChain[i].order, i + 1, `${path.dependency} fallback order mismatch`);
@@ -486,13 +492,13 @@ describe("Degradation Paths", () => {
 });
 
 describe("LRU Cache", () => {
-  test("stores and retrieves values", () => {
+  it("stores and retrieves values", () => {
     const cache = new LRUCache<string>(10);
     cache.set("key1", "value1");
     assert.equal(cache.get("key1"), "value1");
   });
 
-  test("evicts LRU entries when full", () => {
+  it("evicts LRU entries when full", () => {
     const cache = new LRUCache<string>(2);
     cache.set("a", "1");
     cache.set("b", "2");
@@ -502,7 +508,7 @@ describe("LRU Cache", () => {
     assert.equal(cache.get("c"), "3");
   });
 
-  test("expires entries after TTL", async () => {
+  it("expires entries after TTL", async () => {
     const cache = new LRUCache<string>(10, 50);
     cache.set("key1", "value1");
     assert.equal(cache.get("key1"), "value1");
@@ -510,7 +516,7 @@ describe("LRU Cache", () => {
     assert.equal(cache.get("key1"), undefined);
   });
 
-  test("get refreshes LRU position", () => {
+  it("get refreshes LRU position", () => {
     const cache = new LRUCache<string>(2);
     cache.set("a", "1");
     cache.set("b", "2");
@@ -522,14 +528,14 @@ describe("LRU Cache", () => {
 });
 
 describe("Dependency Health Tracker", () => {
-  test("starts all dependencies healthy", () => {
+  it("starts all dependencies healthy", () => {
     const tracker = new DependencyHealthTracker();
     const snapshot = tracker.snapshot();
     assert.equal(snapshot.overallLevel, "healthy");
     assert.equal(snapshot.activeIncidents.length, 0);
   });
 
-  test("records failure and activates fallback", () => {
+  it("records failure and activates fallback", () => {
     const tracker = new DependencyHealthTracker();
     const level = tracker.recordFailure("elevenlabs", "API returned 503");
     assert.notEqual(level, "healthy");
@@ -538,7 +544,7 @@ describe("Dependency Health Tracker", () => {
     assert(snapshot.activeIncidents.length > 0, "Should have active incident");
   });
 
-  test("records success and recovers", () => {
+  it("records success and recovers", () => {
     const tracker = new DependencyHealthTracker();
     tracker.recordFailure("redis");
     tracker.recordSuccess("redis");
@@ -547,7 +553,7 @@ describe("Dependency Health Tracker", () => {
     assert.equal(redis?.status, "healthy");
   });
 
-  test("overall level reflects worst dependency", () => {
+  it("overall level reflects worst dependency", () => {
     const tracker = new DependencyHealthTracker();
     tracker.recordFailure("redis"); // degraded_minor
     tracker.recordFailure("postgresql");
@@ -556,7 +562,7 @@ describe("Dependency Health Tracker", () => {
     assert.notEqual(snapshot.overallLevel, "healthy");
   });
 
-  test("SLO impact is tracked", () => {
+  it("SLO impact is tracked", () => {
     const tracker = new DependencyHealthTracker();
     tracker.recordFailure("elevenlabs");
     const snapshot = tracker.snapshot();
@@ -565,7 +571,7 @@ describe("Dependency Health Tracker", () => {
 });
 
 describe("executeWithFallbacks", () => {
-  test("returns primary result when healthy", async () => {
+  it("returns primary result when healthy", async () => {
     const result = await executeWithFallbacks(
       async () => "primary",
       [{ name: "fallback1", fn: async () => "fallback" }],
@@ -574,7 +580,7 @@ describe("executeWithFallbacks", () => {
     assert.equal(result.usedFallback, null);
   });
 
-  test("falls back to first working fallback", async () => {
+  it("falls back to first working fallback", async () => {
     const result = await executeWithFallbacks(
       async () => { throw new Error("primary failed"); },
       [
@@ -586,7 +592,7 @@ describe("executeWithFallbacks", () => {
     assert.equal(result.usedFallback, "fallback1");
   });
 
-  test("tries all fallbacks in order", async () => {
+  it("tries all fallbacks in order", async () => {
     const result = await executeWithFallbacks(
       async () => { throw new Error("primary failed"); },
       [
@@ -598,7 +604,7 @@ describe("executeWithFallbacks", () => {
     assert.equal(result.usedFallback, "fallback2");
   });
 
-  test("throws primary error when all fallbacks fail", async () => {
+  it("throws primary error when all fallbacks fail", async () => {
     try {
       await executeWithFallbacks(
         async () => { throw new Error("primary"); },
@@ -614,7 +620,7 @@ describe("executeWithFallbacks", () => {
     }
   });
 
-  test("calls onFallback callback", async () => {
+  it("calls onFallback callback", async () => {
     const fallbacksCalled: string[] = [];
     await executeWithFallbacks(
       async () => { throw new Error("primary failed"); },
@@ -630,11 +636,11 @@ describe("executeWithFallbacks", () => {
 // =============================================================================
 
 describe("Chaos Tests", () => {
-  test("chaos scenarios defined for major failure modes", () => {
+  it("chaos scenarios defined for major failure modes", () => {
     assert(CHAOS_SCENARIOS.length >= 10, `Expected >= 10 scenarios, got ${CHAOS_SCENARIOS.length}`);
   });
 
-  test("every scenario has required fields", () => {
+  it("every scenario has required fields", () => {
     for (const scenario of CHAOS_SCENARIOS) {
       assert(scenario.id, "Scenario missing id");
       assert(scenario.name, "Scenario missing name");
@@ -645,12 +651,12 @@ describe("Chaos Tests", () => {
     }
   });
 
-  test("scenario IDs are unique", () => {
+  it("scenario IDs are unique", () => {
     const ids = CHAOS_SCENARIOS.map((s) => s.id);
     assert.equal(ids.length, new Set(ids).size, "Duplicate chaos scenario IDs");
   });
 
-  test("simulateChaosScenario: healthy system passes", () => {
+  it("simulateChaosScenario: healthy system passes", () => {
     const scenario = CHAOS_SCENARIOS[0];
     const result = simulateChaosScenario(scenario, true, true);
     assert.equal(result.status, "passed");
@@ -658,20 +664,20 @@ describe("Chaos Tests", () => {
     assert(result.observations.length > 0, "Should have observations");
   });
 
-  test("simulateChaosScenario: unhealthy system fails", () => {
+  it("simulateChaosScenario: unhealthy system fails", () => {
     const scenario = CHAOS_SCENARIOS[0];
     const result = simulateChaosScenario(scenario, false, true);
     assert.equal(result.status, "failed");
     assert(!result.hypothesisMet, "Hypothesis should not be met");
   });
 
-  test("simulateChaosScenario: broken fallback fails", () => {
+  it("simulateChaosScenario: broken fallback fails", () => {
     const scenario = CHAOS_SCENARIOS[0];
     const result = simulateChaosScenario(scenario, true, false);
     assert.equal(result.status, "failed");
   });
 
-  test("formatChaosReport generates readable output", () => {
+  it("formatChaosReport generates readable output", () => {
     const results = CHAOS_SCENARIOS.slice(0, 3).map((s) =>
       simulateChaosScenario(s, true, true),
     );
@@ -682,11 +688,11 @@ describe("Chaos Tests", () => {
 });
 
 describe("Load Tests", () => {
-  test("load test profiles defined for critical endpoints", () => {
+  it("load test profiles defined for critical endpoints", () => {
     assert(LOAD_TEST_PROFILES.length >= 4, `Expected >= 4 profiles, got ${LOAD_TEST_PROFILES.length}`);
   });
 
-  test("every profile has stages and criteria", () => {
+  it("every profile has stages and criteria", () => {
     for (const profile of LOAD_TEST_PROFILES) {
       assert(profile.stages.length > 0, `${profile.id} missing stages`);
       assert(profile.successCriteria.maxP95LatencyMs > 0, `${profile.id} missing P95 criteria`);
@@ -694,7 +700,7 @@ describe("Load Tests", () => {
     }
   });
 
-  test("simulateLoadTest: system handles capacity", () => {
+  it("simulateLoadTest: system handles capacity", () => {
     const profile = LOAD_TEST_PROFILES[0];
     const result = simulateLoadTest(profile, 100); // 100 RPS capacity
     assert.equal(result.status, "passed");
@@ -702,14 +708,14 @@ describe("Load Tests", () => {
     assert(result.aggregate.successRate > 0.9, "Should have high success rate");
   });
 
-  test("simulateLoadTest: system overloaded fails", () => {
+  it("simulateLoadTest: system overloaded fails", () => {
     const profile = LOAD_TEST_PROFILES[0]; // Has 30 RPS stress stage
     const result = simulateLoadTest(profile, 5); // Only 5 RPS capacity
     assert.equal(result.status, "failed");
     assert(result.bottleneck, "Should identify bottleneck");
   });
 
-  test("formatLoadTestReport generates readable output", () => {
+  it("formatLoadTestReport generates readable output", () => {
     const results = LOAD_TEST_PROFILES.slice(0, 2).map((p) => simulateLoadTest(p, 100));
     const report = formatLoadTestReport(results);
     assert(report.includes("LOAD TEST REPORT"), "Should contain header");
@@ -722,11 +728,11 @@ describe("Load Tests", () => {
 // =============================================================================
 
 describe("Runbooks", () => {
-  test("runbook catalog has 10 runbooks", () => {
+  it("runbook catalog has 10 runbooks", () => {
     assert.equal(RUNBOOK_CATALOG.length, 10, `Expected 10 runbooks, got ${RUNBOOK_CATALOG.length}`);
   });
 
-  test("every runbook has required fields", () => {
+  it("every runbook has required fields", () => {
     for (const rb of RUNBOOK_CATALOG) {
       assert(rb.id, "Runbook missing id");
       assert(rb.title, `Runbook ${rb.id} missing title`);
@@ -739,31 +745,31 @@ describe("Runbooks", () => {
     }
   });
 
-  test("runbook IDs are unique", () => {
+  it("runbook IDs are unique", () => {
     const ids = RUNBOOK_CATALOG.map((r) => r.id);
     assert.equal(ids.length, new Set(ids).size, "Duplicate runbook IDs");
   });
 
-  test("every SLO references an existing runbook", () => {
+  it("every SLO references an existing runbook", () => {
     const runbookIds = new Set(RUNBOOK_CATALOG.map((r) => r.id));
     for (const slo of SLO_CATALOG) {
       assert(runbookIds.has(slo.runbookId), `SLO ${slo.id} references nonexistent runbook ${slo.runbookId}`);
     }
   });
 
-  test("getRunbook returns correct runbook", () => {
+  it("getRunbook returns correct runbook", () => {
     const rb = getRunbook("RB-001");
     assert(rb, "Should find RB-001");
     assert(rb.title.includes("Tour Generation"), "Should be the tour generation runbook");
   });
 
-  test("getRunbookForAlert finds runbook by alert name", () => {
+  it("getRunbookForAlert finds runbook by alert name", () => {
     const rb = getRunbookForAlert("TourGenBurnRateCritical");
     assert(rb, "Should find runbook for TourGenBurnRateCritical");
     assert.equal(rb.id, "RB-001");
   });
 
-  test("formatRunbook produces readable output", () => {
+  it("formatRunbook produces readable output", () => {
     const rb = getRunbook("RB-001")!;
     const formatted = formatRunbook(rb);
     assert(formatted.includes("RUNBOOK RB-001"), "Should contain runbook ID");
@@ -778,17 +784,17 @@ describe("Runbooks", () => {
 // =============================================================================
 
 describe("Reliability Dashboards", () => {
-  test("engineering dashboard has panels", () => {
+  it("engineering dashboard has panels", () => {
     assert(ENGINEERING_RELIABILITY_DASHBOARD.panels.length > 0, "Should have panels");
     assert(ENGINEERING_RELIABILITY_DASHBOARD.uid, "Should have UID");
   });
 
-  test("business dashboard has panels", () => {
+  it("business dashboard has panels", () => {
     assert(BUSINESS_RELIABILITY_DASHBOARD.panels.length > 0, "Should have panels");
     assert(BUSINESS_RELIABILITY_DASHBOARD.uid, "Should have UID");
   });
 
-  test("every panel has queries", () => {
+  it("every panel has queries", () => {
     const allPanels = [
       ...ENGINEERING_RELIABILITY_DASHBOARD.panels,
       ...BUSINESS_RELIABILITY_DASHBOARD.panels,
@@ -801,14 +807,14 @@ describe("Reliability Dashboards", () => {
     }
   });
 
-  test("engineering dashboard covers SLO gauges", () => {
+  it("engineering dashboard covers SLO gauges", () => {
     const titles = ENGINEERING_RELIABILITY_DASHBOARD.panels.map((p) => p.title);
     assert(titles.some((t) => t.includes("Tour Generation SLO")), "Should have tour gen SLO panel");
     assert(titles.some((t) => t.includes("TTS")), "Should have TTS panel");
     assert(titles.some((t) => t.includes("API Availability")), "Should have API availability panel");
   });
 
-  test("business dashboard covers revenue and user metrics", () => {
+  it("business dashboard covers revenue and user metrics", () => {
     const titles = BUSINESS_RELIABILITY_DASHBOARD.panels.map((p) => p.title);
     assert(titles.some((t) => t.includes("Revenue")), "Should have revenue panel");
     assert(titles.some((t) => t.includes("Tour")), "Should have tour panel");
@@ -817,11 +823,11 @@ describe("Reliability Dashboards", () => {
 });
 
 describe("Alerting Rules", () => {
-  test("alerting rules defined", () => {
+  it("alerting rules defined", () => {
     assert(ALERTING_RULES.length >= 5, `Expected >= 5 alerting rules, got ${ALERTING_RULES.length}`);
   });
 
-  test("every alert has required fields", () => {
+  it("every alert has required fields", () => {
     for (const rule of ALERTING_RULES) {
       assert(rule.name, "Alert missing name");
       assert(rule.expr, `Alert ${rule.name} missing expr`);
@@ -831,7 +837,7 @@ describe("Alerting Rules", () => {
     }
   });
 
-  test("critical alerts have corresponding runbooks", () => {
+  it("critical alerts have corresponding runbooks", () => {
     const criticalAlerts = ALERTING_RULES.filter((a) => a.severity === "critical");
     assert(criticalAlerts.length > 0, "Should have critical alerts");
     for (const alert of criticalAlerts) {
@@ -842,7 +848,7 @@ describe("Alerting Rules", () => {
     }
   });
 
-  test("getAlertsBySeverity filters correctly", () => {
+  it("getAlertsBySeverity filters correctly", () => {
     const criticals = getAlertsBySeverity("critical");
     assert(criticals.length > 0, "Should have critical alerts");
     for (const a of criticals) assert.equal(a.severity, "critical");
@@ -851,20 +857,20 @@ describe("Alerting Rules", () => {
     for (const a of warnings) assert.equal(a.severity, "warning");
   });
 
-  test("getAlertRule returns correct rule", () => {
+  it("getAlertRule returns correct rule", () => {
     const rule = getAlertRule("TourGenBurnRateCritical");
     assert(rule, "Should find TourGenBurnRateCritical");
     assert.equal(rule.severity, "critical");
   });
 
-  test("exportDashboardsJSON produces valid JSON", () => {
+  it("exportDashboardsJSON produces valid JSON", () => {
     const json = exportDashboardsJSON();
     const parsed = JSON.parse(json);
     assert(parsed.engineering, "Should have engineering dashboard");
     assert(parsed.business, "Should have business dashboard");
   });
 
-  test("exportAlertRulesYAML produces valid YAML structure", () => {
+  it("exportAlertRulesYAML produces valid YAML structure", () => {
     const yaml = exportAlertRulesYAML();
     assert(yaml.includes("groups:"), "Should have groups header");
     assert(yaml.includes("musestream-reliability"), "Should have group name");
@@ -877,35 +883,35 @@ describe("Alerting Rules", () => {
 // =============================================================================
 
 describe("Cross-Module Integration", () => {
-  test("every SLO runbook reference exists in runbook catalog", () => {
+  it("every SLO runbook reference exists in runbook catalog", () => {
     const runbookIds = new Set(RUNBOOK_CATALOG.map((r) => r.id));
     for (const slo of SLO_CATALOG) {
       assert(runbookIds.has(slo.runbookId), `SLO ${slo.id} references missing runbook ${slo.runbookId}`);
     }
   });
 
-  test("every chaos scenario references an existing SLO", () => {
+  it("every chaos scenario references an existing SLO", () => {
     const sloIds = new Set(SLO_CATALOG.map((s) => s.id));
     for (const scenario of CHAOS_SCENARIOS) {
       assert(sloIds.has(scenario.protectedSLO), `Chaos ${scenario.id} references missing SLO ${scenario.protectedSLO}`);
     }
   });
 
-  test("every degradation path references an existing SLO", () => {
+  it("every degradation path references an existing SLO", () => {
     const sloIds = new Set(SLO_CATALOG.map((s) => s.id));
     for (const path of DEGRADATION_PATHS) {
       assert(sloIds.has(path.protectedSLO), `Degradation path ${path.dependency} references missing SLO ${path.protectedSLO}`);
     }
   });
 
-  test("every runbook references an existing SLO", () => {
+  it("every runbook references an existing SLO", () => {
     const sloIds = new Set(SLO_CATALOG.map((s) => s.id));
     for (const rb of RUNBOOK_CATALOG) {
       assert(sloIds.has(rb.affectedSLO), `Runbook ${rb.id} references missing SLO ${rb.affectedSLO}`);
     }
   });
 
-  test("every load test profile references an existing SLO", () => {
+  it("every load test profile references an existing SLO", () => {
     const sloIds = new Set(SLO_CATALOG.map((s) => s.id));
     for (const profile of LOAD_TEST_PROFILES) {
       assert(sloIds.has(profile.sloId), `Load test ${profile.id} references missing SLO ${profile.sloId}`);

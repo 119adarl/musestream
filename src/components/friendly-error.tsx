@@ -14,6 +14,7 @@
  * - Museum-themed warmth — terracotta, sage, serif headings.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import { motion } from "framer-motion";
 import { RotateCcw, Home, WifiOff, Volume2, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";

@@ -22,6 +22,7 @@
  * =============================================================================
  */
 
+import type { Language } from "./i18n/languages";
 import type { VisitPlan, VisitPlanStop } from "@/types/tour";
 import { getMuseum, areSectionsAdjacent, findSectionForHighlight, type MuseumInfo, type MuseumSection } from "./museum-data";
 
@@ -291,7 +292,7 @@ function resolveGalleryId(stop: VisitPlanStop, museumId: string): string | null 
 export function generateReroutePlan(
   plan: VisitPlan,
   currentStopIndex: number,
-  language: "en" | "es" | "he" = "en",
+  language: Language = "en",
 ): ReroutePlan {
   const check = checkTourStatus(plan, currentStopIndex);
 

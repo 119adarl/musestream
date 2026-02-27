@@ -15,6 +15,7 @@
  * Non-intrusive for regular visitors; visible enough for staff.
  */
 
+import type { Language } from "@/lib/i18n/languages";
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Flag, X, Send, CheckCircle2 } from "lucide-react";

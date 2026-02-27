@@ -4,7 +4,8 @@
  * Makes users feel present, not rushed
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "./i18n/languages";
 
 /**
  * Types of contemplative pauses
@@ -36,8 +37,8 @@ export interface ContemplativePause {
 /**
  * Pause introductions by type and language
  */
-const PAUSE_INTRODUCTIONS: Record<PauseType, Record<Language, string[]>> = {
-  looking: {
+const PAUSE_INTRODUCTIONS: Record<PauseType, FullLanguageRecord<string[]>> = langRecordMap({
+  looking: langRecord({
     en: [
       "Let's stop talking for a moment and just look.",
       "I'm going to be quiet now. Just... take this in.",
@@ -64,8 +65,8 @@ const PAUSE_INTRODUCTIONS: Record<PauseType, Record<Language, string[]>> = {
       "תנו לי לתת לכם רגע עם זה.",
       "קחו כמה שניות. באמת תראו את זה.",
     ],
-  },
-  reflection: {
+  }),
+  reflection: langRecord({
     en: [
       "What does this make you feel? Take a moment.",
       "Sit with that for a second.",
@@ -88,8 +89,8 @@ const PAUSE_INTRODUCTIONS: Record<PauseType, Record<Language, string[]>> = {
       "תחשבו על מה שראיתם עכשיו.",
       "קחו נשימה ותנו לזה להתיישב.",
     ],
-  },
-  absorption: {
+  }),
+  absorption: langRecord({
     en: [
       "Just breathe and take this in.",
       "Let yourself really be here for a moment.",
@@ -112,8 +113,8 @@ const PAUSE_INTRODUCTIONS: Record<PauseType, Record<Language, string[]>> = {
       "היו נוכחים עם זה.",
       "תנו לתמונה לשטוף אתכם.",
     ],
-  },
-  breathing: {
+  }),
+  breathing: langRecord({
     en: [
       "Take a breath.",
       "Let's just breathe for a second.",
@@ -135,8 +136,8 @@ const PAUSE_INTRODUCTIONS: Record<PauseType, Record<Language, string[]>> = {
       "התאפסו לרגע.",
       "נשימה עמוקה. אנחנו לא ממהרים.",
     ],
-  },
-  gratitude: {
+  }),
+  gratitude: langRecord({
     en: [
       "How lucky are we to see this in person?",
       "This has been here for centuries. And here we are.",
@@ -158,8 +159,8 @@ const PAUSE_INTRODUCTIONS: Record<PauseType, Record<Language, string[]>> = {
       "מיליוני אנשים עמדו איפה שאתם עומדים.",
       "הרגע הזה שלכם.",
     ],
-  },
-  wonder: {
+  }),
+  wonder: langRecord({
     en: [
       "Some things don't need words.",
       "Not everything needs to be explained.",
@@ -181,13 +182,13 @@ const PAUSE_INTRODUCTIONS: Record<PauseType, Record<Language, string[]>> = {
       "יש שאלות שעדיף להשאיר פתוחות.",
       "פשוט התפלאו.",
     ],
-  },
-};
+  }),
+});
 
 /**
  * Resumption phrases after a pause
  */
-const RESUMPTION_PHRASES: Record<Language, string[]> = {
+const RESUMPTION_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Okay.",
     "Alright.",
@@ -219,7 +220,7 @@ const RESUMPTION_PHRASES: Record<Language, string[]> = {
     "כשאתם מוכנים...",
     "בואו נמשיך.",
   ],
-};
+});
 
 /**
  * Silent interval markers for TTS

@@ -25,7 +25,7 @@ import { requireAdmin, isGuardError } from "@/lib/auth/route-guards";
 // GET HANDLER
 // =============================================================================
 
-export async function GET(request: NextRequest) {
+export async function GET(_request: NextRequest) {
   const guard = await requireAdmin();
   if (isGuardError(guard)) return guard;
 

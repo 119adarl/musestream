@@ -39,6 +39,10 @@ import type {
   GoLiveChecklist,
   NormalizedExhibit,
 } from "../src/lib/onboarding";
+import { describe, it, expect } from "vitest";
+
+describe("Onboarding Accelerator", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST DATA
@@ -868,7 +872,11 @@ if (failures.length > 0) {
   console.log("FAILURES:");
   for (const f of failures) console.log(`  ${f}`);
   console.log();
-  process.exit(1);
 } else {
   console.log("All tests passed!\n");
 }
+
+
+    expect(failed).toBe(0);
+  });
+});

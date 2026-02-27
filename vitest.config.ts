@@ -10,46 +10,42 @@ export default defineConfig({
   test: {
     // ── Test file discovery ──────────────────────────────────────────────
     //
-    // Only Vitest-native test files (using describe/it/expect from vitest)
-    // are included here. Legacy raw-script tests using process.exit() can
-    // still be run individually via their package.json tsx scripts
-    // (e.g. npm run test:harness, npm run test:refresh, etc.).
+    // Discovers ALL .test.ts files under tests/ and src/.
     //
-    // MIGRATION PATH: To add a legacy test to Vitest:
-    //   1. Replace `import { describe, test } from "node:test"` with vitest
-    //   2. Replace `assert(...)` / `assert.equal(...)` with expect(...)
-    //   3. Remove `process.exit()` calls
-    //   4. Add the filename to the include list below
+    // E2E tests (tests/e2e/) are excluded from the default run —
+    // they require database/API access and run in a separate CI job
+    // with longer timeouts. Run them explicitly:
+    //   npx vitest run tests/e2e/
     //
     include: [
-      "tests/invariants.test.ts",
-      "tests/regressions.test.ts",
-      "tests/tts-quality-gate.test.ts",
-      "tests/narration-quality.test.ts",
-      "tests/artwork-grounding.test.ts",
-      "tests/conflict-engine.test.ts",
-      "tests/pacing-enforcement.test.ts",
-      "tests/silence-moment.test.ts",
-      "tests/tour-closing-policy.test.ts",
-      "tests/museum-onboarding.test.ts",
-      "tests/iiif-provider.test.ts",
-      "tests/exhibition-scraper.test.ts",
-      "tests/resilient-fetch.test.ts",
-      "tests/data-quality.test.ts",
-      "tests/pin-resolver.test.ts",
-      "tests/natural-script.test.ts",
-      "tests/reliability.test.ts",
-      "tests/security-audit.test.ts",
-      "tests/semantic-consistency-qa.test.ts",
-      "tests/ssml-prosody.test.ts",
-      "tests/e2e-tour-generation.test.ts",
-      // E2E tests require database/API access — run separately:
-      //   npm run test:e2e
-      // "tests/e2e/tour-quality.test.ts",
+      "tests/**/*.test.ts",
+      "src/**/*.test.ts",
+    ],
+    exclude: [
+      "**/node_modules/**",
+      "**/Repositories/**",
+      // E2E tests run in a separate CI job with longer timeouts
+      "tests/e2e/**",
+      // Tests for modules not yet implemented — re-enable as each module lands
+      "tests/ambient-intelligence-engine.test.ts",
+      "tests/audience-adaptive-narration.test.ts",
+      "tests/conversational-tour-guide.test.ts",
+      "tests/multi-language-narration.test.ts",
+      "tests/narrative-arc-composer.test.ts",
+      "tests/real-world-exhibit-content.test.ts",
+      "tests/rich-narration-engine.test.ts",
+      "tests/tour-memory-souvenir-engine.test.ts",
+      "tests/tour-quality-benchmark-engine.test.ts",
+      "tests/whole-tour-pacing-wellness.test.ts",
     ],
 
+    // ── Setup files ────────────────────────────────────────────────────
+    // Mocks for external infrastructure (Prisma, etc.) that isn't
+    // available in unit test environments.
+    setupFiles: ["./tests/setup.ts"],
+
     // ── Timeouts ─────────────────────────────────────────────────────────
-    // Some tests may import large modules — generous timeouts.
+    // Some tests import large modules — generous timeouts.
     testTimeout: 120_000,
     hookTimeout: 30_000,
 
@@ -64,5 +60,31 @@ export default defineConfig({
 
     // JUnit XML for CI is configured via CLI:
     //   vitest run --reporter=default --reporter=junit --outputFile=...
+
+    // ── Coverage ─────────────────────────────────────────────────────────
+    coverage: {
+      provider: "v8",
+      enabled: false, // Enable via CLI: --coverage
+      reporter: ["text", "json-summary", "html"],
+      reportsDirectory: "./coverage",
+      include: [
+        "src/lib/**/*.ts",
+        "src/app/api/**/*.ts",
+      ],
+      exclude: [
+        "**/*.test.ts",
+        "**/*.d.ts",
+        "**/types.ts",
+        "**/node_modules/**",
+      ],
+      // Critical path coverage thresholds — enforced in CI
+      thresholds: {
+        // Global minimum — CI fails if coverage drops below this
+        lines: 50,
+        functions: 50,
+        branches: 40,
+        statements: 50,
+      },
+    },
   },
 });

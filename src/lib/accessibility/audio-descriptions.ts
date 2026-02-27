@@ -1,18 +1,46 @@
 /**
- * Audio Descriptions Generator
- * 
+ * =============================================================================
+ * AUDIO DESCRIPTIONS GENERATOR (Enhanced)
+ * =============================================================================
+ *
  * Creates detailed, rich descriptions of visual elements for visitors
  * with visual impairments. Goes beyond simple naming to describe
  * spatial relationships, colors, textures, and artistic details.
+ *
+ * Key principles:
+ *   - Start with the most important element
+ *   - Move spatially: left→right, top→bottom, or center→edge
+ *   - Include colors, textures, expressions
+ *   - End with overall mood/feeling
+ *   - Duration: 30-60 seconds per stop
+ *
+ * Playback modes:
+ *   - narration_only: standard narration, no description
+ *   - description_first: audio description then narration
+ *   - interleaved: description and narration woven together
+ *
+ * Vision-LLM integration:
+ *   - When high-res images available, generate via GPT-4V / Claude Vision
+ *   - When no image, fall back to museum catalog description
+ * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../i18n/languages";
+import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 import type { VisitPlanStop } from "@/types/tour";
 
 /**
  * Description detail levels
  */
 export type DescriptionLevel = "brief" | "standard" | "detailed";
+
+/**
+ * How audio description integrates with narration
+ */
+export type DescriptionPlaybackMode =
+  | "narration_only"     // No description, just narration
+  | "description_first"  // Full description, then full narration
+  | "interleaved";       // Description woven into narration
 
 /**
  * Audio description for an artwork or exhibit
@@ -150,7 +178,7 @@ function buildSpatialContext(
   locationHint?: string,
   language: Language = "en"
 ): string {
-  const templates: Record<Language, (section?: string, location?: string) => string> = {
+  const templates: FullLanguageRecord<(section?: string, location?: string) => string> = langRecord({
     en: (section, location) => {
       const parts: string[] = [];
       if (section) parts.push(`This piece is located in ${section}`);
@@ -175,7 +203,7 @@ function buildSpatialContext(
         ? parts.join(". ") 
         : "יצירה זו מוצגת בגובה העיניים של המבקר";
     },
-  };
+  });
   
   return templates[language](sectionHint, locationHint);
 }
@@ -189,7 +217,7 @@ function generateBriefDescription(
   medium: string | null,
   language: Language
 ): string {
-  const templates: Record<Language, (t: string, a: string | null, m: string | null) => string> = {
+  const templates: FullLanguageRecord<(t: string, a: string | null, m: string | null) => string> = langRecord({
     en: (t, a, m) => {
       let desc = `"${t}"`;
       if (a) desc += ` by ${a}`;
@@ -208,7 +236,7 @@ function generateBriefDescription(
       if (m) desc += `, ${m}`;
       return desc + ".";
     },
-  };
+  });
   
   return templates[language](title, artist, medium);
 }
@@ -224,7 +252,7 @@ function generateStandardDescription(
   const { title, contextSpoken, shortSpokenText, lookAtSpoken } = stop;
   const mainDescription = contextSpoken || shortSpokenText || "";
   
-  const templates: Record<Language, () => string> = {
+  const templates: FullLanguageRecord<() => string> = langRecord({
     en: () => {
       let desc = `"${title}". `;
       
@@ -265,7 +293,7 @@ function generateStandardDescription(
       
       return desc;
     },
-  };
+  });
   
   return templates[language]();
 }
@@ -282,7 +310,7 @@ function generateDetailedDescription(
   const { title, contextSpoken, shortSpokenText, lookAtSpoken, arrivalSpoken } = stop;
   const mainDescription = contextSpoken || shortSpokenText || "";
   
-  const templates: Record<Language, () => string> = {
+  const templates: FullLanguageRecord<() => string> = langRecord({
     en: () => {
       let desc = spatialContext + ". ";
       
@@ -341,7 +369,7 @@ function generateDetailedDescription(
       
       return desc;
     },
-  };
+  });
   
   return templates[language]();
 }
@@ -354,7 +382,7 @@ export function generateGalleryDescription(
   stopCount: number,
   language: Language = "en"
 ): string {
-  const templates: Record<Language, (s: string, c: number) => string> = {
+  const templates: FullLanguageRecord<(s: string, c: number) => string> = langRecord({
     en: (s, c) => 
       `You are now entering ${s}. This gallery contains ${c} featured works on your tour. ` +
       `Take a moment to orient yourself. The path continues ahead with artworks displayed along the walls.`,
@@ -364,7 +392,7 @@ export function generateGalleryDescription(
     he: (s, c) => 
       `אתה נכנס כעת ל${s}. גלריה זו מכילה ${c} יצירות מרכזיות בסיור שלך. ` +
       `קח רגע להתמצא. הדרך ממשיכה קדימה עם יצירות המוצגות לאורך הקירות.`,
-  };
+  });
   
   return templates[language](sectionName, stopCount);
 }
@@ -378,7 +406,7 @@ export function generateTransitionDescription(
   walkingDirection: string,
   language: Language = "en"
 ): string {
-  const templates: Record<Language, (dir: string, to: string) => string> = {
+  const templates: FullLanguageRecord<(dir: string, to: string) => string> = langRecord({
     en: (dir, to) => 
       `${dir}. As you walk, you'll be approaching "${to}". ` +
       `I'll describe it for you when we arrive.`,
@@ -388,7 +416,292 @@ export function generateTransitionDescription(
     he: (dir, to) => 
       `${dir}. בזמן שאתה הולך, תתקרב ל"${to}". ` +
       `אתאר אותה כשנגיע.`,
-  };
+  });
   
   return templates[language](walkingDirection, toStop.title);
 }
+
+// =============================================================================
+// PLAYBACK MODE — How description integrates with narration
+// =============================================================================
+
+export interface PlaybackSequence {
+  mode: DescriptionPlaybackMode;
+  segments: PlaybackSegment[];
+  totalEstimatedSec: number;
+}
+
+export interface PlaybackSegment {
+  type: "description" | "narration" | "transition";
+  text: string;
+  estimatedSec: number;
+}
+
+/**
+ * Build a playback sequence combining description and narration.
+ */
+export function buildPlaybackSequence(
+  description: string,
+  narration: string,
+  mode: DescriptionPlaybackMode,
+  language: Language = "en",
+): PlaybackSequence {
+  const descWords = description.split(/\s+/).length;
+  const narrWords = narration.split(/\s+/).length;
+  const descSec = Math.ceil((descWords / 150) * 60);
+  const narrSec = Math.ceil((narrWords / 150) * 60);
+
+  const transitions = PLAYBACK_TRANSITIONS[language] || PLAYBACK_TRANSITIONS.en;
+
+  if (mode === "narration_only") {
+    return {
+      mode,
+      segments: [{ type: "narration", text: narration, estimatedSec: narrSec }],
+      totalEstimatedSec: narrSec,
+    };
+  }
+
+  if (mode === "description_first") {
+    const transitionSeg: PlaybackSegment = {
+      type: "transition",
+      text: transitions.descToNarr,
+      estimatedSec: 3,
+    };
+    return {
+      mode,
+      segments: [
+        { type: "description", text: description, estimatedSec: descSec },
+        transitionSeg,
+        { type: "narration", text: narration, estimatedSec: narrSec },
+      ],
+      totalEstimatedSec: descSec + 3 + narrSec,
+    };
+  }
+
+  // Interleaved: alternate description chunks with narration chunks
+  const descSentences = splitSentences(description);
+  const narrSentences = splitSentences(narration);
+  const segments: PlaybackSegment[] = [];
+  const maxLen = Math.max(descSentences.length, narrSentences.length);
+
+  for (let i = 0; i < maxLen; i++) {
+    if (i < descSentences.length) {
+      const words = descSentences[i].split(/\s+/).length;
+      segments.push({
+        type: "description",
+        text: descSentences[i],
+        estimatedSec: Math.ceil((words / 150) * 60),
+      });
+    }
+    if (i < narrSentences.length) {
+      const words = narrSentences[i].split(/\s+/).length;
+      segments.push({
+        type: "narration",
+        text: narrSentences[i],
+        estimatedSec: Math.ceil((words / 150) * 60),
+      });
+    }
+  }
+
+  const totalSec = segments.reduce((s, seg) => s + seg.estimatedSec, 0);
+  return { mode, segments, totalEstimatedSec: totalSec };
+}
+
+function splitSentences(text: string): string[] {
+  return text
+    .split(/(?<=[.!?])\s+/)
+    .filter((s) => s.trim().length > 0);
+}
+
+const PLAYBACK_TRANSITIONS: FullLanguageRecord<{ descToNarr: string }> = langRecord({
+  en: { descToNarr: "Now, let me tell you the story behind this piece." },
+  es: { descToNarr: "Ahora, déjame contarte la historia detrás de esta pieza." },
+  he: { descToNarr: "עכשיו, הרשה לי לספר לך את הסיפור מאחורי היצירה." },
+});
+
+// =============================================================================
+// VISION-LLM INTEGRATION — Generate descriptions from images
+// =============================================================================
+
+export interface VisionDescriptionRequest {
+  imageUrl: string;
+  artworkTitle: string;
+  artist?: string;
+  medium?: string;
+  year?: string;
+  museumCatalogDescription?: string;
+}
+
+export interface VisionDescriptionResult {
+  source: "vision_llm" | "catalog" | "generated";
+  physicalDescription: string;
+  composition: string;
+  keyElements: string[];
+  condition: string;
+  mood: string;
+  fullDescription: string;
+  estimatedDurationSec: number;
+}
+
+/**
+ * Build a vision-LLM prompt for generating audio descriptions.
+ * In production, this prompt is sent to GPT-4V or Claude Vision.
+ */
+export function buildVisionPrompt(req: VisionDescriptionRequest): string {
+  const parts = [
+    "You are an audio description specialist for visually impaired museum visitors.",
+    "Generate a detailed audio description of this artwork image.",
+    "",
+    "Requirements:",
+    "1. Start with the most important visual element",
+    "2. Describe size, shape, colors, materials",
+    "3. Describe composition: what's where (use spatial language: upper left, center, etc.)",
+    "4. List key visual elements: figures, objects, landscape, text",
+    "5. Note condition: visible details about age, restoration",
+    "6. End with overall mood/feeling",
+    "7. Duration when spoken: 30-60 seconds",
+    "",
+    `Artwork: "${req.artworkTitle}"`,
+  ];
+
+  if (req.artist) parts.push(`Artist: ${req.artist}`);
+  if (req.medium) parts.push(`Medium: ${req.medium}`);
+  if (req.year) parts.push(`Year: ${req.year}`);
+
+  return parts.join("\n");
+}
+
+/**
+ * Create a description from museum catalog data when no image is available.
+ */
+export function buildCatalogFallbackDescription(
+  req: VisionDescriptionRequest,
+  language: Language = "en",
+): VisionDescriptionResult {
+  const templates = CATALOG_TEMPLATES[language] || CATALOG_TEMPLATES.en;
+  const catalog = req.museumCatalogDescription || "";
+
+  const physicalDescription = req.medium
+    ? templates.physical.replace("{title}", req.artworkTitle).replace("{medium}", req.medium)
+    : templates.physicalNoMedium.replace("{title}", req.artworkTitle);
+
+  const composition = catalog
+    ? templates.catalogComposition.replace("{catalog}", catalog)
+    : templates.genericComposition;
+
+  const keyElements = catalog
+    ? extractKeyElements(catalog)
+    : ["primary subject", "background elements"];
+
+  const mood = templates.genericMood;
+  const condition = templates.genericCondition;
+
+  const fullDescription = [physicalDescription, composition, mood].join(" ");
+  const wordCount = fullDescription.split(/\s+/).length;
+  const estimatedDurationSec = Math.ceil((wordCount / 150) * 60);
+
+  return {
+    source: catalog ? "catalog" : "generated",
+    physicalDescription,
+    composition,
+    keyElements,
+    condition,
+    mood,
+    fullDescription,
+    estimatedDurationSec,
+  };
+}
+
+function extractKeyElements(text: string): string[] {
+  const elements: string[] = [];
+  const patterns = [
+    /portrait/i, /landscape/i, /figure/i, /woman/i, /man/i, /child/i,
+    /animal/i, /flower/i, /tree/i, /building/i, /sky/i, /water/i,
+    /abstract/i, /geometric/i, /scene/i, /still life/i,
+  ];
+  for (const p of patterns) {
+    if (p.test(text)) {
+      elements.push(p.source.replace(/\\/g, "").replace(/i$/, ""));
+    }
+  }
+  return elements.length > 0 ? elements : ["primary subject"];
+}
+
+/**
+ * Validate that a description covers all required elements.
+ */
+export function validateDescription(desc: VisionDescriptionResult): {
+  valid: boolean;
+  missing: string[];
+  score: number;
+} {
+  const missing: string[] = [];
+  let score = 0;
+  const total = 5;
+
+  if (desc.physicalDescription && desc.physicalDescription.length > 10) {
+    score++;
+  } else {
+    missing.push("physical_description");
+  }
+
+  if (desc.composition && desc.composition.length > 10) {
+    score++;
+  } else {
+    missing.push("composition");
+  }
+
+  if (desc.keyElements && desc.keyElements.length > 0) {
+    score++;
+  } else {
+    missing.push("key_elements");
+  }
+
+  if (desc.mood && desc.mood.length > 5) {
+    score++;
+  } else {
+    missing.push("mood");
+  }
+
+  if (desc.estimatedDurationSec >= 15 && desc.estimatedDurationSec <= 120) {
+    score++;
+  } else {
+    missing.push("duration_range");
+  }
+
+  return { valid: missing.length === 0, missing, score: Math.round((score / total) * 100) };
+}
+
+const CATALOG_TEMPLATES: FullLanguageRecord<{
+  physical: string;
+  physicalNoMedium: string;
+  catalogComposition: string;
+  genericComposition: string;
+  genericMood: string;
+  genericCondition: string;
+}> = langRecord({
+  en: {
+    physical: "Before you is \"{title}\", created in {medium}.",
+    physicalNoMedium: "Before you is \"{title}\".",
+    catalogComposition: "The museum describes this work as: {catalog}",
+    genericComposition: "This is a significant work in the collection, displayed at eye level.",
+    genericMood: "The overall feeling is one of artistic intention and craftsmanship.",
+    genericCondition: "The work appears to be in good condition as displayed.",
+  },
+  es: {
+    physical: "Ante ti está \"{title}\", creada en {medium}.",
+    physicalNoMedium: "Ante ti está \"{title}\".",
+    catalogComposition: "El museo describe esta obra como: {catalog}",
+    genericComposition: "Esta es una obra significativa de la colección, expuesta a la altura de los ojos.",
+    genericMood: "La sensación general es de intención artística y maestría.",
+    genericCondition: "La obra parece estar en buen estado.",
+  },
+  he: {
+    physical: "לפניך \"{title}\", שנוצרה ב{medium}.",
+    physicalNoMedium: "לפניך \"{title}\".",
+    catalogComposition: "המוזיאון מתאר יצירה זו כ: {catalog}",
+    genericComposition: "זוהי יצירה משמעותית באוסף, מוצגת בגובה העיניים.",
+    genericMood: "התחושה הכללית היא של כוונה אמנותית ומיומנות.",
+    genericCondition: "היצירה נראית במצב טוב כפי שהיא מוצגת.",
+  },
+});

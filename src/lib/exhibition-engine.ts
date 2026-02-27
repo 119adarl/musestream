@@ -17,7 +17,8 @@
  * =============================================================================
  */
 
-import type { Language } from "./i18n/languages";
+import type { Language, FullLanguageRecord } from "./i18n/languages";
+import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 import type { ExhibitCandidate } from "./narrative-first-builder";
 
 // =============================================================================
@@ -96,6 +97,8 @@ export interface TemporaryExhibition {
   floors?: string[];
   /** Ticket price for the exhibition (if separate) */
   ticketInfo?: string;
+  /** Whether this exhibition requires a separate ticket */
+  isTicketed?: boolean;
   /** When this record was created */
   ingestedAt: string;
   /** When this record was last updated */
@@ -870,7 +873,7 @@ function buildBridgeNarrative(
   mode: ExhibitionTourMode,
   language: Language,
 ): string {
-  const bridges: Record<Language, Record<ExhibitionTourMode, string>> = {
+  const bridges: FullLanguageRecord<Record<ExhibitionTourMode, string>> = langRecord({
     en: {
       exhibition_only: `Let's explore "${exhibitionTitle}" together — a temporary show that won't be here forever.`,
       exhibition_focused: `We'll spend most of our time in "${exhibitionTitle}", but I want to show you a few permanent pieces that connect beautifully.`,
@@ -889,7 +892,7 @@ function buildBridgeNarrative(
       blended: `נשזור בין "${exhibitionTitle}" לבין האוסף הקבוע — תראו איך הם מדברים אחד עם השני.`,
       permanent_with_peek: `יש לי הפתעה — יש תערוכה זמנית בשם "${exhibitionTitle}" שאני רוצה לתת לכם הצצה אליה.`,
     },
-  };
+  });
 
   return bridges[language]?.[mode] || bridges.en[mode];
 }

@@ -310,7 +310,7 @@ export function AudioClipCard({ stop, museumName }: AudioClipCardProps) {
 
               {/* Watermark */}
               <p className="text-[10px] text-indigo-400/60">
-                {"\u{1F50A}"} Include &ldquo;{clip.watermark}&rdquo; when using this script
+                {"\uD83D\uDD0A"} Include &ldquo;{clip.watermark}&rdquo; when using this script
               </p>
             </div>
           </motion.div>

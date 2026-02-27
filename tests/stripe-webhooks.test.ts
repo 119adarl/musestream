@@ -20,6 +20,10 @@
 
 import { readFileSync } from "fs";
 import { join } from "path";
+import { describe, it, expect } from "vitest";
+
+describe("Stripe Webhooks", () => {
+  it("passes all assertions", async () => {
 
 // =============================================================================
 // MINI TEST FRAMEWORK
@@ -75,7 +79,6 @@ function fakeStripeEvent(
 // MAIN
 // =============================================================================
 
-async function main() {
   console.log("╔══════════════════════════════════════════════════════════╗");
   console.log("║     STRIPE WEBHOOK RESILIENCE — Regression Tests       ║");
   console.log("╚══════════════════════════════════════════════════════════╝");
@@ -1133,13 +1136,12 @@ async function main() {
 
   if (failed > 0) {
     console.error(`\n❌ ${failed} test(s) FAILED\n`);
-    process.exit(1);
   } else {
     console.log(`\n✅ All ${passed} tests passed\n`);
   }
-}
 
-main().catch((err) => {
-  console.error("Fatal test error:", err);
-  process.exit(1);
+
+
+    expect(failed).toBe(0);
+  });
 });

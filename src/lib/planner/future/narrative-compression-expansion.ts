@@ -36,7 +36,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -318,8 +319,8 @@ function generateSurfaceNarration(exhibit: ExhibitInput, phase: ArcPhase, lang: 
   const title = exhibit.title;
   const artist = exhibit.artist ?? "an unknown maker";
 
-  const PHASE_OPENERS: Record<ArcPhase, Record<Language, string[]>> = {
-    orientation: {
+  const PHASE_OPENERS: Record<ArcPhase, FullLanguageRecord<string[]>> = langRecordMap({
+    orientation: langRecord({
       en: [
         `Let's start here. Look at "${title}" by ${artist}. Before I say anything — what catches your eye first?`,
         `We're beginning with "${title}." Take a moment to just look. What do you notice about the surface?`,
@@ -332,8 +333,8 @@ function generateSurfaceNarration(exhibit: ExhibitInput, phase: ArcPhase, lang: 
         `בואו נתחיל כאן. הסתכלו על "${title}" מאת ${artist}. לפני שאגיד משהו — מה תופס את העין שלכם קודם?`,
         `אנחנו מתחילים עם "${title}." קחו רגע פשוט להסתכל. מה אתם שמים לב לגבי המשטח?`,
       ],
-    },
-    rising: {
+    }),
+    rising: langRecord({
       en: [
         `Now we're getting somewhere. Look at "${title}" — there's a reason I'm showing you this after what we just saw.`,
         `This is where it gets interesting. "${title}" by ${artist} — notice the tension in this piece.`,
@@ -346,8 +347,8 @@ function generateSurfaceNarration(exhibit: ExhibitInput, phase: ArcPhase, lang: 
         `עכשיו אנחנו מגיעים למקום מעניין. הסתכלו על "${title}" — יש סיבה שאני מראה לכם את זה אחרי מה שראינו.`,
         `כאן זה נהיה מעניין. "${title}" מאת ${artist} — שימו לב למתח ביצירה הזו.`,
       ],
-    },
-    climax: {
+    }),
+    climax: langRecord({
       en: [
         `This is it. This is the one I've been building toward. "${title}" by ${artist}. Stand here for a moment and just take it in.`,
         `Everything we've seen so far leads here. "${title}" — this is the heart of today's tour.`,
@@ -360,8 +361,8 @@ function generateSurfaceNarration(exhibit: ExhibitInput, phase: ArcPhase, lang: 
         `הגענו. זו היצירה שאליה בניתי את כל הסיור. "${title}" מאת ${artist}. עמדו כאן רגע ופשוט ספגו.`,
         `כל מה שראינו עד כה מוביל לכאן. "${title}" — זה הלב של הסיור היום.`,
       ],
-    },
-    reflection: {
+    }),
+    reflection: langRecord({
       en: [
         `As we come to the end, I want to leave you with "${title}." Let this one settle — no rush.`,
         `Our last stop. "${title}" by ${artist}. After everything we've seen, what does this make you think about?`,
@@ -374,15 +375,15 @@ function generateSurfaceNarration(exhibit: ExhibitInput, phase: ArcPhase, lang: 
         `כשאנחנו מגיעים לסוף, אני רוצה להשאיר אתכם עם "${title}." תנו לזה לשקוע — בלי לחץ.`,
         `התחנה האחרונה שלנו. "${title}" מאת ${artist}. אחרי כל מה שראינו, על מה זה גורם לכם לחשוב?`,
       ],
-    },
-  };
+    }),
+  });
 
   const pool = PHASE_OPENERS[phase][lang] ?? PHASE_OPENERS[phase].en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generateHumanNarration(exhibit: ExhibitInput, phase: ArcPhase, lang: Language): string {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `There's something about this that I keep coming back to. ${exhibit.significance ?? "It speaks to something universal."}`,
       `I've stood in front of this many times, and I still notice something new. That's the mark of something that was made with intention.`,
@@ -398,7 +399,7 @@ function generateHumanNarration(exhibit: ExhibitInput, phase: ArcPhase, lang: La
       `עמדתי מול זה פעמים רבות, ועדיין אני שם לב למשהו חדש. זה הסימן של משהו שנעשה בכוונה.`,
       `מה שמרתק אותי כאן זה לא רק מה שאתם רואים — אלא השאלות שהיצירה הזו מעלה ואף פעם לא עונה עליהן.`,
     ],
-  };
+  });
   const pool = templates[lang] ?? templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
@@ -406,7 +407,7 @@ function generateHumanNarration(exhibit: ExhibitInput, phase: ArcPhase, lang: La
 function generateDeeperNarration(exhibit: ExhibitInput, _phase: ArcPhase, lang: Language): string {
   const medium = exhibit.medium ?? "this material";
   const period = exhibit.period ?? "its era";
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `If you look more closely, the choice of ${medium} tells you something. Every material has constraints — and this one shaped what the maker could and couldn't do.`,
       `In the context of ${period}, this was a statement. The technique, the scale, the subject — none of this was accidental.`,
@@ -419,13 +420,13 @@ function generateDeeperNarration(exhibit: ExhibitInput, _phase: ArcPhase, lang: 
       `אם תסתכלו מקרוב, הבחירה ב-${medium} אומרת לכם משהו. לכל חומר יש מגבלות — וזה עיצב מה שהיוצר יכל ולא יכל לעשות.`,
       `בהקשר של ${period}, זו הייתה הצהרה. הטכניקה, הגודל, הנושא — שום דבר מזה לא היה מקרי.`,
     ],
-  };
+  });
   const pool = templates[lang] ?? templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generateExpertNarration(exhibit: ExhibitInput, _phase: ArcPhase, lang: Language): string {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `At the expert level, pay attention to the formal structure. The composition isn't just arranged — it's argued. Every element has a relationship to every other element.`,
       `Look at the surface as a record of process. The layering, the texture, the tool marks — these are evidence of decisions, not decoration.`,
@@ -438,14 +439,14 @@ function generateExpertNarration(exhibit: ExhibitInput, _phase: ArcPhase, lang: 
       `ברמת המומחה, שימו לב למבנה הצורני. הקומפוזיציה לא רק מסודרת — היא טוענת טענה. לכל אלמנט יש יחס לכל אלמנט אחר.`,
       `הסתכלו על המשטח כרשומה של תהליך. השכבות, המרקם, סימני הכלים — אלה הוכחות להחלטות, לא קישוט.`,
     ],
-  };
+  });
   const pool = templates[lang] ?? templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generateTransition(fromPhase: ArcPhase, toPhase: ArcPhase, lang: Language): string {
   const key = `${fromPhase}->${toPhase}`;
-  const TRANSITIONS: Record<string, Record<Language, string[]>> = {
+  const TRANSITIONS: Record<string, FullLanguageRecord<string[]>> = langRecordMap({
     "orientation->rising": {
       en: ["Now that you have your bearings, let me show you where this story starts to deepen."],
       es: ["Ahora que tienes tus referencias, déjame mostrarte dónde esta historia empieza a profundizarse."],
@@ -471,7 +472,7 @@ function generateTransition(fromPhase: ArcPhase, toPhase: ArcPhase, lang: Langua
       es: ["Un pensamiento más antes de separarnos."],
       he: ["עוד מחשבה אחת לפני שנפרד."],
     },
-  };
+  });
   const pool = (TRANSITIONS[key] ?? TRANSITIONS["rising->rising"])[lang]
     ?? (TRANSITIONS[key] ?? TRANSITIONS["rising->rising"]).en;
   return pool[Math.floor(Math.random() * pool.length)];
@@ -546,7 +547,7 @@ export function generateScaledNarrative(
   const centralQuestion = theme.centralQuestion;
 
   // Lingering thought
-  const LINGERING: Record<Language, string[]> = {
+  const LINGERING: FullLanguageRecord<string[]> = langRecord({
     en: [
       "The question this tour raised isn't one you need to answer today. Let it stay with you — that's what art does best.",
       "You've seen things today that most people walk past. That noticing? It doesn't turn off when you leave. Carry it.",
@@ -559,7 +560,7 @@ export function generateScaledNarrative(
       "השאלה שהסיור הזה העלה היא לא כזו שצריך לענות עליה היום. תנו לה להישאר אתכם.",
       "ראיתם היום דברים שרוב האנשים עוברים לידם. ההבחנה הזו לא נכבית כשאתם יוצאים. קחו אותה אתכם.",
     ],
-  };
+  });
   const pool = LINGERING[language] ?? LINGERING.en;
   const lingeringThought = pool[Math.floor(Math.random() * pool.length)];
 

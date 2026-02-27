@@ -15,6 +15,7 @@
  */
 
 import type { ErrorCode, AppError, FallbackContent } from "./types";
+import { langRecord } from "../i18n/languages";
 import type { SupportedLanguage } from "../narration/types";
 
 // =============================================================================

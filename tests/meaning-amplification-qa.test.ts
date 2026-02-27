@@ -38,6 +38,10 @@ import {
   detectConnectionType,
 } from "../src/lib/thoughtful-transitions";
 import type { ExhibitData, TourTheme, NarrativePhase } from "../src/lib/planner/planner-types";
+import { describe, it, expect } from "vitest";
+
+describe("Meaning Amplification Qa", () => {
+  it("passes all assertions", () => {
 
 // =============================================================================
 // TEST DATA — 6 exhibits with varied emotional potential
@@ -779,12 +783,15 @@ console.log(generateExcerpts(results));
 if (!passed) {
   console.error("\n\u274c QA AGENT N5 FAILED:");
   for (const f of failures) console.error(`  - ${f}`);
-  process.exit(1);
 } else {
   console.log("\n\u2705 QA AGENT N5 PASSED: All 30 cycles completed successfully.");
   console.log("   - 0 fabricated narratives (Hard Fail check clean)");
   console.log("   - Emotional arc verified across all tours");
   console.log("   - Climax properly builds from rising stops");
   console.log("   - Reflective closing has depth");
-  process.exit(0);
 }
+
+
+    expect(passed).toBe(true);
+  });
+});

@@ -30,7 +30,8 @@
  * =============================================================================
  */
 
-import type { Language } from "../i18n/languages";
+import type { Language, FullLanguageRecord } from "../../i18n/languages";
+import { langRecord, getLocalizedTemplate, langRecordMap } from "../../i18n/languages";
 
 // =============================================================================
 // TYPES
@@ -335,7 +336,7 @@ export function computeConceptAvoidances(
 }
 
 function buildAbbreviatedReference(concept: string, language: Language): string {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `You've encountered ${concept} before — here's what's different about this piece.`,
       `Since you're familiar with ${concept}, let me take you straight to what's distinctive here.`,
@@ -351,13 +352,13 @@ function buildAbbreviatedReference(concept: string, language: Language): string 
       `מכיוון שאתה מכיר ${concept}, בוא נעבור ישירות למה שמיוחד כאן.`,
       `על בסיס מה שאתה כבר יודע על ${concept} —`,
     ],
-  };
+  });
   const pool = templates[language] ?? templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function buildDeepenedReference(concept: string, language: Language): string {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `You've seen several examples of ${concept} now — this time, let's look at the technical nuances that separate the masterful from the competent.`,
       `Since ${concept} is already familiar territory, here's the expert layer: the subtle choices that define this particular example.`,
@@ -373,7 +374,7 @@ function buildDeepenedReference(concept: string, language: Language): string {
       `מכיוון ש-${concept} כבר מוכר לך, הנה השכבה המומחית: הבחירות העדינות שמגדירות את הדוגמה הזו.`,
       `בשלב הזה, אתה מכיר ${concept} מספיק טוב כדי להעמיק — תן לי להראות לך מה שרוב המדריכים מדלגים עליו.`,
     ],
-  };
+  });
   const pool = templates[language] ?? templates.en;
   return pool[Math.floor(Math.random() * pool.length)];
 }
@@ -425,7 +426,7 @@ function buildCallbackReference(
   pastStopTitle: string,
   language: Language,
 ): PastTourReference {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `Last time at ${museumName}, you saw "${pastStopTitle}" — this piece is in conversation with that one.`,
       `You encountered "${pastStopTitle}" at ${museumName}. What you're looking at now adds another layer to that experience.`,
@@ -441,7 +442,7 @@ function buildCallbackReference(
       `נתקלת ב"${pastStopTitle}" ב${museumName}. מה שאתה רואה עכשיו מוסיף שכבה נוספת לחוויה ההיא.`,
       `אם אתה זוכר את "${pastStopTitle}" מהביקור שלך ב${museumName}, זה ירגיש כמו המשך טבעי.`,
     ],
-  };
+  });
   const pool = templates[language] ?? templates.en;
   return {
     type: "callback",
@@ -457,7 +458,7 @@ function buildConnectionReference(
   concept: string,
   language: Language,
 ): PastTourReference {
-  const templates: Record<Language, string[]> = {
+  const templates: FullLanguageRecord<string[]> = langRecord({
     en: [
       `You explored ${concept} at ${museumName} — here's how this museum's collection adds a different angle.`,
       `Your ${museumName} tour touched on ${concept}. This time, you'll see it from a new perspective.`,
@@ -470,7 +471,7 @@ function buildConnectionReference(
       `חקרת ${concept} ב${museumName} — הנה איך האוסף של המוזיאון הזה מוסיף זווית שונה.`,
       `הסיור שלך ב${museumName} נגע ב-${concept}. הפעם, תראה את זה מפרספקטיבה חדשה.`,
     ],
-  };
+  });
   const pool = templates[language] ?? templates.en;
   return {
     type: "connection",
@@ -503,28 +504,28 @@ export function computeDifficultyAdjustment(
 
   const config = CONFIG[tier];
 
-  const explanations: Record<DifficultyTier, Record<Language, string>> = {
-    newcomer: {
+  const explanations: Record<DifficultyTier, FullLanguageRecord<string>> = langRecordMap({
+    newcomer: langRecord({
       en: "This is your first or second tour — full explanations for all concepts.",
       es: "Este es tu primer o segundo recorrido — explicaciones completas para todos los conceptos.",
       he: "זהו הסיור הראשון או השני שלך — הסברים מלאים לכל המושגים.",
-    },
-    returning: {
+    }),
+    returning: langRecord({
       en: `Welcome back! With ${profile.totalTours} tours under your belt, I'll skip the basics you already know.`,
       es: `¡Bienvenido de vuelta! Con ${profile.totalTours} recorridos, omitiré los conceptos básicos que ya conoces.`,
       he: `ברוך שובך! עם ${profile.totalTours} סיורים, אדלג על המושגים הבסיסיים שאתה כבר מכיר.`,
-    },
-    regular: {
+    }),
+    regular: langRecord({
       en: `You're becoming a regular — ${profile.totalTours} tours. Time to go deeper: I'll focus on what's new and add expert layers automatically.`,
       es: `Te estás convirtiendo en un habitual — ${profile.totalTours} recorridos. Es hora de profundizar.`,
       he: `אתה הופך לקבוע — ${profile.totalTours} סיורים. הגיע הזמן להעמיק.`,
-    },
-    enthusiast: {
+    }),
+    enthusiast: langRecord({
       en: `${profile.totalTours} tours — you know more than most visitors. Expert mode is on: technique-first, no basics, maximum depth.`,
       es: `${profile.totalTours} recorridos — sabes más que la mayoría. Modo experto activado.`,
       he: `${profile.totalTours} סיורים — אתה יודע יותר מרוב המבקרים. מצב מומחה מופעל.`,
-    },
-  };
+    }),
+  });
 
   const depthNotes: string[] = [];
   if (tier === "regular" || tier === "enthusiast") {
