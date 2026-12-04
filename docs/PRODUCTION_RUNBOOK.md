@@ -357,13 +357,7 @@ curl -H "Authorization: Bearer $CRON_SECRET" \
 ### TTS Pre-Generation
 
 ```bash
-# Generate TTS audio for popular tours (budget-capped)
-npm run tts:pregen
-
-# View TTS usage analytics
-npm run tts:analytics
-
-# Or via cron
+# Generate TTS audio for popular tours (budget-capped), via the cron route
 curl -H "Authorization: Bearer $CRON_SECRET" \
   -X POST https://musestream.app/api/cron/tts-pregen
 ```
@@ -398,7 +392,7 @@ psql "$DATABASE_URL" -c "VACUUM ANALYZE;"
 
 ```bash
 # Run the automated endpoint security audit
-npm run test:security-audit
+npx vitest run tests/security-audit.test.ts
 
 # CI gate (compares against baseline)
 npm run security-audit-gate
@@ -469,7 +463,7 @@ redis-cli -u "$REDIS_URL" --scan --pattern "group:*" | xargs redis-cli -u "$REDI
 
 ```bash
 # Weekly: review the security audit snapshot
-npm run test:security-audit
+npx vitest run tests/security-audit.test.ts
 
 # Review output for:
 # - New CRITICAL findings (must fix immediately)

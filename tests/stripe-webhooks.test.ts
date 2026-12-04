@@ -14,7 +14,7 @@
  *   8. Route integration (static analysis)
  *   9. Admin endpoint structure
  *
- * Run: npm run test:stripe-webhooks
+ * Run: npx vitest run tests/stripe-webhooks.test.ts
  * =============================================================================
  */
 

@@ -15,7 +15,7 @@
  *   9. Pre-configured limiters (all exports)
  *   10. Route file integration (all consumers import correctly)
  *
- * Run: npm run test:rate-limit
+ * Run: npx vitest run tests/rate-limit.test.ts
  *
  * =============================================================================
  */

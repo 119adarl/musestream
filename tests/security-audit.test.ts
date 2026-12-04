@@ -12,7 +12,7 @@
  *   5. Generates a snapshot report (JSON + human-readable)
  *   6. CI-blocks on CRITICAL or HIGH findings
  *
- * Run: npm run test:security-audit
+ * Run: npx vitest run tests/security-audit.test.ts
  *
  * For CI gate: npm run security-audit-gate
  *   → Exits non-zero if any CRITICAL/HIGH findings exist

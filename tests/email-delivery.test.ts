@@ -12,7 +12,7 @@
  *   6. Token link lifecycle (URL construction, locale passthrough)
  *   7. Route integration (register + reset-password wire-up)
  *
- * Run: npm run test:email-delivery
+ * Run: npx vitest run tests/email-delivery.test.ts
  * =============================================================================
  */
 

@@ -11,7 +11,7 @@
  *   5. Accessibility at Scale
  *   6. Device Matrix QA
  *
- * Run: npm run test:mobile-excellence
+ * Run: npx vitest run tests/mobile-excellence.test.ts
  * =============================================================================
  */
 
