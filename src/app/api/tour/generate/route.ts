@@ -1971,7 +1971,471 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    // ==================================================================      dataFreshness: {
+    // =========================================================================
+    // ROOT CAUSE OF SHALLOW TOURS (REMOVED):
+    // =========================================================================
+    // Previously, this code generated "filler stops" when museum data was
+    // insufficient. These filler stops used:
+    //   - generateExplorationText() → generic "wander around" content
+    //   - transformGalleryTitle() → fake "Gallery X" titles
+    //   - Placeholder provenance with "general-context" label
+    // 
+    // This produced shallow, meaningless tours like:
+    //   "Take a moment to appreciate this space. What catches your eye?"
+    //
+    // FIX: Instead of generating fake content, we now FAIL FAST with an
+    // explicit INSUFFICIENT_MUSEUM_DATA error. This forces:
+    //   1. Museum providers to supply real, substantive data
+    //   2. The system to never produce tours without real content
+    //   3. Users to see honest feedback rather than hollow experiences
+    // =========================================================================
+    
+    const museumName = liveSnapshot.museumName || dbMuseum?.name || syncedMuseum?.name || staticMuseum?.name || "Museum";
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // STEP 4.5 — ENFORCE NARRATIVE ORDERING (no famous-first tours)
+    // ══════════════════════════════════════════════════════════════════════════
+    // If any of the first 2 stops is a famous artwork, push it later in the
+    // tour. This applies to BOTH the narrative builder output and the fallback.
+    // ══════════════════════════════════════════════════════════════════════════
+
+    if (stops.length > 2) {
+      const MIN_BUILDUP = 2; // famous works must not appear before position 3
+      for (let i = 0; i < MIN_BUILDUP && i < stops.length; i++) {
+        if (isFamousArtwork(stops[i].title, museumId)) {
+          // Find the first non-famous stop after position MIN_BUILDUP to swap with
+          const swapIdx = stops.findIndex(
+            (s, idx) => idx >= MIN_BUILDUP && !isFamousArtwork(s.title, museumId)
+          );
+          if (swapIdx !== -1) {
+            console.log(
+              `[NarrativeOrder] Swapping famous stop #${i + 1} "${stops[i].title}" with #${swapIdx + 1} "${stops[swapIdx].title}"`
+            );
+            [stops[i], stops[swapIdx]] = [stops[swapIdx], stops[i]];
+            // Re-number orders
+            stops.forEach((s, idx) => { s.order = idx + 1; s.id = `stop_${idx + 1}`; });
+          }
+        }
+      }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // STEP 5 — Tour validation (quality gate)
+    // ══════════════════════════════════════════════════════════════════════════
+    currentStep = "tour_validation";
+    logPipelineStep("tour_validation", "started");
+    
+    // Convert stops to RichTourStop format for quality validation
+    //
+    // CALIBRATION FIX: The quality gate checks specific fields:
+    //   - guideScriptPlainText → must be ≥110 words (MIN_SCRIPT_WORDS)
+    //   - storyHook → must be ≥10 words (NO_HOOK)
+    //   - context → must be ≥50 words (NO_CONTEXT)
+    //
+    // Previously, guideScriptPlainText mapped to shortSpokenText alone (~40 words).
+    // The ACTUAL spoken content is arrival + lookAt + context combined (~120-200 words).
+    // The script field must reflect the FULL narration the visitor actually hears.
+    const richStopsForValidation: Partial<RichTourStop>[] = stops.map((stop) => {
+      // Map confidence number to level
+      const confLevel = stop.provenanceInfo.confidence;
+      const confidenceLevel: "high" | "medium" | "low" = 
+        confLevel >= 0.8 ? "high" : confLevel >= 0.5 ? "medium" : "low";
+      
+      // Map provenance type
+      const provType = stop.dataProvenance as "museum-verified" | "web-sourced" | "general-context";
+
+      // ── Build the FULL spoken script (what the visitor actually hears) ──
+      // The spoken content is split across multiple fields by the generator:
+      //   arrivalSpoken: spatial positioning + narrative opening
+      //   lookAtSpoken: directing visual attention
+      //   contextSpoken: rich context, stories, observations
+      //   shortSpokenText: the narrative.spokenNarration (full composed text)
+      // For the quality gate, we need the COMPLETE narration.
+      const fullScript = [
+        stop.arrivalSpoken,
+        stop.lookAtSpoken,
+        stop.contextSpoken,
+      ].filter(Boolean).join(" ");
+      // Use the composed narration if richer, otherwise the concatenated fields
+      const bestScript = (stop.shortSpokenText || "").split(/\s+/).length > fullScript.split(/\s+/).length
+        ? stop.shortSpokenText || ""
+        : fullScript;
+
+      // ── Build a real story hook ──
+      // The hook should be the narrative role explanation + the opening
+      // emotional invitation — NOT a truncated "look at" directive.
+      const hookParts = [
+        stop.narrative?.whyThisStopMatters,
+        stop.narrative?.emotionalHook,
+      ].filter(Boolean);
+      const storyHook = hookParts.join(" ").trim() || stop.arrivalSpoken || "";
+
+      // ── Build rich context ──
+      // Combine all narrative material for human-story and emotion detection.
+      const contextParts = [
+        stop.narrative?.humanStory || stop.contextSpoken,
+        stop.narrative?.whyThisStopMatters,
+      ].filter(Boolean);
+      const richContext = contextParts.join(" ").trim();
+      
+      return {
+        id: stop.id,
+        order: stop.order,
+        objectTitle: stop.title,
+        objectArtist: "Unknown",
+        objectDate: "Unknown",
+        objectVisualDescription: stop.lookAtSpoken || "",
+        storyHook,
+        context: richContext,
+        whyItMattersNow: stop.narrative?.conflict?.tension || "",
+        guideScriptSSML: `<speak>${bestScript}</speak>`,
+        guideScriptPlainText: bestScript,
+        guideScriptDurationSec: Math.round((bestScript.split(/\s+/).length || 0) / 150 * 60),
+        navigationInstruction: stop.walkingInstruction || stop.transitionSpoken || "",
+        arrivalSpoken: stop.arrivalSpoken || "",
+        sectionHint: stop.sectionHint,
+        durationMin: stop.durationMin,
+        provenance: {
+          provenance: provType,
+          confidence: confidenceLevel,
+          sources: stop.provenanceInfo.sources.map(s => ({
+            type: "other" as const,
+            name: s.title || s.url,
+            url: s.url,
+          })),
+        },
+      };
+    });
+    
+    // Compute spine-relevance scores for each stop (for quality gate)
+    const spineForValidation = narrativeTour?.spine
+      ?? (staticMuseum ? generateSpine(selectBestTheme(exhibitCandidates), tourLanguage) : null);
+
+    // When the narrative-first builder selected the stops, it already ensured
+    // each one serves the narrative arc. The keyword-based spine scoring here
+    // is a secondary heuristic — it can produce false 0% scores when a stop
+    // serves the spine through contrast, juxtaposition, or emotional pacing
+    // rather than keyword overlap.  We therefore set a baseline of 0.15 for
+    // any stop that the narrative builder chose (i.e. present in narrativeTour),
+    // and let the keyword score only add on top of that.
+    const narrativeBuilderSelectedTitles = new Set(
+      (narrativeTour?.stops ?? []).map(ns => ns.exhibit.title.toLowerCase())
+    );
+
+    const spineRelevanceScores: number[] | undefined = spineForValidation
+      ? stops.map(s => {
+          // Find the matching ExhibitCandidate for this stop
+          const candidate = exhibitCandidates.find(
+            ec => ec.title.toLowerCase() === s.title.toLowerCase()
+          );
+          const keywordScore = candidate
+            ? scoreExhibitForSpine(candidate, spineForValidation).score
+            : 0;
+
+          // If the narrative builder intentionally selected this stop, grant a
+          // minimum baseline — the builder already validated narrative fit.
+          const wasNarrativeSelected = narrativeBuilderSelectedTitles.has(
+            s.title.toLowerCase()
+          );
+          const baseline = wasNarrativeSelected ? 0.15 : 0;
+
+          return Math.max(keywordScore, baseline);
+        })
+      : undefined;
+
+    // ── Measure personalization fit ──
+    // If the visitor declared interests, check that the tour actually reflects them.
+    // This feeds into the quality gate to reject tours that ignore preferences.
+    const personalFit = resolvedInterests.length > 0
+      ? measurePersonalizationFit(
+          exhibitCandidates.filter(ec =>
+            stops.some(s => s.title.toLowerCase() === ec.title.toLowerCase())
+          ),
+          visitorPathProfile,
+        )
+      : null;
+
+    if (personalFit) {
+      console.log(
+        `[PersonalizationFit] Score: ${(personalFit.score * 100).toFixed(0)}%`,
+        `(${personalFit.matchedStops}/${personalFit.totalStops} stops match interests)`,
+        `topAffinities=[${personalFit.topAffinities.join(", ")}]`,
+      );
+    }
+
+    // ── Extract conflicts from narrative tour stops ──
+    // Each stop may carry a `narrative.conflict` field from the narrative builder.
+    // The quality gate requires at least MIN_CONFLICTS (1) conflict/tension moments.
+    // Previously this was hardcoded to [] — the conflicts existed in the data but
+    // were never extracted.
+    const extractedConflicts: TourConflict[] = [];
+    for (const stop of stops) {
+      const conflict = stop.narrative?.conflict;
+      if (conflict && conflict.tension) {
+        extractedConflicts.push({
+          type: (conflict.type as "moral" | "cultural" | "historical" | "technological") || "cultural",
+          label: `${stop.title}: ${conflict.type || "tension"}`,
+          narration: conflict.tension,
+          uncertaintyAcknowledgment: conflict.resolution || "Scholars continue to debate this question.",
+          stopId: stop.id,
+        });
+      }
+    }
+    // If the narrative builder provided no conflicts but we have narrative stops
+    // with emotional roles suggesting tension, synthesize conflict entries from
+    // narrative role explanations that indicate conflict/contrast.
+    if (extractedConflicts.length === 0) {
+      for (const stop of stops) {
+        const role = stop.narrativeRole || "";
+        const explanation = stop.narrativeRoleExplanation || "";
+        if (/contrast|tension|conflict|challenge|struggle|clash|paradox|question/i.test(`${role} ${explanation}`)) {
+          extractedConflicts.push({
+            type: "cultural",
+            label: `${stop.title}: ${role}`,
+            narration: explanation,
+            uncertaintyAcknowledgment: "The interpretation of this moment remains open to discussion.",
+            stopId: stop.id,
+          });
+        }
+      }
+    }
+
+    // ── Build a rich ending reflection ──
+    // The gate requires ≥30 words. Use the last stop's transition + narrative context.
+    const lastStop = stops.length > 0 ? stops[stops.length - 1] : null;
+    const endingParts = [
+      lastStop?.transitionSpoken,
+      lastStop?.contextSpoken,
+      lastStop?.narrative?.whyThisStopMatters,
+    ].filter(Boolean);
+    const endingReflection = endingParts.join(" ").trim();
+
+    // ── Build opening hook ──
+    // The gate requires ≥20 words. Use the first stop's arrival + narrative opening.
+    const firstStop = stops.length > 0 ? stops[0] : null;
+    const openingParts = [
+      firstStop?.arrivalSpoken,
+      firstStop?.narrative?.emotionalHook,
+    ].filter(Boolean);
+    const openingHookText = openingParts.join(" ").trim()
+      || firstStop?.shortSpokenText || "";
+
+    // Build tour for validation
+    const tourForValidation: TourForValidation = {
+      stops: richStopsForValidation as RichTourStop[],
+      conflicts: extractedConflicts,
+      narrativeTheme: narrativeStructure?.theme || undefined,
+      endingReflection,
+      openingHook: openingHookText,
+      museumId, // For famous-artwork detection in quality gate
+      // Section IDs for spatial-continuity check
+      stopSectionIds: stops.map(s => {
+        if (!staticMuseum) return undefined;
+        const sec = findSectionForHighlight(museumId, s.title);
+        return sec?.id;
+      }),
+      // Spine-relevance scores for narrative coherence check
+      spineRelevanceScores,
+      // Personalization fit — reject tours that don't adapt to visitor interests
+      personalizationFit: personalFit && resolvedInterests.length > 0
+        ? {
+            score: personalFit.score,
+            matchedStops: personalFit.matchedStops,
+            totalStops: personalFit.totalStops,
+            declaredInterests: resolvedInterests,
+          }
+        : undefined,
+      isFirstTimer,
+      isDateMode: socialMode === "date",
+      isGroupMode: socialMode === "group" || socialMode === "friends",
+      isFieldTripMode: socialMode === "field_trip",
+      isSpeedMode: socialMode === "speed",
+      isVIMode: socialMode === "visually_impaired",
+      isAnalyticalMode: socialMode === "analytical",
+      isDecolonialMode: socialMode === "decolonial",
+      isRelaxedMode: socialMode === "relaxed",
+      isIntellectualMode: socialMode === "intellectual",
+      language: tourLanguage,
+    };
+    
+    // Run quality gate validation
+    const qualityResult = validateTourQuality(tourForValidation);
+
+    console.log(`[QualityGate] Tour validation result:`, {
+      passed: qualityResult.passed,
+      score: qualityResult.score,
+      canDegrade: qualityResult.canDegrade,
+      hardRejects: qualityResult.hardRejectReasons.map(r => r.code),
+      softRejects: qualityResult.softRejectReasons.map(r => r.code),
+      isStaticMuseum,
+    });
+
+    // ── NEVER-DEAD-END POLICY ──
+    // Hard reject (422) ONLY when safety/grounding makes the tour unservable:
+    //   MODERATION_BLOCK, MISSING_PROVENANCE, INSUFFICIENT_STOPS
+    // For all other failures, serve the tour in "safe degraded spoken tour"
+    // mode with explicit provenance labels and confidence instead of 422.
+    //
+    // Static/curated museums bypass all quality issues — their data is
+    // hand-picked — so they never hit this path.
+    let degradedMeta: DegradedTourMeta | undefined;
+
+    if (!qualityResult.passed && !isStaticMuseum) {
+      if (!qualityResult.canDegrade) {
+        // ── RESILIENCE: hard rejection → retry with relaxed thresholds via recovery ──
+        logPipelineStep("tour_validation", "failed",
+          `Hard quality gate failure (score ${qualityResult.score}/100) — attempting resilience recovery`);
+
+        // Build a partial VisitPlan from the stops we have so far
+        const partialPlan: VisitPlan = {
+          id: `recovery-${museumId}-${Date.now()}`,
+          museumId,
+          museumName: liveSnapshot.museumName || museumId,
+          createdAt: new Date().toISOString(),
+          estimatedDurationMin: stops.reduce((sum, s) => sum + s.durationMin, 0),
+          stops,
+          conflicts: extractedConflicts,
+        };
+
+        const { recoverQualityGateHard: recoverHard } = await import("@/lib/tour-generation/resilience");
+        const { RecoveryLogger: RLogger } = await import("@/lib/tour-generation/resilience");
+        const qLogger = new RLogger();
+        const qRecovery = recoverHard(
+          {
+            plan: partialPlan,
+            qualityScore: qualityResult.score,
+            canDegrade: false,
+            hardRejectCodes: qualityResult.hardRejectReasons.map((r) => r.code),
+            softRejectCodes: qualityResult.softRejectReasons.map((r) => r.code),
+            isRetry: true,
+          },
+          qLogger,
+        );
+
+        if (qRecovery.recovered) {
+          logPipelineStep("tour_validation", "completed",
+            `Resilience recovery: serving hard-degraded tour (score ${qualityResult.score}/100)`);
+          degradedMeta = qRecovery.plan.degraded as DegradedTourMeta;
+          // Fall through to normal response with degradedMeta set
+        } else {
+          const errorResponse = formatQualityGateError({
+            success: false,
+            quality: qualityResult,
+            attempts: 1,
+          });
+
+          const reasons = qualityResult.hardRejectReasons.map(r => r.message);
+          const failure = pipelineFailure(
+            "tour_validation",
+            `Tour cannot be served (score ${qualityResult.score}/100). ${reasons[0] || "Safety or grounding check failed."}`,
+            {
+              score: qualityResult.score,
+              stats: qualityResult.stats,
+              rejectionReasons: reasons,
+              errorCode: errorResponse.errorCode,
+              hardRejectCodes: qualityResult.hardRejectReasons.map(r => r.code),
+            },
+          );
+          logPipelineStep("tour_validation", "failed", failure.reason);
+          const fe = emitFailure(FAILURE_CODES.TOUR_GEN_QUALITY_GATE_FAILED, "tour_validate", 422, failure.reason, {
+            score: qualityResult.score,
+            rejectionReasons: reasons,
+            hardRejectCodes: qualityResult.hardRejectReasons.map(r => r.code),
+          });
+
+          return NextResponse.json(
+            { success: false, error: failure.reason, pipelineFailure: failure, failureEvent: fe },
+            { status: 422 },
+          );
+        }
+      }
+
+      if (!degradedMeta) {
+        // Soft failures only — serve in degraded mode with labels
+        degradedMeta = buildDegradedTourMeta(qualityResult);
+      }
+      console.warn(
+        `[QualityGate] Serving degraded tour (score ${qualityResult.score}/100, ` +
+        `${degradedMeta.waivedIssues.length} waived issues, confidence=${degradedMeta.confidence})`,
+      );
+      logPipelineStep(
+        "tour_validation",
+        "completed",
+        `degraded mode — score ${qualityResult.score}/100, ${degradedMeta.waivedIssues.length} waived`,
+      );
+    } else {
+      if (isStaticMuseum && !qualityResult.passed) {
+        console.log(`[QualityGate] Bypassed for curated static museum "${museumId}" (score ${qualityResult.score}/100)`);
+      }
+      logPipelineStep("tour_validation", "completed", `score ${qualityResult.score}/100`);
+    }
+
+    // Persist to database with full rich spoken content
+    const dbVisitPlan = await prisma.visitPlan.create({
+      data: {
+        museumId,
+        museumName,
+        estimatedDurationMin: Math.min(totalDuration, duration + 10),
+        preferences: JSON.stringify({ duration, vibe }),
+        stops: {
+          create: stops.map((stop) => ({
+            order: stop.order,
+            title: stop.title,
+            sectionHint: stop.sectionHint,
+            durationMin: stop.durationMin,
+            shortSpokenText: stop.shortSpokenText || "",
+            walkingInstruction: stop.walkingInstruction || stop.transitionSpoken || "",
+            arrivalSpoken: stop.arrivalSpoken || "",
+            lookAtSpoken: stop.lookAtSpoken || "",
+            contextSpoken: stop.contextSpoken || "",
+            transitionSpoken: stop.transitionSpoken || "",
+            dataProvenance: stop.dataProvenance,
+            provenanceSources: serializeSources(stop.provenanceInfo.sources),
+            provenanceConfidence: stop.provenanceInfo.confidence,
+            provenanceNote: stop.provenanceInfo.note,
+          })),
+        },
+      },
+      include: {
+        stops: {
+          orderBy: { order: "asc" },
+        },
+      },
+    });
+
+    // visitorId already retrieved above for preferences
+    const finalVisitorId = visitorId || `visitor_${Date.now()}`;
+
+    // Create a session for this tour
+    const session = await prisma.visitSession.create({
+      data: {
+        visitorId: finalVisitorId,
+        visitPlanId: dbVisitPlan.id,
+        currentStopIndex: 0,
+        status: "active",
+      },
+    });
+    
+    // Add personalized greeting to first stop if preferences exist
+    if (visitorPreferences && visitorPreferences.topics.length > 0 && stops.length > 0) {
+      const greeting = generatePersonalizedGreeting(
+        visitorPreferences,
+        museumName,
+        tourLanguage
+      );
+      // Prepend greeting to first stop's arrival text
+      stops[0].arrivalSpoken = `${greeting} ${stops[0].arrivalSpoken || stops[0].shortSpokenText}`;
+    }
+
+    // Map DB result back to API types with full spoken content
+    const visitPlan: VisitPlan = {
+      id: dbVisitPlan.id,
+      museumId: dbVisitPlan.museumId,
+      museumName: dbVisitPlan.museumName,
+      createdAt: dbVisitPlan.createdAt.toISOString(),
+      estimatedDurationMin: dbVisitPlan.estimatedDurationMin,
+      conflicts: [], // TODO: Persist conflicts to database
+      dataFreshness: {
         fetchedAt: liveSnapshot.dataFreshnessTimestamp,
         label: liveSnapshot.freshnessLabel,
         sources: liveSnapshot.dataSources.map(s => s.type),

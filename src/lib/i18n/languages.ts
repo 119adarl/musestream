@@ -124,32 +124,10 @@ export const LANGUAGE_TTS_CODES: FullLanguageRecord<string> = {
 export const RTL_LANGUAGES: UILanguage[] = ["he", "ar"];
 
 /**
- * Create a language record from an object keyed by Language.
- * This is a typed identity helper so callers can write
- *   langRecord({ en: "Hello", es: "Hola", he: "שלום" })
- * and get back Record<string, T> for indexing by any language string.
- */
-export function langRecord<T>(rec: Record<Language, T>): Record<string, T> {
-  return rec as Record<string, T>;
-}
-
-/**
  * Full language record type helper — maps all UILanguages to a type,
  * but values may be partial (falls back via getLocalizedTemplate).
  */
 export type FullLanguageRecord<T> = Record<string, T>;
-
-/**
- * Get the localized value from a language-keyed record, falling back to English.
- * Handles both Language and UILanguage keys safely.
- */
-export function getLocalizedTemplate<T>(
-  templates: Record<string, T> | Record<Language, T>,
-  lang: Language | UILanguage | string,
-): T {
-  const rec = templates as Record<string, T>;
-  return rec[lang] ?? rec.en;
-}
 
 /**
  * DeepL language codes differ from BCP 47 in some cases.

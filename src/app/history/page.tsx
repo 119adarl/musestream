@@ -129,7 +129,7 @@ const COPY: Partial<Record<UILanguage, HistoryCopy>> & Record<"en", HistoryCopy>
     nearCap: "כמעט מלא — הסיור הישן ביותר שלך יוחלף בהמשך.",
     oldestLabel: "הישן ביותר — יוחלף הבא",
   },
-});
+};
 
 // =============================================================================
 // LANGUAGE DISPLAY NAMES (for the per-tour badge)
