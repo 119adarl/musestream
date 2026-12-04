@@ -6,7 +6,7 @@
  * =============================================================================
  */
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import type { 
   UserLearningProfile, 
   ProfileAdaptation,
@@ -69,19 +69,18 @@ export function useLearningProfile(
     saveIntervalMs = 30000 
   } = options;
   
-  const storageRef = useRef(getProfileStorage());
+  const [storage] = useState(() => getProfileStorage());
   const [profile, setProfile] = useState<UserLearningProfile>(() => 
-    storageRef.current.load(userId)
+    storage.load(userId)
   );
   const [isLearning, setIsLearning] = useState(profile.learningEnabled);
   
   const trackerRef = useRef<EngagementTracker>(new EngagementTracker(profile));
-  const adapterRef = useRef<ProfileAdapter>(new ProfileAdapter(profile));
+  const adapter = useMemo(() => new ProfileAdapter(profile), [profile]);
   
-  // Update refs when profile changes
+  // Rebuild the tracker when the profile changes
   useEffect(() => {
     trackerRef.current = new EngagementTracker(profile);
-    adapterRef.current = new ProfileAdapter(profile);
   }, [profile]);
   
   // Auto-save interval
@@ -90,19 +89,19 @@ export function useLearningProfile(
     
     const interval = setInterval(() => {
       const currentProfile = trackerRef.current.getProfile();
-      storageRef.current.save(currentProfile);
+      storage.save(currentProfile);
     }, saveIntervalMs);
     
     return () => clearInterval(interval);
-  }, [autoSave, saveIntervalMs]);
+  }, [autoSave, saveIntervalMs, storage]);
   
   // Save on unmount
   useEffect(() => {
     return () => {
       const currentProfile = trackerRef.current.getProfile();
-      storageRef.current.save(currentProfile);
+      storage.save(currentProfile);
     };
-  }, []);
+  }, [storage]);
   
   // Tracking methods
   const startStop = useCallback((stopId: string) => {
@@ -149,47 +148,47 @@ export function useLearningProfile(
   // Profile methods
   const saveProfile = useCallback(() => {
     const currentProfile = trackerRef.current.getProfile();
-    storageRef.current.save(currentProfile);
-  }, []);
+    storage.save(currentProfile);
+  }, [storage]);
   
   const resetProfile = useCallback(() => {
     const newProfile = createDefaultProfile(userId);
-    storageRef.current.save(newProfile);
+    storage.save(newProfile);
     setProfile(newProfile);
-  }, [userId]);
+  }, [userId, storage]);
   
   const exportProfile = useCallback(() => {
-    return storageRef.current.export(profile);
-  }, [profile]);
+    return storage.export(profile);
+  }, [profile, storage]);
   
   // Adaptation helpers
   const prefersTopic = useCallback((topic: TopicCategory) => {
-    return adapterRef.current.prefersTopic(topic);
-  }, []);
+    return adapter.prefersTopic(topic);
+  }, [adapter]);
   
   const shouldOfferDeeper = useCallback(() => {
-    return adapterRef.current.shouldOfferDeeper();
-  }, []);
+    return adapter.shouldOfferDeeper();
+  }, [adapter]);
   
   const shouldShorten = useCallback(() => {
-    return adapterRef.current.shouldShorten();
-  }, []);
+    return adapter.shouldShorten();
+  }, [adapter]);
   
   const getTopicHook = useCallback((topic: TopicCategory) => {
-    return adapterRef.current.getTopicHook(topic);
-  }, []);
+    return adapter.getTopicHook(topic);
+  }, [adapter]);
   
   // Learning toggle
   const setLearning = useCallback((enabled: boolean) => {
     setIsLearning(enabled);
     const currentProfile = trackerRef.current.getProfile();
     currentProfile.learningEnabled = enabled;
-    storageRef.current.save(currentProfile);
+    storage.save(currentProfile);
     setProfile({ ...currentProfile });
-  }, []);
+  }, [storage]);
   
   // Generate adaptations
-  const adaptations = adapterRef.current.generateAdaptations();
+  const adaptations = adapter.generateAdaptations();
   const adaptationDescriptions = describeAdaptations(adaptations);
   
   return {

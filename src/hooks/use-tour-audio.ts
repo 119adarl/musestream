@@ -14,6 +14,7 @@
  *   - Silence moment detection (AGENTS.md rule #9)
  */
 
+import { readNumberField } from "./stop-fields";
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
   buildArtworkAudioDescription,
@@ -69,7 +70,7 @@ export function useTourAudio(opts: UseTourAudioOptions) {
     if (!currentStop) return;
 
     const fullNarration =
-      (currentStop as any).narrative?.spokenNarration ||
+      currentStop.narrative?.spokenNarration ||
       currentStop.shortSpokenText ||
       "";
     const individualFields = [
@@ -200,7 +201,7 @@ export function useTourAudio(opts: UseTourAudioOptions) {
     };
     if (!stopData.hasFullSilence) return;
 
-    const totalDurationSec = (currentStop as any).guideScriptDurationSec || 60;
+    const totalDurationSec = readNumberField(currentStop, "guideScriptDurationSec") || 60;
     const silenceSec = stopData.fullSilenceDurationSec || 8;
     const delayMs = Math.max(0, (totalDurationSec - silenceSec - 2) * 1000);
 

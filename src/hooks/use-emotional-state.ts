@@ -4,7 +4,7 @@
  * Generates appropriate responses
  */
 
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import type { Language } from "@/lib/i18n/languages";
 import {
   detectEmotionalState,
@@ -80,7 +80,8 @@ export function useEmotionalState({
   const [signals, setSignals] = useState<EmotionalSignals>(INITIAL_SIGNALS);
   const [lastCheckInStop, setLastCheckInStop] = useState<number>(-5);
   
-  const lastInteractionRef = useRef<number>(Date.now());
+  const [mountedAt] = useState(() => Date.now());
+  const lastInteractionRef = useRef<number>(mountedAt);
   
   // Update time since last interaction
   useEffect(() => {
@@ -93,18 +94,23 @@ export function useEmotionalState({
   }, []);
   
   // Detect state changes
+  // The state itself is adjusted during render; the callback is a side
+  // effect and fires from an effect, once per change.
+  const detectedState = useMemo(() => detectEmotionalState(signals), [signals]);
+  if (detectedState !== currentState) {
+    setPreviousState(currentState);
+    setCurrentState(detectedState);
+  }
+
+  const notifiedStateRef = useRef<EmotionalState>("neutral");
   useEffect(() => {
-    const newState = detectEmotionalState(signals);
-    if (newState !== currentState) {
-      setPreviousState(currentState);
-      setCurrentState(newState);
-      
-      if (onStateChange) {
-        const response = generateEmotionalResponse(newState, language);
-        onStateChange(newState, response);
-      }
+    if (currentState === notifiedStateRef.current) return;
+    notifiedStateRef.current = currentState;
+    if (onStateChange) {
+      const response = generateEmotionalResponse(currentState, language);
+      onStateChange(currentState, response);
     }
-  }, [signals, currentState, language, onStateChange]);
+  }, [currentState, language, onStateChange]);
   
   // Record a stop visit
   const recordStopVisit = useCallback((

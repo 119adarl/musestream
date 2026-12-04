@@ -236,6 +236,17 @@ export function usePocketMode(
 
   // ── DeviceMotion: face-down / face-up detection ──────────────────────
 
+  // Entering pocket mode on a device with orientation events marks motion
+  // as supported (state adjusted during render; a later permission denial
+  // turns it off again).
+  const [wasPocketMode, setWasPocketMode] = useState(false);
+  if (isPocketMode !== wasPocketMode) {
+    setWasPocketMode(isPocketMode);
+    if (isPocketMode && typeof DeviceOrientationEvent !== "undefined") {
+      setMotionSupported(true);
+    }
+  }
+
   useEffect(() => {
     if (!isPocketMode) {
       // Reset when leaving pocket mode
@@ -246,8 +257,6 @@ export function usePocketMode(
 
     // Check for DeviceOrientationEvent support
     if (typeof DeviceOrientationEvent === "undefined") return;
-
-    setMotionSupported(true);
 
     const handleOrientation = (event: DeviceOrientationEvent) => {
       const beta = event.beta; // Pitch: -180 to 180
@@ -309,10 +318,13 @@ export function usePocketMode(
   useEffect(() => {
     if (!isPocketMode || !isAudioPlaying) {
       // Release if held
-      if (wakeLockRef.current) {
-        wakeLockRef.current.release().catch(() => {});
+      const heldLock = wakeLockRef.current;
+      if (heldLock) {
         wakeLockRef.current = null;
-        setWakeLockActive(false);
+        heldLock
+          .release()
+          .catch(() => {})
+          .then(() => setWakeLockActive(false));
       }
       return;
     }

@@ -108,14 +108,19 @@ export function usePacingAdaptation({
   enabled = true,
   engineConfig,
 }: UsePacingAdaptationOptions): UsePacingAdaptationReturn {
-  // Engine persists across renders
-  const engineRef = useRef<PacingAdaptationEngine | null>(null);
+  // Engine persists across renders; rebuilt when its config changes
+  const engine = useMemo<PacingAdaptationEngine | null>(
+    () => (enabled ? createPacingEngine({ language, ...engineConfig }) : null),
+    [enabled, language, engineConfig],
+  );
 
   // Store callbacks in refs to avoid effect dependency churn
   const onGuidePhraseRef = useRef(onGuidePhrase);
-  onGuidePhraseRef.current = onGuidePhrase;
   const onProfileChangeRef = useRef(onProfileChange);
-  onProfileChangeRef.current = onProfileChange;
+  useEffect(() => {
+    onGuidePhraseRef.current = onGuidePhrase;
+    onProfileChangeRef.current = onProfileChange;
+  });
 
   const [pacingState, setPacingState] = useState<PacingState>(DEFAULT_STATE);
 
@@ -123,24 +128,16 @@ export function usePacingAdaptation({
   const lastProfileRef = useRef<PacingState["engagementProfile"]>("normal");
 
   // Track last user-interaction timestamp for idle detection
-  const lastInteractionRef = useRef<number>(Date.now());
-
-  // Initialize engine
-  useEffect(() => {
-    if (!enabled) {
-      engineRef.current = null;
-      return;
-    }
-    engineRef.current = createPacingEngine({ language, ...engineConfig });
-  }, [enabled, language, engineConfig]);
+  const [mountedAt] = useState(() => Date.now());
+  const lastInteractionRef = useRef<number>(mountedAt);
 
   // ─── Core signal recording ───────────────────────────────────────────
 
   const record = useCallback((type: EngagementSignalType, meta?: Record<string, unknown>) => {
-    if (!engineRef.current) return;
+    if (!engine) return;
 
     lastInteractionRef.current = Date.now();
-    const state = engineRef.current.record(type, meta);
+    const state = engine.record(type, meta);
     setPacingState(state);
 
     // Fire callbacks
@@ -151,7 +148,7 @@ export function usePacingAdaptation({
       lastProfileRef.current = state.engagementProfile;
       onProfileChangeRef.current?.(state.engagementProfile);
     }
-  }, []);
+  }, [engine]);
 
   // ─── Auto dwell ticks ────────────────────────────────────────────────
 
@@ -159,41 +156,41 @@ export function usePacingAdaptation({
     if (!enabled) return;
 
     const interval = setInterval(() => {
-      if (!engineRef.current) return;
+      if (!engine) return;
       const timeSinceInteraction = Date.now() - lastInteractionRef.current;
 
       if (timeSinceInteraction >= IDLE_THRESHOLD) {
         // Long silence → idle tick
-        const state = engineRef.current.record("idle-tick");
+        const state = engine.record("idle-tick");
         setPacingState(state);
       } else if (timeSinceInteraction >= DWELL_TICK_INTERVAL) {
         // Still at the same stop → dwell tick
-        const state = engineRef.current.record("stop-dwell");
+        const state = engine.record("stop-dwell");
         setPacingState(state);
       }
     }, DWELL_TICK_INTERVAL);
 
     return () => clearInterval(interval);
-  }, [enabled]);
+  }, [enabled, engine]);
 
   // ─── Content adaptation ──────────────────────────────────────────────
 
   const adaptContent = useCallback((text: string): string => {
-    return engineRef.current?.adaptContent(text, language) ?? text;
-  }, [language]);
+    return engine?.adaptContent(text, language) ?? text;
+  }, [engine, language]);
 
-  const autoDeeper = engineRef.current?.shouldAutoIncludeDeeper() ?? false;
-  const contentMultiplier = engineRef.current?.getContentMultiplier() ?? 1.0;
+  const autoDeeper = engine?.shouldAutoIncludeDeeper() ?? false;
+  const contentMultiplier = engine?.getContentMultiplier() ?? 1.0;
   const profile = pacingState.engagementProfile;
 
   // ─── Reset ───────────────────────────────────────────────────────────
 
   const reset = useCallback(() => {
-    engineRef.current?.reset();
+    engine?.reset();
     setPacingState(DEFAULT_STATE);
     lastProfileRef.current = "normal";
     lastInteractionRef.current = Date.now();
-  }, []);
+  }, [engine]);
 
   // ─── Stable return ───────────────────────────────────────────────────
 

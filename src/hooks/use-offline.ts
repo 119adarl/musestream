@@ -4,7 +4,7 @@
  * =============================================================================
  */
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import type { 
   ConnectivityInfo, 
   OfflineCapabilities, 
@@ -70,52 +70,64 @@ export function useOffline(options: UseOfflineOptions = {}): UseOfflineResult {
   const [cachedStopsAhead, setCachedStopsAhead] = useState(0);
   const [cachedTour, setCachedTour] = useState<CachedTour | null>(null);
   
-  const monitorRef = useRef(getConnectivityMonitor());
-  const cacheRef = useRef(getOfflineCache());
-  const prefetchRef = useRef(getPrefetchService());
-  const messagingRef = useRef(getOfflineMessaging());
+  // Shared service singletons, resolved once per hook instance
+  const [monitor] = useState(() => getConnectivityMonitor());
+  const [cache] = useState(() => getOfflineCache());
+  const [prefetch] = useState(() => getPrefetchService());
+  const [messaging] = useState(() => getOfflineMessaging());
   
   // Set language
   useEffect(() => {
-    messagingRef.current.setLanguage(language);
-  }, [language]);
+    messaging.setLanguage(language);
+  }, [messaging, language]);
   
   // Subscribe to connectivity changes
   useEffect(() => {
-    const unsubscribe = monitorRef.current.subscribe(setConnectivity);
+    const unsubscribe = monitor.subscribe(setConnectivity);
     return unsubscribe;
-  }, []);
+  }, [monitor]);
   
-  // Check if tour is cached
-  useEffect(() => {
+  // Clear cache state when the tour goes away (adjusted during render)
+  const [lastTourId, setLastTourId] = useState(tourId);
+  if (tourId !== lastTourId) {
+    setLastTourId(tourId);
     if (!tourId) {
       setIsTourCached(false);
       setCachedTour(null);
-      return;
     }
+  }
+
+  // Check if tour is cached
+  useEffect(() => {
+    if (!tourId) return;
     
     const checkCache = async () => {
-      const tour = await cacheRef.current.getTour(tourId);
+      const tour = await cache.getTour(tourId);
       setIsTourCached(tour !== null);
       setCachedTour(tour);
     };
     
     checkCache();
-  }, [tourId]);
+  }, [cache, tourId]);
   
+  // No cached tour → nothing cached ahead (adjusted during render)
+  const hasCachedTour = cachedTour !== null;
+  const [hadCachedTour, setHadCachedTour] = useState(hasCachedTour);
+  if (hasCachedTour !== hadCachedTour) {
+    setHadCachedTour(hasCachedTour);
+    if (!hasCachedTour) setCachedStopsAhead(0);
+  }
+
   // Check cached stops ahead
   useEffect(() => {
-    if (!cachedTour) {
-      setCachedStopsAhead(0);
-      return;
-    }
+    if (!cachedTour) return;
     
     const checkAudio = async () => {
       let count = 0;
       const upcoming = cachedTour.stops.slice(currentStopIndex + 1);
       
       for (const stop of upcoming) {
-        const hasAudio = await cacheRef.current.hasAudio(stop.stopId);
+        const hasAudio = await cache.hasAudio(stop.stopId);
         if (hasAudio) count++;
         else break; // Stop at first uncached
       }
@@ -124,7 +136,7 @@ export function useOffline(options: UseOfflineOptions = {}): UseOfflineResult {
     };
     
     checkAudio();
-  }, [cachedTour, currentStopIndex]);
+  }, [cache, cachedTour, currentStopIndex]);
   
   // Derived state
   const isOffline = connectivity.state === "offline";
@@ -142,36 +154,36 @@ export function useOffline(options: UseOfflineOptions = {}): UseOfflineResult {
       {
         feature: "newTour",
         reason: "Requires network",
-        userMessage: messagingRef.current.getFeatureMessage("newTour", false),
+        userMessage: messaging.getFeatureMessage("newTour", false),
       },
     ] : [],
   };
   
   // Messages
-  const statusMessage = isOffline ? messagingRef.current.getStatusMessage("offline") 
-    : isDegraded ? messagingRef.current.getStatusMessage(connectivity.state)
+  const statusMessage = isOffline ? messaging.getStatusMessage("offline") 
+    : isDegraded ? messaging.getStatusMessage(connectivity.state)
     : null;
   
-  const encouragement = isOffline ? messagingRef.current.getEncouragement() : null;
+  const encouragement = isOffline ? messaging.getEncouragement() : null;
   
   const stillWorks = isOffline ? [
-    capabilities.canContinueTour ? messagingRef.current.getFeatureMessage("tour", false) : "",
-    capabilities.canPlayCurrentStop ? messagingRef.current.getFeatureMessage("audio", false) : "",
-    capabilities.canAnswerQuestions ? messagingRef.current.getFeatureMessage("qa", true) : "",
+    capabilities.canContinueTour ? messaging.getFeatureMessage("tour", false) : "",
+    capabilities.canPlayCurrentStop ? messaging.getFeatureMessage("audio", false) : "",
+    capabilities.canAnswerQuestions ? messaging.getFeatureMessage("qa", true) : "",
   ].filter(Boolean) : [];
   
   // Actions
   const prefetchUpcoming = useCallback(() => {
     if (!cachedTour) return;
-    prefetchRef.current.prefetchUpcoming(cachedTour, currentStopIndex);
-  }, [cachedTour, currentStopIndex]);
+    prefetch.prefetchUpcoming(cachedTour, currentStopIndex);
+  }, [prefetch, cachedTour, currentStopIndex]);
   
   const clearCache = useCallback(async () => {
-    await cacheRef.current.clear();
+    await cache.clear();
     setIsTourCached(false);
     setCachedStopsAhead(0);
     setCachedTour(null);
-  }, []);
+  }, [cache]);
   
   return {
     connectivity,

@@ -4,7 +4,7 @@
  * Reveals them only at natural moments - never interrupts
  */
 
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import type { Language } from "@/lib/i18n/languages";
 import {
   checkAchievements,
@@ -111,7 +111,8 @@ export function useAchievements(options: UseAchievementsOptions): UseAchievement
   const [earnedThisTour, setEarnedThisTour] = useState<EarnedAchievement[]>([]);
   
   // Track tour start time
-  const tourStartTimeRef = useRef<number>(Date.now());
+  const [mountedAt] = useState(() => Date.now());
+  const tourStartTimeRef = useRef<number>(mountedAt);
   
   // Track visited stops for linger calculation
   const visitedStopsRef = useRef<Set<string>>(new Set());
@@ -132,14 +133,15 @@ export function useAchievements(options: UseAchievementsOptions): UseAchievement
   }, []);
   
   // Check achievements whenever stats change
-  useEffect(() => {
-    const newEarned = checkAchievements(stats, previouslyEarned);
-    
-    // Only update if we have new achievements
-    if (newEarned.length > earnedThisTour.length) {
-      setEarnedThisTour(newEarned);
-    }
-  }, [stats, previouslyEarned, earnedThisTour.length]);
+  // (state adjusted during render; it settles once the lengths match)
+  const newEarned = useMemo(
+    () => checkAchievements(stats, previouslyEarned),
+    [stats, previouslyEarned],
+  );
+  // Only update if we have new achievements
+  if (newEarned.length > earnedThisTour.length) {
+    setEarnedThisTour(newEarned);
+  }
   
   // Record a stop visit
   const recordStopVisit = useCallback((

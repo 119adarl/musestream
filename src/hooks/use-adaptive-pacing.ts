@@ -71,7 +71,8 @@ export function useAdaptivePacing({
   onAcknowledgment,
 }: UseAdaptivePacingOptions): UseAdaptivePacingReturn {
   const [state, setState] = useState<BehaviorState>(createInitialBehaviorState);
-  const stopStartTime = useRef<number>(Date.now());
+  const [mountedAt] = useState(() => Date.now());
+  const stopStartTime = useRef<number>(mountedAt);
   
   // Track when pacing mode changes
   useEffect(() => {

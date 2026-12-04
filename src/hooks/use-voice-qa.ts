@@ -98,22 +98,27 @@ export function useVoiceQA({
   onPhaseChange,
   enabled = true,
 }: UseVoiceQAOptions): UseVoiceQAReturn {
-  // Engine ref
-  const engineRef = useRef<VoiceQAEngine | null>(null);
+  // Engine: rebuilt when enabled/language change
+  const engine = useMemo<VoiceQAEngine | null>(
+    () => (enabled ? createVoiceQAEngine({ language }) : null),
+    [enabled, language],
+  );
 
   // Store callbacks in refs to avoid dependency churn
   const onPauseRef = useRef(onPauseNarration);
-  onPauseRef.current = onPauseNarration;
   const onResumeRef = useRef(onResumeNarration);
-  onResumeRef.current = onResumeNarration;
   const onSpeakRef = useRef(onSpeak);
-  onSpeakRef.current = onSpeak;
   const onFetchAnswerRef = useRef(onFetchAnswer);
-  onFetchAnswerRef.current = onFetchAnswer;
   const onPacingSignalRef = useRef(onPacingSignal);
-  onPacingSignalRef.current = onPacingSignal;
   const onPhaseChangeRef = useRef(onPhaseChange);
-  onPhaseChangeRef.current = onPhaseChange;
+  useEffect(() => {
+    onPauseRef.current = onPauseNarration;
+    onResumeRef.current = onResumeNarration;
+    onSpeakRef.current = onSpeak;
+    onFetchAnswerRef.current = onFetchAnswer;
+    onPacingSignalRef.current = onPacingSignal;
+    onPhaseChangeRef.current = onPhaseChange;
+  });
 
   const [phase, setPhaseRaw] = useState<QAPhase>("idle");
   const [lastResponse, setLastResponse] = useState<QAResponse | null>(null);
@@ -125,29 +130,20 @@ export function useVoiceQA({
     onPhaseChangeRef.current?.(p);
   }, []);
 
-  // Initialize engine
-  useEffect(() => {
-    if (!enabled) {
-      engineRef.current = null;
-      return;
-    }
-    engineRef.current = createVoiceQAEngine({ language });
-  }, [enabled, language]);
-
   // Update language on engine if it changes
   useEffect(() => {
-    engineRef.current?.setLanguage(language);
-  }, [language]);
+    engine?.setLanguage(language);
+  }, [engine, language]);
 
   // ─── Start listening ─────────────────────────────────────────────────
 
   const startQuestion = useCallback(() => {
-    if (!enabled || !engineRef.current) return;
+    if (!enabled || !engine) return;
 
     // Immediately pause narration
     onPauseRef.current();
     setPhase("listening");
-  }, [enabled, setPhase]);
+  }, [enabled, engine, setPhase]);
 
   // ─── Submit a question (core flow) ───────────────────────────────────
 
@@ -155,13 +151,13 @@ export function useVoiceQA({
     question: string,
     context: InterruptionContext,
   ) => {
-    if (!engineRef.current) return;
+    if (!engine) return;
 
     setPhase("processing");
 
     try {
       // 1. Process through the engine
-      const response = engineRef.current.processQuestion(question, context);
+      const response = engine.processQuestion(question, context);
       setLastResponse(response);
 
       // 2. Emit pacing signals
@@ -172,14 +168,14 @@ export function useVoiceQA({
       // 3. Handle "repeat" specially — just replay the last text
       if (response.category === "repeat") {
         setPhase("answering");
-        const repeatText = engineRef.current.handleRepeat(context);
+        const repeatText = engine.handleRepeat(context);
         const fullRepeat = response.acknowledgment
           ? `${response.acknowledgment} ${repeatText}`
           : repeatText;
         await onSpeakRef.current(fullRepeat);
 
         // Record and bridge back
-        engineRef.current.recordTurn(question, repeatText, "repeat");
+        engine.recordTurn(question, repeatText, "repeat");
         setPhase("bridging");
         if (response.narrativeReconnection) {
           await onSpeakRef.current(response.narrativeReconnection);
@@ -215,8 +211,8 @@ export function useVoiceQA({
       }
 
       // 7. Record the turn
-      engineRef.current.recordTurn(question, answer, response.category);
-      setQuestionsAtStop(engineRef.current.getQuestionsAtCurrentStop());
+      engine.recordTurn(question, answer, response.category);
+      setQuestionsAtStop(engine.getQuestionsAtCurrentStop());
 
       // 8. Bridge back to the narrative
       setPhase("bridging");
@@ -250,7 +246,7 @@ export function useVoiceQA({
       onResumeRef.current();
       setPhase("idle");
     }
-  }, [language, setPhase]);
+  }, [engine, language, setPhase]);
 
   // ─── Cancel ──────────────────────────────────────────────────────────
 
@@ -262,15 +258,15 @@ export function useVoiceQA({
   // ─── Reset ───────────────────────────────────────────────────────────
 
   const reset = useCallback(() => {
-    engineRef.current?.reset();
+    engine?.reset();
     setPhase("idle");
     setLastResponse(null);
     setQuestionsAtStop(0);
-  }, [setPhase]);
+  }, [engine, setPhase]);
 
   // ─── Stable return ───────────────────────────────────────────────────
 
-  const turns = engineRef.current?.getTurns() ?? [];
+  const turns = engine?.getTurns() ?? [];
 
   return useMemo(() => ({
     phase,

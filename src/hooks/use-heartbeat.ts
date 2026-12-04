@@ -71,9 +71,11 @@ export function useHeartbeat({
   // Store callbacks in refs so the effect doesn't re-fire when the
   // caller passes a new arrow-function identity on every render.
   const onHeartbeatRef = useRef(onHeartbeat);
-  onHeartbeatRef.current = onHeartbeat;
   const onAdjustmentRef = useRef(onAdjustment);
-  onAdjustmentRef.current = onAdjustment;
+  useEffect(() => {
+    onHeartbeatRef.current = onHeartbeat;
+    onAdjustmentRef.current = onAdjustment;
+  });
   
   // Initialize heartbeat on mount or when *config values* change.
   // Callbacks are read via refs — they MUST NOT be in the dep array

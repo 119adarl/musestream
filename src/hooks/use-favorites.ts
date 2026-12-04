@@ -3,7 +3,8 @@
  * Manages favorite stops with persistence
  */
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useMemo } from "react";
+import { useHydrated } from "./use-hydrated";
 import type { VisitPlanStop } from "@/types/tour";
 import {
   getFavorites,
@@ -32,12 +33,15 @@ export interface UseFavoritesReturn {
 }
 
 export function useFavorites(): UseFavoritesReturn {
-  const [favorites, setFavorites] = useState<FavoriteStop[]>([]);
-  
-  // Load favorites on mount
-  useEffect(() => {
-    setFavorites(getFavorites());
-  }, []);
+  // Favorites live in localStorage: empty during server render/hydration,
+  // read once on the client, then replaced whenever this hook mutates them.
+  const hydrated = useHydrated();
+  const storedFavorites = useMemo<FavoriteStop[]>(
+    () => (hydrated ? getFavorites() : []),
+    [hydrated],
+  );
+  const [updatedFavorites, setFavorites] = useState<FavoriteStop[] | null>(null);
+  const favorites = updatedFavorites ?? storedFavorites;
   
   // Check if favorited
   const checkIsFavorite = useCallback((stopId: string, museumId: string): boolean => {

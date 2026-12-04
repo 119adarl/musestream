@@ -51,16 +51,24 @@ export function useVisitSummary({
   const questionsPerStop = useRef<Record<string, number>>({});
   const favorites = useRef<Set<string>>(new Set());
   
-  // Reset when visit plan changes
-  useEffect(() => {
-    if (visitPlan) {
-      timeSpentPerStop.current = {};
-      questionsPerStop.current = {};
-      favorites.current = new Set();
+  // Reset when visit plan changes: state is adjusted during render,
+  // the tracking refs in an effect.
+  const visitPlanId = visitPlan?.id;
+  const [lastVisitPlanId, setLastVisitPlanId] = useState(visitPlanId);
+  if (visitPlanId !== lastVisitPlanId) {
+    setLastVisitPlanId(visitPlanId);
+    if (visitPlanId) {
       setSummary(null);
       setIsFinalized(false);
     }
-  }, [visitPlan?.id]);
+  }
+  useEffect(() => {
+    if (visitPlanId) {
+      timeSpentPerStop.current = {};
+      questionsPerStop.current = {};
+      favorites.current = new Set();
+    }
+  }, [visitPlanId]);
   
   // Track time at stop
   const trackStopTime = useCallback((stopId: string, seconds: number) => {

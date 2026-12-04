@@ -125,6 +125,21 @@ export function useARNavigation(options: UseARNavigationOptions): UseARNavigatio
   const [error, setError] = useState<string | null>(null);
   const [fallbackMode, setFallbackMode] = useState<"ar" | "2d_map" | "text_only">("2d_map");
 
+  // ── Helpers: stop the polling loops (declared before their users) ──
+  const stopDetectionLoop = useCallback(() => {
+    if (detectIntervalRef.current) {
+      clearInterval(detectIntervalRef.current);
+      detectIntervalRef.current = null;
+    }
+  }, []);
+
+  const stopTimerLoop = useCallback(() => {
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
+  }, []);
+
   // ── Detect capabilities on mount ──────────────────────────
   useEffect(() => {
     if (!enabled) return;
@@ -248,7 +263,7 @@ export function useARNavigation(options: UseARNavigationOptions): UseARNavigatio
       }
     }, 1000);
 
-  }, [capabilities, navContext, onArrive, onStateChange, onMarkerDetected]);
+  }, [capabilities, navContext, onArrive, onStateChange, onMarkerDetected, stopDetectionLoop, stopTimerLoop]);
 
   // ── Stop AR ───────────────────────────────────────────────
   const stop = useCallback(() => {
@@ -260,7 +275,7 @@ export function useARNavigation(options: UseARNavigationOptions): UseARNavigatio
     setSessionState("idle");
     setFallbackMode("2d_map");
     setInCooldown(false);
-  }, []);
+  }, [stopDetectionLoop, stopTimerLoop]);
 
   // ── Cleanup on unmount ────────────────────────────────────
   useEffect(() => {
@@ -272,7 +287,7 @@ export function useARNavigation(options: UseARNavigationOptions): UseARNavigatio
       stopDetectionLoop();
       stopTimerLoop();
     };
-  }, []);
+  }, [stopDetectionLoop, stopTimerLoop]);
 
   // ── Update target when nav context changes ────────────────
   useEffect(() => {
@@ -282,21 +297,6 @@ export function useARNavigation(options: UseARNavigationOptions): UseARNavigatio
       sessionRef.current.updateTarget(bearing, distance, navContext.currentStepIndex);
     }
   }, [navContext]);
-
-  // ── Helper: stop detection loop ───────────────────────────
-  function stopDetectionLoop() {
-    if (detectIntervalRef.current) {
-      clearInterval(detectIntervalRef.current);
-      detectIntervalRef.current = null;
-    }
-  }
-
-  function stopTimerLoop() {
-    if (timerIntervalRef.current) {
-      clearInterval(timerIntervalRef.current);
-      timerIntervalRef.current = null;
-    }
-  }
 
   // ── Build full state snapshot ─────────────────────────────
   const fullState: ARNavigationState | null = capabilities

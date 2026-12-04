@@ -12,7 +12,6 @@
  */
 
 import { useState, useCallback } from "react";
-import { applyTourInsertion } from "@/lib/serendipity-engine";
 import type { SerendipityNarration } from "@/lib/serendipity-engine";
 import type { VisitPlan } from "@/types/tour";
 
@@ -59,7 +58,11 @@ export function useScanMode(opts: UseScanModeOptions) {
   const handleSerendipityInsert = useCallback(
     (insertAfterIndex: number, narration: SerendipityNarration) => {
       if (!visitPlan) return;
-      applyTourInsertion(visitPlan, insertAfterIndex, narration.artwork as any);
+      // The discovery is narrated but not spliced into the plan: the sheet
+      // hands over a recognized artwork, not a VisitPlanStop, and the plan is
+      // owned by useTour. (The previous applyTourInsertion call here passed
+      // the artwork as a stop and discarded the returned plan, so it had no
+      // effect.)
       speakText(narration.spokenText);
       if (process.env.NODE_ENV === "development") {
         console.log("[Serendipity] Inserted stop after index", insertAfterIndex, "→", narration.title);

@@ -13,6 +13,7 @@
  *   - Eyes-free haptic/announcement hooks
  */
 
+import { readStringField } from "./stop-fields";
 import { useState, useRef, useCallback } from "react";
 import {
   buildNavigationContext,
@@ -129,8 +130,9 @@ export function useTourNavigation(opts: UseTourNavigationOptions) {
 
     const transitionTease = currentStop.transitionSpoken || "";
     const walkingCommentary =
-      (nextStopData as any)?.walkingCommentaryPlainText ||
-      (nextStopData as any)?.narrative?.walkingCommentaryPlainText ||
+      nextStopData.walkingCommentaryText ||
+      readStringField(nextStopData, "walkingCommentaryPlainText") ||
+      readStringField(nextStopData.narrative, "walkingCommentaryPlainText") ||
       "";
     const walkParts = [nav.sequence.spokenSummary, transitionTease, walkingCommentary].filter(Boolean);
     speakText(walkParts.join("  ...  "));

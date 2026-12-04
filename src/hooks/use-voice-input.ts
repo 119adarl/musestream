@@ -39,9 +39,7 @@ export function useVoiceInput(): UseVoiceInputReturn {
     const checkAvailability = () => {
       if (typeof window === "undefined") return false;
 
-      const SpeechRecognition =
-        (window as any).SpeechRecognition ||
-        (window as any).webkitSpeechRecognition;
+      const SpeechRecognition = getSpeechRecognitionConstructor();
 
       if (!SpeechRecognition) {
         setIsAvailable(false);
@@ -61,9 +59,7 @@ export function useVoiceInput(): UseVoiceInputReturn {
   const initRecognition = useCallback((): SpeechRecognition | null => {
     if (typeof window === "undefined") return null;
 
-    const SpeechRecognition =
-      (window as any).SpeechRecognition ||
-      (window as any).webkitSpeechRecognition;
+    const SpeechRecognition = getSpeechRecognitionConstructor();
 
     if (!SpeechRecognition) {
       setError("Speech recognition not supported in this browser");
@@ -170,9 +166,7 @@ export function useVoiceInput(): UseVoiceInputReturn {
   const checkAvailability = useCallback(() => {
     if (typeof window === "undefined") return false;
 
-    const SpeechRecognition =
-      (window as any).SpeechRecognition ||
-      (window as any).webkitSpeechRecognition;
+    const SpeechRecognition = getSpeechRecognitionConstructor();
 
     return !!SpeechRecognition;
   }, []);
@@ -205,10 +199,27 @@ interface SpeechRecognition extends EventTarget {
   start(): void;
   stop(): void;
   abort(): void;
-  onstart: ((this: SpeechRecognition, ev: Event) => any) | null;
-  onresult: ((this: SpeechRecognition, ev: SpeechRecognitionEvent) => any) | null;
-  onerror: ((this: SpeechRecognition, ev: SpeechRecognitionErrorEvent) => any) | null;
-  onend: ((this: SpeechRecognition, ev: Event) => any) | null;
+  onstart: ((this: SpeechRecognition, ev: Event) => void) | null;
+  onresult: ((this: SpeechRecognition, ev: SpeechRecognitionEvent) => void) | null;
+  onerror: ((this: SpeechRecognition, ev: SpeechRecognitionErrorEvent) => void) | null;
+  onend: ((this: SpeechRecognition, ev: Event) => void) | null;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognition;
+
+/** The Web Speech API constructor, standard or WebKit-prefixed, if present. */
+function getSpeechRecognitionConstructor(): SpeechRecognitionConstructor | null {
+  if (typeof window === "undefined") return null;
+  // Not in every lib.dom version, so read the globals as unknown and narrow.
+  const candidates: unknown[] = [
+    Reflect.get(window, "SpeechRecognition"),
+    Reflect.get(window, "webkitSpeechRecognition"),
+  ];
+  return candidates.find(isSpeechRecognitionConstructor) ?? null;
+}
+
+function isSpeechRecognitionConstructor(value: unknown): value is SpeechRecognitionConstructor {
+  return typeof value === "function";
 }
 
 interface SpeechRecognitionEvent extends Event {

@@ -14,7 +14,8 @@
  * =============================================================================
  */
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo } from "react";
+import { useHydrated } from "./use-hydrated";
 import { getVisitHistory, type VisitSummaryData } from "@/lib/visit-summary";
 import {
   buildReturnVisitorWelcome,
@@ -46,16 +47,14 @@ export function useReturnVisitor(
   museumId: string | null,
   language: Language = "en",
 ): UseReturnVisitorReturn {
-  const [history, setHistory] = useState<VisitSummaryData[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  // History lives in localStorage: empty (and not "loaded") during server
+  // render/hydration, read once on the client.
+  const loaded = useHydrated();
+  const history = useMemo<VisitSummaryData[]>(
+    () => (loaded ? getVisitHistory() : []),
+    [loaded],
+  );
   const [selectedMode, setSelectedMode] = useState<ReturnVisitMode>("never_repeat");
-
-  // Load history from localStorage on mount
-  useEffect(() => {
-    const h = getVisitHistory();
-    setHistory(h);
-    setLoaded(true);
-  }, []);
 
   // Compute welcome data when museum changes
   const welcome = useMemo<ReturnVisitorWelcome | null>(() => {
@@ -64,12 +63,16 @@ export function useReturnVisitor(
     return w.isReturning ? w : null;
   }, [museumId, history, language]);
 
-  // Auto-select suggested mode when welcome changes
-  useEffect(() => {
-    if (welcome?.suggestedMode) {
-      setSelectedMode(welcome.suggestedMode);
+  // Auto-select the suggested mode when the suggestion changes (state
+  // adjusted during render, so there is no extra effect pass).
+  const suggestedMode = welcome?.suggestedMode;
+  const [lastSuggestedMode, setLastSuggestedMode] = useState<ReturnVisitMode | undefined>(undefined);
+  if (suggestedMode !== lastSuggestedMode) {
+    setLastSuggestedMode(suggestedMode);
+    if (suggestedMode) {
+      setSelectedMode(suggestedMode);
     }
-  }, [welcome?.suggestedMode]);
+  }
 
   // Build digest for the selected mode
   const digest = useMemo<VisitHistoryDigest | null>(() => {

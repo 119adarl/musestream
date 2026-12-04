@@ -1,5 +1,6 @@
 "use client";
 
+import { readStringField } from "./stop-fields";
 import { useState, useCallback, useRef, useEffect } from "react";
 import type { VisitPlan, VisitPlanStop, GenerateTourResponse, TTSResponse, TTSChunk } from "@/types/tour";
 import { PACING_RATES, CHUNKING_CONFIG, type VoicePacing, type VoiceStyle } from "@/lib/voice-config";
@@ -71,7 +72,11 @@ import { resilientFetchJSON } from "@/lib/network/resilient-fetch";
  * TTS Provider Information (for dev banner)
  */
 export interface TTSProviderInfo {
-  provider: "elevenlabs" | "google" | "azure" | "openai" | "browser" | "none";
+  /**
+   * Known provider ids, plus whatever id the TTS API reports
+   * (e.g. "edge-neural"); `string & {}` keeps the literals for completion.
+   */
+  provider: "elevenlabs" | "google" | "azure" | "openai" | "browser" | "none" | (string & {});
   providerName: string;
   voiceId?: string;
   voiceName?: string;
@@ -759,7 +764,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
     try {
       // Build rich context about the current stop so the Q&A AI can
       // answer by building on what was just narrated (like a real guide).
-      const currentNarration = (currentStop as any)?.narrative?.spokenNarration
+      const currentNarration = currentStop?.narrative?.spokenNarration
         || currentStop?.shortSpokenText
         || [currentStop?.arrivalSpoken, currentStop?.lookAtSpoken, currentStop?.contextSpoken].filter(Boolean).join(" ")
         || "";
@@ -852,7 +857,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       //   2. shortSpokenText (fallback, same content for two-stage tours)
       //   3. Individual fields (arrival + lookAt + context) as last resort
       //   4. Generated fallback
-      const fullNarration = (currentStop as any).narrative?.spokenNarration
+      const fullNarration = currentStop.narrative?.spokenNarration
         || currentStop.shortSpokenText
         || "";
 
@@ -888,8 +893,8 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
 
         // ── Adaptive depth: audio guides play one fixed track; we adapt ──
         const depthHint = getDepthHint?.() ?? "normal";
-        const deeperLayer = (currentStop as any).narrative?.deeperLayerPlainText
-          || (currentStop as any).deeperLayerPlainText;
+        const deeperLayer = readStringField(currentStop.narrative, "deeperLayerPlainText")
+          || readStringField(currentStop, "deeperLayerPlainText");
         if (depthHint === "deep" && deeperLayer) {
           // Visitor is lingering / asking questions → give them more
           segments.push(deeperLayer);
@@ -994,7 +999,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         setTextOnlyDetail(null);
 
         setTtsProviderInfo({
-          provider: (data.ttsProvider || "elevenlabs") as any,
+          provider: data.ttsProvider || "elevenlabs",
           providerName,
           format: data.audioFormat,
           sampleRate: data.audioFormat === "mp3" ? 44100 : 22050,
@@ -1015,7 +1020,7 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
         const nextStopForPrefetch = visitPlan?.stops[nextIdx];
         if (nextStopForPrefetch) {
           const nextText =
-            (nextStopForPrefetch as any).narrative?.spokenNarration
+            nextStopForPrefetch.narrative?.spokenNarration
             || nextStopForPrefetch.shortSpokenText
             || "";
           if (nextText.trim()) {

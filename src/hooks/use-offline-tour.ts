@@ -25,7 +25,7 @@
  *   - When online → passes through (no interception)
  */
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import type { VisitPlan } from "@/types/tour";
 import { getConnectivityMonitor } from "@/lib/offline/connectivity";
 import type { ConnectivityState, ConnectivityInfo } from "@/lib/offline/types";
@@ -106,25 +106,31 @@ export function useOfflineTour(options: UseOfflineTourOptions = {}): UseOfflineT
   const [cachedAudioAhead, setCachedAudioAhead] = useState(0);
   const [pendingQuestionCount, setPendingQuestionCount] = useState(0);
 
-  const monitorRef = useRef(getConnectivityMonitor());
+  const [monitor] = useState(() => getConnectivityMonitor());
 
   // ── Subscribe to connectivity ─────────────────────────────────────────
   useEffect(() => {
-    const unsubscribe = monitorRef.current.subscribe((info: ConnectivityInfo) => {
+    const unsubscribe = monitor.subscribe((info: ConnectivityInfo) => {
       setConnectivity(info.state);
     });
     return unsubscribe;
-  }, []);
+  }, [monitor]);
 
   const isOffline = connectivity === "offline";
 
-  // ── Check cache status when tourId changes ────────────────────────────
-  useEffect(() => {
+  // ── Clear cache state when the tour goes away (adjusted during render) ─
+  const [lastTourId, setLastTourId] = useState(tourId);
+  if (tourId !== lastTourId) {
+    setLastTourId(tourId);
     if (!tourId) {
       setHasCachedTour(false);
       setCachedPlan(null);
-      return;
     }
+  }
+
+  // ── Check cache status when tourId changes ────────────────────────────
+  useEffect(() => {
+    if (!tourId) return;
 
     let cancelled = false;
 
@@ -142,12 +148,17 @@ export function useOfflineTour(options: UseOfflineTourOptions = {}): UseOfflineT
     return () => { cancelled = true; };
   }, [tourId]);
 
+  // ── No cached tour → no cached audio ahead (adjusted during render) ───
+  const canCountAudio = Boolean(tourId) && hasCachedTour;
+  const [couldCountAudio, setCouldCountAudio] = useState(canCountAudio);
+  if (canCountAudio !== couldCountAudio) {
+    setCouldCountAudio(canCountAudio);
+    if (!canCountAudio) setCachedAudioAhead(0);
+  }
+
   // ── Count cached audio ahead ──────────────────────────────────────────
   useEffect(() => {
-    if (!tourId || !hasCachedTour) {
-      setCachedAudioAhead(0);
-      return;
-    }
+    if (!tourId || !hasCachedTour) return;
 
     let cancelled = false;
 

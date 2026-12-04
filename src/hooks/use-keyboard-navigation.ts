@@ -132,6 +132,36 @@ export function useFocusManagement() {
 }
 
 /**
+ * Announce queued polite messages one at a time, a second apart.
+ * Re-schedules itself until the queue is empty.
+ */
+function drainAnnouncementQueue(
+  queueRef: { current: string[] },
+  isProcessingRef: { current: boolean },
+): void {
+  if (isProcessingRef.current || queueRef.current.length === 0) return;
+
+  isProcessingRef.current = true;
+  const message = queueRef.current.shift()!;
+
+  const region = document.getElementById("sr-live-region");
+  if (region) {
+    region.textContent = "";
+    setTimeout(() => {
+      region.textContent = message;
+
+      // Wait before processing next message
+      setTimeout(() => {
+        isProcessingRef.current = false;
+        drainAnnouncementQueue(queueRef, isProcessingRef);
+      }, 1000);
+    }, 50);
+  } else {
+    isProcessingRef.current = false;
+  }
+}
+
+/**
  * Hook for announcement queue - manages screen reader announcements
  * to avoid interruptions
  */
@@ -154,30 +184,7 @@ export function useAnnouncementQueue() {
     
     // For polite, queue the message
     queueRef.current.push(message);
-    processQueue();
-  }, []);
-  
-  const processQueue = useCallback(() => {
-    if (isProcessingRef.current || queueRef.current.length === 0) return;
-    
-    isProcessingRef.current = true;
-    const message = queueRef.current.shift()!;
-    
-    const region = document.getElementById("sr-live-region");
-    if (region) {
-      region.textContent = "";
-      setTimeout(() => {
-        region.textContent = message;
-        
-        // Wait before processing next message
-        setTimeout(() => {
-          isProcessingRef.current = false;
-          processQueue();
-        }, 1000);
-      }, 50);
-    } else {
-      isProcessingRef.current = false;
-    }
+    drainAnnouncementQueue(queueRef, isProcessingRef);
   }, []);
   
   return announce;

@@ -19,7 +19,7 @@
  * =============================================================================
  */
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback } from "react";
 import {
   resilientFetchJSON,
   type ResilientFetchOptions,
@@ -55,7 +55,7 @@ export function useResilientFetch(defaultMaxRetries = 3): UseResilientFetchRetur
   const [isRetrying, setIsRetrying] = useState(false);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [circuitOpen, setCircuitOpen] = useState(false);
-  const maxRetriesRef = useRef(defaultMaxRetries);
+  const [maxRetries, setMaxRetries] = useState(defaultMaxRetries);
 
   const resetRetryState = useCallback(() => {
     setIsRetrying(false);
@@ -77,7 +77,7 @@ export function useResilientFetch(defaultMaxRetries = 3): UseResilientFetchRetur
       setCircuitOpen(false);
 
       const effectiveMaxRetries = init?.maxRetries ?? defaultMaxRetries;
-      maxRetriesRef.current = effectiveMaxRetries;
+      setMaxRetries(effectiveMaxRetries);
 
       try {
         const result = await resilientFetchJSON<T>(url, {
@@ -86,7 +86,7 @@ export function useResilientFetch(defaultMaxRetries = 3): UseResilientFetchRetur
           onRetry: (attempt, max, _error) => {
             setIsRetrying(true);
             setRetryAttempt(attempt);
-            maxRetriesRef.current = max;
+            setMaxRetries(max);
           },
           onCircuitChange: (_key, state) => {
             if (state === "open") {
@@ -114,7 +114,7 @@ export function useResilientFetch(defaultMaxRetries = 3): UseResilientFetchRetur
     fetchJSON,
     isRetrying,
     retryAttempt,
-    maxRetries: maxRetriesRef.current,
+    maxRetries,
     circuitOpen,
     resetRetryState,
   };

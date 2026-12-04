@@ -23,7 +23,8 @@
  *   - `stopTracking()`    — stop tracking
  */
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useHydrated } from "./use-hydrated";
 import type {
   FloorCalibration,
   FloorplanPosition,
@@ -73,12 +74,25 @@ export function useLocationTracking(
   currentFloor: string,
 ): LocationTrackingState {
   const [isTracking, setIsTracking] = useState(false);
-  const [permissionState, setPermissionState] = useState<LocationPermission>("prompt");
+  // Permission known at mount (browser support + a remembered denial). It is
+  // derived rather than copied into state; later changes override it.
+  const hydrated = useHydrated();
+  const mountPermission = useMemo<LocationPermission>(() => {
+    if (!hydrated) return "prompt";
+    if (!("geolocation" in navigator)) return "unavailable";
+    try {
+      if (localStorage.getItem(DENIAL_STORAGE_KEY) === "true") return "denied";
+    } catch { /* localStorage unavailable */ }
+    return "prompt";
+  }, [hydrated]);
+  const [permissionOverride, setPermissionState] = useState<LocationPermission | null>(null);
+  const permissionState = permissionOverride ?? mountPermission;
   const [gpsPosition, setGpsPosition] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
   const [floorplanPosition, setFloorplanPosition] = useState<FloorplanPosition | null>(null);
   const [breadcrumbs, setBreadcrumbs] = useState<FloorplanPosition[]>([]);
   const [isDeadReckoning, setIsDeadReckoning] = useState(false);
-  const [denialMessageShown, setDenialMessageShown] = useState(false);
+  const [denialShownOverride, setDenialMessageShown] = useState<boolean | null>(null);
+  const denialMessageShown = denialShownOverride ?? mountPermission === "denied";
 
   const watchIdRef = useRef<number | null>(null);
   const lastGpsTimeRef = useRef(0);
@@ -96,17 +110,8 @@ export function useLocationTracking(
   // Check if geolocation is available and previous denial
   useEffect(() => {
     if (typeof window === "undefined" || !("geolocation" in navigator)) {
-      setPermissionState("unavailable");
       return;
     }
-
-    try {
-      const wasDenied = localStorage.getItem(DENIAL_STORAGE_KEY) === "true";
-      if (wasDenied) {
-        setPermissionState("denied");
-        setDenialMessageShown(true);
-      }
-    } catch { /* localStorage unavailable */ }
 
     // Query actual permission state if available
     if ("permissions" in navigator) {
