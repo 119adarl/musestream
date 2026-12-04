@@ -38,7 +38,7 @@ import {
   detectConnectionType,
 } from "../src/lib/thoughtful-transitions";
 import type { ExhibitData, TourTheme, NarrativePhase } from "../src/lib/planner/planner-types";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 describe("Meaning Amplification Qa", () => {
   it("passes all assertions", () => {
@@ -535,10 +535,45 @@ function runCycle(cycleNum: number): CycleResult {
   };
 }
 
-function run30Cycles(): CycleResult[] {
+// The narrative engine picks phrases with a salt derived from the wall clock
+// (Math.floor(Date.now() / 600_000), i.e. it changes every 10 minutes) and with
+// Math.random(). Left alone, all 30 cycles share one salt, so the averaged
+// metrics depended on the 10-minute window the suite happened to run in: the
+// "avg intensity >= 30" check failed in roughly one window out of five.
+//
+// To make the 30 cycles sample the engine's variation, as "30 cycles" intends,
+// each cycle runs in its own 10-minute window from a fixed start, and
+// Math.random() is replaced by a seeded generator. Thresholds are unchanged.
+const CYCLE_CLOCK_START_MS = Date.UTC(2026, 0, 1, 12, 0, 0);
+const SALT_WINDOW_MS = 600_000;
+
+function seededRandom(seed: number): () => number {
+  // mulberry32
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function run30Cycles(
+  clockStartMs: number = CYCLE_CLOCK_START_MS,
+  seed: number = 1,
+): CycleResult[] {
   const results: CycleResult[] = [];
-  for (let cycle = 1; cycle <= 30; cycle++) {
-    results.push(runCycle(cycle));
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const randomSpy = vi.spyOn(Math, "random").mockImplementation(seededRandom(seed));
+  try {
+    for (let cycle = 1; cycle <= 30; cycle++) {
+      vi.setSystemTime(new Date(clockStartMs + cycle * SALT_WINDOW_MS));
+      results.push(runCycle(cycle));
+    }
+  } finally {
+    randomSpy.mockRestore();
+    vi.useRealTimers();
   }
   return results;
 }
