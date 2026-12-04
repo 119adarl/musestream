@@ -30,5 +30,15 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "checks", "native", "scripts", "tests", "infra"]
+  "exclude": [
+    "node_modules",
+    "checks",
+    "native",
+    "scripts",
+    "tests",
+    "infra",
+    "mobile-app",
+    "partner-dashboard",
+    "checkly.config.ts"
+  ]
 }
