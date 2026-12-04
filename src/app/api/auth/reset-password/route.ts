@@ -19,12 +19,26 @@ import {
 } from "@/lib/auth/tokens";
 import { sendPasswordResetEmail } from "@/lib/email/send";
 import type { EmailLocale } from "@/lib/email/templates";
+import {
+  checkRateLimit,
+  commitRateLimitTicket,
+  isRateLimited,
+  RATE_LIMIT_AUTH,
+} from "@/lib/rate-limit";
+
+/** 10 attempts per 15 minutes per client, counted separately for this endpoint. */
+const AUTH_RATE_LIMIT = { ...RATE_LIMIT_AUTH, prefix: "auth:reset-password" };
 
 // =============================================================================
 // POST — Request password reset (send email)
 // =============================================================================
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  // Brute-force protection: every attempt counts, successful or not.
+  const rl = checkRateLimit(request, AUTH_RATE_LIMIT);
+  if (isRateLimited(rl)) return rl;
+  commitRateLimitTicket(rl);
+
   try {
     const { email, locale } = await request.json();
 
@@ -97,6 +111,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 // =============================================================================
 
 export async function PUT(request: NextRequest): Promise<NextResponse> {
+  // Brute-force protection: every attempt counts, successful or not.
+  const rl = checkRateLimit(request, AUTH_RATE_LIMIT);
+  if (isRateLimited(rl)) return rl;
+  commitRateLimitTicket(rl);
+
   try {
     const { token, newPassword } = await request.json();
 

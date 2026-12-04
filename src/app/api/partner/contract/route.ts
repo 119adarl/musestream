@@ -6,19 +6,24 @@ import {
   type ContractParty,
   type ContractTerms,
 } from "@/lib/b2b-os/partnership-contract";
+import { requireCurator, isGuardError } from "@/lib/auth/route-guards";
 
 /**
  * GET /api/partner/contract
  * Returns tier comparison summary (for pre-contract review).
+ * Requires curator role or above, like the rest of /api/partner.
  */
 export async function GET() {
+  const guard = await requireCurator();
+  if (isGuardError(guard)) return guard;
+
   const summary = getTierComparisonSummary();
   return NextResponse.json({ success: true, tiers: summary });
 }
 
 /**
  * POST /api/partner/contract
- * Generates a partnership contract for a museum.
+ * Generates a partnership contract for a museum. Requires curator role or above.
  *
  * Body:
  *   museum: ContractParty — museum details
@@ -26,6 +31,9 @@ export async function GET() {
  *   format?: "json" | "text" — response format (default: json)
  */
 export async function POST(request: NextRequest) {
+  const guard = await requireCurator();
+  if (isGuardError(guard)) return guard;
+
   try {
     const body = await request.json();
     const { museum, terms, format = "json" } = body as {

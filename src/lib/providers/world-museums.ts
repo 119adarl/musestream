@@ -1263,7 +1263,11 @@ export function searchWorldMuseums(query: string): MuseumSearchResult[] {
     if (museum.id.toLowerCase() === normalizedQuery) return true;
     if (museum.id.toLowerCase().startsWith(normalizedQuery)) return true;
     
-    const searchText = `${museum.name} ${museum.city} ${museum.country || ""} ${museum.address}`.toLowerCase();
+    // The query is diacritic-stripped, so the haystack must be too
+    // ("antropologia" has to match "Antropología").
+    const searchText = stripDiacritics(
+      `${museum.name} ${museum.city} ${museum.country || ""} ${museum.address}`.toLowerCase()
+    );
     
     return queryWords.every(word => searchText.includes(word));
   });

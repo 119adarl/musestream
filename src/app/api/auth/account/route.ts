@@ -10,12 +10,26 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { requestAccountDeletion, cancelAccountDeletion, exportUserData } from "@/lib/auth/gdpr";
 import { migrateAnonymousData } from "@/lib/auth/migration";
+import {
+  checkRateLimit,
+  commitRateLimitTicket,
+  isRateLimited,
+  RATE_LIMIT_AUTH,
+} from "@/lib/rate-limit";
+
+/** 10 attempts per 15 minutes per client, counted separately for this endpoint. */
+const AUTH_RATE_LIMIT = { ...RATE_LIMIT_AUTH, prefix: "auth:account" };
 
 // =============================================================================
 // DELETE — Request account deletion (GDPR Art. 17)
 // =============================================================================
 
 export async function DELETE(request: NextRequest): Promise<NextResponse> {
+  // Brute-force protection: every attempt counts, successful or not.
+  const rl = checkRateLimit(request, AUTH_RATE_LIMIT);
+  if (isRateLimited(rl)) return rl;
+  commitRateLimitTicket(rl);
+
   try {
     const session = await auth();
     if (!session?.user?.id) {
@@ -86,6 +100,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 // =============================================================================
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  // Brute-force protection: every attempt counts, successful or not.
+  const rl = checkRateLimit(request, AUTH_RATE_LIMIT);
+  if (isRateLimited(rl)) return rl;
+  commitRateLimitTicket(rl);
+
   try {
     const session = await auth();
     if (!session?.user?.id) {

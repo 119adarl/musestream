@@ -20,8 +20,22 @@ import { migrateAnonymousData } from "@/lib/auth/migration";
 import { sendVerificationEmail } from "@/lib/email/send";
 import { TOS_VERSION } from "@/lib/legal/terms-of-service";
 import type { EmailLocale } from "@/lib/email/templates";
+import {
+  checkRateLimit,
+  commitRateLimitTicket,
+  isRateLimited,
+  RATE_LIMIT_AUTH,
+} from "@/lib/rate-limit";
+
+/** 10 attempts per 15 minutes per client, counted separately for this endpoint. */
+const AUTH_RATE_LIMIT = { ...RATE_LIMIT_AUTH, prefix: "auth:register" };
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  // Brute-force protection: every attempt counts, successful or not.
+  const rl = checkRateLimit(request, AUTH_RATE_LIMIT);
+  if (isRateLimited(rl)) return rl;
+  commitRateLimitTicket(rl);
+
   try {
     const body = await request.json();
     const { name, email, password, acceptedTerms, anonymousId, locale } = body;

@@ -1,21 +1,20 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-02-25T01:08:31.457Z",
+  "generatedAt": "2026-12-04T08:08:49.261Z",
   "summary": {
-    "totalRoutes": 73,
-    "totalFindings": 8,
+    "totalRoutes": 77,
+    "totalFindings": 1,
     "bySeverity": {
       "CRITICAL": 0,
-      "HIGH": 7,
+      "HIGH": 0,
       "MEDIUM": 0,
       "LOW": 1,
       "INFO": 0
     },
     "byCategory": {
-      "RATE": 7,
       "DEPTH": 1
     },
-    "blocking": true
+    "blocking": false
   },
   "routes": [
     {
@@ -217,10 +216,11 @@
       ],
       "middlewareProtection": "public",
       "hasHandlerAuth": true,
-      "hasRateLimit": false,
+      "hasRateLimit": true,
       "tags": [
         "auth",
-        "public"
+        "public",
+        "rate-limited"
       ]
     },
     {
@@ -230,10 +230,11 @@
       ],
       "middlewareProtection": "public",
       "hasHandlerAuth": false,
-      "hasRateLimit": false,
+      "hasRateLimit": true,
       "tags": [
         "auth",
         "public",
+        "rate-limited",
         "unguarded"
       ]
     },
@@ -244,10 +245,11 @@
       ],
       "middlewareProtection": "public",
       "hasHandlerAuth": false,
-      "hasRateLimit": false,
+      "hasRateLimit": true,
       "tags": [
         "auth",
         "public",
+        "rate-limited",
         "unguarded"
       ]
     },
@@ -259,10 +261,11 @@
       ],
       "middlewareProtection": "public",
       "hasHandlerAuth": false,
-      "hasRateLimit": false,
+      "hasRateLimit": true,
       "tags": [
         "auth",
         "public",
+        "rate-limited",
         "unguarded"
       ]
     },
@@ -273,10 +276,11 @@
       ],
       "middlewareProtection": "public",
       "hasHandlerAuth": true,
-      "hasRateLimit": false,
+      "hasRateLimit": true,
       "tags": [
         "auth",
-        "public"
+        "public",
+        "rate-limited"
       ]
     },
     {
@@ -516,6 +520,16 @@
       ]
     },
     {
+      "urlPattern": "/api/legal/terms",
+      "methods": [
+        "GET"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": []
+    },
+    {
       "urlPattern": "/api/metrics",
       "methods": [
         "GET"
@@ -740,6 +754,19 @@
       ]
     },
     {
+      "urlPattern": "/api/partner/contract",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "middlewareProtection": "admin",
+      "hasHandlerAuth": true,
+      "hasRateLimit": false,
+      "tags": [
+        "requires-admin"
+      ]
+    },
+    {
       "urlPattern": "/api/partner/floor",
       "methods": [
         "GET",
@@ -948,10 +975,33 @@
       ]
     },
     {
+      "urlPattern": "/api/translate",
+      "methods": [
+        "POST"
+      ],
+      "middlewareProtection": "default",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": []
+    },
+    {
       "urlPattern": "/api/voice/compare",
       "methods": [
         "GET",
         "POST"
+      ],
+      "middlewareProtection": "public",
+      "hasHandlerAuth": false,
+      "hasRateLimit": false,
+      "tags": [
+        "public",
+        "unguarded"
+      ]
+    },
+    {
+      "urlPattern": "/api/voice/health",
+      "methods": [
+        "GET"
       ],
       "middlewareProtection": "public",
       "hasHandlerAuth": false,
@@ -1036,76 +1086,6 @@
   ],
   "findings": [
     {
-      "ruleId": "RATE-002",
-      "severity": "HIGH",
-      "category": "RATE",
-      "title": "Auth POST endpoint missing rate limiting",
-      "description": "/api/auth/account accepts POST requests without rate limiting. Susceptible to credential stuffing / brute force.",
-      "route": "/api/auth/account",
-      "filePath": "src/app/api/auth/account/route.ts",
-      "remediation": "Add rate limiting to prevent brute-force attacks."
-    },
-    {
-      "ruleId": "RATE-002",
-      "severity": "HIGH",
-      "category": "RATE",
-      "title": "Auth POST endpoint missing rate limiting",
-      "description": "/api/auth/refresh accepts POST requests without rate limiting. Susceptible to credential stuffing / brute force.",
-      "route": "/api/auth/refresh",
-      "filePath": "src/app/api/auth/refresh/route.ts",
-      "remediation": "Add rate limiting to prevent brute-force attacks."
-    },
-    {
-      "ruleId": "RATE-001",
-      "severity": "HIGH",
-      "category": "RATE",
-      "title": "Public endpoint missing rate limiting",
-      "description": "/api/auth/register is a public endpoint that performs mutations or expensive operations but has no rate limiting.",
-      "route": "/api/auth/register",
-      "filePath": "src/app/api/auth/register/route.ts",
-      "remediation": "Add checkRateLimit() / isRateLimited() call at handler top."
-    },
-    {
-      "ruleId": "RATE-002",
-      "severity": "HIGH",
-      "category": "RATE",
-      "title": "Auth POST endpoint missing rate limiting",
-      "description": "/api/auth/register accepts POST requests without rate limiting. Susceptible to credential stuffing / brute force.",
-      "route": "/api/auth/register",
-      "filePath": "src/app/api/auth/register/route.ts",
-      "remediation": "Add rate limiting to prevent brute-force attacks."
-    },
-    {
-      "ruleId": "RATE-001",
-      "severity": "HIGH",
-      "category": "RATE",
-      "title": "Public endpoint missing rate limiting",
-      "description": "/api/auth/reset-password is a public endpoint that performs mutations or expensive operations but has no rate limiting.",
-      "route": "/api/auth/reset-password",
-      "filePath": "src/app/api/auth/reset-password/route.ts",
-      "remediation": "Add checkRateLimit() / isRateLimited() call at handler top."
-    },
-    {
-      "ruleId": "RATE-002",
-      "severity": "HIGH",
-      "category": "RATE",
-      "title": "Auth POST endpoint missing rate limiting",
-      "description": "/api/auth/reset-password accepts POST requests without rate limiting. Susceptible to credential stuffing / brute force.",
-      "route": "/api/auth/reset-password",
-      "filePath": "src/app/api/auth/reset-password/route.ts",
-      "remediation": "Add rate limiting to prevent brute-force attacks."
-    },
-    {
-      "ruleId": "RATE-002",
-      "severity": "HIGH",
-      "category": "RATE",
-      "title": "Auth POST endpoint missing rate limiting",
-      "description": "/api/auth/two-factor accepts POST requests without rate limiting. Susceptible to credential stuffing / brute force.",
-      "route": "/api/auth/two-factor",
-      "filePath": "src/app/api/auth/two-factor/route.ts",
-      "remediation": "Add rate limiting to prevent brute-force attacks."
-    },
-    {
       "ruleId": "DEPTH-002",
       "severity": "LOW",
       "category": "DEPTH",
@@ -1117,13 +1097,6 @@
     }
   ],
   "fingerprints": [
-    "DEPTH-002:/api/billing:LOW",
-    "RATE-001:/api/auth/register:HIGH",
-    "RATE-001:/api/auth/reset-password:HIGH",
-    "RATE-002:/api/auth/account:HIGH",
-    "RATE-002:/api/auth/refresh:HIGH",
-    "RATE-002:/api/auth/register:HIGH",
-    "RATE-002:/api/auth/reset-password:HIGH",
-    "RATE-002:/api/auth/two-factor:HIGH"
+    "DEPTH-002:/api/billing:LOW"
   ]
 }

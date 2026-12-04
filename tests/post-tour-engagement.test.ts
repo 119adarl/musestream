@@ -12,7 +12,7 @@
  *   6. Next-visit planner — references unvisited content
  */
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 
 // --- Journey ---
 import {
@@ -843,19 +843,27 @@ describe("Next-Visit Planner", () => {
   });
 
   it("filters urgent exhibitions (closing within 30 days)", () => {
-    const profile = createEmptyProfile();
-    const visit = makeVisit();
-    const plan = generateNextVisitPlan({
-      profile,
-      lastVisit: visit,
-      exhibitions: [
-        { name: "Ending Soon", topic: "art", closeDate: "2026-03-01" },
-        { name: "Months Away", topic: "art", closeDate: "2027-01-01" },
-      ],
-    });
+    // The fixture dates are absolute, so pin "now" to the period they were
+    // written for; otherwise the test depends on the day it is run.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-02-15T12:00:00Z"));
+    try {
+      const profile = createEmptyProfile();
+      const visit = makeVisit();
+      const plan = generateNextVisitPlan({
+        profile,
+        lastVisit: visit,
+        exhibitions: [
+          { name: "Ending Soon", topic: "art", closeDate: "2026-03-01" },
+          { name: "Months Away", topic: "art", closeDate: "2027-01-01" },
+        ],
+      });
 
-    expect(plan.urgentExhibitions).toHaveLength(1);
-    expect(plan.urgentExhibitions[0].name).toBe("Ending Soon");
+      expect(plan.urgentExhibitions).toHaveLength(1);
+      expect(plan.urgentExhibitions[0].name).toBe("Ending Soon");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("plan summary references content categories", () => {

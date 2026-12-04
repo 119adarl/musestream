@@ -19,8 +19,22 @@ import {
   regenerateBackupCodes,
 } from "@/lib/auth/two-factor";
 import { verifyPassword } from "@/lib/auth/password";
+import {
+  checkRateLimit,
+  commitRateLimitTicket,
+  isRateLimited,
+  RATE_LIMIT_AUTH,
+} from "@/lib/rate-limit";
+
+/** 10 attempts per 15 minutes per client, counted separately for this endpoint. */
+const AUTH_RATE_LIMIT = { ...RATE_LIMIT_AUTH, prefix: "auth:two-factor" };
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  // Brute-force protection: every attempt counts, successful or not.
+  const rl = checkRateLimit(request, AUTH_RATE_LIMIT);
+  if (isRateLimited(rl)) return rl;
+  commitRateLimitTicket(rl);
+
   try {
     const session = await auth();
     if (!session?.user?.id) {
