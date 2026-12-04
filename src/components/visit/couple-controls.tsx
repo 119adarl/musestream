@@ -20,17 +20,10 @@ import {
   ConversationStarterCard,
   SharedFavoritesPanel,
 } from "@/components/couple-experience";
-import type { ConversationStarter, SharedFavorite } from "@/lib/couple-experience";
+import type { ConversationStarter, SharedFavorite, SharedFavoritesWall } from "@/lib/couple-experience";
 
 function haptic(pattern: number | number[] = 30) {
   if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(pattern);
-}
-
-interface SharedWall {
-  partner1Picks: SharedFavorite[];
-  partner2Picks: SharedFavorite[];
-  commonPicks: SharedFavorite[];
-  timeline: SharedFavorite[];
 }
 
 interface CoupleControlsProps {
@@ -47,7 +40,7 @@ interface CoupleControlsProps {
   engagedConversations: ConversationStarter[];
   setEngagedConversations: React.Dispatch<React.SetStateAction<ConversationStarter[]>>;
   // Save moment
-  saveMoment: (reaction?: string) => void;
+  saveMoment: (reaction?: SharedFavorite["reaction"]) => void;
   justSaved: boolean;
   // Audio mode
   audioMode: "headphones" | "speaker";
@@ -55,7 +48,7 @@ interface CoupleControlsProps {
   showSpeakerWarning: boolean;
   setShowSpeakerWarning: (v: boolean) => void;
   // Shared wall
-  sharedWall: SharedWall;
+  sharedWall: SharedFavoritesWall;
   showSharedWall: boolean;
   setShowSharedWall: React.Dispatch<React.SetStateAction<boolean>>;
   couplePartnerName: string;
@@ -170,7 +163,7 @@ export function CoupleControls({
 
       {/* Shared favorites wall (couple mode) */}
       <SharedFavoritesPanel
-        wall={sharedWall as any}
+        wall={sharedWall}
         partner1Name={typeof window !== "undefined" ? sessionStorage.getItem("visitorName") || "You" : "You"}
         partner2Name={couplePartnerName || (language === "es" ? "Pareja" : language === "he" ? "\u05d1\u05df/\u05d1\u05ea \u05d4\u05d6\u05d5\u05d2" : "Partner")}
         language={language}

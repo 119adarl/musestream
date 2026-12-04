@@ -23,6 +23,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { Language } from "@/lib/i18n/languages";
+import { langRecord } from "@/lib/i18n/languages";
 import type { VisitSummaryData, SummarizedStop, FavoriteStop } from "@/lib/visit-summary";
 
 interface VisitSummaryCardProps {
@@ -48,7 +49,7 @@ export function VisitSummaryCard({
   const cardRef = useRef<HTMLDivElement>(null);
   
   // Labels
-  const t = {
+  const t = langRecord({
     en: {
       yourVisit: "Your Visit",
       at: "at",
@@ -106,7 +107,7 @@ export function VisitSummaryCard({
       downloadCard: "הורד כרטיס",
       complete: "הושלם",
     },
-  }[language];
+  })[language];
   
   // Format date
   const formattedDate = new Intl.DateTimeFormat(
@@ -406,11 +407,11 @@ export function CompactSummaryCard({
   summary: VisitSummaryData;
   language?: Language;
 }) {
-  const t = {
+  const t = langRecord({
     en: { visited: "Visited", pieces: "pieces", on: "on" },
     es: { visited: "Visitó", pieces: "piezas", on: "el" },
     he: { visited: "ביקר ב", pieces: "יצירות", on: "ב" },
-  }[language];
+  })[language];
   
   return (
     <div className="w-80 p-4 bg-gradient-to-br from-stone-50 to-amber-50 rounded-2xl shadow-lg">
@@ -452,7 +453,7 @@ export function FavoritesList({
   onRemove?: (stopId: string, museumId: string) => void;
   onRevisit?: (favorite: FavoriteStop) => void;
 }) {
-  const t = {
+  const t = langRecord({
     en: {
       noFavorites: "No favorites yet",
       addHint: "Tap the heart icon during your tour to save favorites",
@@ -474,7 +475,7 @@ export function FavoritesList({
       remove: "הסר",
       revisit: "בקר שוב",
     },
-  }[language];
+  })[language];
   
   if (favorites.length === 0) {
     return (

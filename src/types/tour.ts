@@ -4260,6 +4260,10 @@ export interface VisitPlanStop {
   walkingInstruction: string;
   /** Transition to next stop - spatial movement */
   transitionSpoken?: string;
+  /** Walking commentary — brief pass-by narration spoken while walking to this stop */
+  walkingCommentaryText?: string;
+  /** What kind of walking commentary was generated */
+  walkingCommentaryKind?: "thematic-transition" | "ambient-atmosphere" | "nearby-object" | "generic";
   
   /** Data provenance label (legacy, use provenanceInfo) */
   dataProvenance: DataProvenance;
@@ -4598,6 +4602,21 @@ export interface VisitPlan {
    * The client MUST render this prominently.
    */
   templateTourBanner?: string;
+
+  /**
+   * Floorplan image URLs for offline caching.
+   * Each entry maps a floor identifier to its image URL (or data URI).
+   * Included in the tour response so the client can pre-cache maps.
+   */
+  floorplanUrls?: FloorplanUrlEntry[];
+}
+
+export interface FloorplanUrlEntry {
+  floor: string;
+  floorLabel: string;
+  imageUrl: string;
+  imageWidth: number;
+  imageHeight: number;
 }
 
 // =============================================================================
@@ -4774,6 +4793,18 @@ export function buildAccessPolicy(premiumAvailable: boolean = false): TourAccess
 }
 
 /**
+ * The fields guardFreeAccess inspects. The guard runs on scripted tours
+ * (stops carrying guide scripts and navigation), not on the bare VisitPlan.
+ */
+export interface FreeAccessGuardStop {
+  order: number;
+  objectTitle?: string;
+  guideScriptPlainText?: string;
+  guideScriptSSML?: string;
+  navigationInstruction?: string;
+}
+
+/**
  * Guard: assert that a tour's core content is free.
  *
  * Returns a list of violations. An empty array means the tour is valid.
@@ -4781,7 +4812,7 @@ export function buildAccessPolicy(premiumAvailable: boolean = false): TourAccess
  * no accidental paywalling of core content.
  */
 export function guardFreeAccess(
-  tour: Pick<VisitPlan, "stops">,
+  tour: { stops?: readonly FreeAccessGuardStop[] },
 ): string[] {
   const violations: string[] = [];
 
@@ -5165,6 +5196,10 @@ export interface GenerateTourResponse {
     hasStaleData: boolean;
     label: string;
     oldestSourceAgeMs: number;
+    /** Staleness classification: "fresh" (<24h), "aging" (24h-7d), "stale" (>7d) */
+    staleness?: "fresh" | "aging" | "stale";
+    /** Warning shown when data is stale */
+    staleDataWarning?: string;
   };
   /** Currently active exhibitions at the museum */
   exhibitions?: {

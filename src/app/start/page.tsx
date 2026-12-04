@@ -24,6 +24,9 @@ import {
   Compass,
   WifiOff,
   Plus,
+  Search,
+  Volume2,
+  Square,
 } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { useVisitorMemory } from "@/hooks/use-visitor-memory";
@@ -46,7 +49,7 @@ import { DEFAULT_FAMILY_OPTIONS, saveFamilyOptions, type FamilyOptions } from "@
 import { AccessibilityPanel, saveAccessibilityProfile, loadAccessibilityProfile } from "@/components/accessibility-panel";
 import { DEFAULT_ACCESSIBILITY, type AccessibilityProfile } from "@/lib/institutional-config";
 import type { Language } from "@/lib/i18n/languages";
-import { langRecord } from "@/lib/i18n/languages";
+import { langRecord, LANGUAGE_NAMES } from "@/lib/i18n/languages";
 import type { UILanguage } from "@/lib/i18n/languages";
 import type { VisitPlan } from "@/types/tour";
 import { extractPipelineFailure, type PipelineFailure } from "@/lib/tour-pipeline";
@@ -340,23 +343,25 @@ const LAUNCH_GREETINGS: Record<string, Record<string, string>> = {
   }),
 };
 
-const LAUNCH_CONFIRMATIONS: Record<string, Record<string, (title: string) => string>> = {
-  warm: langRecord({
+type LaunchConfirmation = (title: string) => string;
+
+const LAUNCH_CONFIRMATIONS: Record<string, Record<string, LaunchConfirmation>> = {
+  warm: langRecord<LaunchConfirmation>({
     en: (t) => `We\u2019re all set. First stop: ${t}.`,
     es: (t) => `Todo listo. Primera parada: ${t}.`,
     he: (t) => `מוכנים. תחנה ראשונה: ${t}.`,
   }),
-  professional: langRecord({
+  professional: langRecord<LaunchConfirmation>({
     en: (t) => `Your route is ready. We begin at ${t}.`,
     es: (t) => `Su ruta está lista. Comenzamos en ${t}.`,
     he: (t) => `המסלול מוכן. מתחילים ב${t}.`,
   }),
-  storyteller: langRecord({
+  storyteller: langRecord<LaunchConfirmation>({
     en: (t) => `The story starts at ${t}. Follow me.`,
     es: (t) => `La historia comienza en ${t}. Sígueme.`,
     he: (t) => `הסיפור מתחיל ב${t}. בוא אחריי.`,
   }),
-  enthusiastic: langRecord({
+  enthusiastic: langRecord<LaunchConfirmation>({
     en: (t) => `Ready! First up — ${t}. Let\u2019s go.`,
     es: (t) => `\u00a1Listo! Primero — ${t}. \u00a1Vamos!`,
     he: (t) => `מוכן! ראשון — ${t}. יאללה.`,

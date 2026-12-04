@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import type { Language } from "@/lib/i18n/languages";
+import { langRecord } from "@/lib/i18n/languages";
 import {
   MUSEUM_ETIQUETTE,
   getReassuranceMessage,
@@ -36,7 +37,7 @@ export function FirstTimerToggle({
   const [showEtiquette, setShowEtiquette] = useState(false);
   const [reassurance] = useState(() => getReassuranceMessage(language));
   
-  const t = {
+  const t = langRecord({
     en: {
       question: "First time at a museum?",
       yesOption: "Yes, this is new for me",
@@ -73,7 +74,7 @@ export function FirstTimerToggle({
       jargonFree: "הסבר מונחי אמנות בפשטות",
       extraSupport: "עידוד נוסף",
     },
-  }[language];
+  })[language];
   
   const etiquette = MUSEUM_ETIQUETTE[language];
   

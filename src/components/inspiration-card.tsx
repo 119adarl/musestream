@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 import type { MuseumInspiration } from "@/lib/inspiration-mode";
 import type { Language } from "@/lib/i18n/languages";
+import { langRecord } from "@/lib/i18n/languages";
 
 interface InspirationCardProps {
   inspiration: MuseumInspiration;
@@ -26,7 +27,7 @@ export function InspirationCard({
 }: InspirationCardProps) {
   const [expanded, setExpanded] = useState(false);
   
-  const t = {
+  const t = langRecord({
     en: {
       whyPeopleLove: "Why people love it",
       mustSee: "One incredible thing",
@@ -51,7 +52,7 @@ export function InspirationCard({
       learnMore: "ספר לי עוד",
       vibes: "האווירה",
     },
-  }[language];
+  })[language];
   
   return (
     <motion.div
@@ -272,11 +273,11 @@ export function InspirationModal({
   onClose: () => void;
   onStartTour?: () => void;
 }) {
-  const t = {
+  const t = langRecord({
     en: { close: "Maybe later", go: "Let's go!" },
     es: { close: "Quizás después", go: "¡Vamos!" },
     he: { close: "אולי אחר כך", go: "בוא נלך!" },
-  }[language];
+  })[language];
   
   return (
     <AnimatePresence>

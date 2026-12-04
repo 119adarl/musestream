@@ -12,7 +12,7 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Heart, ArrowRight, Share2, RotateCcw } from "lucide-react";
-import type { Language } from "@/lib/i18n/languages";
+import type { FullLanguageRecord, Language } from "@/lib/i18n/languages";
 import { langRecord } from "@/lib/i18n/languages";
 import {
   generateUnifiedClosing,

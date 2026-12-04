@@ -41,7 +41,7 @@ function Thumbnail({
 }) {
   const [loaded, setLoaded] = useState(false);
   const [showTooltip, setShowTooltip] = useState(false);
-  const tooltipTimer = useRef<ReturnType<typeof setTimeout>>();
+  const tooltipTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const handlePressStart = useCallback(() => {
     tooltipTimer.current = setTimeout(() => setShowTooltip(true), 400);

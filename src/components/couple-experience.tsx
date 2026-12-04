@@ -13,6 +13,7 @@
  */
 
 import type { Language } from "@/lib/i18n/languages";
+import { langRecord } from "@/lib/i18n/languages";
 import React, { useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -297,11 +298,11 @@ export interface OurEveningCardProps {
 }
 
 export function OurEveningCard({ souvenir, onShare, onClose }: OurEveningCardProps) {
-  const labels = {
+  const labels = langRecord({
     en: { highlights: "Our highlights", together: "We both loved", share: "Share this evening", conversation: "A moment between us" },
     es: { highlights: "Nuestros momentos", together: "Ambos amamos", share: "Compartir esta noche", conversation: "Un momento entre nosotros" },
     he: { highlights: "הרגעים שלנו", together: "שניכם אהבתם", share: "שתפו את הערב", conversation: "רגע בינינו" },
-  }[(souvenir.language in { en: 1, es: 1, he: 1 } ? souvenir.language : "en") as Language];
+  })[(souvenir.language in { en: 1, es: 1, he: 1 } ? souvenir.language : "en") as Language];
 
   const isRTL = souvenir.language === "he";
 

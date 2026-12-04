@@ -150,12 +150,16 @@ interface UseTourReturn {
   textOnlyReason: TextOnlyReason | null;
   /** Detail string from the TTS pipeline (e.g. ttsDegradedReason) */
   textOnlyDetail: string | null;
+  /** True when the browser blocked audio autoplay (user gesture required) */
+  autoplayBlocked: boolean;
+  /** Retry audio playback after a user gesture unlocks the audio context */
+  retryAutoplay: () => void;
   generateTour: (museumId: string, preferences?: { duration?: number; vibe?: string }) => Promise<string | null>;
   loadPlan: (plan: VisitPlan, stopIndex?: number) => void;
   nextStop: () => void;
   previousStop: () => void;
   togglePlayPause: () => void;
-  speakCurrentStop: () => void;
+  speakCurrentStop: () => Promise<void>;
   speakText: (text: string) => Promise<void>;
   /** Interrupt current narration to answer a question */
   interruptForQuestion: (question: string) => Promise<void>;
@@ -226,6 +230,15 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   const interruptedStopIndexRef = useRef(0);
   /** Stable ref to the real speakCurrentStop implementation — updated after useCallback defines it */
   const speakCurrentStopRef = useRef<() => Promise<void>>(async () => {});
+  /**
+   * Stable public entry point for narrating the current stop. Delegates to the
+   * latest implementation through the ref, so callbacks that depend on it do
+   * not need to be re-created every time the implementation changes.
+   */
+  const speakCurrentStop = useCallback(
+    (): Promise<void> => speakCurrentStopRef.current(),
+    [],
+  );
   const lastEmotionalPromptTimeRef = useRef(0);
   // Premium TTS audio cache
   const premiumAudioRef = useRef<string | null>(null);
@@ -1297,6 +1310,30 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
   }, [visitPlan, onStopIndexChange]);
 
   /**
+   * Cancel all pending navigation timeouts. Must be called before starting
+   * any new navigation to prevent orphaned callbacks from rapid taps.
+   */
+  const cancelPendingNavigation = useCallback(() => {
+    for (const t of navigationTimeoutsRef.current) {
+      clearTimeout(t);
+    }
+    navigationTimeoutsRef.current = [];
+  }, []);
+
+  /**
+   * Track a navigation timeout so it can be cancelled.
+   */
+  const trackTimeout = useCallback((cb: () => void, ms: number): NodeJS.Timeout => {
+    const t = setTimeout(() => {
+      // Remove from tracking after it fires
+      navigationTimeoutsRef.current = navigationTimeoutsRef.current.filter(x => x !== t);
+      cb();
+    }, ms);
+    navigationTimeoutsRef.current.push(t);
+    return t;
+  }, []);
+
+  /**
    * Jump to a specific stop with auto-speak.
    *
    * Used by location-aware progression when the visitor physically moves
@@ -1404,30 +1441,6 @@ export function useTour(options: UseTourOptions = {}): UseTourReturn {
       }, 600);
     }
   }, [visitPlan, currentStopIndex, cancelPendingNavigation, stopSpeaking, speakText, speakCurrentStop, onStopIndexChange, language]);
-
-  /**
-   * Cancel all pending navigation timeouts. Must be called before starting
-   * any new navigation to prevent orphaned callbacks from rapid taps.
-   */
-  const cancelPendingNavigation = useCallback(() => {
-    for (const t of navigationTimeoutsRef.current) {
-      clearTimeout(t);
-    }
-    navigationTimeoutsRef.current = [];
-  }, []);
-
-  /**
-   * Track a navigation timeout so it can be cancelled.
-   */
-  const trackTimeout = useCallback((cb: () => void, ms: number): NodeJS.Timeout => {
-    const t = setTimeout(() => {
-      // Remove from tracking after it fires
-      navigationTimeoutsRef.current = navigationTimeoutsRef.current.filter(x => x !== t);
-      cb();
-    }, ms);
-    navigationTimeoutsRef.current.push(t);
-    return t;
-  }, []);
 
   /**
    * Go to next stop (with embodied transition).

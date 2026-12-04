@@ -22,47 +22,21 @@ import { TourImageMosaic } from "@/components/visit/tour-image-mosaic";
 import { getExportPrivacyNotice } from "@/lib/institutional-config";
 import type { Language } from "@/lib/i18n/languages";
 import type { VisitSummaryData } from "@/lib/visit-summary";
-
-interface MiniTour {
-  title: string;
-  stops: Array<{ title: string; reason: string }>;
-}
-
-interface InterestProfile {
-  topInterests: string[];
-  [key: string]: unknown;
-}
-
-interface VisitSummary {
-  museumName: string;
-  duration: number;
-  stopsVisited: number;
-  totalStops: number;
-  averageStopTime: number;
-  questionsAsked: number;
-  topicsExplored: string[];
-  personality: { title: string; emoji: string; description: string };
-  memorableFacts: string[];
-  language: Language;
-}
+import type { Recommendation, MiniTour, InterestProfile } from "@/lib/recommendations";
+import type { VisitSummary } from "@/lib/museum-personality";
+import type { VisitPlan } from "@/types/tour";
 
 interface PostTourSummaryOverlayProps {
   postTourSummary: VisitSummaryData;
   language: string;
   isScholarlyMode: boolean;
   socialMode: string;
-  visitPlan: {
-    id: string;
-    museumId: string;
-    museumName: string;
-    stops: Array<{ id: string; title: string; sectionHint?: string }>;
-    estimatedDurationMin: number;
-  };
+  visitPlan: VisitPlan;
   tourStartedAt: number;
-  recommendations: Array<{ title: string; reason: string; score: number }>;
+  recommendations: Recommendation[];
   recommendedMiniTour: MiniTour | null;
-  interestProfile: InterestProfile | null;
-  recTopInterests: string[];
+  interestProfile: InterestProfile;
+  recTopInterests: { type: string; key: string; score: number }[];
   shareVisitSummary: VisitSummary | null;
   showShareCard: boolean;
   setShowShareCard: (v: boolean) => void;
@@ -135,9 +109,9 @@ export function PostTourSummaryOverlay({
                 stops={visitPlan.stops.map((s, i) => ({
                   id: s.id,
                   title: s.title,
-                  imageUrl: (s as Record<string, unknown>).imageUrl as string | undefined,
-                  imageUrlSmall: (s as Record<string, unknown>).imageUrlSmall as string | undefined,
-                  blurHash: (s as Record<string, unknown>).blurHash as string | undefined,
+                  imageUrl: s.imageUrl,
+                  imageUrlSmall: s.imageUrlSmall,
+                  blurHash: s.blurHash,
                   isFavorite: postTourSummary.allStops?.[i]?.isFavorite,
                   order: i + 1,
                 }))}
@@ -153,10 +127,10 @@ export function PostTourSummaryOverlay({
           {(recommendations.length > 0 || recommendedMiniTour) && (
             <div className="w-full max-w-md mt-6">
               <PostTourRecommendations
-                recommendations={recommendations as any}
-                miniTour={recommendedMiniTour as any}
-                profile={interestProfile as any}
-                topInterests={recTopInterests as any}
+                recommendations={recommendations}
+                miniTour={recommendedMiniTour}
+                profile={interestProfile}
+                topInterests={recTopInterests}
                 museumName={visitPlan.museumName}
                 onExploreMore={onExploreMore}
               />
@@ -195,7 +169,7 @@ export function PostTourSummaryOverlay({
               </div>
               <div className="flex justify-center">
                 <BibliographyExport
-                  stops={visitPlan.stops as any}
+                  stops={visitPlan.stops}
                   museumName={visitPlan.museumName || museumId}
                   museumId={museumId}
                   museumCity=""
@@ -278,7 +252,7 @@ export function PostTourSummaryOverlay({
         >
           <div className="min-h-dvh flex flex-col items-center px-4 py-8 safe-area-top safe-area-bottom">
             <ShareableCard
-              summary={shareVisitSummary as any}
+              summary={shareVisitSummary}
               onClose={() => setShowShareCard(false)}
             />
           </div>

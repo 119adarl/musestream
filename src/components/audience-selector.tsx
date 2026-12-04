@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { Language } from "@/lib/i18n/languages";
+import { langRecord } from "@/lib/i18n/languages";
 import type { AudienceType, AudienceConfig, ChildAgeRange, FamilyOptions } from "@/lib/audience/types";
 import { AUDIENCE_PROFILES, getAudienceDisplayName } from "@/lib/audience/types";
 
@@ -74,7 +75,7 @@ export function AudienceSelector({
   const [showFamilyOptions, setShowFamilyOptions] = useState(false);
   
   // Labels
-  const labels = {
+  const labels = langRecord({
     en: {
       title: "Who's visiting today?",
       subtitle: "We'll tailor your tour experience",
@@ -120,7 +121,7 @@ export function AudienceSelector({
         teen: "13+ שנים",
       },
     },
-  }[language];
+  })[language];
   
   // Handle audience type selection
   const handleSelect = (type: AudienceType) => {
