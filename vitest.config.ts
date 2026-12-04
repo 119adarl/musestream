@@ -80,7 +80,7 @@ export default defineConfig({
       // Coverage floor — enforced in CI.
       //
       // These are a ratchet set just under what the suite measures today
-      // (lines 34.6%, functions 37.2%, branches 30.0%, statements 34.4% of
+      // (lines 34.7%, functions 37.4%, branches 30.1%, statements 34.5% of
       // src/lib and src/app/api), so CI fails if coverage drops. The original
       // targets were 50/50/40/50 and have never been met; raise these numbers
       // as coverage grows rather than lowering them.

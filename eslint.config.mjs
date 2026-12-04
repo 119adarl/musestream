@@ -20,8 +20,8 @@ const eslintConfig = defineConfig([
     "experiments/**",
   ]),
   {
-    // Tracked debt: test fixtures and one-off maintenance scripts still use
-    // `any` (~375 occurrences) to build partial objects. It is reported as a
+    // Tracked debt: test fixtures and maintenance scripts still use
+    // `any` (~340 occurrences) to build partial objects. It is reported as a
     // warning there so it stays visible; application code under src/ keeps the
     // rule as an error.
     files: ["tests/**", "scripts/**"],

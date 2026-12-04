@@ -1,8 +1,12 @@
 # MuseStream
 
+[![CI](https://github.com/119adarl/musestream/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/119adarl/musestream/actions/workflows/ci.yml)
+
 A voice-first museum tour guide: pick a museum, answer a few questions, and a spoken tour with walking directions starts playing. Narration and Q&A are assembled from museum collection data with source and confidence labels, not written by a language model at runtime.
 
 This is a personal project by [Adar Leibovitch](https://github.com/119adarl). It is a work in progress; the [Status and limits](#status-and-limits) section says what works, what is broken and what is only scaffolding.
+
+**How this was built.** Largely by directing AI coding agents under written plans over about six weeks in early 2026, followed by a clean-up pass in December 2026 that made the type check, lint, tests and build pass and removed what was dead. The product rules the agents worked to are in [AGENTS.md](AGENTS.md), and the design decisions are in [docs/adr/](docs/adr/README.md). [Status and limits](#status-and-limits) says what has not been verified.
 
 ## What it does
 
@@ -127,7 +131,9 @@ npm test                 # vitest run
 
 Current result: **3,382 tests in 130 files, all passing** (about 2.5 minutes, no database or network needed; Prisma is mocked in `tests/setup.ts`). One of them, `tests/security-audit.test.ts`, is the project's own route audit: it inventories all 77 API routes and currently reports 0 critical and 0 high findings.
 
-CI runs the same suite with coverage (`npm run test:ci:coverage`). Measured over `src/lib` and `src/app/api`: 34.6% of lines, 37.2% of functions, 30.0% of branches. The thresholds in `vitest.config.ts` and the per-directory check in the workflow (`src/lib/tts` 28.1%, `src/app/api/tour` 41.6%) are set just under these numbers as a floor; the original 50% targets were never met.
+CI runs the same suite with coverage (`npm run test:ci:coverage`). Measured over `src/lib` and `src/app/api`: 34.7% of lines, 37.4% of functions, 30.1% of branches. The thresholds in `vitest.config.ts` and the per-directory check in the workflow (`src/lib/tts` 28.1%, `src/app/api/tour` 41.6%) are set just under these numbers as a floor; the original 50% targets were never met.
+
+How the count is made up: 73 of the 141 test files are script-style harnesses, a list of hand-rolled assertions wrapped in a single `it("passes all assertions")`, so each of those files counts as one test however many assertions it makes, and one failing assertion fails the whole file. In the default run, 63 such files contribute 63 of the 3,382 tests; the other 67 files, written as ordinary Vitest cases, contribute 3,319.
 
 Ten more test files are excluded in `vitest.config.ts` because the modules they target do not exist yet, and `tests/e2e/` is excluded from the default run.
 
@@ -151,45 +157,37 @@ src/components/     React components (shadcn/ui base)
 src/hooks/          Client state, including the tour state machine (use-tour.ts)
 prisma/             Schema, migrations, seed
 tests/              Vitest suites (141 files; 130 in the default run)
-scripts/            Gates (tts, security audit, perf budget), ingestion, DB health,
-                    and many one-off "optimizer" analysis scripts
-docs/               Architecture, env vars, runbook, ADRs; docs/archive holds old reports
+scripts/            Build gates (tts, security audit, perf budget, tour eval),
+                    ingestion, env check, DB health and migration helpers
+docs/               Architecture, env vars, runbook, decision records
+infra/              Postgres and PgBouncer config used by docker-compose.yml
 .github/workflows/  CI
+AGENTS.md           Product rules and the checks a change has to pass
 
-simulations/        21 standalone Python scripts (agent_dNN_engine.py). Each simulates
-                    one proposed backend component with synthetic data and prints
-                    pass/fail checks. Standard library only: python3 simulations/agent_d1_engine.py
-src/*.py, src/api, src/db, src/orchestrator, src/migrations
-                    More of the same Python prototype (event bus, SQLite persistence).
-                    Not used by the Next.js app.
-infra/              Docker, Kubernetes, Prometheus and Grafana files for that Python
-                    prototype, plus Postgres/PgBouncer config used by docker-compose.yml
-mobile-app/, native/, partner-dashboard/
-                    Separate React Native / Expo / React scaffolds with their own
-                    package.json. Not installed, built or tested from the root, and
-                    excluded from the root tsconfig.json and ESLint config.
-checks/, checkly.config.ts
-                    Checkly synthetic-monitoring definitions (not wired up; the
-                    checkly package is not a dependency, so also outside tsconfig)
+experiments/        Not part of the web app, and not installed, built, linted or
+                    tested: a Python prototype (simulations, event bus, its Docker
+                    and Kubernetes files), three client scaffolds (mobile-app,
+                    native, partner-dashboard) and Checkly definitions.
+                    See experiments/README.md.
 ```
 
 ## Status and limits
 
 - **Not deployed.** There is no hosted instance linked from this repository. `vercel.json` only declares one cron route.
-- **Type check passes for the web app only.** `npx tsc --noEmit` reports 0 errors with `strict` on. The root `tsconfig.json` covers `src/` and the root config files; `mobile-app/`, `partner-dashboard/`, `native/` and `checkly.config.ts` are excluded because they are separate packages whose dependencies are not installed at the root. Those sub-apps have not been type-checked or built.
-- **Lint passes with warnings.** `npm run lint` reports 0 errors and about 2,400 warnings, nearly all unused variables and imports. `no-explicit-any` is an error in `src/` and downgraded to a warning in `tests/` and `scripts/`, where about 375 uses remain in fixtures and one-off scripts. The sub-apps are not linted.
+- **The production build does not hydrate in Chrome.** Served with `next start`, every script is blocked by the app's own Content-Security-Policy (`script-src` in `src/lib/security-headers.ts` uses `'strict-dynamic'` with no nonce or hash), so `/start` stays on its loading state. Found in December 2026 while trying to take a screenshot, which is why there is none here; not yet fixed.
+- **Type check passes for the web app only.** `npx tsc --noEmit` reports 0 errors with `strict` on. The root `tsconfig.json` covers `src/` and the root config files; everything under `experiments/` is excluded because those are separate packages whose dependencies are not installed at the root. The sub-apps there have not been type-checked or built.
+- **Lint passes with warnings.** `npm run lint` reports 0 errors and about 2,150 warnings, nearly all unused variables and imports. `no-explicit-any` is an error in `src/` and downgraded to a warning in `tests/` and `scripts/`, where about 340 uses remain, mostly in test fixtures. Nothing under `experiments/` is linted.
 - **The tour route was repaired, not rewritten.** A merge had left `src/app/api/tour/generate/route.ts` as a mix of two versions. It has been reconciled (response stops are full `VisitPlanStop` objects with database ids, JSON columns are written as JSON, bad bodies return 400) and `tests/tour-generate-route.test.ts` calls the real handler with Prisma and the data refresh mocked. It has still not been exercised against a real database. Two known gaps are left as they were: usage is recorded for billing before the request is validated, and `visitPlan.conflicts` is always empty on the main path.
 - **The visit page lost two banners in that merge.** `src/app/visit/page.tsx` follows the refactored hook/component version; the "reading guide active" and stale-data warning banners from the other branch were not carried over.
 - **RBAC middleware is on, but there is no login page.** `src/middleware.ts` enforces route classes when `MIDDLEWARE_MODE` is unset: against a production build, `/admin` and `/settings` redirect to `/auth/login` and protected API routes return 401. That login page does not exist in `src/app`, so the redirect ends in a 404; sign-in works only through the NextAuth API routes. `.env.example` sets `MIDDLEWARE_MODE="passthrough"` for local development, which skips the middleware and leaves the per-route guards in `src/lib/auth/route-guards.ts` as the only check. Next.js 16 prints a deprecation notice for the `middleware` file name.
 - **Auth rate limits are per process by default.** Register, password reset, two-factor, refresh and account routes allow 10 requests per 15 minutes per client through the same limiter as the scan and tour routes. Without `REDIS_URL` its counters live in process memory, so they reset on restart and are not shared between instances.
 - **Hook and component refactors are not covered by runtime tests.** Fixing the React Compiler lint rules meant restructuring state in about 60 hooks and components. They type-check, lint and build, but the test suite has no component rendering tests, so that work has not been verified in a browser.
-- **CI.** On push and pull request the workflow runs lint, type check, unit tests with coverage, and `next build`. Three jobs stay manual-only (`workflow_dispatch`): tour-generation (its npm script does not exist), e2e (the Vitest config excludes `tests/e2e`) and database integration (migrate and seed against Postgres have not been verified). GitHub Actions is currently disabled on the repository, so the workflow itself has only been reproduced locally, command by command.
-- **Test coverage is about a third.** 34.6% of lines in `src/lib` and `src/app/api`; the text-to-speech code is at 28%. CI enforces the current level as a floor, not the 50% the config originally asked for.
+- **CI.** On push and pull request the workflow runs lint, type check, unit tests with coverage, and `next build`. Three jobs stay manual-only (`workflow_dispatch`): tour-generation (its npm script does not exist), e2e (the Vitest config excludes `tests/e2e`) and database integration (migrate and seed against Postgres have not been verified). GitHub Actions is enabled and the workflow passes on `main` (the badge at the top shows the latest run).
+- **Test coverage is about a third.** 34.7% of lines in `src/lib` and `src/app/api`; the text-to-speech code is at 28%. CI enforces the current level as a floor, not the 50% the config originally asked for.
 - **Integrations are untested against live services.** Stripe, ElevenLabs, HuggingFace, S3/R2, Resend, PostHog and PagerDuty code paths exist and are unit-tested with mocks; none has been run against a real account from this repository.
 - **Group tours use SSE, not WebSocket**, despite the `/ws` route name.
 - **Languages.** Eight language codes are declared (en, es, he, fr, de, zh, ja, ar); many template sets only cover a few of them and fall back to English.
-- **Python prototype and infra are not runnable as a system.** The `infra/docker` images reference a `requirements.txt` and a `src.worker.main` module that are not in the repository. The simulation scripts themselves run and pass their own checks.
-- **Several npm scripts are stale.** Many `test:*` entries in `package.json` run a Vitest file through `tsx`, which does not work; use `npm test` or `npx vitest run tests/<file>`.
+- **The Python prototype under `experiments/` is not runnable as a system.** The `experiments/infra/docker` images reference a `requirements.txt` and a `src.worker.main` module that are not in the repository. The simulation scripts themselves run and pass their own checks.
 - **Much of `src/lib` is breadth, not depth.** Modules such as `growth-os`, `gtm` and `strategy` are typed planning data and calculators with tests; nothing under `src/app` or `src/components` imports them.
 
 ## Contact
