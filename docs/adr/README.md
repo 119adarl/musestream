@@ -59,4 +59,4 @@ What are the positive and negative results of this decision?
 
 ## Source Material
 
-These ADRs were extracted from detailed analysis reports originally stored at the repo root and in `reports/`. The full reports are preserved in `docs/archive/reports/` for historical reference.
+These ADRs were extracted from detailed analysis reports originally stored at the repo root and in `reports/`. Those generated reports (the files named under "Source reports" in each ADR) are no longer on the default branch; they remain in the git history under `docs/archive/reports/`.
