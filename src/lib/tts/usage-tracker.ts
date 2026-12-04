@@ -292,26 +292,46 @@ async function flushEvents(): Promise<void> {
     // Try to persist to database
     const { prisma: db } = await import("../db");
 
-    // Use raw SQL for batch insert (much faster than individual creates)
-    const values = events
-      .map(
-        (e) =>
-          `('${e.tourId || ""}', '${e.stopId || ""}', '${e.museumId || ""}', ` +
-          `${e.charCount}, '${e.textHash}', '${e.language}', '${e.voiceId}', ` +
-          `'${e.provider}', '${e.userTier}', ${e.cacheHit}, ${e.cdnHit}, ` +
-          `${e.costUSD}, ${e.durationSec}, ${e.latencyMs}, ` +
-          `to_timestamp(${e.timestamp / 1000}))`
-      )
-      .join(",\n");
+    // One multi-row INSERT (much faster than individual creates). Every value
+    // is a bound parameter; only the placeholder list is built as a string.
+    const COLUMNS_PER_ROW = 15;
+    const params: unknown[] = [];
+    const rows = events.map((e, i) => {
+      params.push(
+        e.tourId || "",
+        e.stopId || "",
+        e.museumId || "",
+        e.charCount,
+        e.textHash,
+        e.language,
+        e.voiceId,
+        e.provider,
+        e.userTier,
+        e.cacheHit,
+        e.cdnHit,
+        e.costUSD,
+        e.durationSec,
+        e.latencyMs,
+        e.timestamp / 1000
+      );
+      const p = (n: number) => `$${i * COLUMNS_PER_ROW + n}`;
+      return (
+        `(${p(1)}, ${p(2)}, ${p(3)}, ${p(4)}, ${p(5)}, ${p(6)}, ${p(7)}, ${p(8)}, ${p(9)}, ` +
+        `${p(10)}, ${p(11)}, ${p(12)}, ${p(13)}, ${p(14)}, to_timestamp(${p(15)}))`
+      );
+    });
 
-    await db.$executeRawUnsafe(`
+    await db.$executeRawUnsafe(
+      `
       INSERT INTO "TTSUsageEvent" (
         "tourId", "stopId", "museumId", "charCount", "textHash",
         "language", "voiceId", "provider", "userTier",
         "cacheHit", "cdnHit", "costUSD", "durationSec", "latencyMs", "timestamp"
-      ) VALUES ${values}
+      ) VALUES ${rows.join(",\n")}
       ON CONFLICT DO NOTHING
-    `);
+    `,
+      ...params
+    );
 
     console.log(`[TTS Usage] Flushed ${count} events to database`);
   } catch (error) {
