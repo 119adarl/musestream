@@ -6,7 +6,6 @@ import { getSyncedMuseum } from "@/lib/providers";
 import { checkRateLimit, commitRateLimitTicket, isRateLimited, RATE_LIMIT_SCAN } from "@/lib/rate-limit";
 import type { Language } from "@/lib/i18n/languages";
 import { searchAndNarrate, cleanOcrForSearch } from "@/lib/scan/wikipedia-search";
-import { searchByImage, type ImageFingerprint } from "@/lib/scan/image-search";
 
 // =============================================================================
 // TYPES
@@ -34,8 +33,6 @@ export interface ScanMatch {
 interface ScanResponse {
   success: boolean;
   ocrText?: string;
-  /** Vision API description (if used) */
-  visionDescription?: string;
   matches?: ScanMatch[];
   /** Serendipity offer for off-tour exhibits */
   serendipityOffer?: {
@@ -391,95 +388,6 @@ async function matchAgainstDatabase(
 }
 
 // =============================================================================
-// VISUAL RECOGNITION (OpenAI Vision API)
-// =============================================================================
-
-const VISION_API_HOST = "api.openai.com";
-const VISION_API_PATH = "/v1/chat/completions";
-
-async function recognizeWithVision(imageBuffer: Buffer): Promise<{
-  description: string;
-  suggestedTitle?: string;
-  suggestedArtist?: string;
-} | null> {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) return null;
-
-  try {
-    const base64Image = imageBuffer.toString("base64");
-    const mimeType = "image/jpeg";
-
-    const response = await fetch(`https://${VISION_API_HOST}${VISION_API_PATH}`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "gpt-4o",
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "text",
-                text:
-                  "You are a museum artwork identification expert. Identify this artwork. " +
-                  "Return ONLY a JSON object with these fields: " +
-                  '{"title": "artwork title", "artist": "artist name or null", "description": "brief 1-sentence description"}. ' +
-                  "If you cannot identify the specific artwork, describe what you see and guess the title if possible.",
-              },
-              {
-                type: "image_url",
-                image_url: {
-                  url: `data:${mimeType};base64,${base64Image}`,
-                  detail: "low",
-                },
-              },
-            ],
-          },
-        ],
-        max_tokens: 200,
-        temperature: 0.2,
-      }),
-      signal: AbortSignal.timeout(15000),
-    });
-
-    if (!response.ok) {
-      console.warn(`[Scan] Vision API returned ${response.status}`);
-      return null;
-    }
-
-    const data = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const content = data?.choices?.[0]?.message?.content;
-    if (!content) return null;
-
-    // Parse JSON from the response
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      return { description: content.slice(0, 300) };
-    }
-
-    const parsed = JSON.parse(jsonMatch[0]) as {
-      title?: string;
-      artist?: string;
-      description?: string;
-    };
-
-    return {
-      description: parsed.description || content.slice(0, 300),
-      suggestedTitle: parsed.title || undefined,
-      suggestedArtist: parsed.artist || undefined,
-    };
-  } catch (err) {
-    console.warn("[Scan] Vision API failed:", err);
-    return null;
-  }
-}
-
-// =============================================================================
 // WIKIPEDIA FALLBACK SEARCH
 // =============================================================================
 
@@ -507,48 +415,6 @@ async function searchWikipediaFallback(
     console.warn("[Scan] Wikipedia fallback failed:", err);
     return null;
   }
-}
-
-// =============================================================================
-// IMAGE-BASED SEARCH
-// =============================================================================
-
-async function matchByImage(
-  imageBuffer: Buffer,
-  museumId: string,
-  visionSuggestedTitle?: string,
-): Promise<ScanMatch[]> {
-  const matches: ScanMatch[] = [];
-
-  try {
-    // Build a minimal fingerprint (actual downscaling would use sharp/canvas)
-    const fingerprint: ImageFingerprint = {
-      aHash: "0".repeat(64),
-      dominantColors: [],
-      brightness: 128,
-      aspectRatio: 1,
-    };
-
-    const results = await searchByImage(fingerprint, museumId, visionSuggestedTitle);
-
-    for (const result of results) {
-      matches.push({
-        type: "db-artwork",
-        id: result.objectId,
-        title: result.title,
-        description: result.description || `This is ${result.title}${result.artist ? ` by ${result.artist}` : ""}.`,
-        confidence: result.confidence,
-        context: result.department,
-        artist: result.artist,
-        isOnTour: false,
-        recognitionSource: "image",
-      });
-    }
-  } catch (err) {
-    console.warn("[Scan] Image-based search failed:", err);
-  }
-
-  return matches;
 }
 
 // =============================================================================
@@ -625,7 +491,6 @@ const SCAN_AUTO_NARRATE_CONFIDENCE = 0.8;
  *   - visitPlanId?: string
  *   - ocrLang?: string (tour language: en, es, fr, de, he, zh, ja, ar)
  *   - manualText?: string (manual text entry — bypasses image requirement)
- *   - useVision?: "true" (enable visual recognition)
  */
 export async function POST(request: NextRequest): Promise<NextResponse<ScanResponse>> {
   const rlResult = checkRateLimit(request, RATE_LIMIT_SCAN);
@@ -636,7 +501,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<ScanRespo
     const museumId = request.nextUrl.searchParams.get("museumId");
     const visitPlanId = request.nextUrl.searchParams.get("visitPlanId");
     const tourLanguage = request.nextUrl.searchParams.get("ocrLang") || "en";
-    const useVision = request.nextUrl.searchParams.get("useVision") === "true";
     const manualText = request.nextUrl.searchParams.get("manualText");
 
     if (!museumId || !/^[a-zA-Z0-9_-]{1,100}$/.test(museumId)) {
@@ -742,9 +606,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<ScanRespo
     const arrayBuffer = await imageFile.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    // ── Visual recognition (parallel with OCR) ──
-    const visionPromise = useVision ? recognizeWithVision(buffer) : Promise.resolve(null);
-
     // ── OCR with multi-language support ──
     const ocrLangString = buildOcrLangString(tourLanguage);
     const worker = await createWorker(ocrLangString, 1, {
@@ -758,16 +619,10 @@ export async function POST(request: NextRequest): Promise<NextResponse<ScanRespo
 
     const ocrText = text.trim();
 
-    // Wait for vision result
-    const visionResult = await visionPromise;
+    // Recognition is OCR-only (ADR-006): no vision model is called.
+    const searchText = ocrText;
 
-    // Combine OCR text with vision-suggested title for broader matching
-    let searchText = ocrText;
-    if (visionResult?.suggestedTitle) {
-      searchText = `${ocrText} ${visionResult.suggestedTitle}`;
-    }
-
-    if ((!ocrText || ocrText.length < 3) && !visionResult) {
+    if (!ocrText || ocrText.length < 3) {
       commitRateLimitTicket(rateLimitTicket);
       return NextResponse.json({ success: true, ocrText: "", matches: [] });
     }
@@ -804,27 +659,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ScanRespo
     allMatches.push(...museumMatches);
     allMatches.push(...dbMatches);
 
-    // Source 4: Vision-based match (if we got a title from vision but no OCR match)
-    if (visionResult?.suggestedTitle && allMatches.length === 0) {
-      const visionMatches = await matchAgainstDatabase(visionResult.suggestedTitle, museumId);
-      for (const m of visionMatches) {
-        m.recognitionSource = "vision";
-        m.confidence *= 0.9;
-      }
-      allMatches.push(...visionMatches);
-    }
-
-    // Source 5: Image-based search (vision title → DB lookup)
-    if (visionResult?.suggestedTitle && useVision) {
-      const imageMatches = await matchByImage(buffer, museumId, visionResult.suggestedTitle);
-      for (const m of imageMatches) {
-        if (!allMatches.some((e) => e.title.toLowerCase() === m.title.toLowerCase())) {
-          allMatches.push(m);
-        }
-      }
-    }
-
-    // Source 6: Wikipedia fallback — only if no local matches found
+    // Source 4: Wikipedia fallback — only if no local matches found
     let isDiscovery = false;
     if (allMatches.length === 0 && searchText.length >= 5) {
       const wikiMatch = await searchWikipediaFallback(
@@ -885,7 +720,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<ScanRespo
     return NextResponse.json({
       success: true,
       ocrText,
-      visionDescription: visionResult?.description,
       matches: topMatches,
       serendipityOffer,
       isDiscovery,

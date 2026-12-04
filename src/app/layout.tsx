@@ -110,22 +110,24 @@ export default function RootLayout({
         className={`${dmSans.variable} ${dmSerif.variable} font-sans antialiased mobile-only`}
       >
         <ErrorBoundary>
-          <ServiceWorkerProvider>
-            <MobileProvider>
-              <AccessibilityProvider>
-                <I18nProvider>
-                  <HtmlLangSync />
-                  <MobileFrame>
-                    <SkipToMainContent />
-                    <OfflineIndicator />
-                    <main id="main-content" tabIndex={-1}>
-                      {children}
-                    </main>
-                  </MobileFrame>
-                </I18nProvider>
-              </AccessibilityProvider>
-            </MobileProvider>
-          </ServiceWorkerProvider>
+          <AuthProvider>
+            <ServiceWorkerProvider>
+              <MobileProvider>
+                <AccessibilityProvider>
+                  <I18nProvider>
+                    <HtmlLangSync />
+                    <MobileFrame>
+                      <SkipToMainContent />
+                      <OfflineIndicator />
+                      <main id="main-content" tabIndex={-1}>
+                        {children}
+                      </main>
+                    </MobileFrame>
+                  </I18nProvider>
+                </AccessibilityProvider>
+              </MobileProvider>
+            </ServiceWorkerProvider>
+          </AuthProvider>
         </ErrorBoundary>
       </body>
     </html>

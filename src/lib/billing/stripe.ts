@@ -43,12 +43,27 @@ function createStripeClient(): Stripe {
   });
 }
 
-export const stripe: Stripe =
-  globalForStripe.stripe ?? createStripeClient();
-
-if (process.env.NODE_ENV !== "production") {
-  globalForStripe.stripe = stripe;
+function getStripeClient(): Stripe {
+  globalForStripe.stripe ??= createStripeClient();
+  return globalForStripe.stripe;
 }
+
+/**
+ * The Stripe client, created on first use rather than at import time.
+ *
+ * STRIPE_SECRET_KEY is optional (billing is an opt-in feature), so importing
+ * this module must not throw when it is unset — otherwise `next build` fails
+ * while collecting page data for any route that imports billing code. The
+ * "STRIPE_SECRET_KEY is not set" error is still raised, on the first actual
+ * Stripe call.
+ */
+export const stripe: Stripe = new Proxy({} as Stripe, {
+  get(_target, prop) {
+    const client = getStripeClient();
+    const value: unknown = Reflect.get(client, prop, client);
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});
 
 // =============================================================================
 // CUSTOMER MANAGEMENT
