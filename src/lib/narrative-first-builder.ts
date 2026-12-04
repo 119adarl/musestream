@@ -700,6 +700,7 @@ function assignThreadsToStops(
         stop.storyThreadLinks.push({
           threadId: thread.id,
           type: "introduction",
+          connectionNote: `Introduces the "${thread.label}" thread.`,
         });
       } else {
         stop.storyThreadLinks.push({
@@ -707,6 +708,7 @@ function assignThreadsToStops(
           type: "callback",
           callbackText: `Remember when we talked about ${thread.label.toLowerCase()} at "${intro.title}"? Here it takes a different form.`,
           callbackToStopOrder: intro.stopOrder,
+          connectionNote: `Callback to "${thread.label}" first seen at stop ${intro.stopOrder} ("${intro.title}").`,
         });
       }
     }
@@ -722,12 +724,14 @@ function assignThreadsToStops(
           type: "callback",
           callbackText: `This connects back to our thread of ${fallback.label.toLowerCase()}.`,
           callbackToStopOrder: intro.stopOrder,
+          connectionNote: `Fallback callback to "${fallback.label}" first seen at stop ${intro.stopOrder} ("${intro.title}").`,
         });
       } else {
         introduced.set(fallback.id, { stopOrder: stop.order, title: stop.exhibit.title });
         stop.storyThreadLinks.push({
           threadId: fallback.id,
           type: "introduction",
+          connectionNote: `Introduces the "${fallback.label}" thread (fallback: no keyword match).`,
         });
       }
     }
@@ -777,7 +781,7 @@ export function generateSpine(theme: TourTheme, language: Language): NarrativeSp
     emotional: Array<{ phase: NarrativePhase; feeling: string; purpose: string; keywords: string[] }>;
     intellectual: Array<{ phase: NarrativePhase; idea: string; insight: string; keywords: string[] }>;
     endingInsight: FullLanguageRecord<string>;
-  }> = langRecordMap({
+  }> = {
     "human-condition": {
       emotional: [
         { phase: "orientation", feeling: "warmth", purpose: "Make the visitor feel welcome, seen, at ease among strangers across time", keywords: ["welcome", "gathering", "entrance", "hall"] },
@@ -892,7 +896,7 @@ export function generateSpine(theme: TourTheme, language: Language): NarrativeSp
         he: "אמנות היא המאבק של האנושות נגד השכחה. הרגע הלכת דרך מה שבחרנו לזכור.",
       }),
     },
-  });
+  };
 
   const spineData = SPINE_MAP[theme.id] || SPINE_MAP["human-condition"];
 
@@ -2116,7 +2120,7 @@ function _buildNarrativeFirstTourInner(
       peakStop.silenceMoment = {
         placement: "after-narration",
         durationSec: 8,
-        prompt: "I'm going to be quiet now. Just... be here with it.",
+        framingWhisper: "Just be here with it.",
       };
       console.log(
         `[SilencePlacement] Silence at emotional peak: stop #${peakIdx + 1} "${peakStop.exhibit.title}" (${peakStop.phase})`,

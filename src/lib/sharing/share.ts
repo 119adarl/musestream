@@ -17,9 +17,8 @@ import type {
   SharePlatform,
   QuoteTemplate,
   SharingPrivacy,
-  DEFAULT_PRIVACY,
 } from "./types";
-import { v4 as uuidv4 } from "uuid";
+import { DEFAULT_PRIVACY } from "./types";
 
 // =============================================================================
 // QUOTE TEMPLATES
@@ -107,7 +106,7 @@ export class ShareGenerator {
     }
     
     return {
-      shareId: uuidv4(),
+      shareId: crypto.randomUUID(),
       type: "moment",
       sourceId: moment.id,
       format,
@@ -143,9 +142,9 @@ export class ShareGenerator {
     }
     
     return {
-      shareId: uuidv4(),
+      shareId: crypto.randomUUID(),
       type: "reflection",
-      sourceId: uuidv4(),
+      sourceId: crypto.randomUUID(),
       format: "quote_card",
       content: { text },
       platforms: this.getAvailablePlatforms("quote_card"),
@@ -193,7 +192,7 @@ export class ShareGenerator {
     }
     
     return {
-      shareId: uuidv4(),
+      shareId: crypto.randomUUID(),
       type: "journal",
       sourceId: journal.id,
       format: "journal",

@@ -215,14 +215,8 @@ export function assertNarrativeArc(
     );
   }
 
-  // Climax must not be the first stop
-  if (phases[0] === "climax") {
-    throw new InvariantViolationError(
-      "INV-6",
-      `Climax is the first stop — masterpieces must be earned`,
-      { phases, tourId }
-    );
-  }
+  // "Climax must not be the first stop" is implied by the orientation check
+  // above: any first phase other than orientation has already been rejected.
 }
 
 // =============================================================================

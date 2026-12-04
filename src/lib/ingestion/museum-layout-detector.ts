@@ -17,8 +17,16 @@
  */
 
 import * as cheerio from "cheerio";
+
 import { fetchPageSafe } from "./museum-website-scraper";
 import { isPathAllowed, type RobotsRules } from "./exhibition-scraper";
+
+/**
+ * Derived from cheerio.load so these stay correct regardless of which cheerio
+ * typings (bundled 1.x or the legacy @types/cheerio) the compiler resolves.
+ */
+type CheerioRoot = ReturnType<typeof cheerio.load>;
+type CheerioSelection = ReturnType<CheerioRoot>;
 
 // =============================================================================
 // TYPES
@@ -272,7 +280,7 @@ export async function detectMuseumLayout(
 // =============================================================================
 
 function extractGalleriesFromFloorPlanPage(
-  $: cheerio.CheerioAPI,
+  $: CheerioRoot,
   sourceUrl: string,
 ): DetectedGallery[] {
   const galleries: DetectedGallery[] = [];
@@ -359,7 +367,7 @@ function extractGalleriesFromFloorPlanPage(
 // =============================================================================
 
 function extractPdfLinks(
-  $: cheerio.CheerioAPI,
+  $: CheerioRoot,
   baseUrl: string,
 ): string[] {
   const links: string[] = [];
@@ -518,7 +526,7 @@ function extractTextFromPdfBuffer(buffer: Buffer): string {
 // =============================================================================
 
 function extractFromNavStructure(
-  $: cheerio.CheerioAPI,
+  $: CheerioRoot,
   sourceUrl: string,
 ): DetectedGallery[] {
   const galleries: DetectedGallery[] = [];
@@ -566,7 +574,7 @@ function extractFromNavStructure(
  * Museums typically mirror their physical layout in their website navigation.
  */
 function inferLayoutFromCollectionPage(
-  $: cheerio.CheerioAPI,
+  $: CheerioRoot,
   sourceUrl: string,
 ): DetectedGallery[] {
   const galleries: DetectedGallery[] = [];
@@ -664,8 +672,8 @@ export function classifyLayoutType(
 // =============================================================================
 
 function extractFloorName(
-  $el: cheerio.Cheerio<cheerio.Element>,
-  $: cheerio.CheerioAPI,
+  $el: CheerioSelection,
+  $: CheerioRoot,
 ): string | undefined {
   const dataFloor = $el.attr("data-floor") || $el.attr("id");
   if (dataFloor) {
@@ -684,8 +692,8 @@ function extractFloorName(
 }
 
 function extractWingName(
-  $el: cheerio.Cheerio<cheerio.Element>,
-  $: cheerio.CheerioAPI,
+  $el: CheerioSelection,
+  $: CheerioRoot,
 ): string | undefined {
   const text = $el.text();
   for (const pattern of WING_PATTERNS) {
@@ -697,8 +705,8 @@ function extractWingName(
 }
 
 function findNearestFloor(
-  $el: cheerio.Cheerio<cheerio.Element>,
-  $: cheerio.CheerioAPI,
+  $el: CheerioSelection,
+  $: CheerioRoot,
 ): string | undefined {
   let current = $el;
   for (let i = 0; i < 5; i++) {

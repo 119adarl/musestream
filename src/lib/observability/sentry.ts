@@ -52,8 +52,9 @@ export function initSentry(): void {
     // PRIVACY: Never send PII
     sendDefaultPii: false,
 
-    // Don't capture request bodies (may contain user content)
-    maxRequestBodySize: "none" as Sentry.SentryRequestType,
+    // Request bodies (may contain user content) are never sent: the SDK has
+    // no init-level switch for this, so scrubSentryEvent() below deletes
+    // request.data, headers, cookies and env from every event.
 
     // PII scrubbing hook — runs on EVERY event before it leaves the client
     beforeSend(event) {
@@ -111,7 +112,7 @@ function scrubSentryEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent | null {
   // 1. Anonymize user identity
   if (event.user) {
     event.user = {
-      id: event.user.id ? privacyHash(event.user.id) : undefined,
+      id: event.user.id ? privacyHash(String(event.user.id)) : undefined,
       // Strip everything else — no email, no username, no IP
     };
   }

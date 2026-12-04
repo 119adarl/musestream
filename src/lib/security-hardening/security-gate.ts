@@ -164,7 +164,7 @@ function checkInputValidationCoverage(): SecurityCheckResult {
   );
 
   // Check that all critical surfaces have schemas
-  const criticalSurfaces = ["auth", "billing", "tour", "moderation"];
+  const criticalSurfaces = ["auth", "billing", "tour", "moderation"] as const;
   const coveredSurfaces = new Set(SCHEMA_REGISTRY.map((s) => s.surface));
   const missingSurfaces = criticalSurfaces.filter((s) => !coveredSurfaces.has(s));
 

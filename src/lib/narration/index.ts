@@ -111,6 +111,5 @@ export type {
   CoexistenceContext,
   CoexistenceResponse,
   BehaviorModification,
-  CulturalAdapter,
   MuseumRules,
 } from "./coexistence";

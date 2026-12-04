@@ -188,6 +188,74 @@ export function buildDegradedReason(trace: FailoverTrace): string | null {
   return parts.join("; ");
 }
 
+// =============================================================================
+// SUMMARY API (used by GET /api/voice/health)
+// =============================================================================
+// Health here is PASSIVE: it is derived from the circuit-breaker state that
+// real synthesis calls feed through recordSuccess()/recordFailure(). Nothing
+// in this module probes a provider over the network.
+
+/** The providers that can actually produce audio (the cache cannot). */
+const VOICE_PROVIDERS: Exclude<ProviderName, "cache">[] = ["elevenlabs", "huggingface", "edge"];
+
+export interface ProviderHealthStatus {
+  provider: ProviderName;
+  healthy: boolean;
+  /** Epoch ms of the last recorded success or failure; 0 if never used */
+  lastChecked: number;
+  /** Last failure reason, only while the provider is unhealthy */
+  lastError?: string;
+  /** Median latency of recent successful calls, if any */
+  latencyMs?: number;
+}
+
+/**
+ * Kept for callers that want health to be "ready" before reading it.
+ * Passive health needs no warm-up, so this resolves immediately; a provider
+ * with no recorded calls is reported healthy (circuit closed).
+ */
+export async function ensureHealthChecked(): Promise<void> {
+  // Intentionally empty — see module note above.
+}
+
+/** Health status for each voice provider. */
+export function getAllProviderHealth(): ProviderHealthStatus[] {
+  return VOICE_PROVIDERS.map((provider) => {
+    const snapshot = getHealthSnapshot(provider);
+    return {
+      provider,
+      healthy: snapshot.healthy,
+      lastChecked: Math.max(snapshot.lastSuccessAt ?? 0, snapshot.lastFailureAt ?? 0),
+      lastError: snapshot.healthy ? undefined : snapshot.lastFailureReason ?? undefined,
+      latencyMs: snapshot.lastSuccessAt !== null ? snapshot.latencyP50Ms : undefined,
+    };
+  });
+}
+
+/** Whether at least one voice provider is currently usable. */
+export function isAnyProviderHealthy(): boolean {
+  return VOICE_PROVIDERS.some(isHealthy);
+}
+
+/** Summary for logging / API responses. */
+export function getHealthSummary(): {
+  allHealthy: boolean;
+  healthyProviders: ProviderName[];
+  unhealthyProviders: { provider: ProviderName; error?: string }[];
+  lastChecked: number;
+} {
+  const all = getAllProviderHealth();
+  const unhealthyProviders = all
+    .filter((status) => !status.healthy)
+    .map((status) => ({ provider: status.provider, error: status.lastError }));
+  return {
+    allHealthy: unhealthyProviders.length === 0,
+    healthyProviders: all.filter((status) => status.healthy).map((status) => status.provider),
+    unhealthyProviders,
+    lastChecked: Math.max(...all.map((status) => status.lastChecked), 0),
+  };
+}
+
 /** Reset all provider states (for testing) */
 export function _resetAllHealth(): void {
   providerStates.clear();

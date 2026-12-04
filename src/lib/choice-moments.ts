@@ -523,7 +523,7 @@ const CHOICE_TEMPLATES: FullLanguageRecord<Record<ChoiceType, ChoiceMoment[]>> =
 /**
  * Acknowledgment phrases after a choice is made
  */
-const CHOICE_ACKNOWLEDGMENTS: Record<string, Record<string, string[]>> = langRecord({
+const CHOICE_ACKNOWLEDGMENTS: Record<string, Record<string, string[]>> = langRecord<Record<string, string[]>>({
   en: {
     art: ["Great choice. Let's follow the beauty.", "Art it is. This way..."],
     history: ["Stories it is. I love this path.", "Let's dive into the drama..."],

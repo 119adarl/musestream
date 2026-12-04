@@ -200,11 +200,12 @@ export class TourDownloadManager {
       const tourRecord: OfflineTour = {
         tourId,
         museumId: plan.museumId ?? "",
-        themeName: plan.themeName ?? "",
-        themeQuestion: plan.themeQuestion ?? "",
+        // Same VisitPlan → OfflineTour mapping as tour-cache-manager.ts
+        themeName: plan.museumName ?? "",
+        themeQuestion: "",
         estimatedDurationMin: plan.estimatedDurationMin ?? 45,
-        openingScript: plan.openingScript ?? "",
-        closingScript: plan.closingScript ?? "",
+        openingScript: plan.orientationText ?? "",
+        closingScript: plan.reflectiveConclusionText ?? "",
         dataVersion: (existingTour?.dataVersion ?? 0) + 1,
         contentHash: tourContentHash,
         downloadedAt: new Date(),
@@ -232,18 +233,22 @@ export class TourDownloadManager {
           continue; // No change — skip
         }
 
+        // Narration text lives in narrative.spokenNarration or legacy shortSpokenText
+        const narrationText =
+          stop.narrative?.spokenNarration ?? stop.shortSpokenText ?? "";
+
         const offlineStop: OfflineStop = {
           id: `${tourId}::${stop.id}`,
           tourId,
           stopId: stop.id,
           stopIndex: i,
           title: stop.title ?? "",
-          description: stop.narration?.guideScript ?? stop.description ?? "",
-          ssml: stop.narration?.ssml ?? null,
+          description: narrationText,
+          ssml: null,
           sectionHint: stop.sectionHint ?? "",
-          walkingDirections: stop.navigation?.walkingDirections ?? null,
-          imageUrl: stop.artwork?.primaryImageUrl ?? null,
-          qaContext: stop.narration?.guideScript ?? null,
+          walkingDirections: stop.walkingInstruction ?? null,
+          imageUrl: stop.imageUrl ?? null,
+          qaContext: narrationText || null,
           contentVersion: tourRecord.dataVersion,
           contentHash: stopHash,
         };
@@ -275,26 +280,26 @@ export class TourDownloadManager {
       }> = [];
 
       // Opening/closing audio
-      if (plan.openingScript) {
+      if (plan.orientationText) {
         audioItems.push({
           stopId: "__opening__",
           type: "opening",
-          ssml: plan.openingScript,
+          ssml: plan.orientationText,
           label: "Opening narration",
         });
       }
-      if (plan.closingScript) {
+      if (plan.reflectiveConclusionText) {
         audioItems.push({
           stopId: "__closing__",
           type: "closing",
-          ssml: plan.closingScript,
+          ssml: plan.reflectiveConclusionText,
           label: "Closing narration",
         });
       }
 
       // Stop narrations
       for (const stop of stops) {
-        const ssml = stop.narration?.ssml ?? stop.narration?.guideScript ?? stop.description;
+        const ssml = stop.narrative?.spokenNarration ?? stop.shortSpokenText;
         if (ssml) {
           audioItems.push({
             stopId: stop.id,
@@ -412,7 +417,7 @@ export class TourDownloadManager {
 
       if (downloadImages) {
         const imageUrls = stops
-          .map((s) => s.artwork?.primaryImageUrl ?? s.artwork?.thumbnailUrl)
+          .map((s) => s.imageUrl ?? s.imageUrlSmall)
           .filter((url): url is string => !!url);
 
         for (let i = 0; i < imageUrls.length; i++) {

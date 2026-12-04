@@ -500,7 +500,7 @@ export class HuggingFaceNeuralProvider implements NeuralTTSProvider {
 
     // Check cache first
     const cacheKey = generateCacheKey(cleanText, voiceId, options?.format || "wav", options?.rate || 1.0);
-    const cached = audioCache.get(cacheKey);
+    const cached = await audioCache.get(cacheKey);
     if (cached) {
       console.log(`[HF-TTS] Cache hit: ${cacheKey.slice(0, 16)}...`);
       return {
@@ -532,17 +532,19 @@ export class HuggingFaceNeuralProvider implements NeuralTTSProvider {
         const estimatedDuration = estimateAudioDuration(result.audioBuffer.length, model.sampleRate, format);
 
         // Cache the result
-        audioCache.set(cacheKey, {
+        await audioCache.set(
+          cacheKey,
           audioBase64,
-          format,
-          sampleRate: model.sampleRate,
-          durationSec: estimatedDuration,
-          voiceId,
-          providerId: "huggingface",
-          textPreview: cleanText.slice(0, 50),
-          cachedAt: Date.now(),
-          expiresAt: Date.now() + 3600000, // 1 hour
-        });
+          {
+            format,
+            sampleRate: model.sampleRate,
+            durationSec: estimatedDuration,
+            voiceId,
+            providerId: "huggingface",
+            text: cleanText,
+          },
+          3600000, // 1 hour
+        );
 
         return {
           audioBase64,

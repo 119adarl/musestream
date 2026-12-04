@@ -164,7 +164,7 @@ export function finalizeTourMetric(tour: TourMetric): TourMetric {
     ...tour,
     endedAt,
     completedStops,
-    dropOffStopIndex: dropOffStopIndex >= 0 ? dropOffStopIndex : null,
+    dropOffStopIndex: dropOffStopIndex !== null && dropOffStopIndex >= 0 ? dropOffStopIndex : null,
     totalDurationSec,
     qaCount,
     interactionPct,

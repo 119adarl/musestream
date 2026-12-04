@@ -385,7 +385,7 @@ export function calculateTourInsertion(
   let insertAfter = currentStopIndex;
   let reason = "Inserted right after your current stop — it's nearby.";
 
-  if (artGallery) {
+  if (artGallery && artGalleryId) {
     // Find a stop in the same gallery or adjacent gallery
     for (let i = currentStopIndex; i < plan.stops.length; i++) {
       const stop = plan.stops[i];

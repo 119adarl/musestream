@@ -174,36 +174,8 @@
  */
 
 import type { Language } from "../i18n/languages";
-import type { AudienceType } from "./audience/types";
-import { getAudienceProfile } from "./audience/types";
-import {
-  getOpeningPhrase,
-  getInteractiveQuestion,
-  getFunFactIntro,
-  getActivity,
-  getAcademicTemplate,
-  getTransition,
-} from "./audience/content-adapter";
-import {
-  getObservationStarter,
-  getComparisonPhrase,
-  getCuriosityQuestion,
-  getSensationPhrase,
-  getSecretPhrase,
-  getOptionalDetailOffer,
-  getModernAnalogy,
-  detectArtStyle,
-  generateDiscoveryHook,
-  generateVisualObservation,
-  transformToDiscoveryMode,
-} from "./discovery-mode";
-import {
-  detectSensitivityNeeds,
-  generateCulturalContext,
-  applyCulturalSensitivity,
-  softenAbsoluteStatements,
-  getHedgingPhrase,
-} from "./cultural-sensitivity";
+import type { AudienceType } from "../audience/types";
+import type { TourPacingPhase, DepthLevel } from "./content-pacing";
 
 // ========== CONFLICT TYPES ==========
 // Every tour MUST include at least one conflict to create engagement

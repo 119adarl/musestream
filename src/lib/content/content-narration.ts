@@ -43,6 +43,7 @@ import type {
   MeaningFirstNarration,
   HumanStory,
   ConflictType,
+  TourConflict,
   EmotionalTone,
   StopEmotionalTone,
   NarrativeConnectionType,

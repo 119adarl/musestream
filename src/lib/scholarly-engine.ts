@@ -16,6 +16,16 @@
 
 import type { VisitPlanStop } from "@/types/tour";
 
+/**
+ * Full narration text for a stop. Current plans keep it in
+ * narrative.spokenNarration; older persisted plans carried a flat
+ * top-level spokenNarration, which is still honoured when present.
+ */
+function stopNarrationText(stop: VisitPlanStop): string {
+  const legacy = (stop as VisitPlanStop & { spokenNarration?: string }).spokenNarration;
+  return legacy || stop.narrative?.spokenNarration || "";
+}
+
 // =============================================================================
 // 1. FORMATTED CITATIONS
 // =============================================================================
@@ -509,7 +519,7 @@ export function findCrossReferences(
   const searchText = [
     stop.title,
     stop.sectionHint,
-    stop.spokenNarration || "",
+    stopNarrationText(stop),
     stop.shortSpokenText || "",
     (stop.narrative as any)?.humanStory || "",
   ].join(" ").toLowerCase();
@@ -657,7 +667,7 @@ function extractArtistFromStop(stop: VisitPlanStop): string {
   if (narrative?.objectArtist) return narrative.objectArtist;
 
   // Try to extract from narration text
-  const text = stop.spokenNarration || stop.shortSpokenText || "";
+  const text = stopNarrationText(stop) || stop.shortSpokenText || "";
   // Common patterns: "by [Artist Name]", "[Artist Name]'s"
   const byMatch = text.match(/\bby ([A-Z][a-z]+ (?:van |de |von )?[A-Z][a-z]+(?:\s[A-Z][a-z]+)?)/);
   if (byMatch) return byMatch[1];
@@ -671,7 +681,7 @@ function extractDateFromStop(stop: VisitPlanStop): string {
   const narrative = stop.narrative as any;
   if (narrative?.objectDate) return narrative.objectDate;
 
-  const text = stop.spokenNarration || "";
+  const text = stopNarrationText(stop);
   // Match year patterns: "1889", "c. 1665", "1450-1475", "15 BCE"
   const dateMatch = text.match(/\b(c\.\s*)?(\d{3,4})(\s*[-–]\s*\d{3,4})?(\s*BCE?)?\b/);
   if (dateMatch) return dateMatch[0];
@@ -683,7 +693,7 @@ function extractMediumFromStop(stop: VisitPlanStop): string | undefined {
   const narrative = stop.narrative as any;
   if (narrative?.objectMedium) return narrative.objectMedium;
 
-  const text = stop.spokenNarration || "";
+  const text = stopNarrationText(stop);
   const mediumMatch = text.match(
     /\b(Oil on canvas|Tempera|Watercolor|Bronze|Marble|Limestone|Granite|Wood|Ceramic|Ink on paper|Mixed media|Fresco|Lithograph|Etching|Silver gelatin)\b/i,
   );

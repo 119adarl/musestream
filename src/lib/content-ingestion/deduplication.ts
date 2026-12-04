@@ -354,8 +354,16 @@ function mergeMetadata(keep: ObjectIngestionData, drop: ObjectIngestionData): vo
   ];
 
   for (const field of fields) {
-    if (!keep[field] && drop[field]) {
-      (keep as Record<string, unknown>)[field] = drop[field];
-    }
+    fillGap(keep, drop, field);
+  }
+}
+
+function fillGap<K extends keyof ObjectIngestionData>(
+  keep: ObjectIngestionData,
+  drop: ObjectIngestionData,
+  field: K,
+): void {
+  if (!keep[field] && drop[field]) {
+    keep[field] = drop[field];
   }
 }

@@ -246,10 +246,24 @@ export function buildDegradedTourMeta(
 }
 
 /**
+ * A stop as the quality gate sees it: the RichTourStop schema plus the
+ * optional spoken segments the scriptwriter attaches alongside the main
+ * guide script. Checks that read them treat a missing segment as empty.
+ */
+export type StopForValidation = RichTourStop & {
+  /** Spoken arrival line (may carry the back-reference to the previous stop) */
+  arrivalSpoken?: string;
+  /** Spoken transition to the next stop */
+  transitionSpoken?: string;
+  /** Optional "go deeper" layer, plain text */
+  deeperLayerPlainText?: string;
+};
+
+/**
  * A tour ready for quality validation
  */
 export interface TourForValidation {
-  stops: RichTourStop[];
+  stops: StopForValidation[];
   conflicts: TourConflict[];
   narrativeTheme?: string;
   endingReflection?: string;
@@ -519,7 +533,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   for (let i = 0; i < Math.min(MIN_BUILDUP_STOPS, stops.length); i++) {
     const stop = stops[i];
     const title = stop.objectTitle || "";
-    const isInEntranceSection = entranceSection && tour.stopSectionIds?.[i] === entranceSection;
+    const isInEntranceSection = !!entranceSection && tour.stopSectionIds?.[i] === entranceSection.id;
     if (isFamousArtwork(title, tour.museumId) && !isInEntranceSection) {
       reasons.push({
         code: "FAMOUS_FIRST",
@@ -1011,6 +1025,12 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   }
 
   if (!hasSilenceMoment) {
+    // Surfaced both as a warning (shown with degraded tours) and as a
+    // rejection reason (drives the "silence" repair dimension).
+    warnings.push(
+      `Tour has no intentional silence moment. AGENTS.md rule #9 requires at least one stop ` +
+      `with an approved silence prompt followed by [SILENCE: X seconds].`,
+    );
     reasons.push({
       code: "NO_SILENCE_MOMENT",
       message:
@@ -1266,7 +1286,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
 
       const modResult = moderateTourNarration(
         script,
-        stop.provenanceInfo?.sources || [],
+        stop.provenance?.sources || [],
       );
       const decision = moderationDecision(modResult);
 
@@ -1316,7 +1336,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
         reasons.push({
           code: "FIRST_TIMER_JARGON_PRESENT",
           message: `Stop ${i + 1} contains unresolved jargon — first-timer mode requires plain language`,
-          details: { stopIndex: i, stopTitle: stops[i].title, expected: "no jargon", actual: "jargon detected" },
+          details: { stopIndex: i, stopTitle: stops[i].objectTitle, expected: "no jargon", actual: "jargon detected" },
         });
         score -= 5;
       }
@@ -1525,7 +1545,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
 
       if (sightPatterns.test(combined)) {
         sightViolations++;
-        sightViolationStops.push(stops[i].title || `Stop ${i + 1}`);
+        sightViolationStops.push(stops[i].objectTitle || `Stop ${i + 1}`);
       }
     }
 
@@ -1579,7 +1599,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       const narration = stops[i].guideScriptPlainText || "";
       if (fluffPatterns.test(narration)) {
         fluffViolations++;
-        fluffStops.push(stops[i].title || `Stop ${i + 1}`);
+        fluffStops.push(stops[i].objectTitle || `Stop ${i + 1}`);
       }
     }
 
@@ -1630,7 +1650,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       const narration = stop.guideScriptPlainText || "";
       if (colonialTermPatterns.test(narration)) {
         colonialViolations++;
-        colonialStops.push(stop.title || stop.exhibit?.title || `Stop ${stops.indexOf(stop)}`);
+        colonialStops.push(stop.objectTitle || `Stop ${stops.indexOf(stop)}`);
       }
     }
 
@@ -1650,7 +1670,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       const narration = stop.guideScriptPlainText || "";
       if (panEthnicPatterns.test(narration)) {
         panEthnicViolations++;
-        panEthnicStops.push(stop.title || stop.exhibit?.title || `Stop ${stops.indexOf(stop)}`);
+        panEthnicStops.push(stop.objectTitle || `Stop ${stops.indexOf(stop)}`);
       }
     }
 
@@ -1702,7 +1722,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       const wc = countWords(narration, lang);
       if (wc > SPEED_MAX_WORDS_PER_STOP) {
         overLengthStops++;
-        overLengthNames.push(`${stop.title || stop.exhibit?.title || "?"} (${wc}w)`);
+        overLengthNames.push(`${stop.objectTitle || "?"} (${wc}w)`);
       }
     }
 
@@ -1759,7 +1779,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
         if (pat.test(narration)) {
           complexStops++;
           complexStopNames.push(
-            `${stop.title || stop.exhibit?.title || "?"} (${pat.source.replace(/\\b/g, "")})`,
+            `${stop.objectTitle || "?"} (${pat.source.replace(/\\b/g, "")})`,
           );
           break;
         }
@@ -1884,7 +1904,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       for (const pat of englishOnlyPatterns) {
         if (pat.test(narration)) {
           englishLeaks++;
-          leakStops.push(stop.title || stop.exhibit?.title || "?");
+          leakStops.push(stop.objectTitle || "?");
           break;
         }
       }
@@ -1936,7 +1956,7 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
       for (const pat of shallowPatterns) {
         if (pat.test(narration)) {
           shallowViolations++;
-          shallowStops.push(stop.title || stop.exhibit?.title || "?");
+          shallowStops.push(stop.objectTitle || "?");
           break;
         }
       }

@@ -190,6 +190,7 @@ const ART_MUSEUM_STOPS: TemplateStopSeed[] = [
       type: "cultural",
       label: "The Anonymous Artist Paradox",
       narration: "We celebrate artistic genius today, but many of the greatest works in these rooms were made by people whose names were deliberately left off. The question is: did we lose something when art became about the artist instead of the art?",
+      uncertaintyAcknowledgment: "Historians differ on how much that anonymity was a choice, and it remains an open question what was gained or lost.",
     },
   },
   {
@@ -271,6 +272,7 @@ const ART_MUSEUM_STOPS: TemplateStopSeed[] = [
       type: "cultural",
       label: "What Counts as Art?",
       narration: "Scholars and critics still argue fiercely about this. Some say anything in a museum is art by definition. Others say the label has lost all meaning. There's no right answer — but your reaction to these pieces is itself a kind of answer.",
+      uncertaintyAcknowledgment: "Scholars disagree on where the line sits, and it may stay an open question.",
     },
   },
   {
@@ -355,6 +357,7 @@ const HISTORY_MUSEUM_STOPS: TemplateStopSeed[] = [
       type: "historical",
       label: "Whose History Gets Told?",
       narration: "Most of what we know about ancient empires comes from the powerful — they're the ones who could afford to write things down. Scholars continue to debate how to recover the stories of everyone else.",
+      uncertaintyAcknowledgment: "The surviving evidence is uneven, so much of this remains debated — we may never know the full picture.",
     },
   },
   {
@@ -417,6 +420,7 @@ const HISTORY_MUSEUM_STOPS: TemplateStopSeed[] = [
       type: "moral",
       label: "How We Remember Difficult History",
       narration: "Museums constantly struggle with how to present traumatic events. Too clinical and it feels cold. Too emotional and it can feel exploitative. There's no perfect answer — and that tension is part of what makes these spaces important.",
+      uncertaintyAcknowledgment: "Curators and historians do not fully agree on the right balance; it remains an open question.",
     },
   },
   {
@@ -482,6 +486,7 @@ const SCIENCE_MUSEUM_STOPS: TemplateStopSeed[] = [
       type: "technological",
       label: "The Cost of Reaching the Stars",
       narration: "Space exploration is thrilling but not free. Every rocket launch costs millions that could feed thousands. Scientists and ethicists still debate: is reaching for the stars a luxury or a necessity for human survival?",
+      uncertaintyAcknowledgment: "The trade-off is still debated, and it's possible there is no single right answer.",
     },
   },
   {
@@ -544,6 +549,7 @@ const SCIENCE_MUSEUM_STOPS: TemplateStopSeed[] = [
       type: "technological",
       label: "Progress Isn't Neutral",
       narration: "Every technological leap has winners and losers. The automobile gave us freedom and gave the planet pollution. Nuclear energy powers cities and destroys them. Ethicists and scientists continue to grapple with the question: is technology advancing faster than our wisdom to use it?",
+      uncertaintyAcknowledgment: "This remains an open question — some argue we adapt in time, others believe we are already behind.",
     },
   },
   {
@@ -629,6 +635,7 @@ function buildGeneralStops(museumName: string): TemplateStopSeed[] {
         type: "cultural",
         label: "The Paradox of Museum Crowds",
         narration: "Museums want visitors, but crowds make deep looking almost impossible. There's an ongoing debate about whether museums should limit attendance to protect the quality of experience. No easy answer exists.",
+        uncertaintyAcknowledgment: "The question is still debated among museum professionals, and the evidence is unclear on what works best.",
       },
     },
     {
@@ -716,6 +723,7 @@ function getNaturalHistoryStops(): TemplateStopSeed[] {
       type: "moral",
       label: "The Sixth Extinction",
       narration: "Scientists debate whether we're in the middle of a sixth mass extinction — one caused not by asteroids or volcanoes but by us. The fossils around you are a reminder of how fragile life really is.",
+      uncertaintyAcknowledgment: "How far along we are is still debated, and the evidence suggests more than one reading.",
     },
   };
   return stops;
@@ -733,11 +741,13 @@ function buildStopFromSeed(
 ): VisitPlanStop {
   const provenance: DataProvenance = "general-context";
 
+  // General knowledge only: no verifiable sources, and a confidence below
+  // LOW_CONFIDENCE_THRESHOLD (0.6) so narration and UI add their disclaimers.
   const provenanceInfo: ProvenanceInfo = {
-    source: "general-context",
-    confidence: "low",
-    label: `General knowledge about ${museumName}. Details may vary.`,
-    verifiedFields: [],
+    provenance,
+    sources: [],
+    confidence: 0.3,
+    note: `General knowledge about ${museumName}. Details may vary.`,
   };
 
   const narrative: TourStopNarrative = {
@@ -791,12 +801,14 @@ function buildStopFromSeed(
   const confidence: GuideConfidence = {
     confidenceLevel: "measured",
     toneMarker: "warm, conversational, slightly humble",
-    hedgingPhrase: "I may not know every detail here, but here's what I find meaningful...",
+    calibrationReason: "Template tour built from general knowledge, not verified object data.",
+    spokenHedge: "I may not know every detail here, but here's what I find meaningful...",
   };
 
   const cognitiveLoad: CognitiveLoadProfile = {
     conceptDensity: 2,
     adjustments: [],
+    densityReason: "Template stop: general themes only, no object-specific concepts.",
   };
 
   const memoryAnchor: MemoryAnchor = {
@@ -998,6 +1010,8 @@ export function generateTemplateTour(opts: TemplateTourOptions): VisitPlan {
         "Those choices are never neutral — they reflect values, budgets, politics, and taste. " +
         "Scholars continue to debate whether museums truly represent their communities or only " +
         "the perspectives of those who built them.",
+      uncertaintyAcknowledgment:
+        "Scholars disagree on how well any museum can do this, and it remains an open question.",
     });
   }
 

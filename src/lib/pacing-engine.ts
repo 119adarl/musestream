@@ -183,7 +183,10 @@ function recencyWeight(age: number, windowSize: number): number {
 // PROFILE → OUTPUT MAPPING
 // =============================================================================
 
-const PROFILE_OUTPUTS: Record<EngagementProfile, Omit<PacingState, "guidePhrase" | "confidence" | "_debug">> = {
+const PROFILE_OUTPUTS: Record<
+  EngagementProfile,
+  Pick<PacingState, "ttsRateMultiplier" | "contentVariant" | "depthLevel" | "engagementProfile" | "pauseMultiplier">
+> = {
   contemplative: {
     ttsRateMultiplier: 0.85,
     contentVariant: "enriched",

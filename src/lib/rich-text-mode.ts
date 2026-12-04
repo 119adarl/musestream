@@ -25,7 +25,31 @@
  * =============================================================================
  */
 
-import type { VisitPlanStop } from "@/types/tour";
+import type { VisitPlanStop, TourStopNarrative } from "@/types/tour";
+
+/**
+ * Narrative as stored on a stop, plus optional fields that older persisted
+ * plans carried (storyHook / observationPrompt / humanConnection). They are
+ * rendered when present and ignored otherwise.
+ */
+type ReadableNarrative = TourStopNarrative & {
+  storyHook?: string;
+  observationPrompt?: string;
+  humanConnection?: string;
+};
+
+/**
+ * emotionalIntent is a plain string on current plans; older plans stored
+ * an object with a `tone` field.
+ */
+function emotionalToneOf(intent: unknown): string {
+  if (typeof intent === "string" && intent) return intent;
+  if (intent && typeof intent === "object" && "tone" in intent) {
+    const tone = (intent as { tone?: unknown }).tone;
+    if (typeof tone === "string" && tone) return tone;
+  }
+  return "neutral";
+}
 import type { Language, FullLanguageRecord } from "./i18n/languages";
 import { langRecord, getLocalizedTemplate } from "./i18n/languages";
 
@@ -180,8 +204,7 @@ export function buildASLVideoPoint(
   // In production, this would check the partner's API for video availability.
   // For now, we indicate availability for highlight stops.
   const isHighlight = !!(stop as any).isFamous ||
-    stop.narrativeRole === "emotional-peak" ||
-    stop.narrativeRole === "climax";
+    stop.narrativeRole === "emotional-peak";
 
   const available = partner.coverage === "full" ||
     (partner.coverage === "highlights" && isHighlight) ||
@@ -210,7 +233,7 @@ export function decomposeSections(
   language: Language = "en",
 ): NarrationSection[] {
   const sections: NarrationSection[] = [];
-  const narrative = stop.narrative;
+  const narrative: ReadableNarrative | undefined = stop.narrative;
   const labels = SECTION_LABELS[language] || SECTION_LABELS.en;
 
   if (!narrative) {
@@ -244,7 +267,7 @@ export function decomposeSections(
     sections.push({
       type: "observation",
       label: labels.lookAt,
-      text: narrative.whatToNotice || narrative.observationPrompt,
+      text: narrative.whatToNotice || narrative.observationPrompt || "",
       icon: "eye",
       emphasis: "normal",
     });
@@ -255,7 +278,7 @@ export function decomposeSections(
     sections.push({
       type: "story",
       label: labels.story,
-      text: narrative.humanStory || narrative.humanConnection,
+      text: narrative.humanStory || narrative.humanConnection || "",
       icon: "heart",
       emphasis: "normal",
     });
@@ -402,7 +425,7 @@ export function extractDetailPointers(
   stop: VisitPlanStop,
 ): DetailPointer[] {
   const pointers: DetailPointer[] = [];
-  const narrative = stop.narrative;
+  const narrative: ReadableNarrative | undefined = stop.narrative;
 
   // Gather all text sources
   const texts: string[] = [];
@@ -549,7 +572,7 @@ export function buildRichTextStopData(
     aslVideo,
     estimatedReadTimeSec,
     rhythmProfile: stop.rhythmProfile || "standard",
-    emotionalTone: stop.emotionalIntent?.tone || "neutral",
+    emotionalTone: emotionalToneOf(stop.emotionalIntent),
   };
 }
 

@@ -581,13 +581,24 @@ export function sanitizeJsonOutput<T extends Record<string, unknown>>(
   return result;
 }
 
+/** ValidationError is a plain object shape (not a class), so detect it structurally. */
+function isValidationError(error: unknown): error is ValidationError {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as Partial<ValidationError>;
+  return (
+    typeof candidate.field === "string" &&
+    typeof candidate.message === "string" &&
+    typeof candidate.code === "string"
+  );
+}
+
 /** Create a safe error response (no stack traces in production) */
 export function safeErrorResponse(
   error: unknown,
   fallbackMessage: string = "Internal server error",
 ): { message: string; code: string } {
-  if (error instanceof ValidationError) {
-    return { message: String(error), code: "VALIDATION_ERROR" };
+  if (isValidationError(error)) {
+    return { message: `${error.field}: ${error.message}`, code: "VALIDATION_ERROR" };
   }
 
   const isDev = process.env.NODE_ENV === "development";

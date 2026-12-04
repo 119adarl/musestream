@@ -192,7 +192,7 @@ export function generatePhotoGuidance(stop: VisitPlanStop): PhotoGuidance {
 
   // Detail shot from hidden detail moment
   const detailShot = stop.hiddenDetailMoment
-    ? `Close-up: ${stop.hiddenDetailMoment.whatDetail}. ${stop.hiddenDetailMoment.whyMissed}`
+    ? `Close-up: ${stop.hiddenDetailMoment.detail}. ${stop.hiddenDetailMoment.whyOverlooked}`
     : null;
 
   // Video tip
@@ -270,8 +270,8 @@ export function generateCaptionPack(
   // Extract from hidden detail moment
   if (stop.hiddenDetailMoment) {
     facts.push({
-      headline: `Most people walk right past this: ${stop.hiddenDetailMoment.whatDetail}`,
-      extended: `${stop.hiddenDetailMoment.whatDetail}. ${stop.hiddenDetailMoment.whyItMatters}`,
+      headline: `Most people walk right past this: ${stop.hiddenDetailMoment.detail}`,
+      extended: `${stop.hiddenDetailMoment.detail}. ${stop.hiddenDetailMoment.whyItMatters}`,
       hashtags: ["#HiddenDetail", "#MuseumSecrets", "#LookCloser"],
       emoji: "\u{1F50D}",
       source: museumName,
@@ -282,8 +282,8 @@ export function generateCaptionPack(
   // Extract from guide aside (surprising fact)
   if (stop.guideAside) {
     facts.push({
-      headline: stop.guideAside.text.split(".")[0] + ".",
-      extended: stop.guideAside.text,
+      headline: stop.guideAside.spokenText.split(".")[0] + ".",
+      extended: stop.guideAside.spokenText,
       hashtags: ["#ArtFact", "#DidYouKnow", "#MuseumTour"],
       emoji: "\u{1F4A1}",
       source: museumName,
@@ -294,8 +294,8 @@ export function generateCaptionPack(
   // Extract from curiosity setup
   if (stop.curiositySetup) {
     facts.push({
-      headline: stop.curiositySetup.setup,
-      extended: `${stop.curiositySetup.setup} ${stop.curiositySetup.resolution || "The answer might surprise you..."}`,
+      headline: stop.curiositySetup.hook,
+      extended: `${stop.curiositySetup.hook} ${stop.curiositySetup.payoffText || "The answer might surprise you..."}`,
       hashtags: ["#ArtMystery", "#Museum", "#WhatDoYouThink"],
       emoji: "\u2753",
       source: museumName,
@@ -423,9 +423,9 @@ export function generateAudioClipScript(
   // Opening hook — use the most surprising element
   if (stop.hiddenDetailMoment) {
     parts.push(`Most people walk right past this... but look closer.`);
-    parts.push(truncateToWords(stop.hiddenDetailMoment.whatDetail, 12) + ".");
+    parts.push(truncateToWords(stop.hiddenDetailMoment.detail, 12) + ".");
   } else if (stop.guideAside) {
-    parts.push(truncateToWords(stop.guideAside.text, 15) + ".");
+    parts.push(truncateToWords(stop.guideAside.spokenText, 15) + ".");
   } else if (stop.narrative?.emotionalHook) {
     parts.push(truncateToWords(stop.narrative.emotionalHook, 15) + ".");
   } else {
@@ -439,7 +439,7 @@ export function generateAudioClipScript(
 
   // Ending hook — question or cliffhanger
   if (stop.curiositySetup && parts.join(" ").split(/\s+/).length < 40) {
-    parts.push(stop.curiositySetup.setup);
+    parts.push(stop.curiositySetup.hook);
     endsWithHook = true;
   } else {
     parts.push("But here's the part nobody talks about...");

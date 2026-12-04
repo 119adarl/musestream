@@ -189,7 +189,7 @@ export const MUSEUM_ETIQUETTE: FullLanguageRecord<{
 /**
  * Jargon replacements - maps art jargon to simple explanations
  */
-export const JARGON_REPLACEMENTS: Record<string, Record<string, string>> = langRecord({
+export const JARGON_REPLACEMENTS: Record<string, Record<string, string>> = langRecord<Record<string, string>>({
   en: {
     // Technique terms
     "chiaroscuro": "dramatic light and shadow",
@@ -316,7 +316,7 @@ export const ENCOURAGEMENT_MESSAGES: FullLanguageRecord<string[]> = langRecord({
 /**
  * Simple explanations for common art questions
  */
-export const SIMPLE_EXPLANATIONS: Record<string, Record<string, string>> = langRecord({
+export const SIMPLE_EXPLANATIONS: Record<string, Record<string, string>> = langRecord<Record<string, string>>({
   en: {
     // Identity / confidence questions
     "why is this famous": "Great question! Fame in art often comes from being first to do something, having a cool story, or just... being in the right museum. Sometimes a painting is famous because it changed how people thought about art.",

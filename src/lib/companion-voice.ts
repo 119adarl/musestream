@@ -257,7 +257,7 @@ const GENTLE_GUIDANCE: FullLanguageRecord<string[]> = langRecord({
 /**
  * System phrases to avoid and their companion replacements
  */
-const SYSTEM_PHRASE_REPLACEMENTS: Record<string, Record<string, string>> = langRecord({
+const SYSTEM_PHRASE_REPLACEMENTS: Record<string, Record<string, string>> = langRecord<Record<string, string>>({
   en: {
     "You will now see": "Let's take a look at",
     "You will now": "Let's",

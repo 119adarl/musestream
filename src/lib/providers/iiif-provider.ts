@@ -682,7 +682,7 @@ export async function parseIIIFToMuseumData(
 
   // ── v2 path ──
   if (version === "v2") {
-    return parseV2Collection(config, rawDoc as unknown as IIIFv2Collection, { maxManifests, manifestTimeoutMs, concurrency, batchDelayMs });
+    return parseV2Collection(config, rawDoc as unknown as IIIFv2Collection | IIIFv2Manifest, { maxManifests, manifestTimeoutMs, concurrency, batchDelayMs });
   }
 
   // ── v3 path (existing) ──
@@ -807,14 +807,15 @@ function parseAnyManifest(
  */
 async function parseV2Collection(
   config: IIIFMuseumConfig,
-  collection: IIIFv2Collection,
+  // The configured URL may point at a single manifest rather than a collection.
+  collection: IIIFv2Collection | IIIFv2Manifest,
   opts: { maxManifests: number; manifestTimeoutMs: number; concurrency: number; batchDelayMs: number },
 ): Promise<{ data: MuseumData; warnings: string[] }> {
   const warnings: string[] = [];
   const artworks: MuseumArtwork[] = [];
 
   if (collection["@type"] === "sc:Manifest") {
-    artworks.push(v2ManifestToArtwork(collection as unknown as IIIFv2Manifest));
+    artworks.push(v2ManifestToArtwork(collection));
     return { data: buildMuseumData(config, artworks, warnings), warnings };
   }
 

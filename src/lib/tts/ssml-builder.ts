@@ -58,7 +58,7 @@ export interface SSMLSegment {
 // =============================================================================
 
 /** Standard pause durations — tuned for warm, unhurried delivery */
-const PAUSE = {
+export const PAUSE = {
   /** Comma pause: 250ms (was 150ms) — breathe between clauses */
   COMMA: "250ms",
   /** Sentence pause: 500ms (was 350ms) — let each thought land */
@@ -74,7 +74,7 @@ const PAUSE = {
 };
 
 /** Emphasis levels */
-const EMPHASIS = {
+export const EMPHASIS = {
   NONE: "none",
   REDUCED: "reduced",
   MODERATE: "moderate",

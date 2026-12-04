@@ -25,6 +25,7 @@ import {
   createPacingEngine,
   type PacingState,
 } from "./pacing-engine";
+import type { CheckInResponseType, CheckInAdaptation } from "./tour-planner";
 
 // =============================================================================
 // TYPES (preserved for backward compatibility)
@@ -202,7 +203,7 @@ export class TourHeartbeat {
     // Convert check-in response to canonical signal
     if (response === "more-context" || response === "surprise-me") {
       this.engine.record("checkin-more-context");
-    } else if (response === "just-the-highlights") {
+    } else if (response === "less-detail") {
       this.engine.record("checkin-less-detail");
     } else {
       this.engine.record("checkin-on-track");
@@ -264,7 +265,8 @@ export class TourHeartbeat {
 // TYPES RE-EXPORTED FOR CHECK-IN INTEGRATION
 // =============================================================================
 
-export type { CheckInResponseType, CheckInAdaptation, ReflectiveCheckIn } from "./tour-planner";
+export type { ReflectiveCheckIn } from "./tour-planner";
+export type { CheckInResponseType, CheckInAdaptation };
 
 // =============================================================================
 // REACT HOOK FACTORY

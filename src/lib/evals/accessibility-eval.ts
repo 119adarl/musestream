@@ -16,7 +16,7 @@
  * =============================================================================
  */
 
-import type { ScriptedTour, ScriptedStop } from "../../tour-scriptwriter";
+import type { ScriptedTour, ScriptedStop } from "../tour-scriptwriter";
 import type {
   DimensionScore,
   SubMetric,
@@ -307,7 +307,7 @@ function evaluateCaptionReadiness(
     // Walking commentary
     if (stops[i].walkingCommentarySSML) {
       total++;
-      if (stops[i].walkingCommentaryPlainText && countWords(stops[i].walkingCommentaryPlainText) > 3) {
+      if (countWords(stops[i].walkingCommentaryPlainText ?? "") > 3) {
         withCaptions++;
       } else {
         findings.push({

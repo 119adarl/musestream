@@ -78,3 +78,6 @@ export {
   validateStopScript, validateTourScripts,
   type ScriptValidation,
 } from "./validation";
+
+// ── Tour Sections ────────────────────────────────────────────────────────────
+export { generateWalkingCommentaryScript } from "./tour-sections";

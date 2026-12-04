@@ -34,7 +34,7 @@ export interface VisitSummary {
   memorableFacts: string[];
   language: Language;
   /** Social mode for couple / group text */
-  socialMode?: "solo" | "date" | "kids" | "friends";
+  socialMode?: "solo" | "date" | "kids" | "friends" | "scholarly";
   /** Couple's favorite stop (from loved ratings) */
   favoriteStopTitle?: string;
 }

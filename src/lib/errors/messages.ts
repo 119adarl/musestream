@@ -941,6 +941,122 @@ const ERROR_MESSAGES: Record<ErrorCode, Record<SupportedLanguage, ErrorMessage>>
     },
   }),
   
+  // Rate limiting (languages not listed fall back to English via langRecord)
+  RATE_LIMIT_TOUR: langRecord({
+    en: {
+      userMessage: "You've created several tours in a short time.",
+      suggestedAction: "Please wait a minute and try again.",
+      fallbackContent: "Requests are limited to keep the service responsive for everyone.",
+    },
+    es: {
+      userMessage: "Has creado varios recorridos en poco tiempo.",
+      suggestedAction: "Espera un minuto e inténtalo de nuevo.",
+      fallbackContent: "Las solicitudes están limitadas para que el servicio responda bien para todos.",
+    },
+    fr: {
+      userMessage: "Vous avez créé plusieurs visites en peu de temps.",
+      suggestedAction: "Veuillez patienter une minute et réessayer.",
+      fallbackContent: "Les requêtes sont limitées afin que le service reste réactif pour tous.",
+    },
+    de: {
+      userMessage: "Sie haben in kurzer Zeit mehrere Touren erstellt.",
+      suggestedAction: "Bitte warten Sie eine Minute und versuchen Sie es erneut.",
+      fallbackContent: "Anfragen sind begrenzt, damit der Dienst für alle reaktionsschnell bleibt.",
+    },
+  }),
+
+  RATE_LIMIT_TTS: langRecord({
+    en: {
+      userMessage: "Too many audio requests in a short time.",
+      suggestedAction: "Please wait a minute and try again.",
+      fallbackContent: "Requests are limited to keep the service responsive for everyone.",
+    },
+    es: {
+      userMessage: "Demasiadas solicitudes de audio en poco tiempo.",
+      suggestedAction: "Espera un minuto e inténtalo de nuevo.",
+      fallbackContent: "Las solicitudes están limitadas para que el servicio responda bien para todos.",
+    },
+    fr: {
+      userMessage: "Trop de demandes audio en peu de temps.",
+      suggestedAction: "Veuillez patienter une minute et réessayer.",
+      fallbackContent: "Les requêtes sont limitées afin que le service reste réactif pour tous.",
+    },
+    de: {
+      userMessage: "Zu viele Audioanfragen in kurzer Zeit.",
+      suggestedAction: "Bitte warten Sie eine Minute und versuchen Sie es erneut.",
+      fallbackContent: "Anfragen sind begrenzt, damit der Dienst für alle reaktionsschnell bleibt.",
+    },
+  }),
+
+  RATE_LIMIT_QA: langRecord({
+    en: {
+      userMessage: "You've asked a lot of questions in a short time.",
+      suggestedAction: "Please wait a minute and try again.",
+      fallbackContent: "Requests are limited to keep the service responsive for everyone.",
+    },
+    es: {
+      userMessage: "Has hecho muchas preguntas en poco tiempo.",
+      suggestedAction: "Espera un minuto e inténtalo de nuevo.",
+      fallbackContent: "Las solicitudes están limitadas para que el servicio responda bien para todos.",
+    },
+    fr: {
+      userMessage: "Vous avez posé beaucoup de questions en peu de temps.",
+      suggestedAction: "Veuillez patienter une minute et réessayer.",
+      fallbackContent: "Les requêtes sont limitées afin que le service reste réactif pour tous.",
+    },
+    de: {
+      userMessage: "Sie haben in kurzer Zeit viele Fragen gestellt.",
+      suggestedAction: "Bitte warten Sie eine Minute und versuchen Sie es erneut.",
+      fallbackContent: "Anfragen sind begrenzt, damit der Dienst für alle reaktionsschnell bleibt.",
+    },
+  }),
+
+  RATE_LIMIT_SCAN: langRecord({
+    en: {
+      userMessage: "Too many scans in a short time.",
+      suggestedAction: "Please wait a minute and try again.",
+      fallbackContent: "Requests are limited to keep the service responsive for everyone.",
+    },
+    es: {
+      userMessage: "Demasiados escaneos en poco tiempo.",
+      suggestedAction: "Espera un minuto e inténtalo de nuevo.",
+      fallbackContent: "Las solicitudes están limitadas para que el servicio responda bien para todos.",
+    },
+    fr: {
+      userMessage: "Trop de scans en peu de temps.",
+      suggestedAction: "Veuillez patienter une minute et réessayer.",
+      fallbackContent: "Les requêtes sont limitées afin que le service reste réactif pour tous.",
+    },
+    de: {
+      userMessage: "Zu viele Scans in kurzer Zeit.",
+      suggestedAction: "Bitte warten Sie eine Minute und versuchen Sie es erneut.",
+      fallbackContent: "Anfragen sind begrenzt, damit der Dienst für alle reaktionsschnell bleibt.",
+    },
+  }),
+
+  RATE_LIMIT_GENERAL: langRecord({
+    en: {
+      userMessage: "Too many requests in a short time.",
+      suggestedAction: "Please wait a minute and try again.",
+      fallbackContent: "Requests are limited to keep the service responsive for everyone.",
+    },
+    es: {
+      userMessage: "Demasiadas solicitudes en poco tiempo.",
+      suggestedAction: "Espera un minuto e inténtalo de nuevo.",
+      fallbackContent: "Las solicitudes están limitadas para que el servicio responda bien para todos.",
+    },
+    fr: {
+      userMessage: "Trop de requêtes en peu de temps.",
+      suggestedAction: "Veuillez patienter une minute et réessayer.",
+      fallbackContent: "Les requêtes sont limitées afin que le service reste réactif pour tous.",
+    },
+    de: {
+      userMessage: "Zu viele Anfragen in kurzer Zeit.",
+      suggestedAction: "Bitte warten Sie eine Minute und versuchen Sie es erneut.",
+      fallbackContent: "Anfragen sind begrenzt, damit der Dienst für alle reaktionsschnell bleibt.",
+    },
+  }),
+
   PERMISSION_DENIED: langRecord({
     en: {
       userMessage: "You don't have permission to access this.",

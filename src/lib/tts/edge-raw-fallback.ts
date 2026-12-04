@@ -13,7 +13,8 @@
 
 import type { Language } from "../i18n/languages";
 
-const EDGE_VOICE_MAP: Record<Language, string> = {
+// Languages without an entry fall back to the English voice.
+const EDGE_VOICE_MAP: { en: string } & Partial<Record<Language, string>> = {
   en: "en-US-AriaNeural",
   es: "es-ES-ElviraNeural",
   he: "he-IL-HilaNeural",

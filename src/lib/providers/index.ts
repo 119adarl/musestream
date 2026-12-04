@@ -38,6 +38,7 @@ import {
 import { TTLCache } from "./ttl-cache";
 import { prisma } from "@/lib/db";
 import { getMuseum } from "@/lib/museum-data";
+import { extractAndRegisterFacts } from "@/lib/grounding/artwork-facts";
 
 // Re-export types
 export * from "./types";
@@ -415,7 +416,20 @@ export async function syncMuseum(
       id: staticMuseum.id,
       name: staticMuseum.name,
       city: staticMuseum.city,
-      sections: staticMuseum.sections,
+      // Curated sections describe highlights rather than catalogued artworks;
+      // expose each highlight as an artwork so provider consumers can read them.
+      sections: staticMuseum.sections.map((section) => ({
+        ...section,
+        artworks: section.highlights.map((highlight, index) => ({
+          id: `${section.id}-highlight-${index + 1}`,
+          title: highlight.title,
+          description: highlight.description,
+          galleryTitle: section.name,
+          galleryId: section.id,
+          provenance: "curated-verified" as const,
+        })),
+        provenance: "curated-verified" as const,
+      })),
       syncMeta: {
         lastSyncedAt: new Date().toISOString(),
         sources: [

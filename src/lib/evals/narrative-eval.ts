@@ -15,7 +15,7 @@
  * =============================================================================
  */
 
-import type { ScriptedTour, ScriptedStop } from "../../tour-scriptwriter";
+import type { ScriptedTour, ScriptedStop } from "../tour-scriptwriter";
 import type {
   DimensionScore,
   SubMetric,
@@ -74,6 +74,15 @@ export function evaluateNarrative(tour: ScriptedTour): DimensionScore {
 // SUB-METRIC EVALUATORS
 // =============================================================================
 
+/**
+ * NarrativeBeats stores each beat as `{ text, ... }`; older serialized tours
+ * stored the bare string. Accept both.
+ */
+function beatText(beat: { text: string } | string | undefined): string {
+  if (!beat) return "";
+  return typeof beat === "string" ? beat : beat.text ?? "";
+}
+
 function evaluateBeatCompleteness(
   stops: ScriptedStop[],
   findings: EvalFinding[],
@@ -96,10 +105,10 @@ function evaluateBeatCompleteness(
       continue;
     }
 
-    if (!beats.hook || countWords(beats.hook) < 5) missingBeats.push("hook");
-    if (!beats.conflict || countWords(beats.conflict) < 3) missingBeats.push("conflict");
-    if (!beats.connection || countWords(beats.connection) < 3) missingBeats.push("connection");
-    if (!beats.reflection || countWords(beats.reflection) < 3) missingBeats.push("reflection");
+    if (countWords(beatText(beats.hook)) < 5) missingBeats.push("hook");
+    if (countWords(beatText(beats.conflict)) < 3) missingBeats.push("conflict");
+    if (countWords(beatText(beats.connection)) < 3) missingBeats.push("connection");
+    if (countWords(beatText(beats.reflection)) < 3) missingBeats.push("reflection");
 
     if (missingBeats.length === 0) {
       completeCount++;

@@ -20,18 +20,20 @@
 import type { Language } from "./i18n/languages";
 import { langRecord } from "./i18n/languages";
 import type { MuseumInfo, MuseumSection } from "./museum-data";
-import type { VisitPlanStop } from "@/types/tour";
+import type { VisitPlanStop, TourStopNarrative } from "@/types/tour";
 
 // =============================================================================
 // 1. MUSEUM OPERATING HOURS
 // =============================================================================
 
 /** Day-of-week schedule */
-export interface DaySchedule {
-  open: string;   // "10:00" (24h format)
-  close: string;  // "17:00"
-  closed?: boolean;
-}
+export type DaySchedule =
+  | {
+      open: string;   // "10:00" (24h format)
+      close: string;  // "17:00"
+      closed?: false;
+    }
+  | { closed: true };
 
 export interface MuseumHours {
   museumId: string;
@@ -363,12 +365,21 @@ export interface CompressedNarration {
  *
  * Everything else is cut: human stories, historical context, deep analysis.
  */
+/**
+ * The parts of a stop that narration compression reads. A full VisitPlanStop
+ * satisfies this; express candidates only supply a subset.
+ */
+export type ExpressNarrationSource =
+  Pick<VisitPlanStop, "shortSpokenText" | "sensoryCue" | "hiddenDetailMoment"> & {
+    narrative?: Partial<TourStopNarrative>;
+  };
+
 export function compressNarration(
-  stop: VisitPlanStop,
+  stop: ExpressNarrationSource,
   language: Language = "en",
 ): CompressedNarration {
   const narrative = stop.narrative;
-  const fullText = stop.spokenNarration || stop.shortSpokenText || "";
+  const fullText = narrative?.spokenNarration || stop.shortSpokenText || "";
   const cutElements: string[] = [];
 
   // Extract the two most essential pieces
@@ -385,14 +396,14 @@ export function compressNarration(
 
   if (narrative?.whatToNotice) {
     detail = trimToSentence(narrative.whatToNotice);
-  } else if (narrative?.sensoryCue) {
-    detail = trimToSentence(narrative.sensoryCue);
+  } else if (stop.sensoryCue) {
+    detail = trimToSentence(stop.sensoryCue.spokenCue);
   }
 
   // Track what was cut
   if (narrative?.humanStory) cutElements.push("human story");
-  if (narrative?.hiddenDetailMoment) cutElements.push("hidden detail");
-  if (narrative?.conflictTension) cutElements.push("conflict/tension");
+  if (stop.hiddenDetailMoment) cutElements.push("hidden detail");
+  if (narrative?.conflict) cutElements.push("conflict/tension");
 
   // Build express script
   const farewell = EXPRESS_FAREWELL[language];
@@ -685,22 +696,17 @@ export function createExpressModeSession(params: {
 /**
  * Convert an express candidate to a minimal VisitPlanStop for narration compression.
  */
-function candidateToMockStop(candidate: ExpressCandidate): VisitPlanStop {
+function candidateToMockStop(candidate: ExpressCandidate): ExpressNarrationSource {
   return {
-    id: `express_${candidate.sectionId}_${candidate.title.replace(/\s+/g, "_").slice(0, 20)}`,
-    order: 1,
-    title: candidate.title,
-    sectionHint: candidate.sectionName,
-    durationMin: candidate.viewingMinutes,
-    spokenNarration: candidate.description,
     shortSpokenText: candidate.description,
     narrative: {
+      spokenNarration: candidate.description,
       whyThisStopMatters: candidate.description,
       whatToNotice: candidate.isFamous
         ? `This is one of the most celebrated works in the collection. Take a close look.`
         : `Notice the details and let the piece speak to you.`,
-    } as any,
-  } as VisitPlanStop;
+    },
+  };
 }
 
 // =============================================================================

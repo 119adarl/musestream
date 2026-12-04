@@ -17,7 +17,6 @@ import type {
   PreservedDetail,
   AdaptationHint,
 } from "./types";
-import { v4 as uuidv4 } from "uuid";
 
 // =============================================================================
 // CONTENT BUILDER - Fluent API for building narration
@@ -171,7 +170,7 @@ export class NarrationBuilder {
   
   private addBeat(type: BeatType, intent: string, options: BeatOptions): this {
     this.beats.push({
-      id: uuidv4(),
+      id: crypto.randomUUID(),
       type,
       intent,
       emotion: options.emotion || "warmth",
@@ -190,7 +189,7 @@ export class NarrationBuilder {
     
     return {
       stopId: this.stopId,
-      version: uuidv4(),
+      version: crypto.randomUUID(),
       beats: this.beats,
       emotionalArc,
       personalityTraits: this.personalityTraits.length > 0 

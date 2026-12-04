@@ -112,8 +112,10 @@ describe("generateTemplateTour", () => {
 
     for (const stop of plan.stops) {
       expect(stop.dataProvenance).toBe("general-context");
-      expect(stop.provenanceInfo.source).toBe("general-context");
-      expect(stop.provenanceInfo.confidence).toBe("low");
+      // ProvenanceInfo is { provenance, sources, confidence: number, note? }
+      expect(stop.provenanceInfo.provenance).toBe("general-context");
+      expect(stop.provenanceInfo.sources).toEqual([]);
+      expect(stop.provenanceInfo.confidence).toBeLessThan(0.6);
     }
   });
 

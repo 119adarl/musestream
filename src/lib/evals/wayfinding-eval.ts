@@ -14,7 +14,7 @@
  * =============================================================================
  */
 
-import type { ScriptedTour, ScriptedStop } from "../../tour-scriptwriter";
+import type { ScriptedTour, ScriptedStop } from "../tour-scriptwriter";
 import type {
   DimensionScore,
   SubMetric,

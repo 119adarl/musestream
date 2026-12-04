@@ -7,7 +7,6 @@
  * Sharing comes later.
  */
 
-import { v4 as uuidv4 } from "uuid";
 import type {
   SavedMoment,
   MomentType,
@@ -34,7 +33,7 @@ export class MomentManager {
     tourTheme: string
   ): VisitJournal {
     this.currentJournal = {
-      id: uuidv4(),
+      id: crypto.randomUUID(),
       userId,
       visitDate: new Date(),
       museumId,
@@ -61,7 +60,7 @@ export class MomentManager {
     if (!this.currentJournal) return null;
     
     const moment: SavedMoment = {
-      id: uuidv4(),
+      id: crypto.randomUUID(),
       type,
       savedAt: new Date(),
       stopId,

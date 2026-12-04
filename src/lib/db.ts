@@ -267,7 +267,7 @@ async function gracefulShutdown() {
 }
 
 // Handle process signals for clean shutdown (Node.js only, not Edge Runtime)
-if (typeof process !== "undefined" && typeof process.on === "function" && typeof EdgeRuntime === "undefined") {
+if (typeof process !== "undefined" && typeof process.on === "function" && typeof (globalThis as { EdgeRuntime?: string }).EdgeRuntime === "undefined") {
   process.on("SIGTERM", gracefulShutdown);
   process.on("SIGINT", gracefulShutdown);
 }

@@ -130,7 +130,7 @@ const COST_PER_CHAR = 0.00030;
  */
 async function fetchTopTours(limit: number): Promise<PreGenTour[]> {
   try {
-    const { db } = await import("../db");
+    const { prisma: db } = await import("../db");
 
     // Get most-visited tours in the last 30 days
     const thirtyDaysAgo = new Date();

@@ -13,7 +13,7 @@
  * =============================================================================
  */
 
-import type { ScriptedTour } from "../../tour-scriptwriter";
+import type { ScriptedTour } from "../tour-scriptwriter";
 import type {
   TourEvalResult,
   EvalSnapshot,

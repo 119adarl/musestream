@@ -410,8 +410,8 @@ export function scoreTranslationQuality(
   dimensions.push({ name: "Naturalness", score: naturalScore, details: `~${avgSentenceLen.toFixed(0)} words/sentence` });
 
   // 4. Factual entity preservation
-  const sourceNumbers = sourceText.match(/\d{3,4}/g) || [];
-  const transNumbers = translatedText.match(/\d{3,4}/g) || [];
+  const sourceNumbers: string[] = sourceText.match(/\d{3,4}/g) ?? [];
+  const transNumbers: string[] = translatedText.match(/\d{3,4}/g) ?? [];
   const numbersPreserved = sourceNumbers.every(n => transNumbers.includes(n));
   const factualScore = numbersPreserved ? 100 : 60;
 

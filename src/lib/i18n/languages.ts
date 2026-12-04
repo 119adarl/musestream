@@ -126,7 +126,7 @@ export const RTL_LANGUAGES: UILanguage[] = ["he", "ar"];
 /**
  * DeepL language codes differ from BCP 47 in some cases.
  */
-export const DEEPL_LANGUAGE_CODES: Record<UILanguage, string> = {
+export const DEEPL_LANGUAGE_CODES: Record<UILanguage, string> & Record<string, string> = {
   en: "EN",
   es: "ES",
   fr: "FR",

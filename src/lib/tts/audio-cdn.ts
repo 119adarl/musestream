@@ -28,6 +28,12 @@
 
 import { createHash } from "crypto";
 import { env } from "@/lib/env";
+import type {
+  S3Client,
+  S3ClientConfig,
+  ListObjectsV2CommandInput,
+  ListObjectsV2CommandOutput,
+} from "@aws-sdk/client-s3";
 
 // =============================================================================
 // TYPES
@@ -99,21 +105,17 @@ const CONTENT_TYPES: Record<string, string> = {
 // S3-COMPATIBLE CLIENT (works with both R2 and S3)
 // =============================================================================
 
-type S3Like = {
-  send(command: unknown): Promise<unknown>;
-};
+// The SDK is loaded lazily (dynamic import below); these are type-only.
+type S3Module = Pick<
+  typeof import("@aws-sdk/client-s3"),
+  "S3Client" | "PutObjectCommand" | "HeadObjectCommand" | "DeleteObjectCommand" | "ListObjectsV2Command"
+>;
 
-let s3Client: S3Like | null = null;
-let s3Module: {
-  S3Client: new (config: Record<string, unknown>) => S3Like;
-  PutObjectCommand: new (input: Record<string, unknown>) => unknown;
-  HeadObjectCommand: new (input: Record<string, unknown>) => unknown;
-  DeleteObjectCommand: new (input: Record<string, unknown>) => unknown;
-  ListObjectsV2Command: new (input: Record<string, unknown>) => unknown;
-} | null = null;
+let s3Client: S3Client | null = null;
+let s3Module: S3Module | null = null;
 let s3Initialized = false;
 
-async function getS3Client(): Promise<{ client: S3Like; module: NonNullable<typeof s3Module> } | null> {
+async function getS3Client(): Promise<{ client: S3Client; module: S3Module } | null> {
   if (s3Initialized) {
     return s3Client && s3Module ? { client: s3Client, module: s3Module } : null;
   }
@@ -127,15 +129,16 @@ async function getS3Client(): Promise<{ client: S3Like; module: NonNullable<type
 
   try {
     const mod = await import("@aws-sdk/client-s3");
-    s3Module = {
+    const loadedModule: S3Module = {
       S3Client: mod.S3Client,
       PutObjectCommand: mod.PutObjectCommand,
       HeadObjectCommand: mod.HeadObjectCommand,
       DeleteObjectCommand: mod.DeleteObjectCommand,
       ListObjectsV2Command: mod.ListObjectsV2Command,
     };
+    s3Module = loadedModule;
 
-    const clientConfig: Record<string, unknown> = {
+    const clientConfig: S3ClientConfig = {
       region: config.region,
       credentials: {
         accessKeyId: config.accessKeyId,
@@ -149,9 +152,10 @@ async function getS3Client(): Promise<{ client: S3Like; module: NonNullable<type
       clientConfig.forcePathStyle = true;
     }
 
-    s3Client = new s3Module.S3Client(clientConfig);
+    const client = new loadedModule.S3Client(clientConfig);
+    s3Client = client;
     console.log(`[Audio CDN] Connected to ${config.provider.toUpperCase()} bucket: ${config.bucketName}`);
-    return { client: s3Client, module: s3Module };
+    return { client, module: loadedModule };
   } catch (error) {
     console.warn(
       "[Audio CDN] S3 client initialization failed:",
@@ -344,7 +348,7 @@ class AudioCDN {
     try {
       let continuationToken: string | undefined;
       do {
-        const params: Record<string, unknown> = {
+        const params: ListObjectsV2CommandInput = {
           Bucket: config.bucketName,
           Prefix: "tts/",
           MaxKeys: 1000,
@@ -353,13 +357,9 @@ class AudioCDN {
           params.ContinuationToken = continuationToken;
         }
 
-        const response = (await s3.client.send(
+        const response: ListObjectsV2CommandOutput = await s3.client.send(
           new s3.module.ListObjectsV2Command(params)
-        )) as {
-          Contents?: Array<{ Key?: string; Size?: number }>;
-          IsTruncated?: boolean;
-          NextContinuationToken?: string;
-        };
+        );
 
         if (response.Contents) {
           for (const obj of response.Contents) {

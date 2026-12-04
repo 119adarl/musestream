@@ -93,7 +93,7 @@ const VISIT_HISTORY_KEY = "museum-guide-visit-history";
 /**
  * Fun facts by category (for generating visit summaries)
  */
-const FUN_FACTS: Record<string, Record<string, string[]>> = langRecord({
+const FUN_FACTS: FullLanguageRecord<Record<string, string[]>> = langRecord<Record<string, string[]>>({
   en: {
     painting: [
       "The colors in this painting have likely changed over centuries due to pigment oxidation.",

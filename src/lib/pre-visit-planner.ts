@@ -129,7 +129,7 @@ export interface PreVisitPlan {
 
 // ─── Museum-specific data ────────────────────────────────────────────────────
 
-const MUSEUM_HOURS: Record<string, VisitHours> = langRecordMap({
+const MUSEUM_HOURS: Record<string, VisitHours> = {
   met: {
     standard: "10:00 AM – 5:00 PM",
     lateNight: "Fridays & Saturdays: 10:00 AM – 9:00 PM",
@@ -214,7 +214,7 @@ const MUSEUM_HOURS: Record<string, VisitHours> = langRecordMap({
     lastVerified: "2026-02-09",
     sourceUrl: "https://www.imj.org.il/en",
   },
-});
+};
 
 const MUSEUM_TICKETS: Record<string, TicketInfo> = {
   met: {
@@ -705,7 +705,7 @@ function buildFreshnessDisclaimer(
 
 // ─── Amenity icon helper ─────────────────────────────────────────────────────
 
-export const AMENITY_ICONS: Record<Amenity["type"], string> = langRecordMap({
+export const AMENITY_ICONS: Record<Amenity["type"], string> = {
   restroom: "🚻",
   cafe: "☕",
   restaurant: "🍽️",
@@ -719,4 +719,4 @@ export const AMENITY_ICONS: Record<Amenity["type"], string> = langRecordMap({
   water_fountain: "🚰",
   nursing_room: "🤱",
   first_aid: "🏥",
-});
+};

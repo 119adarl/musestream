@@ -102,17 +102,18 @@ function makePaintingStop(): VisitPlanStop {
       emotionalTone: { primaryTone: "awe", secondaryTone: "melancholy" },
     },
     hiddenDetailMoment: {
-      whatDetail: "In the lower-left corner, the brushstrokes become pure abstraction — decades before Abstract Expressionism existed.",
-      whyMissed: "Everyone looks at the center. The edges tell a different story.",
+      detail: "In the lower-left corner, the brushstrokes become pure abstraction — decades before Abstract Expressionism existed.",
+      whyOverlooked: "Everyone looks at the center. The edges tell a different story.",
       whyItMatters: "Monet accidentally invented abstract art while trying to paint what he could still see.",
     },
     guideAside: {
-      text: "This painting was stolen three times. The last thief left a rose where it hung. Nobody knows why.",
+      spokenText: "This painting was stolen three times. The last thief left a rose where it hung. Nobody knows why.",
       placement: "after-hook",
     },
     curiositySetup: {
-      setup: "Why would someone steal a painting and then leave a flower in its place?",
-      resolution: "Art historians still debate this — was it guilt, or tribute?",
+      hook: "Why would someone steal a painting and then leave a flower in its place?",
+      resolution: "open",
+      payoffText: "Art historians still debate this — was it guilt, or tribute?",
     },
     sensoryCue: {
       sense: "visual",

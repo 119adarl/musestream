@@ -70,7 +70,7 @@ async function flushBuffer(): Promise<void> {
         category: e.category,
         type: e.type,
         schema_version: e.schemaVersion,
-        ...(e.payload as Record<string, unknown>),
+        ...e.payload,
       },
       timestamp: e.timestamp,
     }));

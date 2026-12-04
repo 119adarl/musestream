@@ -281,7 +281,7 @@ const HEDGING_PHRASES: FullLanguageRecord<string[]> = langRecord({
 /**
  * Absolute statement softeners
  */
-const SOFTENERS: Record<string, Record<string, string>> = langRecord({
+const SOFTENERS: Record<string, Record<string, string>> = langRecord<Record<string, string>>({
   en: {
     "means": "is often interpreted as",
     "represents": "has been understood to represent",

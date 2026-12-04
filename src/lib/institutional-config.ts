@@ -59,7 +59,7 @@ export interface MuseumBrandProfile {
   customAiDisclaimer?: FullLanguageRecord<string>;
 }
 
-export const DEFAULT_BRAND_PROFILE: MuseumBrandProfile = langRecordMap({
+export const DEFAULT_BRAND_PROFILE: MuseumBrandProfile = {
   museumId: "",
   displayName: "",
   tone: "warm",
@@ -70,7 +70,7 @@ export const DEFAULT_BRAND_PROFILE: MuseumBrandProfile = langRecordMap({
   hasAvailabilityFeed: false,
   noShareZones: [],
   includeProvenanceByDefault: true,
-});
+};
 
 // =============================================================================
 // SCHOLARLY MODE

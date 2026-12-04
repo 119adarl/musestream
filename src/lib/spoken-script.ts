@@ -2248,8 +2248,8 @@ function buildScholarlyAdditions(
   }
 
   // Source reference
-  if (provenanceInfo?.source) {
-    const sourceDescriptions: Record<string, FullLanguageRecord<string>> = langRecordMap({
+  if (provenanceInfo?.provenance) {
+    const sourceDescriptions: Partial<Record<DataProvenance, FullLanguageRecord<string>>> = {
       "museum-verified": langRecord({
         en: "This information comes from the museum's own verified records.",
         es: "Esta informaci\u00f3n proviene de los registros verificados del propio museo.",
@@ -2260,8 +2260,9 @@ function buildScholarlyAdditions(
         es: "Esto se basa en fuentes acad\u00e9micas curadas, no en la base de datos del museo.",
         he: "\u05d6\u05d4 \u05de\u05d1\u05d5\u05e1\u05e1 \u05e2\u05dc \u05de\u05e7\u05d5\u05e8\u05d5\u05ea \u05d0\u05e7\u05d3\u05de\u05d9\u05d9\u05dd \u05de\u05d0\u05e6\u05e8\u05d9\u05dd, \u05dc\u05d0 \u05de\u05de\u05e1\u05d3 \u05d4\u05e0\u05ea\u05d5\u05e0\u05d9\u05dd \u05e9\u05dc \u05d4\u05de\u05d5\u05d6\u05d9\u05d0\u05d5\u05df.",
       }),
-    });
-    const desc = sourceDescriptions[provenanceInfo.source] ? getLocalizedTemplate(sourceDescriptions[provenanceInfo.source], language) : undefined;
+    };
+    const sourceDescription = sourceDescriptions[provenanceInfo.provenance];
+    const desc = sourceDescription ? getLocalizedTemplate(sourceDescription, language) : undefined;
     if (desc) parts.push(desc);
   }
 
@@ -2705,8 +2706,8 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
       
       // Determine credibility tier based on actual data provenance
       // CRITICAL: Never claim "official database access" when we only have curated data
-      const credibilityTier = provenanceInfo?.source === "museum-verified" ? "api-verified" as const
-        : provenanceInfo?.source === "curated-verified" ? "curated" as const
+      const credibilityTier = provenanceInfo?.provenance === "museum-verified" ? "api-verified" as const
+        : provenanceInfo?.provenance === "curated-verified" ? "curated" as const
         : "curated" as const; // Default to curated (honest middle ground)
       const credibilityIntro = generateCredibilityIntro(museumNameForIntro, language, credibilityTier);
       const credibilityScript = formatCredibilityIntro(credibilityIntro, language);

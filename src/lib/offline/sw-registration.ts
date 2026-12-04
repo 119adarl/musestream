@@ -75,7 +75,8 @@ export function applyServiceWorkerUpdate(): void {
  * Get cache statistics from the Service Worker.
  */
 export async function getSWCacheStats(): Promise<Record<string, number> | null> {
-  if (!navigator.serviceWorker?.controller) return null;
+  const controller = navigator.serviceWorker?.controller;
+  if (!controller) return null;
 
   return new Promise((resolve) => {
     const channel = new MessageChannel();
@@ -84,7 +85,7 @@ export async function getSWCacheStats(): Promise<Record<string, number> | null> 
       resolve(event.data);
     };
 
-    navigator.serviceWorker.controller.postMessage(
+    controller.postMessage(
       { type: "GET_CACHE_STATS" },
       [channel.port2]
     );

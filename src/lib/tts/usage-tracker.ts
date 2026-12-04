@@ -290,7 +290,7 @@ async function flushEvents(): Promise<void> {
 
   try {
     // Try to persist to database
-    const { db } = await import("../db");
+    const { prisma: db } = await import("../db");
 
     // Use raw SQL for batch insert (much faster than individual creates)
     const values = events

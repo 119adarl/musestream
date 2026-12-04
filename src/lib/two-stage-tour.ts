@@ -208,7 +208,7 @@ export async function generateTwoStageTour(
   // FREE-ACCESS GUARD
   // Ensure core narrative and guidance are never paywalled.
   // ==========================================================================
-  const freeAccessViolations = guardFreeAccess(scriptedTour as unknown as Pick<VisitPlan, "stops">);
+  const freeAccessViolations = guardFreeAccess(scriptedTour);
   if (freeAccessViolations.length > 0) {
     console.warn("⚠ Free-access guard violations:");
     freeAccessViolations.forEach(v => console.warn(`  - ${v}`));
@@ -257,7 +257,7 @@ export async function generateTwoStageTour(
 // CONVERSION TO VISIT PLAN FORMAT
 // =============================================================================
 
-import type { VisitPlan, VisitPlanStop, DataProvenance, NarrativeRole, StopThreadLink, TourActNumber } from "@/types/tour";
+import type { VisitPlan, VisitPlanStop, DataProvenance, SourceReference, NarrativeRole, StopThreadLink, TourActNumber } from "@/types/tour";
 import { guardFreeAccess, buildAccessPolicy, NARRATIVE_ROLE_LABELS } from "@/types/tour";
 
 /**
@@ -269,7 +269,15 @@ export function convertToVisitPlan(tour: ScriptedTour): {
   stops: Omit<VisitPlanStop, "id">[];
 } {
   const stops: Omit<VisitPlanStop, "id">[] = tour.stops.map((stop) => {
-    const provenance: DataProvenance = stop.provenance.type;
+    // The planner's provenance scale has an extra "scholarly" tier that the
+    // VisitPlan schema lacks; map it to "web-sourced" (external, non-museum)
+    // so the plan never claims more verification than it has.
+    const provenance: DataProvenance =
+      stop.provenance.type === "scholarly" ? "web-sourced" : stop.provenance.type;
+    // VisitPlan sources are link references: keep only sources that have a URL.
+    const sources: SourceReference[] = stop.provenance.sources.flatMap((source) =>
+      source.url ? [{ url: source.url, title: source.name, accessedAt: source.accessedAt }] : [],
+    );
     
     return {
       order: stop.order,
@@ -391,7 +399,7 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       dataProvenance: provenance,
       provenanceInfo: {
         provenance,
-        sources: stop.provenance.sources,
+        sources,
         confidence: stop.provenance.confidence === "high" ? 0.9 
                    : stop.provenance.confidence === "medium" ? 0.7 : 0.5,
         note: undefined,
@@ -402,11 +410,11 @@ export function convertToVisitPlan(tour: ScriptedTour): {
         whyThisStopMatters: stop.narrativeRoleExplanation || NARRATIVE_ROLE_LABELS[stop.narrativeRole as NarrativeRole],
         whatToNotice: stop.vividDetail,
         humanStory: stop.humanConnection,
-        emotionalHook: stop.emotionalTone.expressionPhrases[0] || "",
+        emotionalHook: stop.humanConnection,
         spokenNarration: stop.guideScriptPlainText,
         emotionalTone: {
-          primaryTone: stop.emotionalTone.primary as "wonder" | "curiosity" | "admiration" | "reverence",
-          expressionPhrase: stop.emotionalTone.expressionPhrases[0] || "",
+          primaryTone: stop.emotionalTone,
+          expressionPhrase: stop.humanConnection,
         },
         conflict: stop.conflict,
       },

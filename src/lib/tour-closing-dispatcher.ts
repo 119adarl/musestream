@@ -847,7 +847,33 @@ export function generateUnifiedClosing(ctx: ClosingContext): UnifiedClosing {
     plainText,
     segments,
     structuredClosing,
+    tourEchoes: selectTourEchoes(ctx.stopNarrations),
   };
+}
+
+/**
+ * Pick up to three earlier stops (spread across the tour) whose narration
+ * left a memorable phrase, as structured data for the closing screen.
+ * Only stops that actually recorded a phrase are used — nothing is invented.
+ * The echoes are not woven into the spoken closing text, so no connective
+ * copy is generated and connectionText is left empty.
+ */
+function selectTourEchoes(stopNarrations: StopNarrationRecord[] | undefined): TourEcho[] {
+  const candidates = (stopNarrations ?? [])
+    .filter((record) => !!record.memorablePhrase)
+    .sort((a, b) => a.order - b.order);
+  if (candidates.length === 0) return [];
+
+  const picks =
+    candidates.length <= 3
+      ? candidates
+      : [candidates[0], candidates[Math.floor(candidates.length / 2)], candidates[candidates.length - 1]];
+
+  return picks.map((record) => ({
+    stopTitle: record.title,
+    echoPhrase: record.memorablePhrase ?? "",
+    connectionText: "",
+  }));
 }
 
 /**

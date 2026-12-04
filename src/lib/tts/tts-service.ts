@@ -39,7 +39,7 @@ import {
   enhanceForHumanity,
   type HumanityCheckResult,
 } from "./humanity-check";
-import { FAILURE_CODES } from "../pipeline-telemetry";
+import { FAILURE_CODES, type FailureCode } from "../pipeline-telemetry";
 
 /**
  * Cache TTL in milliseconds (1 hour)
@@ -295,6 +295,8 @@ class TTSService {
   async synthesize(request: TTSSynthesisRequest): Promise<TTSSynthesisResponse & { 
     humanityCheck?: HumanityCheckResult;
     textEnhanced?: boolean;
+    /** Structured pipeline failure code, set when success is false */
+    failureCode?: FailureCode;
   }> {
     // Check if we have any provider at all (ElevenLabs, HuggingFace, or Edge)
     if (!this.isNeuralTTSAvailable()) {

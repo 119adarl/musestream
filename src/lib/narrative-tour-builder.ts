@@ -41,7 +41,7 @@ const THEME_DEFINITIONS: Record<TourTheme, {
   openingHook: FullLanguageRecord<string>;
   closingInsight: FullLanguageRecord<string>;
   keywords: string[];
-}> = langRecordMap({
+}> = {
   power: {
     question: langRecord({
       en: "Who holds power, and how do they show it?",
@@ -318,7 +318,7 @@ const THEME_DEFINITIONS: Record<TourTheme, {
     }),
     keywords: ["truth", "reality", "illusion", "deception", "mirror", "reflection", "knowledge", "seeing", "perception"],
   },
-});
+};
 
 /**
  * Determine narrative position based on stop index and total

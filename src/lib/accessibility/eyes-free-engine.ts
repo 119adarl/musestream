@@ -292,7 +292,7 @@ export const FOCUS_DIRECTIVES: Record<string, FocusDirective> = {
  * Aria labels for tour control buttons, designed for screen reader users.
  * These describe what each button DOES, not just what it's called.
  */
-export const TOUR_CONTROL_LABELS: Record<string, Record<string, string>> = langRecord({
+export const TOUR_CONTROL_LABELS: Record<string, Record<string, string>> = langRecord<Record<string, string>>({
   en: {
     "play-pause":     "Play or pause narration. Currently the guide is speaking about {stopTitle}.",
     "next-stop":      "Go to next stop. This will end the current narration and move you to stop {nextN} of {total}.",

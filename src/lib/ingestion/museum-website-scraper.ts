@@ -24,12 +24,19 @@
  */
 
 import * as cheerio from "cheerio";
+
 import {
   parseRobotsTxt,
   isPathAllowed,
   isUrlSafe,
   type RobotsRules,
 } from "./exhibition-scraper";
+
+/**
+ * Derived from cheerio.load so these stay correct regardless of which cheerio
+ * typings (bundled 1.x or the legacy @types/cheerio) the compiler resolves.
+ */
+type CheerioRoot = ReturnType<typeof cheerio.load>;
 
 // =============================================================================
 // TYPES
@@ -249,7 +256,7 @@ export async function fetchAndParseRobots(
  * Museums often embed schema.org VisualArtwork / CreativeWork objects.
  */
 export function extractJsonLd(
-  $: cheerio.CheerioAPI,
+  $: CheerioRoot,
   sourceUrl: string,
 ): ScrapedExhibitCandidate[] {
   const results: ScrapedExhibitCandidate[] = [];
@@ -319,7 +326,7 @@ export function extractJsonLd(
  * Useful on artwork detail pages where og:title = artwork title, etc.
  */
 export function extractOpenGraph(
-  $: cheerio.CheerioAPI,
+  $: CheerioRoot,
   sourceUrl: string,
 ): ScrapedExhibitCandidate | null {
   const ogTitle =
@@ -354,7 +361,7 @@ export function extractOpenGraph(
  * Looks for repeated cards/items with title, artist, image patterns.
  */
 export function parseCollectionListingPage(
-  $: cheerio.CheerioAPI,
+  $: CheerioRoot,
   sourceUrl: string,
 ): ScrapedExhibitCandidate[] {
   const results: ScrapedExhibitCandidate[] = [];
@@ -435,7 +442,7 @@ export function parseCollectionListingPage(
  * Uses <h1> for title, JSON-LD, OG tags, and semantic HTML.
  */
 export function parseArtworkDetailPage(
-  $: cheerio.CheerioAPI,
+  $: CheerioRoot,
   sourceUrl: string,
 ): ScrapedExhibitCandidate | null {
   // Try JSON-LD first (most reliable)
@@ -496,7 +503,7 @@ export function parseArtworkDetailPage(
  * Parse a gallery / floor-plan page for gallery layout info.
  */
 export function parseGalleryPage(
-  $: cheerio.CheerioAPI,
+  $: CheerioRoot,
   sourceUrl: string,
 ): ScrapedGalleryInfo[] {
   const galleries: ScrapedGalleryInfo[] = [];
@@ -550,7 +557,7 @@ export function parseGalleryPage(
  * Discover artwork detail page URLs from a collection listing page.
  */
 export function discoverArtworkLinks(
-  $: cheerio.CheerioAPI,
+  $: CheerioRoot,
   baseUrl: string,
 ): string[] {
   const links = new Set<string>();
@@ -892,7 +899,7 @@ function resolveUrl(href: string, baseUrl: string): string {
 }
 
 /** Try to extract a section name from breadcrumb navigation */
-function extractSectionFromBreadcrumb($: cheerio.CheerioAPI): string | null {
+function extractSectionFromBreadcrumb($: CheerioRoot): string | null {
   const breadcrumb = $(
     "nav.breadcrumb, .breadcrumbs, [aria-label='breadcrumb'], .breadcrumb",
   );

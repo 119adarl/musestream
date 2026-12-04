@@ -732,7 +732,7 @@ export async function runIngestionOrchestrator(
 
     const dedupResult = deduplicateObjects(objects);
     objects = dedupResult.objects;
-    const deduplicated = dedupResult.matches?.length || 0;
+    const deduplicated = dedupResult.stats.duplicatesRemoved;
 
     // ═══════════════════════════════════════════════════════════════════════
     // PHASE 4: Persist to database (50-90%)

@@ -11,6 +11,7 @@
  * 4. Validate data sufficiency
  */
 
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type {
   IngestionResult,
@@ -200,7 +201,7 @@ async function storeIngestionResult(
       officialWebsite: museum.officialWebsite,
       apiEndpoint: museum.apiEndpoint,
       iiifManifest: museum.iiifManifest,
-      openingHours: museum.openingHours ?? null,
+      openingHours: museum.openingHours ?? Prisma.JsonNull,
       layoutNotes: museum.layoutNotes,
       floorCount: museum.floorCount,
       entranceInfo: museum.entranceInfo,
@@ -211,7 +212,8 @@ async function storeIngestionResult(
       syncError: null,
       ...(museum.layoutType ? { layoutType: museum.layoutType } : {}),
       ...(museum.galleryNames ? { galleryNames: museum.galleryNames } : {}),
-      ...(museum.layoutData ? { layoutData: museum.layoutData } : {}),
+      // layoutData is a serialised DetectedMuseumLayout (plain JSON), stored in a Json column.
+      ...(museum.layoutData ? { layoutData: museum.layoutData as Prisma.InputJsonObject } : {}),
       ...(museum.layoutConfidence != null ? { layoutConfidence: museum.layoutConfidence } : {}),
     },
     create: {
@@ -223,7 +225,7 @@ async function storeIngestionResult(
       officialWebsite: museum.officialWebsite,
       apiEndpoint: museum.apiEndpoint,
       iiifManifest: museum.iiifManifest,
-      openingHours: museum.openingHours ?? null,
+      openingHours: museum.openingHours ?? Prisma.JsonNull,
       layoutNotes: museum.layoutNotes,
       floorCount: museum.floorCount,
       entranceInfo: museum.entranceInfo,
@@ -233,7 +235,8 @@ async function storeIngestionResult(
       syncStatus: "synced",
       ...(museum.layoutType ? { layoutType: museum.layoutType } : {}),
       ...(museum.galleryNames ? { galleryNames: museum.galleryNames } : {}),
-      ...(museum.layoutData ? { layoutData: museum.layoutData } : {}),
+      // layoutData is a serialised DetectedMuseumLayout (plain JSON), stored in a Json column.
+      ...(museum.layoutData ? { layoutData: museum.layoutData as Prisma.InputJsonObject } : {}),
       ...(museum.layoutConfidence != null ? { layoutConfidence: museum.layoutConfidence } : {}),
     },
   });
