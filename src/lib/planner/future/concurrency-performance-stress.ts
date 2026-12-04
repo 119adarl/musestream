@@ -738,7 +738,7 @@ export async function simulateNaiveCycle(
     // Q&A — no debounce (process every question)
     const qaStart = performance.now();
     const questions = ["Who painted this?", "Who painted this?", "What year was this made?"];
-    let qaProcessed = questions.length; // all processed, no debounce
+    const qaProcessed = questions.length; // all processed, no debounce
     const qaLatency = performance.now() - qaStart;
 
     const totalLatency = tourGenLatency + qualityGateLatency + telemetryLatency + rateLimitLatency + qaLatency;

@@ -236,7 +236,7 @@ export function computeDeliveryTime(
   if (now.getTime() > latestMs) return null;
 
   // Start from now or earliest, whichever is later
-  let candidateMs = Math.max(now.getTime(), earliestMs);
+  const candidateMs = Math.max(now.getTime(), earliestMs);
   let candidate = new Date(candidateMs);
 
   // Find the next valid delivery window (max 7 days of searching)

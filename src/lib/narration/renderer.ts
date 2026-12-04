@@ -189,7 +189,7 @@ export class NarrationRenderer implements INarrationRenderer {
   ): Promise<RenderedNarration> {
     const beatTexts: { beatId: string; text: string }[] = [];
     const ssmlParts: string[] = [];
-    let plainTextParts: string[] = [];
+    const plainTextParts: string[] = [];
     
     for (const beat of script.beats) {
       const { text, ssml } = this.renderBeat(beat, language, script.personalityTraits, options);

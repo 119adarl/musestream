@@ -161,7 +161,7 @@ export function addSSMLEnhancements(text: string): string {
  * Adjusts timing and adds breath markers
  */
 export function optimizePacing(text: string): string {
-  let optimized = text;
+  const optimized = text;
   
   // Ensure sentences aren't too long (break at natural points)
   const sentences = optimized.match(/[^.!?]+[.!?]+/g) || [];

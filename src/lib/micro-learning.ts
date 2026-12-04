@@ -233,7 +233,7 @@ export function createSimplerExplanation(
   const mainIdea = sentences[0]?.trim() || originalText;
   
   // Simplify language
-  let simplified = mainIdea
+  const simplified = mainIdea
     .replace(/\b(technique|methodology|aesthetic|philosophical)\b/gi, language === "es" ? "enfoque" : "approach")
     .replace(/\b(movement|period|era)\b/gi, language === "es" ? "tiempo" : "time")
     .replace(/\b(significance|importance)\b/gi, language === "es" ? "importancia" : "importance");

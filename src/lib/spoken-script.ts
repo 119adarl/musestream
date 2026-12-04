@@ -4068,8 +4068,8 @@ export function generateSpokenContent(data: StopData): SpokenStopContent {
   let finalArrival = replaceSystemPhrases(arrivalSpoken, language);
   let finalLookAt = replaceSystemPhrases(lookAtSpoken, language);
   let finalContext = replaceSystemPhrases(contextSpoken, language);
-  let finalTransition = replaceSystemPhrases(transitionSpoken, language);
-  let finalWalking = replaceSystemPhrases(walkingSpoken, language);
+  const finalTransition = replaceSystemPhrases(transitionSpoken, language);
+  const finalWalking = replaceSystemPhrases(walkingSpoken, language);
   let finalDeeper = deeperSpoken ? replaceSystemPhrases(deeperSpoken, language) : undefined;
 
   // INSTITUTIONAL AUTHORITY GUARD

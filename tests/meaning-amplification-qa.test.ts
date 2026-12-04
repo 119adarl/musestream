@@ -462,7 +462,7 @@ function analyzeArc(tour: GeneratedArcTour): ArcAnalysis {
 
   // Builds to climax: each consecutive stop should generally increase intensity
   // until the climax, then decrease. Allow one dip.
-  let momentumDrops: number[] = [];
+  const momentumDrops: number[] = [];
   for (let i = 1; i <= tour.climaxIndex; i++) {
     if (intensityByStop[i] < intensityByStop[i - 1] - 10) {
       momentumDrops.push(i);

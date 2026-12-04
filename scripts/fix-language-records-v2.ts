@@ -23,7 +23,7 @@ function getFiles(): string[] {
 
 function wrapWithLangRecord(filePath: string): number {
   const fullPath = path.resolve(ROOT, filePath);
-  let content = fs.readFileSync(fullPath, "utf-8");
+  const content = fs.readFileSync(fullPath, "utf-8");
   let wraps = 0;
 
   // Strategy: find patterns like `FullLanguageRecord<...> = {` (possibly multi-line)

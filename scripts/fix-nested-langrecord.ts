@@ -25,7 +25,7 @@ function getFiles(): string[] {
 
 function fixFile(filePath: string): number {
   const fullPath = path.resolve(ROOT, filePath);
-  let content = fs.readFileSync(fullPath, "utf-8");
+  const content = fs.readFileSync(fullPath, "utf-8");
   let fixes = 0;
 
   // Find all langRecord({ positions

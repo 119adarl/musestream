@@ -246,7 +246,7 @@ describe("Tour Quality Tracker", () => {
 
 describe("A/B Testing", () => {
   function makeExperiment(sampleSize: number = 100) {
-    let exp = createExperiment({
+    const exp = createExperiment({
       id: "exp-001",
       name: "Hook Type A vs B",
       description: "Test emotional hook vs factual hook",

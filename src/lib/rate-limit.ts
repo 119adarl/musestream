@@ -644,7 +644,7 @@ function checkRateLimitSync(
 
   // For memory store, we can check synchronously
   const abusePromise = store.getAbuseEntry(abuseKey);
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+   
   abusePromise.then((entry) => {
     if (entry) currentEscalation = entry.escalation;
   });

@@ -625,7 +625,7 @@ export async function validateBeforePlay(
   const { autoEnhance = true, onFail, ...checkOptions } = options;
   
   // First check
-  let result = performHumanityCheck(text, checkOptions);
+  const result = performHumanityCheck(text, checkOptions);
   
   if (result.passed) {
     return { text, enhanced: false, result };

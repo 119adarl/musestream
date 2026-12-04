@@ -718,7 +718,7 @@ describe("Full Interactive Stop Flow", () => {
     let vpState = createVisualPromptState(4);
     let quizState = createMicroQuizState(2);
     let photoState = createPhotoMomentState(3);
-    let choiceState = createInitialChoiceState(2);
+    const choiceState = createInitialChoiceState(2);
 
     const interactionsPerStop: string[][] = Array.from({ length: totalStops }, () => []);
 

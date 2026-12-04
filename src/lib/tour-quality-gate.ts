@@ -2572,7 +2572,7 @@ export async function runRepairLoops(
   const traceStart = Date.now();
   const iterations: RepairLoopIteration[] = [];
   let currentQuality = initialQuality;
-  let currentTour = tour;
+  const currentTour = tour;
 
   for (let loop = 1; loop <= maxLoops; loop++) {
     const loopStart = Date.now();

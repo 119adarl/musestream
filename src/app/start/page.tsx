@@ -453,7 +453,7 @@ function TourLaunchOverlay({
       setPhase((p) => (p === "greeting" ? "building" : p));
     }, 1400);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
 
   // Cycle thinking phrases during "building" phase

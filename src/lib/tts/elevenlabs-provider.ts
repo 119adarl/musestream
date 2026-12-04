@@ -342,7 +342,7 @@ function getVoiceSettings(
   // Get base settings from personality preset
   const preset = HEBREW_VOICE_PRESETS[personality] || HEBREW_VOICE_PRESETS.warm;
   
-  let settings = { ...preset };
+  const settings = { ...preset };
   
   // Adjust for pacing
   switch (pacing) {

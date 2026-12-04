@@ -109,7 +109,7 @@ describe("E2E: Tour Quality Enforcement", () => {
 
     try {
       // Check if Met data exists
-      let museum = await prisma.museum.findUnique({
+      const museum = await prisma.museum.findUnique({
         where: { externalId: MUSEUM_ID },
         include: { objects: true },
       });

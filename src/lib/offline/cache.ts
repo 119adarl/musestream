@@ -322,7 +322,7 @@ export class OfflineCache {
     const db = await this.ensureDb();
     
     let totalItems = 0;
-    let oldestItem: Date | null = null;
+    const oldestItem: Date | null = null;
     
     const stores = ["tours", "stops", "audio", "images"];
     

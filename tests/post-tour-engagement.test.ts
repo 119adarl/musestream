@@ -375,7 +375,7 @@ describe("Journey Milestones", () => {
   });
 
   it("does not duplicate milestones on re-check", () => {
-    let profile = makeProfileWithVisits(1);
+    const profile = makeProfileWithVisits(1);
     const count1 = profile.milestonesEarned.length;
     profile.milestonesEarned = checkMilestones(profile);
     expect(profile.milestonesEarned.length).toBe(count1);

@@ -703,7 +703,7 @@ function checkPauseAlignment(text: string, lang: Language): PauseAlignmentCheck 
   const sentences = splitSentences(text);
   let totalPauses = 0;
   let pausesAtBoundary = 0;
-  let midSentencePauses = 0;
+  const midSentencePauses = 0;
 
   // Pauses at sentence boundaries (always safe)
   pausesAtBoundary = Math.max(0, sentences.length - 1);
@@ -924,7 +924,7 @@ export function simulateAudioSyncTour(
     const hasTransition = i < phases.length - 1;
     const transitionSec = hasTransition ? 30 : 0; // 30s walking between stops at ~1.2 m/s ≈ 36m
 
-    let narration = generateStopNarration(phase, i, tourIndex, mode, language, targetWords);
+    const narration = generateStopNarration(phase, i, tourIndex, mode, language, targetWords);
     const { text: optimized, optimizations } = optimizeNarration(narration, targetSec, wpm, language);
     allOptimizations.push(...optimizations);
 

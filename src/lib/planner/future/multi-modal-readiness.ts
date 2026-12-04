@@ -369,7 +369,7 @@ function bearingToCardinal(bearing: number): CardinalDirection {
 }
 
 function bearingToRelative(bearing: number, fromBearing: number): RelativeDirection {
-  let diff = ((bearing - fromBearing) + 360) % 360;
+  const diff = ((bearing - fromBearing) + 360) % 360;
   if (diff <= 22.5 || diff > 337.5) return "ahead";
   if (diff <= 67.5) return "slight-right";
   if (diff <= 112.5) return "right";

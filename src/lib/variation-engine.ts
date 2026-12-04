@@ -502,7 +502,7 @@ export class VariationTracker {
       // Check consecutive violations
       for (let i = 1; i < records.length; i++) {
         let consecutiveRun = 1;
-        let runStart = i;
+        const runStart = i;
         while (i < records.length && records[i].value === records[i - 1].value) {
           consecutiveRun++;
           i++;

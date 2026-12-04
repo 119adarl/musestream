@@ -130,7 +130,7 @@ function estimateReadingGrade(text: string): number {
 function countSyllables(word: string): number {
   const w = word.toLowerCase().replace(/[^a-z]/g, "");
   if (w.length <= 3) return 1;
-  let count = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, "")
+  const count = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, "")
     .replace(/^y/, "")
     .match(/[aeiouy]{1,2}/g)?.length || 1;
   return count;
@@ -181,7 +181,7 @@ const EMOTIONAL_TONES = ["awe", "curiosity", "contemplation", "joy", "tension", 
 function evalFactuality(tour: EvalTourInput): DimensionScore {
   const findings: QualityFinding[] = [];
   let sourceGroundingScore = 85;
-  let claimAccuracyScore = 90;
+  const claimAccuracyScore = 90;
   let hedgingScore = 80;
   let fabricationScore = 95;
 
@@ -581,13 +581,13 @@ function evalMultilingualParity(tour: EvalTourInput): DimensionScore {
   }
 
   // Cultural adaptation
-  let culturalScore = isEnglish ? 90 : 75;
+  const culturalScore = isEnglish ? 90 : 75;
 
   // Score parity proxy — compare word-count ratio (translations should be similar length)
-  let parityScore = isEnglish ? 100 : 80;
+  const parityScore = isEnglish ? 100 : 80;
 
   // Terminology consistency
-  let termScore = 85;
+  const termScore = 85;
   const objectNames = new Set<string>();
   for (const stop of tour.stops) {
     objectNames.add(stop.object.title);
@@ -706,7 +706,7 @@ function evalAudienceAdaptation(tour: EvalTourInput): DimensionScore {
   if (tour.guideCharacter) personaScore = 85;
 
   // Social context awareness
-  let contextScore = 75;
+  const contextScore = 75;
 
   // Engagement hooks — check for questions, invitations to look
   let engagementScore = 80;

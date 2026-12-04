@@ -1080,7 +1080,7 @@ test("Full lifecycle: create → activate → key → meter → analytics", () =
   assert(!isApiError(session));
 
   // 7. Track usage
-  let apiRecord = createUsageRecord(active, "api_calls", "2026-02");
+  const apiRecord = createUsageRecord(active, "api_calls", "2026-02");
   const { record: updatedRecord } = incrementUsage(apiRecord, 500);
   assert.equal(updatedRecord.count, 500);
 

@@ -183,7 +183,7 @@ const files = getFiles();
 console.log(`Found ${files.length} files to update`);
 
 let updated = 0;
-let errors: string[] = [];
+const errors: string[] = [];
 
 for (const file of files) {
   try {

@@ -284,8 +284,8 @@ export function generateNarrativeQuestion(
   const multiPeriod = periods.length >= 2;
 
   // Build a more concrete version of the theme's question
-  let question = theme.centralQuestion;
-  let shortForm = theme.centralQuestion.length <= 60
+  const question = theme.centralQuestion;
+  const shortForm = theme.centralQuestion.length <= 60
     ? theme.centralQuestion
     : theme.centralQuestion.split(/[,—]/)[0].trim() + "?";
 

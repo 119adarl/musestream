@@ -1909,7 +1909,7 @@ export function buildEngagementPrompt(
   const promptText = templates.prompts[Math.floor(Math.random() * templates.prompts.length)];
 
   let acceptAction: EngagementAction;
-  let declineAction: EngagementAction = { type: "continue", content: templates.decline };
+  const declineAction: EngagementAction = { type: "continue", content: templates.decline };
 
   switch (type) {
     case "go-deeper":

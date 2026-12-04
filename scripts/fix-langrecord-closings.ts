@@ -81,7 +81,7 @@ function fixClosings(filePath: string): number {
   
   // Let me use a different strategy: regex-based
   // Find all langRecord({ ... }; patterns and change to langRecord({ ... });
-  let text = content;
+  const text = content;
   
   // Find each langRecord({ and track to its close
   let pos = 0;
@@ -93,7 +93,7 @@ function fixClosings(filePath: string): number {
     
     // Start after langRecord({
     let braceDepth = 0;
-    let searchStart = idx + "langRecord(".length; // position of the '{'
+    const searchStart = idx + "langRecord(".length; // position of the '{'
     
     for (let j = searchStart; j < text.length; j++) {
       if (text[j] === "{") braceDepth++;

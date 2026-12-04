@@ -218,7 +218,7 @@ export function useFeedback({
       setAdjustments(NEUTRAL_ADJUSTMENTS);
       setRatingCount(0);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [totalStops]);
 
   // ── Cleanup on unmount ──────────────────────────────────────────────

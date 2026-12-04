@@ -12,7 +12,24 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    "coverage/**",
+    // Separate packages with their own toolchains (Expo / React Native, Vite).
+    // The Next.js rule set does not apply to them and their dependencies are
+    // not installed at the root; they are also excluded from the root tsconfig.
+    "mobile-app/**",
+    "native/**",
+    "partner-dashboard/**",
   ]),
+  {
+    // Tracked debt: test fixtures and one-off maintenance scripts still use
+    // `any` (~375 occurrences) to build partial objects. It is reported as a
+    // warning there so it stays visible; application code under src/ keeps the
+    // rule as an error.
+    files: ["tests/**", "scripts/**"],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "warn",
+    },
+  },
 ]);
 
 export default eslintConfig;
