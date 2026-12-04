@@ -13,12 +13,11 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "coverage/**",
-    // Separate packages with their own toolchains (Expo / React Native, Vite).
+    // Not part of the web app: separate packages with their own toolchains
+    // (Expo / React Native, Vite), Checkly definitions and a Python prototype.
     // The Next.js rule set does not apply to them and their dependencies are
     // not installed at the root; they are also excluded from the root tsconfig.
-    "mobile-app/**",
-    "native/**",
-    "partner-dashboard/**",
+    "experiments/**",
   ]),
   {
     // Tracked debt: test fixtures and one-off maintenance scripts still use
