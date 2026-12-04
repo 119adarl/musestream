@@ -8,9 +8,9 @@ import type { Language } from "../i18n/languages";
 import type { PlannedStop } from "../tour-planner";
 import type { NarrativePhase } from "../narrative-first-builder";
 import { VariationTracker } from "../variation-engine";
-import { chooseHookType, getStoryHook, generateIntuitionPhrase } from "./story-hooks";
-import { getSpatialPhrase } from "./templates";
-import { pickStopReflection } from "./reflections";
+import { chooseHookType, getStoryHook, generateIntuitionPhrase, STORY_HOOK_TEMPLATES, INTUITION_PHRASES } from "./story-hooks";
+import { getSpatialPhrase, SPATIAL_PHRASES } from "./templates";
+import { pickStopReflection, STOP_REFLECTIONS } from "./reflections";
 
 export function chooseHookTypeWithTracker(
   stop: PlannedStop,
@@ -91,7 +91,7 @@ export function getSpatialPhraseWithTracker(
  * Pick a stop reflection using the variation tracker.
  */
 export function pickStopReflectionWithTracker(
-  phase: import("./tour-planner").NarrativePhase,
+  phase: import("../tour-planner").NarrativePhase,
   language: Language,
   tracker: VariationTracker,
   stopIndex: number,

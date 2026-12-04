@@ -7,11 +7,15 @@
 import type { Language } from "../i18n/languages";
 import type { PlannedStop, TourModeConfig, GuideThinking, MeaningLayers } from "../tour-planner";
 import type { NarrativePhase } from "../narrative-first-builder";
-import type { EmotionalTone, CognitiveLoadProfile } from "@/types/tour";
+import type { EmotionalTone, CognitiveLoadProfile, PacingScore } from "@/types/tour";
 import { VariationTracker } from "../variation-engine";
 import { wrapSSML, enrichSSML, pause, emphasis, slow, soft, contemplative, lively, measured, emotionProsody, phasePause, breathPause, dramaticBeat } from "./ssml";
 import { buildAct, type NarrativeAct } from "./reflections";
-import { getRelatableTimeAnchor } from "./story-hooks";
+import { getRelatableTimeAnchor, getYearsAgo, chooseHookType, getStoryHook, generateIntuitionPhrase } from "./story-hooks";
+import { getSpatialPhrase } from "./templates";
+import { pickStopReflection } from "./reflections";
+import { shortenToMaxWords } from "./tour-sections";
+import { validateStoryFirst } from "./validation";
 import { chooseHookTypeWithTracker, getStoryHookWithTracker, getSpatialPhraseWithTracker, pickStopReflectionWithTracker, generateIntuitionPhraseWithTracker } from "./variation-tracker";
 import { generateThinkingSection } from "./guide-thinking";
 import { extractVisualDetails, generateMediumStory, buildDimensionObservation, scriptReferencesArtworkMetadata, checkStopGrounding, type GroundingResult } from "./artwork-details";
@@ -70,7 +74,7 @@ export function generateStopScript(
   // hook, surface observation, vivid detail, and a transition.  A real
   // guide doesn't give every painting the full treatment; some get a
   // glance and a sentence. This prevents tour fatigue.
-  const isLightTreatment = stop.guideIntuition === "skippable" || stop.guideIntuition === "optional";
+  const isLightTreatment = stop.guideIntuition?.intuitionType === "skippable" || stop.guideIntuition?.intuitionType === "optional";
 
   // Collect narrative acts (plain + SSML pairs)
   const acts: NarrativeAct[] = [];
@@ -484,7 +488,7 @@ export function generateStopScript(
     // For first-timers: explain that a silence is coming so they
     // don't think the app crashed. Add a brief "your audio is fine"
     // preamble before the silence prompt.
-    const preamble = _activeLanguage === "en"
+    const preamble = language === "en"
       ? "Here's something I want to try. I'm going to stop talking for a few seconds. Your audio isn't broken — this is on purpose. Just look at what's in front of you and form your own impression. "
       : "";
 

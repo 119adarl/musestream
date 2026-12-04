@@ -5,6 +5,7 @@
 
 import type { Language } from "../i18n/languages";
 import type { PlannedStop, TourModeConfig, MeaningLayers } from "../tour-planner";
+import type { SpokenLayers } from "./types";
 
 export interface LayeredContentResult {
   mainScript: string;

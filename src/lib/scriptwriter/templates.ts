@@ -9,7 +9,7 @@ import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 /**
  * Spatial language phrases for embodied guiding
  */
-const SPATIAL_PHRASES: FullLanguageRecord<{
+export const SPATIAL_PHRASES: FullLanguageRecord<{
   standWithMe: string[];
   noticeThis: string[];
   lookHere: string[];

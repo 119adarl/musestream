@@ -7,7 +7,7 @@
 import type { Language } from "../i18n/languages";
 import type { EmotionalTone, NarrativeRole } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS } from "@/types/tour";
-import type { TourTheme, ExhibitData, NarrativePhase } from "./planner-types";
+import type { TourTheme, ExhibitData, NarrativePhase, PlannedStop } from "./planner-types";
 
 /**
  * Module-level generation counter for phase jitter (R1 fix).

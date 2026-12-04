@@ -369,10 +369,10 @@ const TYPE_PLACEMENT: Record<AsideType, GuideAside["placement"]> = {
 export function fillAsideTemplate(template: string, exhibit: ExhibitData): string {
   return template
     .replace(/\{title\}/g, exhibit.title || "this piece")
-    .replace(/\{artist\}/g, exhibit.artist || exhibit.creator || "the artist")
+    .replace(/\{artist\}/g, exhibit.artist || "the artist")
     .replace(/\{medium\}/g, exhibit.medium || "material")
-    .replace(/\{year\}/g, exhibit.year?.toString() || exhibit.period || "its time")
-    .replace(/\{section\}/g, exhibit.galleryName || exhibit.section || "this gallery");
+    .replace(/\{year\}/g, exhibit.date || exhibit.period || "its time")
+    .replace(/\{section\}/g, exhibit.galleryLocation || "this gallery");
 }
 
 /**

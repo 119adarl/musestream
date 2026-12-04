@@ -29,7 +29,7 @@
  * =============================================================================
  */
 
-import type { ExhibitData } from "./planner-types";
+import type { ExhibitData } from "../planner-types";
 import type {
   ClassifiedQuestion,
   GroundedResponse,

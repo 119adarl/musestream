@@ -21,14 +21,14 @@
  */
 
 import type { Language } from "../i18n/languages";
-import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain, UnresolvedThread, SpatialNarrative, SpatialCueKind, AttentionReset, GuideConfidence, ConfidenceLevel, TemporalImmediacy, ImmediacyAnchor, ImaginationPrompt, ImaginationKind, CognitiveLoadProfile, CognitiveAdjustment } from "@/types/tour";
+import type { TourConflict, EmotionalTone, NarrativeRole, StoryThread, StopThreadLink, CuriositySetup, CuriosityResolution, SensoryCue, SensoryChannel, EmotionalIntent, GuideAside, AsideType, AgencyMoment, AgencyChoice, AgencyChoiceKind, RhythmProfile, GuidePresenceMoment, PresenceTrigger, HiddenDetailMoment, ContrastStop, MemoryAnchor, SilenceMoment, SilencePlacement, ExistentialContext, ExistentialQuestion, TemporalModulation, TemporalScale, StopPersonalization, AdaptationDirective, AdaptationAction, NegativeGuidance, GuideVulnerability, VulnerabilityKind, VisitorMirroring, VisitorContext, PostVisitContinuity, PostVisitActionKind, TourActNumber, TourAct, TourActStructure, GuideMemoryReference, GuideMemoryTrigger, MicroStory, MicroStorySubject, InflectionMoment, InflectionDomain, UnresolvedThread, SpatialNarrative, SpatialCueKind, AttentionReset, GuideConfidence, TemporalImmediacy, ImmediacyAnchor, ImaginationPrompt, ImaginationKind, CognitiveLoadProfile, CognitiveAdjustment } from "@/types/tour";
 import { NARRATIVE_ROLE_LABELS, validateNarrativeRoles, validateStoryThreads, validateCuriositySetups, validateSensoryCues, SENSORY_CHANNELS, validateEmotionalIntents, EMOTIONAL_INTENTS, validateGuideAsides, ASIDE_TYPES, validateAgencyMoments, AGENCY_CHOICE_KINDS, validateRhythmProfiles, RHYTHM_PROFILES, validatePresenceMoments, PRESENCE_TRIGGERS, validateHiddenDetails, validateContrastStops, validateMemoryAnchors, validateSilenceMoments, SILENCE_PLACEMENTS, validateExistentialContext, EXISTENTIAL_QUESTIONS, validateTemporalModulation, TEMPORAL_SCALES, validateStopPersonalization, validateNegativeGuidance, validateEmotionalArc, EMOTIONAL_INTENSITY, validateGuideVulnerability, VULNERABILITY_KINDS, validateVisitorMirroring, VISITOR_CONTEXTS, validatePostVisitContinuity, POST_VISIT_ACTION_KINDS, TOUR_ACT_LABELS, validateTourActs, ACT_ALLOWED_ROLES, validateGuideMemoryReferences, validateMicroStories, validateInflectionMoments, validateUnresolvedThread, validateSpatialNarratives, SPATIAL_CUE_KINDS, validateAttentionResets, validateGuideConfidence, CONFIDENCE_LEVELS, validateTemporalImmediacy, IMMEDIACY_ANCHORS, validateImaginationPrompts, IMAGINATION_KINDS, validateCognitiveLoad, COGNITIVE_ADJUSTMENTS } from "@/types/tour";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 import {
   THINKING_ALOUD_PHRASES,
   BACK_REFERENCE_PHRASES,
-} from "./tour-memory";
-import { selectAmbientLayers, buildSelectionContext } from "./ambient-audio";
+} from "../tour-memory";
+import { selectAmbientLayers, buildSelectionContext } from "../ambient-audio";
 import {
   generateEmotionalArc,
   generateNarrativeQuestion,
@@ -36,13 +36,15 @@ import {
   type EmotionalArc,
   type NarrativeQuestion,
   type NarrativeBeats,
-} from "./narrative-engine";
+} from "../narrative-engine";
 import {
   enforceConstraints,
   getConstraintDiagnostic,
   type EnforcementResult,
   type ConstraintValidation,
-} from "./tour-constraints";
+} from "../tour-constraints";
+// Type-only (erased at runtime): TourMode lives next to its config table in planner-main.
+import type { TourMode } from "./planner-main";
 
 // =============================================================================
 // TYPES
@@ -474,7 +476,7 @@ export interface PlannedStop {
   engagementPrompt?: EngagementPrompt;
   
   // Ambient audio layers — optional soundscapes and clips for immersion
-  ambientAudio?: import("./ambient-audio").AmbientAudioPlan;
+  ambientAudio?: import("../ambient-audio").AmbientAudioPlan;
 
   // ── Narrative engine beats (required for narrative-driven tours) ────
   /** The 4 required beats: hook, conflict, connection, reflection */
@@ -1031,3 +1033,16 @@ export interface PlannedTour {
   unresolvedThread: UnresolvedThread;
 }
 
+/**
+ * Display title of a planned stop.
+ *
+ * The canonical location is `stop.exhibit.title`. Some callers build stop-like
+ * objects outside the planner (persisted tours, test fixtures) that only carry
+ * a top-level `title`, so fall back to that when the exhibit is absent.
+ */
+export function plannedStopTitle(stop: PlannedStop | null | undefined): string {
+  if (!stop) return "";
+  if (stop.exhibit?.title) return stop.exhibit.title;
+  const legacyTitle: unknown = (stop as { title?: unknown }).title;
+  return typeof legacyTitle === "string" ? legacyTitle : "";
+}

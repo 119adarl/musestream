@@ -124,12 +124,6 @@ export const LANGUAGE_TTS_CODES: FullLanguageRecord<string> = {
 export const RTL_LANGUAGES: UILanguage[] = ["he", "ar"];
 
 /**
- * Full language record type helper — maps all UILanguages to a type,
- * but values may be partial (falls back via getLocalizedTemplate).
- */
-export type FullLanguageRecord<T> = Record<string, T>;
-
-/**
  * DeepL language codes differ from BCP 47 in some cases.
  */
 export const DEEPL_LANGUAGE_CODES: Record<UILanguage, string> = {

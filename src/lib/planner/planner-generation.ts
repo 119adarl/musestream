@@ -8,7 +8,6 @@
 import type { Language, FullLanguageRecord } from "../i18n/languages";
 import { langRecord, getLocalizedTemplate } from "../i18n/languages";
 import type {
-  CuratorInsight, ClosingLoop,
   NarrativeRole, EmotionalTone,
 } from "@/types/tour";
 import {
@@ -21,7 +20,11 @@ import type {
   EnvironmentSignals, EnvironmentAdjustments,
   EngagementPrompt, EngagementType, EngagementAction,
   ReflectiveCheckIn, CheckInResponseType, CheckInAdaptation,
+  CuratorInsight, ClosingLoop, EngagementSignals,
 } from "./planner-types";
+import { plannedStopTitle } from "./planner-types";
+// Type-only (erased at runtime), so no import cycle with planner-main.
+import type { TourMode, TourModeConfig } from "./planner-main";
 
 // =============================================================================
 // GUIDE INTUITION GENERATION
@@ -1605,7 +1608,7 @@ const CLOSING_LOOP_TEMPLATES: FullLanguageRecord<{
 /**
  * Curiosity style phrases for personalized reflections
  */
-const CURIOSITY_STYLE_PHRASES: FullLanguageRecord<Record<EngagementSignals["curiosityStyle"], string[]>> = langRecord({
+export const CURIOSITY_STYLE_PHRASES: FullLanguageRecord<Record<EngagementSignals["curiosityStyle"], string[]>> = langRecord({
   en: {
     explorer: [
       "You wanted to see everything — and you really did.",
@@ -1652,7 +1655,7 @@ const CURIOSITY_STYLE_PHRASES: FullLanguageRecord<Record<EngagementSignals["curi
 /**
  * Journey acknowledgement phrases
  */
-const JOURNEY_ACKNOWLEDGEMENT_PHRASES: FullLanguageRecord<string[]> = langRecord({
+export const JOURNEY_ACKNOWLEDGEMENT_PHRASES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "Of everything we saw today, you spent the most time with {piece}. I noticed.",
     "You lingered at {piece}. There's a reason for that.",
@@ -2060,7 +2063,7 @@ export function generateClosingLoop(
     // Concept-stacking synthesis: name the threads, show how they connect
     const recentTitles = previousStops
       .slice(-3)
-      .map(s => s.exhibit?.title || s.title || "that piece")
+      .map(s => plannedStopTitle(s) || "that piece")
       .filter(Boolean);
 
     if (recentTitles.length >= 2) {
@@ -2079,7 +2082,7 @@ export function generateClosingLoop(
     // Simple, clear, naming concrete objects by title. No abstract threads.
     const recentTitles = previousStops
       .slice(-3)
-      .map(s => s.exhibit?.title || s.title || (language === "es" ? "esa pieza" : "that piece"))
+      .map(s => plannedStopTitle(s) || (language === "es" ? "esa pieza" : "that piece"))
       .filter(Boolean);
 
     if (language === "es") {
@@ -2108,7 +2111,7 @@ export function generateClosingLoop(
     // Frame the recap around whose stories were told and whose were missing
     const recentTitles = previousStops
       .slice(-3)
-      .map(s => s.exhibit?.title || s.title || "that one")
+      .map(s => plannedStopTitle(s) || "that one")
       .filter(Boolean);
 
     if (recentTitles.length >= 2) {
@@ -2127,7 +2130,7 @@ export function generateClosingLoop(
     // Evidence-based summary: what was established, what remains uncertain
     const recentTitles = previousStops
       .slice(-3)
-      .map(s => s.exhibit?.title || s.title || "that one")
+      .map(s => plannedStopTitle(s) || "that one")
       .filter(Boolean);
 
     if (recentTitles.length >= 2) {
@@ -2146,7 +2149,7 @@ export function generateClosingLoop(
     // References what was described, not what was "seen"
     const recentTitles = previousStops
       .slice(-3)
-      .map(s => s.exhibit?.title || s.title || "that one")
+      .map(s => plannedStopTitle(s) || "that one")
       .filter(Boolean);
 
     if (recentTitles.length >= 2) {
@@ -2165,7 +2168,7 @@ export function generateClosingLoop(
     // Frames the recap as a group experience, acknowledges different views.
     const recentTitles = previousStops
       .slice(-3)
-      .map(s => s.exhibit?.title || s.title || "that one")
+      .map(s => plannedStopTitle(s) || "that one")
       .filter(Boolean);
 
     if (recentTitles.length >= 2) {
@@ -2184,7 +2187,7 @@ export function generateClosingLoop(
     // Frames the recap as a shared experience, not an academic summary.
     const recentTitles = previousStops
       .slice(-3)
-      .map(s => s.exhibit?.title || s.title || "that one")
+      .map(s => plannedStopTitle(s) || "that one")
       .filter(Boolean);
 
     if (recentTitles.length >= 2) {
@@ -2203,7 +2206,7 @@ export function generateClosingLoop(
     // Names the last 2-3 pieces and states the connection simply.
     const recentTitles = previousStops
       .slice(-3)
-      .map(s => s.exhibit?.title || s.title || "that last piece")
+      .map(s => plannedStopTitle(s) || "that last piece")
       .filter(Boolean);
 
     if (recentTitles.length >= 2) {

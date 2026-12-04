@@ -18,7 +18,7 @@ import type { PlannedStop } from "../tour-planner";
  * - {emotion} - Emotional state
  * - {context} - Historical context
  */
-const STORY_HOOK_TEMPLATES: FullLanguageRecord<{
+export const STORY_HOOK_TEMPLATES: FullLanguageRecord<{
   timeTravel: string[];
   question: string[];
   tension: string[];
@@ -428,7 +428,7 @@ export function chooseHookType(stop: PlannedStop): keyof typeof STORY_HOOK_TEMPL
  * Intuition phrases spoken naturally by the guide.
  * These are NOT buttons or options - the guide speaks them as judgment.
  */
-const INTUITION_PHRASES: FullLanguageRecord<{
+export const INTUITION_PHRASES: FullLanguageRecord<{
   linger: string[];
   optional: string[];
   skippable: string[];

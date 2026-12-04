@@ -625,7 +625,10 @@ export const MASTERWORK_KNOWLEDGE: MasterworkKnowledge[] = [
 ];
 
 function generateRemainingMasterworks(): MasterworkKnowledge[] {
-  const works: Omit<MasterworkKnowledge, "sensoryDetails" | "culturalContext" | "humanStory" | "contemporaryRelevance">[] = [
+  // The four narrative fields are optional here; missing ones get a generic
+  // fallback in the map below.
+  type NarrativeFields = "sensoryDetails" | "culturalContext" | "humanStory" | "contemporaryRelevance";
+  const works: (Omit<MasterworkKnowledge, NarrativeFields> & Partial<Pick<MasterworkKnowledge, NarrativeFields>>)[] = [
     { id: "pieta", title: "Pietà", artist: "Michelangelo", date: "1498–1499", medium: "Marble", location: "St. Peter's Basilica, Vatican", factualHooks: ["Michelangelo was only 24 when he completed it.", "It's the only work he ever signed — on the sash across Mary's chest."] },
     { id: "wanderer-above-sea-fog", title: "Wanderer above the Sea of Fog", artist: "Caspar David Friedrich", date: "c. 1818", medium: "Oil on canvas", location: "Hamburger Kunsthalle", factualHooks: ["The figure has his back to us — we never see his face.", "It became the defining image of Romantic individualism."] },
     { id: "olympia", title: "Olympia", artist: "Édouard Manet", date: "1863", medium: "Oil on canvas", location: "Musée d'Orsay, Paris", factualHooks: ["It caused a scandal because the nude woman stares directly at the viewer — unapologetically.", "Guards had to be posted to protect it from angry visitors."] },

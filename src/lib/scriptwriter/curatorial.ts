@@ -8,6 +8,53 @@ import { langRecord, getLocalizedTemplate, langRecordMap } from "../i18n/languag
 import type { PlannedTour, PlannedStop, TourModeConfig } from "../tour-planner";
 import { enrichSSML, wrapSSML, measured } from "./ssml";
 
+/**
+ * Curatorial perspective phrases.
+ * (Restored from the pre-split tour-scriptwriter.ts; languages without an
+ * entry inherit English via langRecord.)
+ */
+const CURATORIAL_PERSPECTIVE_TEMPLATES: FullLanguageRecord<{
+  whyHere: string[];
+  whyTogether: string[];
+}> = langRecord({
+  en: {
+    whyHere: [
+      "There's a reason this is in this part of the collection. It marks a turning point — a moment where the conversation changes direction.",
+      "Nothing in a museum is accidental. Every placement is a curatorial argument about what matters and why.",
+      "The curators chose to put this here for a reason. Think about what you just saw, and what comes next. That sequence is intentional.",
+    ],
+    whyTogether: [
+      "The works in this room were chosen as a group. Alone, each is beautiful. Together, they tell a bigger story.",
+      "These pieces are in conversation — one asks a question, the other answers it. That's curatorial thinking.",
+      "The curators wanted you to see these together. The distance between them — in time, in style, in ambition — is the point.",
+    ],
+  },
+  es: {
+    whyHere: [
+      "Hay una razón por la que esto está en esta parte de la colección. Marca un punto de inflexión — un momento donde la conversación cambia.",
+      "Nada en un museo es accidental. Cada ubicación es un argumento curatorial.",
+      "Los curadores eligieron poner esto aquí por una razón. Piensa en lo que acabas de ver y lo que viene. Esa secuencia es intencional.",
+    ],
+    whyTogether: [
+      "Las obras en esta sala fueron elegidas como grupo. Solas, cada una es bella. Juntas, cuentan una historia más grande.",
+      "Estas piezas están en conversación — una pregunta, la otra responde. Eso es pensamiento curatorial.",
+      "Los curadores querían que vieras estas juntas. La distancia entre ellas — en tiempo, en estilo — es el punto.",
+    ],
+  },
+  he: {
+    whyHere: [
+      "יש סיבה שזה בחלק הזה של האוסף. זו נקודת מפנה — רגע שבו השיחה משנה כיוון.",
+      "שום דבר במוזיאון לא מקרי. כל מיקום הוא טיעון אוצרותי על מה חשוב ולמה.",
+      "האוצרים בחרו לשים את זה כאן מסיבה. תחשוב על מה שראית קודם ומה בא אחר כך. הרצף הזה מכוון.",
+    ],
+    whyTogether: [
+      "היצירות בחדר הזה נבחרו כקבוצה. לבד, כל אחת יפה. ביחד, הן מספרות סיפור גדול יותר.",
+      "היצירות האלה בשיחה — אחת שואלת שאלה, השנייה עונה. זו חשיבה אוצרותית.",
+      "האוצרים רצו שתראה את אלה ביחד. המרחק ביניהן — בזמן, בסגנון — זו הנקודה.",
+    ],
+  },
+});
+
 export function selectCuratorialPerspectiveStops(
   stops: PlannedStop[],
 ): number[] {

@@ -34,7 +34,7 @@ export interface ScriptValidation {
  * Validate story-first requirement for the first sentence.
  * Returns { isValid, reason }.
  */
-function validateStoryFirst(
+export function validateStoryFirst(
   firstSentence: string,
   objectTitle: string,
   language: Language,

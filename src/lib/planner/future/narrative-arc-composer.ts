@@ -19,7 +19,7 @@
  * =============================================================================
  */
 
-import type { ExhibitData, PlannedStop, TourTheme, NarrativePhase } from "./planner-types";
+import type { ExhibitData, PlannedStop, TourTheme, NarrativePhase } from "../planner-types";
 
 // =============================================================================
 // TYPES

@@ -782,13 +782,13 @@ const WESTERN_DEFAULT_NARRATION: Record<NarrativePhaseS44, FullLanguageRecord<st
   }),
 });
 
-const CULTURE_NARRATION_POOLS: Record<MuseumCulture, Record<NarrativePhaseS44, FullLanguageRecord<string[]>>> = langRecordMap({
+const CULTURE_NARRATION_POOLS: Record<MuseumCulture, Record<NarrativePhaseS44, FullLanguageRecord<string[]>>> = {
   japanese: JAPANESE_NARRATION,
   arabic: ARABIC_NARRATION,
   "latin-american": LATIN_AMERICAN_NARRATION,
   "african-heritage": AFRICAN_HERITAGE_NARRATION,
   "small-regional": SMALL_REGIONAL_NARRATION,
-});
+};
 
 // =============================================================================
 // 5. ANALYSIS FUNCTIONS

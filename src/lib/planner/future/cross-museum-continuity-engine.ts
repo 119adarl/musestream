@@ -227,7 +227,7 @@ function computeSharedMetadata(a: AnalogizedExhibit, b: AnalogizedExhibit): Shar
   } else if (
     a.period.toLowerCase().includes("renaissance") && b.period.toLowerCase().includes("renaissance")
   ) {
-    shared.push({ field: "period", valueA: a.period, valueB: b.period, matchType: "partial" });
+    shared.push({ field: "period", valueA: a.period, valueB: b.period, matchType: "overlapping" });
   }
 
   // Medium overlap
@@ -239,7 +239,7 @@ function computeSharedMetadata(a: AnalogizedExhibit, b: AnalogizedExhibit): Shar
     (aMedNorm.includes("oil") && bMedNorm.includes("oil")) ||
     (aMedNorm.includes("marble") && bMedNorm.includes("marble"))
   ) {
-    shared.push({ field: "medium", valueA: a.medium, valueB: b.medium, matchType: "partial" });
+    shared.push({ field: "medium", valueA: a.medium, valueB: b.medium, matchType: "overlapping" });
   }
 
   // Technique overlap
@@ -264,7 +264,7 @@ function computeSharedMetadata(a: AnalogizedExhibit, b: AnalogizedExhibit): Shar
   const bCultures = b.culture.toLowerCase().split("/").map(c => c.trim());
   const sharedCultures = aCultures.filter(c => bCultures.includes(c));
   if (sharedCultures.length > 0) {
-    shared.push({ field: "culture", valueA: a.culture, valueB: b.culture, matchType: "partial" });
+    shared.push({ field: "culture", valueA: a.culture, valueB: b.culture, matchType: "overlapping" });
   }
 
   return shared;

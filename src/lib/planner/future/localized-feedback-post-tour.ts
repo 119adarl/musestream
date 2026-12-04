@@ -539,17 +539,17 @@ export function computeI18nKeyDiff(language: Language): I18nKeyDiff[] {
   diffs.push({ key: "feedback.unavailable", status: "added", newValue: fb.unavailable, language });
 
   // Post-tour keys: some existed as inline ternaries (changed), others are new
-  const inlineKeys = ["recommendationsTitle", "recommendationsSubtitle", "interestProfile",
+  const inlineKeys: (keyof PostTourCopy)[] = ["recommendationsTitle", "recommendationsSubtitle", "interestProfile",
     "basedOnStops", "recommended", "startMiniTour", "moreWorks", "view", "exploreMore"];
-  const newKeys = ["shareExperience", "shareMessage", "tourComplete", "summaryStats",
+  const newKeys: (keyof PostTourCopy)[] = ["shareExperience", "shareMessage", "tourComplete", "summaryStats",
     "timeSpent", "stopsVisited", "favorites", "worksCount", "durationMinutes"];
 
   for (const k of inlineKeys) {
-    const value = (pt as Record<string, string>)[k];
+    const value = pt[k];
     diffs.push({ key: `postTour.${k}`, status: "changed", oldValue: "(inline ternary)", newValue: value, language });
   }
   for (const k of newKeys) {
-    const value = (pt as Record<string, string>)[k];
+    const value = pt[k];
     diffs.push({ key: `postTour.${k}`, status: "added", newValue: value, language });
   }
 

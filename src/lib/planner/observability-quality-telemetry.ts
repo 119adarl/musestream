@@ -801,7 +801,7 @@ export function runTelemetryTests(
     passed: events
       .filter(e => e.category === "qa")
       .every(e => {
-        const p = e.payload as Record<string, unknown>;
+        const p: object = e.payload;
         return !("questionText" in p) && !("question" in p) && !("answerText" in p) && !("answer" in p);
       }),
     details: "Q&A events use lengths only, not content",
@@ -814,7 +814,7 @@ export function runTelemetryTests(
     passed: events
       .filter(e => e.category === "tour_generation")
       .every(e => {
-        const p = e.payload as Record<string, unknown>;
+        const p: object = e.payload;
         return !("narrationText" in p) && !("scriptText" in p) && !("content" in p);
       }),
     details: "Tour events use metadata only, not content",
@@ -825,10 +825,10 @@ export function runTelemetryTests(
     id: "prv-03",
     name: "Session IDs are hashed, not raw",
     passed: events
-      .filter(e => "sessionHash" in (e.payload as Record<string, unknown>))
       .every(e => {
-        const hash = (e.payload as Record<string, unknown>).sessionHash as string;
-        return hash.startsWith("h_") && hash.length < 20;
+        if (!("sessionHash" in e.payload)) return true;
+        const hash: unknown = e.payload.sessionHash;
+        return typeof hash === "string" && hash.startsWith("h_") && hash.length < 20;
       }),
     details: "Session hashes use privacy-safe format (h_xxxxx)",
     category: "privacy",
@@ -840,7 +840,7 @@ export function runTelemetryTests(
     passed: events
       .filter(e => e.category === "scan_ocr")
       .every(e => {
-        const p = e.payload as Record<string, unknown>;
+        const p: object = e.payload;
         return !("ocrText" in p) && !("extractedText" in p) && !("rawText" in p);
       }),
     details: "Scan events use char count only, not extracted text",

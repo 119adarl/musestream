@@ -34,7 +34,7 @@
  * =============================================================================
  */
 
-import type { ExhibitData, TourTheme } from "./planner-types";
+import type { ExhibitData, TourTheme } from "../planner-types";
 import type { DataProvenance, ConfidenceLevel, SourceReference } from "@/types/tour-stop";
 
 // =============================================================================

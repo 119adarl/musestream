@@ -420,7 +420,7 @@ interface ComplexityTemplate {
   argumentLayers: FullLanguageRecord<string[]>;
 }
 
-const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = langRecord({
+const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = {
   // Level 1: ACCESSIBLE — No jargon, simple observation, friendly tone
   1: {
     technicalTerms: langRecord({
@@ -694,7 +694,7 @@ const COMPLEXITY_TEMPLATES: Record<1 | 2 | 3 | 4 | 5, ComplexityTemplate> = lang
       ],
     }),
   },
-});
+};
 
 // =============================================================================
 // NARRATION GENERATION (per stop, per target complexity)

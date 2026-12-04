@@ -5,6 +5,8 @@
 
 import type { Language } from "../i18n/languages";
 import type { PlannedStop } from "../tour-planner";
+import { BACK_REFERENCE_PHRASES } from "../tour-memory";
+import { getRandomFromArray } from "./story-hooks";
 
 export function generateThinkingSection(stop: PlannedStop, language: Language): string | undefined {
   const thinking = stop.guideThinking;

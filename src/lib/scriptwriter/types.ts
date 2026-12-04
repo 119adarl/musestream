@@ -107,6 +107,15 @@ export interface ScriptedStop extends PlannedStop {
 
   /** The spoken prompt text before the silence */
   fullSilencePrompt?: string;
+
+  /**
+   * Short arrival line and walking transition for this stop. Normally derived
+   * downstream (tour generate route) from the planner's transition fields;
+   * mode passes in writeScripts (speed, relaxed, visually-impaired, …) may
+   * set or rewrite them here, in which case downstream uses these values.
+   */
+  arrivalSpoken?: string;
+  transitionSpoken?: string;
 }
 
 /**

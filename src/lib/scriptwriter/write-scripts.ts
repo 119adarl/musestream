@@ -8,7 +8,7 @@
 
 import type { Language } from "../i18n/languages";
 import type { PlannedTour, PlannedStop, TourModeConfig, EngagementPrompt, VisitorProfile } from "../tour-planner";
-import { resolveModeConfig, FIRST_TIMER_VISITOR_PROFILE, DEFAULT_VISITOR_PROFILE } from "../tour-planner";
+import { resolveModeConfig, FIRST_TIMER_VISITOR_PROFILE, DEFAULT_VISITOR_PROFILE, plannedStopTitle } from "../tour-planner";
 import type { NarrativePhase } from "../narrative-first-builder";
 import type { EmotionalTone, CognitiveLoadProfile } from "@/types/tour";
 import { VariationTracker } from "../variation-engine";
@@ -86,7 +86,7 @@ import {
 } from "../intellectual-depth-mode";
 
 // Scriptwriter sub-module imports
-import { wrapSSML, enrichSSML, setActiveLanguage } from "./ssml";
+import { wrapSSML, enrichSSML, setActiveLanguage, pause, emphasis, soft, contemplative, lively, measured, breathPause, dramaticBeat } from "./ssml";
 import { pickSilencePrompt, FULL_SILENCE_DURATION_SEC } from "./silence";
 import type { ScriptedStop, ScriptedTour, SpokenLayers } from "./types";
 import { generateStopScript } from "./stop-script-generator";
@@ -197,7 +197,7 @@ export function writeScripts(
     // Collect earlier stop titles for closing-stop back-reference detection
     const earlierTitles = plannedTour.stops
       .slice(0, index)
-      .map(s => s.exhibit?.title || s.title || "")
+      .map(s => plannedStopTitle(s))
       .filter(t => t.length > 0);
 
     const script = generateStopScript(
@@ -797,10 +797,10 @@ export function writeScripts(
   if (plannedTour.visitorProfile?.isFirstTimer) {
     const stopNames = scriptedStops
       .slice(0, 5) // Don't list all if > 5
-      .map(s => s.exhibit?.title || (s as PlannedStop).title || "")
+      .map(s => plannedStopTitle(s))
       .filter(Boolean);
     const lastStop = scriptedStops[scriptedStops.length - 1];
-    const lastTitle = lastStop?.exhibit?.title || (lastStop as unknown as PlannedStop)?.title || "that last piece";
+    const lastTitle = plannedStopTitle(lastStop) || "that last piece";
 
     let recap: string;
     if (stopNames.length >= 3) {
@@ -819,7 +819,7 @@ export function writeScripts(
   // Replace the standard closing with one designed for shared memory.
   if (plannedTour.socialMode === "date") {
     const stopTitles = scriptedStops
-      .map(s => s.exhibit?.title || (s as PlannedStop).title || "")
+      .map(s => plannedStopTitle(s))
       .filter(Boolean);
     const dateClose = buildDateClosing(
       stopTitles,
@@ -836,7 +836,7 @@ export function writeScripts(
   // ── GROUP MODE CLOSING ─────────────────────────────────────────────────
   if (plannedTour.socialMode === "group") {
     const stopTitles = scriptedStops
-      .map(s => s.exhibit?.title || (s as PlannedStop).title || "")
+      .map(s => plannedStopTitle(s))
       .filter(Boolean);
     const groupClose = buildGroupClosing(
       stopTitles,
@@ -855,7 +855,7 @@ export function writeScripts(
   // FIX B17: Replace generic closing with structured learning recap.
   if (plannedTour.socialMode === "field_trip") {
     const stopTitles = scriptedStops
-      .map(s => s.exhibit?.title || (s as PlannedStop).title || "")
+      .map(s => plannedStopTitle(s))
       .filter(Boolean);
     const ftTakeaways = ((plannedTour as unknown as Record<string, unknown>)._fieldTripTakeaways as string[]) || [];
     const ftGrade = ((plannedTour as unknown as Record<string, unknown>).grade as GradeLevel) || "6-8";
@@ -1027,7 +1027,7 @@ export function writeScripts(
   // ── VISUALLY IMPAIRED MODE CLOSING ──────────────────────────────────────
   if (plannedTour.socialMode === "visually_impaired") {
     const stopTitles = scriptedStops
-      .map(s => s.exhibit?.title || (s as PlannedStop).title || "")
+      .map(s => plannedStopTitle(s))
       .filter(Boolean);
     const viClose = buildVisuallyImpairedClosing(
       stopTitles,
@@ -1190,7 +1190,7 @@ export function writeScripts(
       const culture = (exhibit as { culture?: string }).culture || "";
       const period = (exhibit as { period?: string }).period || "";
       const artist = (exhibit as { artist?: string }).artist || "";
-      const title = (exhibit as { title?: string }).title || stop.title || "";
+      const title = (exhibit as { title?: string }).title || plannedStopTitle(stop);
       const progress = i / scriptedStops.length;
 
       // 1) SHALLOW INSIGHT UPGRADE — Replace dead descriptions, dimension dumps, weak claims
@@ -1341,7 +1341,7 @@ export function writeScripts(
       if (stop.guideScriptPlainText && lang === "en") {
         const audit = auditForShallowInsight(stop.guideScriptPlainText);
         if (audit.shallowCount > 0) {
-          console.log(`[TourScriptwriter] Intellectual audit: Stop ${i} still has ${audit.shallowCount} shallow pattern(s): ${audit.flags.slice(0, 2).map(f => f.label).join(", ")}`);
+          console.log(`[TourScriptwriter] Intellectual audit: Stop ${i} still has ${audit.shallowCount} shallow pattern(s): ${audit.flags.slice(0, 2).map(f => f.pattern).join(", ")}`);
         }
       }
     }
@@ -1491,17 +1491,17 @@ export function writeScripts(
       }
 
       // 2) KILL DEEPER LAYERS — speed visitor will never tap "tell me more"
-      (stop as Record<string, unknown>).deeperLayerPlainText = undefined;
-      (stop as Record<string, unknown>).deeperLayerLabel = undefined;
+      stop.deeperLayerPlainText = undefined;
+      stop.deeperLayerLabel = undefined;
 
       // 3) KILL ENGAGEMENT PROMPTS — visitor is moving, not reflecting
-      (stop as Record<string, unknown>).engagementPromptPlainText = undefined;
+      stop.engagementPromptPlainText = undefined;
 
       // 4) REPLACE TRANSITIONS — directional only, no narrative
       if (i < scriptedStops.length - 1) {
         stop.transitionSpoken = selectSpeedTransition(lang, i);
       } else {
-        (stop as Record<string, unknown>).transitionSpoken = undefined;
+        stop.transitionSpoken = undefined;
       }
 
       // 5) COMPRESS WALKING COMMENTARY — max 15 words
@@ -1687,7 +1687,7 @@ export function writeScripts(
       }
 
       // Track titles for running recaps
-      const title = stop.exhibit?.title || (stop as Record<string, unknown>).title as string || "";
+      const title = plannedStopTitle(stop);
       if (title) previousStopTitles.push(title);
     }
 
@@ -1742,7 +1742,7 @@ export function writeScripts(
   // ── ANALYTICAL MODE CLOSING ─────────────────────────────────────────────
   if (plannedTour.socialMode === "analytical") {
     const stopTitles = scriptedStops
-      .map(s => s.exhibit?.title || (s as PlannedStop).title || "")
+      .map(s => plannedStopTitle(s))
       .filter(Boolean);
     const analyticalClose = buildAnalyticalClosing(
       stopTitles,
@@ -1801,17 +1801,14 @@ export function writeScripts(
     arcTrajectory: plannedTour.emotionalArc?.trajectory || "",
     arcPeak: plannedTour.emotionalArc?.peak || "",
     arcResolution: plannedTour.emotionalArc?.resolution || "",
-    firstStopTitle: plannedTour.stops[0]?.exhibit?.title || plannedTour.stops[0]?.title || "",
+    firstStopTitle: plannedStopTitle(plannedTour.stops[0]),
     climaxStopTitle: (
-      plannedTour.stops.find(s => s.phase === "climax")?.exhibit?.title
-      || plannedTour.stops.find(s => s.phase === "climax")?.title
+      plannedStopTitle(plannedTour.stops.find(s => s.phase === "climax"))
       || plannedTour.stops[Math.floor(plannedTour.stops.length * 0.7)]?.exhibit?.title
       || ""
     ),
     lastStopTitle: (
-      plannedTour.stops[plannedTour.stops.length - 1]?.exhibit?.title
-      || plannedTour.stops[plannedTour.stops.length - 1]?.title
-      || ""
+      plannedStopTitle(plannedTour.stops[plannedTour.stops.length - 1])
     ),
     totalStops: plannedTour.stops.length,
     museumName: plannedTour.museum?.name || "this museum",
@@ -1820,7 +1817,7 @@ export function writeScripts(
 
   // Speed mode: skip reflective conclusion entirely
   const reflectiveConclusion = plannedTour.socialMode === "speed"
-    ? { arcRecap: "", humanConnection: "", exhibitTeaser: "", personalReflection: "", plainText: "" }
+    ? { arcRecap: "", humanConnection: "", exhibitTeaser: "", personalReflection: "", fullConclusion: "", plainText: "" }
     : plannedTour.tourMode === "quick"
       ? generateShortReflectiveConclusion(conclusionCtx)
       : generateReflectiveConclusion(conclusionCtx);
@@ -2103,7 +2100,7 @@ export function writeScripts(
   //   4. Injects spoken caveat for low-confidence stops
   // ══════════════════════════════════════════════════════════════════════════
   {
-    const museumId = plannedTour.museum?.id || plannedTour.museumId || "";
+    const museumId = plannedTour.museum?.id || "";
     let groundedStops = 0;
     let caveatStops = 0;
     let antiFabStops = 0;

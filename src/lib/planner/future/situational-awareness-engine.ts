@@ -812,8 +812,8 @@ export function simulateSituationalTour(
 
     // Enforce preservation rules
     const template = PHASE_TEMPLATES[phase];
-    const complexity = signal.stopSkipped ? 0 : enforceComplexity(template.complexity, phase, prevComplexity);
-    const emotional = signal.stopSkipped ? 0 : enforceEmotional(template.emotionalIntensity, phase, adaptation.emotionalAdjustment, prevIntensity);
+    const complexity: number = signal.stopSkipped ? 0 : enforceComplexity(template.complexity, phase, prevComplexity);
+    const emotional: number = signal.stopSkipped ? 0 : enforceEmotional(template.emotionalIntensity, phase, adaptation.emotionalAdjustment, prevIntensity);
     const deviation = targetSec > 0 ? Math.abs(durationSec - targetSec) / targetSec : 0;
 
     stops.push({

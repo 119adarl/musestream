@@ -15,6 +15,7 @@ import type {
   EmotionalIntent, SensoryCue, SensoryChannel,
   CuriositySetup, CuriosityResolution,
   NarrativeRole, EmotionalTone,
+  StoryThread, PostVisitContinuity, TourActNumber,
 } from "@/types/tour";
 import {
   SPATIAL_CUE_KINDS, SENSORY_CHANNELS,
@@ -870,7 +871,7 @@ export function detectPresenceTrigger(
     exhibit.significance,
     exhibit.visualDetails,
     exhibit.title,
-    exhibit.galleryName,
+    exhibit.galleryLocation,
     exhibit.medium,
   ].filter(Boolean).join(" ");
 

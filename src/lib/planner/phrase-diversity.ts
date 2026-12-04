@@ -396,14 +396,19 @@ export function collectTourText(stops: PlannedStop[]): string[] {
     }
 
     // Curiosity
-    if (stop.curiositySetup?.spokenSetup) texts.push(stop.curiositySetup.spokenSetup);
+    if (stop.curiositySetup?.hook) texts.push(stop.curiositySetup.hook);
     if (stop.curiositySetup?.payoffText) texts.push(stop.curiositySetup.payoffText);
 
     // Guide memory reference
     if (stop.guideMemoryReference?.spokenText) texts.push(stop.guideMemoryReference.spokenText);
 
     // Micro story
-    if (stop.microStory?.spokenNarrative) texts.push(stop.microStory.spokenNarrative);
+    if (stop.microStory) {
+      const { beginning, tension, resolution } = stop.microStory;
+      for (const part of [beginning, tension, resolution]) {
+        if (part) texts.push(part);
+      }
+    }
 
     // Inflection moment
     if (stop.inflectionMoment?.beforeReveal) texts.push(stop.inflectionMoment.beforeReveal);

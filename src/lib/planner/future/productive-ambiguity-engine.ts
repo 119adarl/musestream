@@ -149,7 +149,7 @@ export const CONFIDENCE_BAND_RULES: Record<ConfidenceBand, {
   color: string;
   icon: string;
   rule: string;
-}> = langRecordMap({
+}> = {
   high: {
     display: langRecord({
       en: "Well-established",
@@ -190,7 +190,7 @@ export const CONFIDENCE_BAND_RULES: Record<ConfidenceBand, {
     icon: "○○○",
     rule: "Insufficient evidence for any confident interpretation",
   },
-});
+};
 
 // =============================================================================
 // UNCERTAINTY MARKERS — per-language detection patterns
@@ -517,130 +517,130 @@ interface InterpretationSeed {
   texts: FullLanguageRecord<string>;
 }
 
-const INTERPRETATION_SEEDS: Record<string, InterpretationSeed[]> = langRecordMap({
+const INTERPRETATION_SEEDS: Record<string, InterpretationSeed[]> = {
   "amb-001": [
-    { confidence: "moderate", source: "stylistic analysis", texts: {
+    { confidence: "moderate", source: "stylistic analysis", texts: langRecord({
       en: "Based on the archaic smile and hair treatment, this may belong to the tradition of Cycladic marble workshops active around 530–500 BCE. The style suggests a funerary or votive context.",
       es: "Basándose en la sonrisa arcaica y el tratamiento del cabello, esto podría pertenecer a la tradición de talleres ciclácidos de mármol activos alrededor del 530–500 a.C. El estilo sugiere un contexto funerario o votivo.",
       he: "בהתבסס על החיוך הארכאי ועיבוד השיער, ייתכן שזה שייך למסורת הסדנאות הקיקלאדיות שפעלו סביב 530–500 לפנה\"ס. הסגנון מציע הקשר קבורתי או נדרי.",
-    }},
-    { confidence: "low", source: "pigment traces", texts: {
+    })},
+    { confidence: "low", source: "pigment traces", texts: langRecord({
       en: "The traces of possible pigment in the hair grooves suggest this sculpture may have been brightly painted — possibly with red, blue, and gold. But the traces are faint and could also be mineral deposits.",
       es: "Los restos de posible pigmento en las ranuras del cabello sugieren que esta escultura podría haber estado pintada con colores vivos — posiblemente rojo, azul y dorado. Pero los rastros son tenues y también podrían ser depósitos minerales.",
       he: "שרידי הפיגמנט האפשריים בחריצי השיער מציעים שפסל זה אולי היה צבוע בצבעים עזים — אולי אדום, כחול וזהב. אך העקבות חלשות ויכולות להיות גם משקעים מינרליים.",
-    }},
-    { confidence: "low", source: "comparative iconography", texts: {
+    })},
+    { confidence: "low", source: "comparative iconography", texts: langRecord({
       en: "One possibility is that this head belonged to a standing kouros figure over two meters tall, similar to examples from the Athenian Kerameikos. However, without the body, the original scale remains unknown.",
       es: "Una posibilidad es que esta cabeza perteneció a una figura kouros de pie de más de dos metros, similar a ejemplos del Kerameikos ateniense. Sin embargo, sin el cuerpo, la escala original sigue siendo desconocida.",
       he: "אפשרות אחת היא שראש זה שייך לדמות קורוס עומדת בגובה של מעל שני מטרים, דומה לדוגמאות מהקרמייקוס האתונאי. אולם, ללא הגוף, הממדים המקוריים נותרים לא ידועים.",
-    }},
+    })},
   ],
   "amb-002": [
-    { confidence: "moderate", source: "partial decipherment", texts: {
+    { confidence: "moderate", source: "partial decipherment", texts: langRecord({
       en: "The legible portions suggest an administrative text — possibly a record of grain disbursement or a temple inventory. The signs for 'barley' and a unit of measure appear clearly.",
       es: "Las porciones legibles sugieren un texto administrativo — posiblemente un registro de distribución de grano o un inventario de templo. Los signos para 'cebada' y una unidad de medida aparecen claramente.",
       he: "החלקים הקריאים מציעים טקסט מנהלי — ייתכן רישום של חלוקת דגן או מלאי של מקדש. הסימנים ל'שעורה' ויחידת מידה מופיעים בבירור.",
-    }},
-    { confidence: "low", source: "archival comparison", texts: {
+    })},
+    { confidence: "low", source: "archival comparison", texts: langRecord({
       en: "The tablet's size and formatting could place it among the Sippar archives, but without a clear provenance or matching join-fragment, this remains one of several possibilities.",
       es: "El tamaño y formato de la tableta podría ubicarla entre los archivos de Sippar, pero sin una procedencia clara o un fragmento complementario, esto sigue siendo una de varias posibilidades.",
       he: "גודל הלוח ופורמט הכתיבה עשויים לשייך אותו לארכיון סיפאר, אך ללא מוצא ברור או שבר משלים, זו נותרת אפשרות אחת ממספר אפשרויות.",
-    }},
+    })},
   ],
   "amb-003": [
-    { confidence: "moderate", source: "iconographic conventions", texts: {
+    { confidence: "moderate", source: "iconographic conventions", texts: langRecord({
       en: "The surviving gold leaf and the large, solemn eyes are consistent with Byzantine icon painting of the Komnenian period. The frontal gaze suggests a figure of Christ or a major saint.",
       es: "El pan de oro sobreviviente y los ojos grandes y solemnes son consistentes con la pintura de iconos bizantinos del período Comneniano. La mirada frontal sugiere una figura de Cristo o un santo principal.",
       he: "עלי הזהב ששרדו והעיניים הגדולות והחגיגיות עולים בקנה אחד עם ציור איקונות ביזנטי מתקופת הקומנניאנים. המבט הפרונטלי מציע דמות של ישו או קדוש מרכזי.",
-    }},
-    { confidence: "low", source: "fire damage analysis", texts: {
+    })},
+    { confidence: "low", source: "fire damage analysis", texts: langRecord({
       en: "The pattern of charring suggests the fire may have been localized — perhaps affecting only one side of a church or storage space. This could indicate the icon survived a specific historical event, though which one remains unknown.",
       es: "El patrón de carbonización sugiere que el fuego pudo haber sido localizado — quizás afectando solo un lado de una iglesia o espacio de almacenamiento. Esto podría indicar que el icono sobrevivió un evento histórico específico, aunque cuál sigue siendo desconocido.",
       he: "דפוס ההיחרכות מציע שהשריפה אולי הייתה מקומית — אולי השפיעה רק על צד אחד של כנסייה או חלל אחסון. זה יכול להצביע על כך שהאיקונה שרדה אירוע היסטורי ספציפי, אם כי איזה — נותר לא ידוע.",
-    }},
+    })},
   ],
   "amb-004": [
-    { confidence: "moderate", source: "Gauthier (1987)", texts: {
+    { confidence: "moderate", source: "Gauthier (1987)", texts: langRecord({
       en: "According to Gauthier's analysis, the enamel technique — champlevé with a distinctive cobalt blue — could be characteristic of Limoges workshops. This is one scholarly position, though others disagree.",
       es: "Según el análisis de Gauthier, la técnica del esmalte — champlevé con un distintivo azul cobalto — podría ser característica de los talleres de Limoges. Esta es una posición académica, aunque otros discrepan.",
       he: "על פי הניתוח של גוטייה, טכניקת האמייל — שאמפלבה עם כחול קובלט ייחודי — ייתכן שאופיינית לסדנאות לימוז'. זוהי עמדה מחקרית אחת, אם כי אחרים חולקים.",
-    }},
-    { confidence: "moderate", source: "Lasko (1994)", texts: {
+    })},
+    { confidence: "moderate", source: "Lasko (1994)", texts: langRecord({
       en: "Lasko argues the silver casting technique possibly points to the Rhineland, where similar cross forms appear in the Cologne treasury. The iconographic program, he suggests, follows Rhenish conventions.",
       es: "Lasko argumenta que la técnica de fundición de plata posiblemente apunta a Renania, donde formas de cruz similares aparecen en el tesoro de Colonia. El programa iconográfico, sugiere, sigue convenciones renanas.",
       he: "לסקו טוען שטכניקת יציקת הכסף אולי מצביעה על אזור הריין, שם צורות צלב דומות מופיעות באוצר קלן. התוכנית האיקונוגרפית, לטענתו, עשויה לעקוב אחר מוסכמות ריינאניות.",
-    }},
-    { confidence: "low", source: "Franco Mata (2001)", texts: {
+    })},
+    { confidence: "low", source: "Franco Mata (2001)", texts: langRecord({
       en: "Franco Mata's minority position possibly places the cross in Northern Spain, noting the regional saints depicted and a possible connection to Camino de Santiago pilgrimage routes. This reading has attracted less support.",
       es: "La posición minoritaria de Franco Mata posiblemente ubica la cruz en el norte de España, señalando los santos regionales representados y una posible conexión con las rutas de peregrinación del Camino de Santiago. Esta lectura ha atraído menos apoyo.",
       he: "עמדת המיעוט של פרנקו מאטה אולי ממקמת את הצלב בצפון ספרד, ומציינת את הקדושים האזוריים המתוארים וקשר אפשרי למסלולי העלייה לרגל של קמינו דה סנטיאגו. קריאה זו סבירה אך זכתה לפחות תמיכה.",
-    }},
+    })},
   ],
   "amb-005": [
-    { confidence: "moderate", source: "Boschung (1993)", texts: {
+    { confidence: "moderate", source: "Boschung (1993)", texts: langRecord({
       en: "Boschung's hairstyle typology places this among Augustus portraits of the 'Prima Porta type,' based on the distinctive comma-shaped locks over the forehead. However, hairstyle alone may not be conclusive.",
       es: "La tipología de peinados de Boschung ubica esto entre retratos de Augusto del 'tipo Prima Porta,' basándose en los mechones en forma de coma sobre la frente. Sin embargo, el peinado solo podría no ser concluyente.",
       he: "טיפולוגיית התסרוקות של בושונג ממקמת זאת בין דיוקנאות אוגוסטוס מ'סוג פרימה פורטה', בהתבסס על התלתלים בצורת פסיק מעל המצח. אולם, תסרוקת לבדה אולי אינה מכרעת.",
-    }},
-    { confidence: "moderate", source: "Rose (1997)", texts: {
+    })},
+    { confidence: "moderate", source: "Rose (1997)", texts: langRecord({
       en: "Rose emphasizes the physiognomic features — a slightly receding chin and prominent ears — that could suggest Claudius rather than Augustus. He notes that imperial copyists sometimes blended features.",
       es: "Rose enfatiza las características fisionómicas — un mentón ligeramente retraído y orejas prominentes — que podrían sugerir a Claudio en lugar de Augusto. Señala que los copistas imperiales a veces mezclaban características.",
       he: "רוז מדגיש את המאפיינים הפיזיונומיים — סנטר נסוג מעט ואוזניים בולטות — שיכולים להצביע על קלאודיוס ולא על אוגוסטוס. הוא מציין שמעתיקים אימפריאליים לפעמים שילבו מאפיינים.",
-    }},
-    { confidence: "low", source: "Fittschen & Zanker (2010)", texts: {
+    })},
+    { confidence: "low", source: "Fittschen & Zanker (2010)", texts: langRecord({
       en: "Fittschen and Zanker suggest this may not be an emperor at all, but possibly a wealthy private citizen who adopted imperial hairstyle conventions to signal status. Without a secure find-spot, all identifications remain uncertain.",
       es: "Fittschen y Zanker sugieren que esto posiblemente no sea un emperador en absoluto, sino tal vez un ciudadano privado adinerado que adoptó convenciones de peinado imperial para señalar estatus. Sin un contexto arqueológico seguro, todas las identificaciones siguen siendo inciertas.",
       he: "פיטשן וצנקר מציעים שזה אולי אינו קיסר כלל, אלא ייתכן שאזרח פרטי עשיר שאימץ מוסכמות תסרוקת אימפריאלית כדי לסמן מעמד. ללא אתר מציאה מאובטח, כל הזיהויים נותרים לא ודאיים.",
-    }},
+    })},
   ],
   "amb-006": [
-    { confidence: "low", source: "stylistic comparison", texts: {
+    { confidence: "low", source: "stylistic comparison", texts: langRecord({
       en: "The proportions and stance could suggest a Hellenistic bronze, possibly a votive figure from a sanctuary. But similar proportions appear in Gandharan Buddhist bronzes, leaving the cultural origin open.",
       es: "Las proporciones y la postura podrían sugerir un bronce helenístico, posiblemente una figura votiva de un santuario. Pero proporciones similares aparecen en bronces budistas de Gandhara, dejando el origen cultural abierto.",
       he: "הפרופורציות והתנוחה יכולות להצביע על ברונזה הלניסטית, אולי דמות נדרית ממקדש. אך פרופורציות דומות מופיעות בברונזות בודהיסטיות מגנדהרה, מה שמשאיר את המקור התרבותי פתוח.",
-    }},
-    { confidence: "low", source: "metallurgical analysis", texts: {
+    })},
+    { confidence: "low", source: "metallurgical analysis", texts: langRecord({
       en: "Preliminary alloy analysis suggests a tin-bronze composition consistent with Mediterranean traditions, though the specific ratio does not rule out South Asian production. More testing could narrow the range.",
       es: "El análisis preliminar de aleación sugiere una composición de bronce-estaño consistente con tradiciones mediterráneas, aunque la proporción específica no descarta producción del sur de Asia. Más pruebas podrían reducir el rango.",
       he: "ניתוח סגסוגת מקדמי מציע הרכב ברונזה-בדיל העולה בקנה אחד עם מסורות ים-תיכוניות, אם כי היחס הספציפי אינו שולל ייצור דרום-אסיאתי. בדיקות נוספות יכולות לצמצם את הטווח.",
-    }},
+    })},
   ],
   "amb-007": [
-    { confidence: "low", source: "epigrapher consultation", texts: {
+    { confidence: "low", source: "epigrapher consultation", texts: langRecord({
       en: "The glyphs may represent a variant of Zapotec or Mixtec script, though they do not match any fully deciphered system. One possibility is that they are a regional notation system not yet catalogued.",
       es: "Los glifos podrían representar una variante de escritura zapoteca o mixteca, aunque no coinciden con ningún sistema completamente descifrado. Una posibilidad es que sean un sistema de notación regional aún no catalogado.",
       he: "הגליפים עשויים לייצג גרסה של כתב זפוטקי או מיסטקי, אם כי הם אינם תואמים שום מערכת שפוענחה במלואה. אפשרות אחת היא שמדובר במערכת סימון אזורית שטרם קוטלגה.",
-    }},
-    { confidence: "low", source: "ceramic analysis", texts: {
+    })},
+    { confidence: "low", source: "ceramic analysis", texts: langRecord({
       en: "The clay composition and firing technique could place this in the pre-Classic period, but the disturbed context means the stratigraphic evidence that would confirm this is lost.",
       es: "La composición de la arcilla y la técnica de cocción podrían ubicar esto en el período preclásico, pero el contexto alterado significa que la evidencia estratigráfica que lo confirmaría se ha perdido.",
       he: "הרכב החרס וטכניקת השריפה יכולים למקם זאת בתקופה הקדם-קלאסית, אך ההקשר הארכיאולוגי המופרע אומר שהעדות הסטרטיגרפית שהייתה יכולה לאשש זאת אבדה.",
-    }},
+    })},
   ],
   "amb-008": [
-    { confidence: "low", source: "dye analysis", texts: {
+    { confidence: "low", source: "dye analysis", texts: langRecord({
       en: "The natural dyes are consistent with multiple traditions — indigo and madder appear in Central Asian, North African, and Andean textiles alike. The origin remains uncertain based on dye analysis alone.",
       es: "Los tintes naturales son consistentes con múltiples tradiciones — el índigo y la rubia aparecen en textiles de Asia Central, Norte de África y los Andes por igual. El origen sigue siendo desconocido basándose solo en el análisis de tintes.",
       he: "הצבעים הטבעיים עולים בקנה אחד עם מסורות מרובות — אינדיגו ופואה מופיעים באריגים מרכז-אסיאתיים, צפון-אפריקאיים ואנדיים כאחד. המקור נותר לא ברור על סמך ניתוח צבעים בלבד.",
-    }},
-    { confidence: "low", source: "weave structure analysis", texts: {
+    })},
+    { confidence: "low", source: "weave structure analysis", texts: langRecord({
       en: "The weave structure — a complex warp-faced pattern — could suggest an Andean origin, where such techniques have deep roots. But similar structures appear in Berber and Turkmen traditions.",
       es: "La estructura del tejido — un patrón complejo de urdimbre predominante — podría sugerir un origen andino, donde tales técnicas tienen raíces profundas. Pero estructuras similares aparecen en tradiciones bereberes y turcomanas.",
       he: "מבנה האריגה — דפוס מורכב בדומיננטיות שתי — יכול להצביע על מקור אנדי, שם לטכניקות כאלה שורשים עמוקים. אך מבנים דומים מופיעים במסורות ברברית וטורקמנית.",
-    }},
-    { confidence: "unknown", source: "pattern iconography", texts: {
+    })},
+    { confidence: "unknown", source: "pattern iconography", texts: langRecord({
       en: "Whether the geometric motifs carry symbolic meaning remains an open question. Triangles and zigzags appear as purely decorative elements in some traditions and as cosmological symbols in others. Without knowing the culture of origin, interpretation is premature.",
       es: "Si los motivos geométricos portan significado simbólico sigue siendo una pregunta abierta. Triángulos y zigzags aparecen como elementos puramente decorativos en algunas tradiciones y como símbolos cosmológicos en otras. Sin conocer la cultura de origen, la interpretación es prematura.",
       he: "האם המוטיבים הגיאומטריים נושאים משמעות סמלית נותר שאלה פתוחה. משולשים וזיגזגים מופיעים כאלמנטים דקורטיביים גרידא בחלק מהמסורות וכסמלים קוסמולוגיים באחרות. ללא ידיעת תרבות המקור, הפרשנות מוקדמת מדי.",
-    }},
+    })},
   ],
-});
+};
 
 // =============================================================================
 // OBSERVATION FOCUS PER EXHIBIT
 // =============================================================================
 
-const OBSERVATION_FOCI: Record<string, Array<{ focus: string; texts: FullLanguageRecord<string> }>> = langRecordMap({
+const OBSERVATION_FOCI: Record<string, Array<{ focus: string; texts: FullLanguageRecord<string> }>> = {
   "amb-001": [
     { focus: "archaic smile", texts: langRecord({ en: "the surviving smile — what expression does it convey to you?", es: "la sonrisa sobreviviente — ¿qué expresión te transmite?", he: "החיוך ששרד — איזה ביטוי הוא מעביר אליכם?" }) },
     { focus: "surface texture", texts: langRecord({ en: "the marble surface — where it's smooth, where it's pitted", es: "la superficie del mármol — dónde es lisa, dónde está picada", he: "פני השיש — היכן הוא חלק, היכן מחורר" }) },
@@ -668,7 +668,7 @@ const OBSERVATION_FOCI: Record<string, Array<{ focus: string; texts: FullLanguag
   "amb-008": [
     { focus: "geometric patterns", texts: langRecord({ en: "the geometric patterns — triangles, zigzags, diamonds — and how they interlock", es: "los patrones geométricos — triángulos, zigzags, diamantes — y cómo se entrelazan", he: "הדפוסים הגיאומטריים — משולשים, זיגזגים, יהלומים — ואיך הם משתלבים" }) },
   ],
-});
+};
 
 // =============================================================================
 // CORE FUNCTIONS

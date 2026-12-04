@@ -711,13 +711,13 @@ const MIXED_LANGUAGE_NARRATION: Record<NarrativePhaseS43, FullLanguageRecord<str
   }),
 });
 
-const GROUP_NARRATION_POOLS: Record<GroupComposition, Record<NarrativePhaseS43, FullLanguageRecord<string[]>>> = langRecordMap({
+const GROUP_NARRATION_POOLS: Record<GroupComposition, Record<NarrativePhaseS43, FullLanguageRecord<string[]>>> = {
   couple: COUPLE_NARRATION,
   "parent-kids": PARENT_KIDS_NARRATION,
   "three-friends": THREE_FRIENDS_NARRATION,
   "professor-student": PROFESSOR_STUDENT_NARRATION,
   "mixed-language": MIXED_LANGUAGE_NARRATION,
-});
+};
 
 // ── Prompt pools per composition ───────────────────────────────────
 

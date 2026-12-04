@@ -86,13 +86,15 @@ import type {
   ReflectiveCheckIn, CheckInResponseType, CheckInAdaptation,
   CuratorInsight, ClosingLoop,
 } from "./planner-types";
-export type { TourMode, TourModeConfig, PlannerOptions } from "./planner-types";
 
 // Cross-module imports (functions that were file-scoped in the original monolith)
 import {
   TOUR_THEMES, determinePhase, getPhaseEmotionalTone, assignNarrativeRole,
   getPersonalTakeaway, repairNarrativeRoles,
+  generateNarrativeReturn, generateModernConnection,
+  generateLingeringThought, generateAfterYouLeave,
 } from "./planner-themes";
+import { validateWalkingLayers } from "./planner-types";
 import {
   selectOptimalStops,
   DEFAULT_RANKING_CONFIG,
@@ -134,7 +136,7 @@ import {
   generateNegativeGuidance, selectVulnerabilityStop,
   generateGuideVulnerability, generateVisitorMirroring,
   inferVisitorContext, selectSilenceSlots, generateSilenceMoment,
-  repairExistentialCoverage,
+  repairExistentialCoverage, repairRhythmProfiles,
 } from "./planner-narrative";
 import {
   generatePostVisitContinuity, buildActStructure,
@@ -167,6 +169,7 @@ import {
   generateClosingLoop, shouldHaveCheckIn,
   generateReflectiveCheckIn, shouldHaveEngagement,
   pickEngagementType, buildEngagementPrompt,
+  JOURNEY_ACKNOWLEDGEMENT_PHRASES, CURIOSITY_STYLE_PHRASES,
 } from "./planner-generation";
 
 // =============================================================================
@@ -573,10 +576,10 @@ export function generateWalkingCommentary(
   let contextualComparison: string | undefined;
   const prevMedium = previousStop.exhibit.medium || "";
   const nextMedium = currentExhibit.medium || "";
-  const prevPeriod = previousStop.exhibit.period || previousStop.exhibit.year?.toString() || "";
-  const nextPeriod = currentExhibit.period || currentExhibit.year?.toString() || "";
-  const prevArtist = previousStop.exhibit.artist || previousStop.exhibit.creator || "";
-  const nextArtist = currentExhibit.artist || currentExhibit.creator || "";
+  const prevPeriod = previousStop.exhibit.period || previousStop.exhibit.date || "";
+  const nextPeriod = currentExhibit.period || currentExhibit.date || "";
+  const prevArtist = previousStop.exhibit.artist || "";
+  const nextArtist = currentExhibit.artist || "";
   const prevCulture = previousStop.exhibit.culture || "";
   const nextCulture = currentExhibit.culture || "";
 
@@ -1431,6 +1434,13 @@ export function planTour(
       guideConfidence: generateGuideConfidence(exhibit, emotionalIntent, assignedRole, i),
       tourAct: 1 as TourActNumber, // placeholder — reassigned by buildActStructure post-loop
       durationMin: adjustedDuration,
+      // Neutral placeholder (density 2 is the default every consumer assumes);
+      // replaced for every final stop in the post-loop cognitive-load pass.
+      cognitiveLoadProfile: {
+        conceptDensity: 2,
+        adjustments: [],
+        densityReason: "pending post-loop cognitive load assignment",
+      },
       provenance: {
         type: exhibit.dataSource === "museum-api" ? "museum-verified" 
               : exhibit.dataSource === "iiif" ? "web-sourced"

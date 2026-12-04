@@ -56,3 +56,12 @@ export * from "./pause-placement";
 export * from "./meaning-wrapper";
 export * from "./observability-quality-telemetry";
 export * from "./conflict-engine";
+
+// Three names are exported by more than one sub-module, which makes them
+// ambiguous under `export *`. Pin the barrel to the first module that defines
+// each; import the other variants from their own module
+// (transition-engine.configForCycle, phrase-diversity.SelectionResult,
+// phrase-diversity.selectTemplate).
+export { configForCycle } from "./stop-ranking";
+export type { SelectionResult } from "./stop-ranking";
+export { selectTemplate } from "./transition-engine";

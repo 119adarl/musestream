@@ -16,7 +16,7 @@ export function buildAct(plain: string, ssml: string): NarrativeAct {
   return { plainText: plain, ssml };
 }
 
-const STOP_REFLECTIONS: FullLanguageRecord<Record<NarrativePhase, string[]>> = langRecord({
+export const STOP_REFLECTIONS: FullLanguageRecord<Record<NarrativePhase, string[]>> = langRecord({
   en: {
     orientation: [
       "That's our starting point. It'll look different once you've seen what comes next.",

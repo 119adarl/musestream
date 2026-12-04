@@ -228,7 +228,7 @@ interface LensTemplate {
   closing: FullLanguageRecord<string>;
 }
 
-const FORMALIST_TEMPLATE: LensTemplate = langRecordMap({
+const FORMALIST_TEMPLATE: LensTemplate = {
   intro: langRecord({
     en: "From a formalist perspective, this work invites us to focus on its visual structure.",
     es: "Desde una perspectiva formalista, esta obra nos invita a centrarnos en su estructura visual.",
@@ -267,7 +267,7 @@ const FORMALIST_TEMPLATE: LensTemplate = langRecordMap({
     es: "Esta perspectiva enfatiza que el significado puede surgir de la experiencia visual pura.",
     he: "גישה זו מדגישה שמשמעות יכולה לצמוח מחוויה חזותית טהורה, ללא תלות בנרטיב או סמליות.",
   }),
-});
+};
 
 const SOCIAL_HISTORICAL_TEMPLATE: LensTemplate = {
   intro: langRecord({

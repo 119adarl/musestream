@@ -7,7 +7,7 @@ import type { Language } from "../i18n/languages";
 import type { PlannedTour, PlannedStop, TourModeConfig, VisitorProfile } from "../tour-planner";
 import type { NarrativePhase } from "../narrative-first-builder";
 import type { EmotionalTone } from "@/types/tour";
-import { wrapSSML, enrichSSML, pause, slow, soft, contemplative, lively, measured, emotionProsody, breathPause } from "./ssml";
+import { wrapSSML, enrichSSML, pause, emphasis, slow, soft, contemplative, lively, measured, emotionProsody, breathPause, dramaticBeat } from "./ssml";
 import { PACING_WORD_LIMITS } from "./pacing";
 
 function _validateStoryFirst(
@@ -89,7 +89,7 @@ export function shortenToMaxWords(text: string, maxWords: number): string {
  * the heartbeat / feedback engine.
  */
 export function generateCheckInScript(
-  checkIn: import("./tour-planner").ReflectiveCheckIn,
+  checkIn: import("../tour-planner").ReflectiveCheckIn,
   isQuick: boolean,
 ): { ssml: string; plainText: string } {
   const plainText = `${checkIn.question} ${checkIn.followUp}`;
@@ -126,7 +126,7 @@ export function generateCheckInScript(
  * visitor never feels like they're just shuffling between rooms.
  */
 export function generateWalkingCommentaryScript(
-  commentary: import("./tour-planner").WalkingCommentary,
+  commentary: import("../tour-planner").WalkingCommentary,
   isQuick: boolean,
 ): { ssml: string; plainText: string } {
   // A real guide says at most ONE thought while walking. Not a lecture.

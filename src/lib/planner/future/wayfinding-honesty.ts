@@ -27,7 +27,7 @@
  * =============================================================================
  */
 
-import type { ExhibitData, MuseumContext } from "./planner-types";
+import type { ExhibitData, MuseumContext } from "../planner-types";
 
 // =============================================================================
 // TYPES

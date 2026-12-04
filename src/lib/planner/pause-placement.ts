@@ -22,7 +22,8 @@
  * =============================================================================
  */
 
-import type { PlannedStop, NarrativePhase, NarrativeRole, RhythmProfile } from "./planner-types";
+import type { NarrativeRole, RhythmProfile } from "@/types/tour";
+import type { PlannedStop, NarrativePhase } from "./planner-types";
 
 // =============================================================================
 // TYPES

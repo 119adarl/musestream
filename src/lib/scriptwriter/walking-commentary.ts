@@ -19,7 +19,8 @@
  *   - LIMITED to 1-2 sentences per segment — no info dumps while moving
  */
 
-import type { Language } from "@/lib/i18n/languages";
+import type { Language, FullLanguageRecord } from "@/lib/i18n/languages";
+import { langRecord } from "@/lib/i18n/languages";
 
 // ── Input types ──────────────────────────────────────────────────────────────
 
@@ -61,7 +62,7 @@ function stripGalleryNumbers(text: string): string {
 
 // ── Template pools ───────────────────────────────────────────────────────────
 
-const THEMATIC_TRANSITIONS: Record<Language, string[]> = {
+const THEMATIC_TRANSITIONS: FullLanguageRecord<string[]> = langRecord({
   en: [
     "As we walk through here, notice the shift from {from} to {to}...",
     "Feel how the mood changes as we move toward {to}...",
@@ -83,9 +84,9 @@ const THEMATIC_TRANSITIONS: Record<Language, string[]> = {
     ".החלל משתנה כאן. מה שלפנינו מספר סיפור אחר",
     ".משהו משתנה כאן. האמנות שלפנינו מגיעה מעולם אחר לחלוטין",
   ],
-};
+});
 
-const AMBIENT_ATMOSPHERE: Record<Language, string[]> = {
+const AMBIENT_ATMOSPHERE: FullLanguageRecord<string[]> = langRecord({
   en: [
     "The light changes here — notice how these rooms feel different.",
     "Take a breath. The ceilings are higher here. The museum is giving the art room to breathe.",
@@ -110,9 +111,9 @@ const AMBIENT_ATMOSPHERE: Record<Language, string[]> = {
     ".האוויר מרגיש אחרת כאן. יש סיבה שמוזיאונים שולטים בכל פרט של הסביבה",
     ".המסדרונות האלה לא חלל ריק — הם מעברים. המוזיאון רוצה שתאפס לפני מה שבא",
   ],
-};
+});
 
-const NEARBY_OBJECT_TEMPLATES: Record<Language, string[]> = {
+const NEARBY_OBJECT_TEMPLATES: FullLanguageRecord<string[]> = langRecord({
   en: [
     "If you glance to your side, you might catch \"{title}\" — worth a look even though we're not stopping.",
     "We're passing \"{title}\" right about now. Some of the best things in a museum are the ones you almost miss.",
@@ -131,9 +132,9 @@ const NEARBY_OBJECT_TEMPLATES: Record<Language, string[]> = {
     ".הסתכל סביבך — \"{title}\" נמצאת כאן איפשהו. לא במסלול שלנו, אבל יפה",
     ".שמור עיניים פקוחות. יש כאן יצירת {period} של {artist} שקל לפספס",
   ],
-};
+});
 
-const GENERIC_WALKING: Record<Language, string[]> = {
+const GENERIC_WALKING: FullLanguageRecord<string[]> = langRecord({
   en: [
     "We're almost there. Take your time — there's no rush.",
     "Just a short walk now. Take in the space around you.",
@@ -152,7 +153,7 @@ const GENERIC_WALKING: Record<Language, string[]> = {
     ".בוא אחריי לכאן. אני רוצה להראות לך משהו",
     ".תן לעיניים לשוטט בזמן שאנחנו הולכים. מוזיאונים מתגמלים סקרנות",
   ],
-};
+});
 
 // ── Deterministic selection (avoids same phrase twice in a row) ───────────
 

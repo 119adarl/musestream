@@ -16,6 +16,7 @@ import type {
   TemporalImmediacy, ImmediacyAnchor,
   GuideConfidence, ConfidenceLevel as TourConfidenceLevel,
   AttentionReset,
+  SpatialCueKind, SpatialNarrative,
   NarrativeRole, EmotionalTone, EmotionalIntent, RhythmProfile,
 } from "@/types/tour";
 import {
@@ -143,7 +144,7 @@ const POST_VISIT_FALLBACK: { kind: PostVisitActionKind; subject: string; spokenT
 export function generatePostVisitContinuity(
   theme: TourTheme,
 ): PostVisitContinuity {
-  const themeText = [theme.id, theme.label, theme.description].join(" ");
+  const themeText = [theme.id, theme.name, theme.centralQuestion, ...theme.keywords].join(" ");
 
   let pool = POST_VISIT_FALLBACK;
   for (const entry of POST_VISIT_TEMPLATES) {
@@ -1409,7 +1410,7 @@ export function generateTemporalImmediacy(
 /**
  * Tone markers for SSML / prosody, keyed by confidence level.
  */
-const CONFIDENCE_TONE_MARKERS: Record<ConfidenceLevel, string[]> = {
+const CONFIDENCE_TONE_MARKERS: Record<TourConfidenceLevel, string[]> = {
   definitive: [
     "steady, authoritative, clear diction",
     "firm pace, grounded delivery, no hesitation",
@@ -1462,7 +1463,7 @@ const SPOKEN_HEDGE_TEMPLATES: Record<"speculative" | "open", string[]> = {
 /**
  * Calibration reason templates.
  */
-const CALIBRATION_REASON_TEMPLATES: Record<ConfidenceLevel, string[]> = {
+const CALIBRATION_REASON_TEMPLATES: Record<TourConfidenceLevel, string[]> = {
   definitive: [
     "Museum-verified provenance and established scholarly consensus support full authority.",
     "Well-documented attribution and dating; the guide can state facts with certainty.",
@@ -1506,9 +1507,9 @@ export function determineConfidenceLevel(
   exhibitConfidence: number,
   emotionalIntent: EmotionalIntent,
   narrativeRole: NarrativeRole,
-): ConfidenceLevel {
+): TourConfidenceLevel {
   // Axis 1: Scholarship certainty
-  let scholarshipLevel: ConfidenceLevel;
+  let scholarshipLevel: TourConfidenceLevel;
   if (provenanceType === "museum-verified" && exhibitConfidence >= 0.8) {
     scholarshipLevel = "definitive";
   } else if (provenanceType === "museum-verified" || exhibitConfidence >= 0.7) {
@@ -1522,7 +1523,7 @@ export function determineConfidenceLevel(
   }
 
   // Axis 2: Emotional softness
-  let emotionalLevel: ConfidenceLevel;
+  let emotionalLevel: TourConfidenceLevel;
   switch (emotionalIntent) {
     case "awe":
     case "tension":
@@ -1548,13 +1549,13 @@ export function determineConfidenceLevel(
   // Narrative role adjustments
   if (narrativeRole === "orientation" || narrativeRole === "synthesis") {
     // These roles need grounding — nudge up if emotional axis pulled too low
-    if (emotionalLevel === "speculative" || emotionalLevel === "open") {
+    if (emotionalLevel === "speculative") {
       emotionalLevel = "measured";
     }
   }
 
   // Take the lower of the two axes
-  const LEVEL_ORDER: ConfidenceLevel[] = ["definitive", "confident", "measured", "speculative", "open"];
+  const LEVEL_ORDER: TourConfidenceLevel[] = ["definitive", "confident", "measured", "speculative", "open"];
   const scholarshipIdx = LEVEL_ORDER.indexOf(scholarshipLevel);
   const emotionalIdx = LEVEL_ORDER.indexOf(emotionalLevel);
   return LEVEL_ORDER[Math.max(scholarshipIdx, emotionalIdx)]; // higher index = lower confidence

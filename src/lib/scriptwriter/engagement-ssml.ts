@@ -4,7 +4,7 @@
  */
 
 import type { EngagementPrompt } from "../tour-planner";
-import { wrapSSML, enrichSSML, measured, lively } from "./ssml";
+import { wrapSSML, enrichSSML, measured, lively, pause, soft, breathPause } from "./ssml";
 
 export function generateEngagementPromptSSML(prompt: EngagementPrompt): { ssml: string; plainText: string } {
   const ssmlParts = [

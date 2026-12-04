@@ -31,7 +31,7 @@
  * =============================================================================
  */
 
-import type { ExhibitData, MuseumContext, TourTheme, NarrativePhase } from "./planner-types";
+import type { ExhibitData, MuseumContext, TourTheme, NarrativePhase } from "../planner-types";
 
 // =============================================================================
 // TYPES
