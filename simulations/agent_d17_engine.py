@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional, Tuple, Set
 from pathlib import Path
 
 # ─── Insert infra/config into path for import ──────────────────────────────
-INFRA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "infra", "config")
+INFRA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "infra", "config")
 sys.path.insert(0, INFRA_DIR)
 from env_config_service import (
     EnvironmentConfigService, create_config_service, FeatureFlag,
@@ -282,7 +282,7 @@ class AlertEngine:
 # Infrastructure Validators
 # =============================================================================
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root
 INFRA_ROOT = os.path.join(BASE_DIR, "infra")
 
 

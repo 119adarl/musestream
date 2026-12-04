@@ -8,7 +8,7 @@ reflection frequency, recap injection, and micro-silence insertion —
 all while enforcing hard constraints on complexity gradient (S21),
 emotional stability (S23), and duration caps (S38).
 
-Run: python3 agent_d1_engine.py
+Run: python3 simulations/agent_d1_engine.py
 """
 
 import math

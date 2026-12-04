@@ -11,7 +11,7 @@ explicit curator permission.
 
 Hard Fail: Overriding approved institutional voice without permission.
 
-Run: python3 agent_d8_engine.py
+Run: python3 simulations/agent_d8_engine.py
 """
 
 import hashlib

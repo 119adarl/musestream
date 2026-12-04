@@ -10,7 +10,7 @@ benchmarks gating every promotion.
 
 Hard Fail: Including hallucinated or low-confidence content in training set.
 
-Run: python3 agent_d6_engine.py
+Run: python3 simulations/agent_d6_engine.py
 """
 
 import hashlib

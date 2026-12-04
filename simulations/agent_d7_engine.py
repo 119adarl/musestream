@@ -10,7 +10,7 @@ ROI dashboards.
 
 Hard Fail: Claiming causation without statistical confidence threshold.
 
-Run: python3 agent_d7_engine.py
+Run: python3 simulations/agent_d7_engine.py
 """
 
 import math

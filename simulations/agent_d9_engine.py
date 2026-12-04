@@ -17,7 +17,7 @@ Reuses:
 Hard Fail:
   Generating location history without provenance confidence.
 
-Run: python3 agent_d9_engine.py
+Run: python3 simulations/agent_d9_engine.py
 """
 
 import hashlib

@@ -20,7 +20,7 @@ Hard Fail:
   - Tone violates museum-approved mode
   - Duration violates D1 constraints
 
-Run: python3 agent_d13_engine.py
+Run: python3 simulations/agent_d13_engine.py
 """
 
 import hashlib

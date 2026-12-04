@@ -672,7 +672,7 @@ def run_engine():
 
     # ─── File Structure Validation ───────────────────────────────────────
     print("PHASE 1: Validating app file structure...")
-    base = os.path.join(os.path.dirname(__file__), "mobile-app")
+    base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mobile-app")
     required_files = [
         "package.json",
         "tsconfig.json",

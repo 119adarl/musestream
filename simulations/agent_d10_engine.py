@@ -12,7 +12,7 @@ pipeline before entering the collective pool.
 
 Hard Fail: Revealing user-identifiable data in any shared output.
 
-Run: python3 agent_d10_engine.py
+Run: python3 simulations/agent_d10_engine.py
 """
 
 import hashlib

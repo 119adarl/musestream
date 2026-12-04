@@ -386,7 +386,7 @@ def run_engine():
 
     # ─── Phase 1: File Structure Validation ──────────────────────────
     print("PHASE 1: Validating dashboard file structure...")
-    base = os.path.join(os.path.dirname(__file__), "partner-dashboard")
+    base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "partner-dashboard")
     required_files = [
         "package.json",
         "tsconfig.json",

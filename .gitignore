@@ -57,3 +57,7 @@ prisma/dev.db
 
 # Test results (CI artifacts)
 test-results/
+
+# Python bytecode
+__pycache__/
+*.pyc

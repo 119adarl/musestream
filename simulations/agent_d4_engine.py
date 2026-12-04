@@ -11,7 +11,7 @@ Hard Fail:
   - Storing PII
   - Logging raw visitor question text without hashing/anonymization
 
-Run: python3 agent_d4_engine.py
+Run: python3 simulations/agent_d4_engine.py
 """
 
 import hashlib

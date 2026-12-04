@@ -57,7 +57,7 @@ jobs:
 
       - name: Lint
         run: |
-          ruff check src/ agents/
+          ruff check src/ simulations/
           mypy src/ --ignore-missing-imports
 
       - name: Unit tests
@@ -123,13 +123,13 @@ jobs:
         run: python src/run_d12.py
 
       - name: Run D13 narration simulation
-        run: python agent_d13_engine.py
+        run: python simulations/agent_d13_engine.py
 
       - name: Run D16 compliance simulation
-        run: python agent_d16_engine.py
+        run: python simulations/agent_d16_engine.py
 
       - name: Run D17 infrastructure validation
-        run: python agent_d17_engine.py
+        run: python simulations/agent_d17_engine.py
 
   # ─── Stage 2: Security Scan ─────────────────────────────────────
   security-scan:

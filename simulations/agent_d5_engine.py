@@ -10,7 +10,7 @@ insight dashboard.
 
 Hard Fail: Inaccurate attribution due to session mis-linking.
 
-Run: python3 agent_d5_engine.py
+Run: python3 simulations/agent_d5_engine.py
 """
 
 import hashlib

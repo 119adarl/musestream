@@ -7,7 +7,7 @@ months. Models concept decay, schedules knowledge reinforcement, gates
 explanation depth based on mastery, and weaves cross-museum callbacks
 only when shared metadata exists.
 
-Run: python3 agent_d2_engine.py
+Run: python3 simulations/agent_d2_engine.py
 """
 
 import math

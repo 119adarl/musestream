@@ -10,7 +10,7 @@ and engagement delta improvement over time.
 
 Hard Fail: Personalization must never alter factual integrity.
 
-Run: python3 agent_d3_engine.py
+Run: python3 simulations/agent_d3_engine.py
 """
 
 import math
