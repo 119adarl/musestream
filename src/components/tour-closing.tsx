@@ -9,7 +9,7 @@
  * The TourJourney type is re-declared locally to remove the meaningful-closing dep.
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Heart, ArrowRight, Share2, RotateCcw } from "lucide-react";
 import type { FullLanguageRecord, Language } from "@/lib/i18n/languages";
@@ -173,24 +173,22 @@ export function TourClosing({
   onRestart,
   speakText,
 }: TourClosingProps) {
-  const [unifiedClosing, setUnifiedClosing] = useState<UnifiedClosing | null>(null);
   const [currentSection, setCurrentSection] = useState(0);
-  const [hasSpoken, setHasSpoken] = useState(false);
+  const hasSpokenRef = useRef(false);
 
-  // Generate unified closing on mount (ARCH-01: single source of truth)
-  useEffect(() => {
-    const ctx = journeyToClosingContext(journey, language);
-    const content = generateUnifiedClosing(ctx);
-    setUnifiedClosing(content);
-  }, [journey, language]);
+  // Generate unified closing (ARCH-01: single source of truth)
+  const unifiedClosing = useMemo<UnifiedClosing | null>(
+    () => generateUnifiedClosing(journeyToClosingContext(journey, language)),
+    [journey, language],
+  );
 
-  // Speak the closing when ready
+  // Speak the closing once
   useEffect(() => {
-    if (unifiedClosing && speakText && !hasSpoken) {
+    if (unifiedClosing && speakText && !hasSpokenRef.current) {
+      hasSpokenRef.current = true;
       speakText(unifiedClosing.fullClosingText);
-      setHasSpoken(true);
     }
-  }, [unifiedClosing, speakText, hasSpoken]);
+  }, [unifiedClosing, speakText]);
 
   // Progress through sections with timing
   const sections = unifiedClosing ? closingToSections(unifiedClosing) : [];

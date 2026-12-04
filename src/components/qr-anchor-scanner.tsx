@@ -161,42 +161,11 @@ export function QrAnchorScanner({
   const streamRef = useRef<MediaStream | null>(null);
   const scanIntervalRef = useRef<NodeJS.Timeout | null>(null);
   
-  const [state, setState] = useState<ScannerState>("idle");
+  // Scanning starts on mount, so that is the initial state.
+  const [state, setState] = useState<ScannerState>("scanning");
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [scannedAnchor, setScannedAnchor] = useState<AnchorLocation | null>(null);
   const [directions, setDirections] = useState<DirectionToStop[]>([]);
-  
-  // Start camera and scanning
-  const startScanning = useCallback(async () => {
-    setState("scanning");
-    
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: "environment", // Prefer back camera
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-        },
-      });
-      
-      streamRef.current = stream;
-      
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-      
-      // Start scanning interval
-      scanIntervalRef.current = setInterval(() => {
-        scanFrame();
-      }, 200); // Scan every 200ms
-      
-    } catch (error) {
-      console.error("[QR Scanner] Camera error:", error);
-      setState("camera-error");
-      setErrorMessage(text.cameraError);
-    }
-  }, [text.cameraError]);
   
   // Stop camera and scanning
   const stopScanning = useCallback(() => {
@@ -210,49 +179,6 @@ export function QrAnchorScanner({
       streamRef.current = null;
     }
   }, []);
-  
-  // Scan a single frame for QR codes
-  const scanFrame = useCallback(async () => {
-    if (!videoRef.current || !canvasRef.current) return;
-    if (state !== "scanning") return;
-    
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext("2d");
-    
-    if (!ctx || video.readyState !== video.HAVE_ENOUGH_DATA) return;
-    
-    // Draw video frame to canvas
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    ctx.drawImage(video, 0, 0);
-    
-    // Get image data for QR detection
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    
-    // Use BarcodeDetector API if available (modern browsers)
-    if ("BarcodeDetector" in window) {
-      try {
-        // @ts-expect-error BarcodeDetector is not in TypeScript's lib yet
-        const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
-        const barcodes = await detector.detect(imageData);
-        
-        if (barcodes.length > 0) {
-          const code = barcodes[0].rawValue;
-          if (code) {
-            await handleQrCodeDetected(code);
-          }
-        }
-      } catch {
-        // BarcodeDetector failed, continue scanning
-      }
-    } else {
-      // Fallback: For browsers without BarcodeDetector
-      // In production, we'd use a library like jsQR
-      // For now, check if there's a mock QR code in the URL or use manual input
-      console.log("[QR Scanner] BarcodeDetector not available");
-    }
-  }, [state]);
   
   // Handle detected QR code
   const handleQrCodeDetected = useCallback(async (code: string) => {
@@ -302,6 +228,92 @@ export function QrAnchorScanner({
     }
   }, [state, visitPlanId, text.notRecognized, stopScanning, onLocationUpdate]);
   
+  // Scan a single frame for QR codes
+  const scanFrame = useCallback(async () => {
+    if (!videoRef.current || !canvasRef.current) return;
+    if (state !== "scanning") return;
+    
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext("2d");
+    
+    if (!ctx || video.readyState !== video.HAVE_ENOUGH_DATA) return;
+    
+    // Draw video frame to canvas
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    ctx.drawImage(video, 0, 0);
+    
+    // Get image data for QR detection
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    
+    // Use BarcodeDetector API if available (modern browsers)
+    if ("BarcodeDetector" in window) {
+      try {
+        // @ts-expect-error BarcodeDetector is not in TypeScript's lib yet
+        const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+        const barcodes = await detector.detect(imageData);
+        
+        if (barcodes.length > 0) {
+          const code = barcodes[0].rawValue;
+          if (code) {
+            await handleQrCodeDetected(code);
+          }
+        }
+      } catch {
+        // BarcodeDetector failed, continue scanning
+      }
+    } else {
+      // Fallback: For browsers without BarcodeDetector
+      // In production, we'd use a library like jsQR
+      // For now, check if there's a mock QR code in the URL or use manual input
+      console.log("[QR Scanner] BarcodeDetector not available");
+    }
+  }, [state, handleQrCodeDetected]);
+
+  // The scan interval outlives individual renders, so it calls the latest
+  // scanFrame through a ref (kept current after every commit).
+  const scanFrameRef = useRef(scanFrame);
+  useEffect(() => {
+    scanFrameRef.current = scanFrame;
+  });
+
+  
+  // Start camera and scanning. Resolves to false if the camera could not be
+  // opened; callers decide how to surface that.
+  const startScanning = useCallback(async (): Promise<boolean> => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: "environment", // Prefer back camera
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+        },
+      });
+      
+      streamRef.current = stream;
+      
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+      
+      // Start scanning interval
+      scanIntervalRef.current = setInterval(() => {
+        void scanFrameRef.current();
+      }, 200); // Scan every 200ms
+      return true;
+    } catch (error) {
+      console.error("[QR Scanner] Camera error:", error);
+      return false;
+    }
+  }, []);
+
+  const showCameraError = useCallback(() => {
+    setState("camera-error");
+    setErrorMessage(text.cameraError);
+  }, [text.cameraError]);
+  
   // Manual code entry state (production-grade fallback)
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [manualCode, setManualCode] = useState("");
@@ -341,11 +353,15 @@ export function QrAnchorScanner({
   
   // Start scanning on mount
   useEffect(() => {
-    startScanning();
+    let cancelled = false;
+    startScanning().then((ok) => {
+      if (!ok && !cancelled) showCameraError();
+    });
     return () => {
+      cancelled = true;
       stopScanning();
     };
-  }, [startScanning, stopScanning]);
+  }, [startScanning, stopScanning, showCameraError]);
   
   // Get the next direction based on current stop
   const nextDirection = directions.find((d, index) => {
@@ -569,7 +585,14 @@ export function QrAnchorScanner({
                 <Button variant="outline" onClick={onClose}>
                   {text.close}
                 </Button>
-                <Button onClick={startScanning}>
+                <Button
+                  onClick={() => {
+                    setState("scanning");
+                    startScanning().then((ok) => {
+                      if (!ok) showCameraError();
+                    });
+                  }}
+                >
                   <Camera className="w-4 h-4 mr-2" />
                   {text.scanQr}
                 </Button>

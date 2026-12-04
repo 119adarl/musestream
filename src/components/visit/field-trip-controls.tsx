@@ -14,7 +14,7 @@ import React from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, BookOpen, Megaphone, Award, Pause } from "lucide-react";
 
-interface QuizQuestion {
+export interface QuizQuestion {
   id: string;
   question: string;
   type: string;

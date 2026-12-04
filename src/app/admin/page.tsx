@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useState, useCallback } from "react";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useAdminContext } from "./layout";
@@ -161,7 +162,7 @@ export default function AdminDashboard() {
               <p className="text-sm font-medium text-amber-900">
                 {data?.pendingApprovals} content approval{(data?.pendingApprovals || 0) > 1 ? "s" : ""} pending review
               </p>
-              <a href="/admin/content" className="text-xs text-amber-700 underline hover:text-amber-900">Review now</a>
+              <Link href="/admin/content" className="text-xs text-amber-700 underline hover:text-amber-900">Review now</Link>
             </div>
           </CardContent>
         </Card>

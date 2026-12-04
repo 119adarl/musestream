@@ -27,6 +27,7 @@ import {
 } from "@/lib/grounded-qa";
 import type { Language } from "@/lib/i18n/languages";
 import { safeJsonParse } from "@/lib/safe-json";
+import { getAuthoritativePhrase, shouldAddAuthoritativePhrase } from "@/lib/credibility";
 
 interface QARequest {
   question: string;
@@ -157,7 +158,6 @@ async function generateAnswer(
   );
   
   // Provenance-attributive phrase (never impersonating)
-  const { getAuthoritativePhrase, shouldAddAuthoritativePhrase } = require("@/lib/credibility");
   const shouldAddAuth = !useUncertainty && shouldAddAuthoritativePhrase(provenance);
   const authPhrase = shouldAddAuth ? getAuthoritativePhrase(provenance, language) : "";
 

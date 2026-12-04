@@ -225,21 +225,21 @@ export function PocketModeOverlay({
     };
   }, [active, isAwake, lastGesture]);
 
-  // Reset awake state when entering pocket mode
-  useEffect(() => {
-    if (active) {
-      setIsAwake(true); // Show gesture legend briefly on entry
-    } else {
-      setIsAwake(false);
+  // Reset awake state when entering/leaving pocket mode, and wake on gesture.
+  // Adjusted during render from the previous props.
+  const [prevActive, setPrevActive] = useState<boolean | null>(null);
+  const [prevGesture, setPrevGesture] = useState(lastGesture);
+  if (prevActive !== active || prevGesture !== lastGesture) {
+    const activeChanged = prevActive !== active;
+    setPrevActive(active);
+    setPrevGesture(lastGesture);
+    if (activeChanged) {
+      setIsAwake(active); // Show gesture legend briefly on entry
     }
-  }, [active]);
-
-  // Wake on gesture
-  useEffect(() => {
     if (lastGesture && active) {
       setIsAwake(true);
     }
-  }, [lastGesture, active]);
+  }
 
   // Swipe-up to exit detection
   const handleTouchStart = useCallback((e: React.TouchEvent) => {

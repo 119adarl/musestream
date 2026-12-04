@@ -55,10 +55,15 @@ export async function GET(request: NextRequest): Promise<NextResponse<Preference
         success: true,
         preferences,
       });
-    } catch (dbError: any) {
+    } catch (dbError: unknown) {
       // If table doesn't exist yet (migration not run), return default preferences
-      if (dbError?.code === "P2021" || dbError?.message?.includes("does not exist")) {
-        console.warn("VisitorPreferences table not found, returning defaults:", dbError.message);
+      const code =
+        typeof dbError === "object" && dbError !== null && "code" in dbError
+          ? (dbError as { code?: unknown }).code
+          : undefined;
+      const message = dbError instanceof Error ? dbError.message : "";
+      if (code === "P2021" || message.includes("does not exist")) {
+        console.warn("VisitorPreferences table not found, returning defaults:", message);
         return NextResponse.json({
           success: true,
           preferences: {

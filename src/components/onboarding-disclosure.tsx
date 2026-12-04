@@ -18,7 +18,8 @@
  */
 
 import type { Language } from "@/lib/i18n/languages";
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { motion, AnimatePresence } from "framer-motion";
 import { Bot, Headphones, MessageCircle, ShieldCheck, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -157,20 +158,17 @@ export function useOnboardingGate(): {
   completeOnboarding: () => void;
   loading: boolean;
 } {
-  const [needsOnboarding, setNeedsOnboarding] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const done = localStorage.getItem(ONBOARDING_KEY);
-    setNeedsOnboarding(!done);
-    setLoading(false);
-  }, []);
+  const hydrated = useHydrated();
+  const [completed, setCompleted] = useState(false);
+  // Until hydration we cannot read localStorage, so report "loading".
+  const loading = !hydrated;
+  const needsOnboarding =
+    hydrated && !completed && !localStorage.getItem(ONBOARDING_KEY);
 
   const completeOnboarding = () => {
     if (typeof window === "undefined") return;
     localStorage.setItem(ONBOARDING_KEY, new Date().toISOString());
-    setNeedsOnboarding(false);
+    setCompleted(true);
   };
 
   return { needsOnboarding, completeOnboarding, loading };

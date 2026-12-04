@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
 import type { Recommendation, MiniTour, InterestProfile } from "@/lib/recommendations";
 import { CATEGORY_LABELS, PERIOD_LABELS, MOVEMENT_LABELS } from "@/lib/recommendations";
 import type { Language } from "@/lib/i18n/languages";
-import { langRecord } from "@/lib/i18n/languages";
+import { langRecord, getLocalizedTemplate } from "@/lib/i18n/languages";
 
 interface RecommendationsPanelProps {
   recommendations: Recommendation[];
@@ -83,18 +83,18 @@ export function RecommendationsPanel({
       curated: langRecord({ en: "Specially curated", es: "Especialmente seleccionado", he: "נבחר במיוחד" }),
       popular: langRecord({ en: "Popular choice", es: "Opción popular", he: "בחירה פופולרית" }),
     };
-    return (labels[type] as any)[language] || labels[type].en;
+    return labels[type][language] || labels[type].en;
   };
 
   const getCategoryLabel = (key: string): string => {
     const catLabel = CATEGORY_LABELS[key as keyof typeof CATEGORY_LABELS];
-    if (catLabel) return (catLabel as any)[language] || catLabel.en;
+    if (catLabel) return getLocalizedTemplate<string>(catLabel, language);
     
     const periodLabel = PERIOD_LABELS[key as keyof typeof PERIOD_LABELS];
-    if (periodLabel) return (periodLabel as any)[language] || periodLabel.en;
+    if (periodLabel) return getLocalizedTemplate<string>(periodLabel, language);
     
     const movementLabel = MOVEMENT_LABELS[key as keyof typeof MOVEMENT_LABELS];
-    if (movementLabel) return (movementLabel as any)[language] || movementLabel.en;
+    if (movementLabel) return getLocalizedTemplate<string>(movementLabel, language);
     
     return key.replace(/-/g, " ").replace(/\b\w/g, l => l.toUpperCase());
   };

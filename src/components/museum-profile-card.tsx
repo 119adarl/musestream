@@ -165,7 +165,7 @@ export function MuseumProfileCard({
                 className="px-1.5 py-0.5 rounded text-[10px] font-medium"
                 style={{ backgroundColor: `${themeColor}15`, color: themeColor }}
               >
-                {getCategoryLabel(profile.category, language as any)}
+                {getCategoryLabel(profile.category, language)}
               </span>
               <span className="text-[10px] text-muted-foreground flex items-center gap-0.5">
                 <Users className="w-3 h-3" />
@@ -222,7 +222,7 @@ export function MuseumProfileCard({
             className="px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur-sm"
             style={{ backgroundColor: `${themeColor}CC`, color: "white" }}
           >
-            {getCategoryLabel(profile.category, language as any)}
+            {getCategoryLabel(profile.category, language)}
           </span>
         </div>
         
@@ -264,7 +264,7 @@ export function MuseumProfileCard({
         
         {/* Description */}
         <p className="text-sm text-muted-foreground mb-4">
-          {(profile.description as any)[language] || profile.description.en}
+          {profile.description[language] || profile.description.en}
         </p>
         
         {/* Famous For */}
@@ -302,7 +302,7 @@ export function MuseumProfileCard({
                   {language === "he" ? "למה לבקר" : language === "es" ? "Por qué visitar" : "Why Visit"}
                 </h4>
                 <p className="text-sm">
-                  {(profile.importance as any)[language] || profile.importance.en}
+                  {profile.importance[language] || profile.importance.en}
                 </p>
               </div>
               

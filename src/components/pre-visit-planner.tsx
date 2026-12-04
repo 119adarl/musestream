@@ -11,7 +11,8 @@
  * - Quick practical tips
  */
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -342,8 +343,8 @@ function PortaledOverlay({
   isOpen: boolean;
   children: React.ReactNode;
 }) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  // Portals need the DOM, so render nothing until hydrated.
+  const mounted = useHydrated();
 
   if (!mounted) return null;
 

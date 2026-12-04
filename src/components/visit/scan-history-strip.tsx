@@ -78,8 +78,6 @@ interface ScanHistoryStripProps {
 }
 
 export function ScanHistoryStrip({ items, onItemTap, onSpeak }: ScanHistoryStripProps) {
-  if (items.length === 0) return null;
-
   const handleTap = useCallback(
     (item: ScanHistoryItem) => {
       if (onItemTap) {
@@ -90,6 +88,8 @@ export function ScanHistoryStrip({ items, onItemTap, onSpeak }: ScanHistoryStrip
     },
     [onItemTap, onSpeak],
   );
+
+  if (items.length === 0) return null;
 
   return (
     <div className="w-full" role="region" aria-label="Scan history">

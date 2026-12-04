@@ -12,6 +12,7 @@
 
 import type { Language } from "@/lib/i18n/languages";
 import { NextRequest, NextResponse } from "next/server";
+import type { VisitPlanStop } from "@/types/tour";
 import {
   getClosingTimeInfo,
   createExpressModeSession,
@@ -98,7 +99,7 @@ export async function POST(request: NextRequest) {
   }
 
   const { remainingStops, timeAvailableMin, maxStops, language } = body as {
-    remainingStops: any[];
+    remainingStops: VisitPlanStop[];
     timeAvailableMin: number;
     maxStops?: number;
     language?: string;

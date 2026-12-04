@@ -45,13 +45,16 @@ export function SilenceMomentOverlay({
   const [progress, setProgress] = useState(0);
   const [timeRemaining, setTimeRemaining] = useState(durationSec);
 
-  // Reset state when activated
-  useEffect(() => {
+  // Reset state when activated (adjusted during render)
+  const activationKey = `${isActive}|${durationSec}`;
+  const [prevActivationKey, setPrevActivationKey] = useState<string | null>(null);
+  if (prevActivationKey !== activationKey) {
+    setPrevActivationKey(activationKey);
     if (isActive) {
       setProgress(0);
       setTimeRemaining(durationSec);
     }
-  }, [isActive, durationSec]);
+  }
 
   // Progress timer
   useEffect(() => {

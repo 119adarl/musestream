@@ -15,6 +15,7 @@
  */
 
 import React, { useEffect, useState } from "react";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { motion, AnimatePresence } from "framer-motion";
 import { MapPin, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -71,30 +72,42 @@ export function LocationPrompt({
 }: LocationPromptProps) {
   const l = LABELS[language] ?? LABELS.en;
   const [visible, setVisible] = useState(false);
-  const [showDenied, setShowDenied] = useState(false);
+  const hydrated = useHydrated();
+
+  // Has the visitor already answered the opt-in prompt this session?
+  const alreadyPrompted = (() => {
+    if (!hydrated) return true;
+    try {
+      return !!sessionStorage.getItem(OPT_IN_STORAGE_KEY);
+    } catch {
+      return false; /* sessionStorage unavailable */
+    }
+  })();
+  const promptEligible = !isTracking && permissionState !== "unavailable" && !alreadyPrompted;
+
+  // Permission denied: show the explanation for 5 s (once per denial)
+  const deniedEligible = promptEligible && permissionState === "denied" && !denialMessageShown;
+  const [deniedExpired, setDeniedExpired] = useState(false);
+  const [prevDeniedEligible, setPrevDeniedEligible] = useState(deniedEligible);
+  if (prevDeniedEligible !== deniedEligible) {
+    setPrevDeniedEligible(deniedEligible);
+    if (deniedEligible) setDeniedExpired(false);
+  }
+  const showDenied = deniedEligible && !deniedExpired;
+  useEffect(() => {
+    if (!deniedEligible) return;
+    const timer = setTimeout(() => setDeniedExpired(true), 5000);
+    return () => clearTimeout(timer);
+  }, [deniedEligible]);
 
   // Show the opt-in prompt once per session (if not already tracking/denied)
   useEffect(() => {
-    if (isTracking || permissionState === "unavailable") return;
-
-    try {
-      const alreadyPrompted = sessionStorage.getItem(OPT_IN_STORAGE_KEY);
-      if (alreadyPrompted) return;
-    } catch { /* sessionStorage unavailable */ }
-
-    if (permissionState === "denied") {
-      if (!denialMessageShown) {
-        setShowDenied(true);
-        const timer = setTimeout(() => setShowDenied(false), 5000);
-        return () => clearTimeout(timer);
-      }
-      return;
-    }
+    if (!promptEligible || permissionState === "denied") return;
 
     // Show after a short delay so the tour has time to load
     const timer = setTimeout(() => setVisible(true), 3000);
     return () => clearTimeout(timer);
-  }, [isTracking, permissionState, denialMessageShown]);
+  }, [promptEligible, permissionState]);
 
   const handleEnable = () => {
     setVisible(false);

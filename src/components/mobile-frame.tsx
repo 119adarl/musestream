@@ -27,7 +27,8 @@
  * iPhone 15 Pro Max (430 × 932) — largest supported viewport
  */
 
-import React, { useState, useEffect, useCallback, Component } from "react";
+import React, { useState, useEffect, useMemo, useCallback, Component } from "react";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 // =============================================================================
 // CONSTANTS
@@ -263,26 +264,24 @@ export function MobileFrame({ children }: MobileFrameProps) {
   const isDev = process.env.NODE_ENV === "development";
 
   // ---------- state ----------
-  const [hydrated, setHydrated] = useState(false);
-  const [previewEnabled, setPreviewEnabled] = useState(false);
-  const [deviceIndex, setDeviceIndex] = useState(DEFAULT_STATE.deviceIndex);
-  const [showChrome, setShowChrome] = useState(DEFAULT_STATE.showChrome);
-  const [renderError, setRenderError] = useState<{ error: Error; stack: string } | null>(null);
-
-  // ---------- hydrate from localStorage + viewport ----------
-  useEffect(() => {
+  const hydrated = useHydrated();
+  // Saved preferences are read once, on the first client render after
+  // hydration. If localStorage explicitly says enabled, use that; otherwise
+  // default to ON for wide viewports.
+  const initial = useMemo<PersistedState>(() => {
+    if (!hydrated) return DEFAULT_STATE;
     const saved = loadState();
     const isWide = window.innerWidth > MOBILE_BREAKPOINT;
-
-    // If localStorage explicitly says enabled, use that.
-    // Otherwise default to ON for wide viewports.
-    const shouldEnable = saved.enabled || isWide;
-
-    setPreviewEnabled(shouldEnable);
-    setDeviceIndex(saved.deviceIndex);
-    setShowChrome(saved.showChrome);
-    setHydrated(true);
-  }, []);
+    return { ...saved, enabled: saved.enabled || isWide };
+  }, [hydrated]);
+  // null = not changed by the user in this session → fall back to `initial`.
+  const [previewOverride, setPreviewOverride] = useState<boolean | null>(null);
+  const [deviceOverride, setDeviceOverride] = useState<number | null>(null);
+  const [chromeOverride, setChromeOverride] = useState<boolean | null>(null);
+  const previewEnabled = previewOverride ?? initial.enabled;
+  const deviceIndex = deviceOverride ?? initial.deviceIndex;
+  const showChrome = chromeOverride ?? initial.showChrome;
+  const [renderError, setRenderError] = useState<{ error: Error; stack: string } | null>(null);
 
   // ---------- persist changes ----------
   useEffect(() => {
@@ -292,17 +291,17 @@ export function MobileFrame({ children }: MobileFrameProps) {
 
   // ---------- handlers ----------
   const togglePreview = useCallback(() => {
-    setPreviewEnabled((v) => !v);
+    setPreviewOverride(!previewEnabled);
     setRenderError(null); // clear any stale error on toggle
-  }, []);
+  }, [previewEnabled]);
 
   const cycleDevice = useCallback(() => {
-    setDeviceIndex((i) => (i + 1) % DEVICES.length);
-  }, []);
+    setDeviceOverride((deviceIndex + 1) % DEVICES.length);
+  }, [deviceIndex]);
 
   const toggleChrome = useCallback(() => {
-    setShowChrome((v) => !v);
-  }, []);
+    setChromeOverride(!showChrome);
+  }, [showChrome]);
 
   const handleChildError = useCallback((error: Error, stack: string) => {
     setRenderError({ error, stack });

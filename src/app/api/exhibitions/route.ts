@@ -33,6 +33,7 @@ import {
   getExhibitionById,
   type ExhibitionSource,
   type ExhibitionProvenance,
+  type ExhibitionArtwork,
 } from "@/lib/exhibition-engine";
 
 // =============================================================================
@@ -91,8 +92,25 @@ export async function GET(request: NextRequest) {
 // POST — Ingest or create an exhibition
 // =============================================================================
 
+/** Shape of the JSON body accepted by POST (fields depend on `action`). */
+interface ExhibitionRequestBody {
+  action?: string;
+  museumId?: string;
+  url?: string;
+  pageText?: unknown;
+  title?: string;
+  description?: string;
+  startDate?: string;
+  endDate?: string;
+  artworks?: Array<Partial<ExhibitionArtwork>>;
+  themes?: string[];
+  source?: string;
+  galleryIds?: string[];
+  exhibitionId?: string;
+}
+
 export async function POST(request: NextRequest) {
-  let body: any;
+  let body: ExhibitionRequestBody;
   try {
     body = await request.json();
   } catch {
@@ -163,7 +181,7 @@ export async function POST(request: NextRequest) {
       description,
       startDate,
       endDate,
-      artworks: (artworks || []).map((a: any, i: number) => ({
+      artworks: (artworks || []).map((a, i) => ({
         id: `exhart_${museumId}_${i}`,
         title: a.title || "Untitled",
         artist: a.artist,

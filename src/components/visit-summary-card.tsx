@@ -225,7 +225,7 @@ export function VisitSummaryCard({
           {/* Shareable quote */}
           <div className="p-4 bg-white rounded-xl shadow-sm border border-amber-100">
             <p className="text-center text-lg font-medium text-stone-700 italic">
-              "{summary.shareableQuote}"
+              &quot;{summary.shareableQuote}&quot;
             </p>
           </div>
           
@@ -434,7 +434,7 @@ export function CompactSummaryCard({
         </span>
       </div>
       
-      <p className="text-sm text-stone-700 italic">"{summary.shareableQuote}"</p>
+      <p className="text-sm text-stone-700 italic">&quot;{summary.shareableQuote}&quot;</p>
     </div>
   );
 }

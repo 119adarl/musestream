@@ -27,7 +27,8 @@ import { StopIssueReport } from "@/components/stop-issue-report";
 import { ScholarlyToolbar } from "@/components/scholarly-tools";
 import { CreatorToolbar } from "@/components/creator-tools";
 import { ArtworkHero } from "@/components/artwork-hero";
-import type { VisitPlan, VisitPlanStop } from "@/types/tour";
+import type { VisitPlan, VisitPlanStop, ProvenanceInfo } from "@/types/tour";
+import type { StopProvenance } from "@/types/tour-stop";
 import type { NavigationContext as NavContextType } from "@/lib/navigation-engine";
 import type { ContextualTip } from "@/lib/first-timer-experience";
 
@@ -84,6 +85,24 @@ export interface AudioControllerProps {
   t: { visit: { stop: string; of: string } };
 }
 
+/**
+ * Adapt a stop's ProvenanceInfo (numeric confidence, {url,title} sources) to
+ * the StopProvenance shape the sources view renders. Thresholds match the
+ * server-side mapping in /api/tour/generate.
+ */
+function toStopProvenance(info: ProvenanceInfo): StopProvenance {
+  return {
+    provenance: info.provenance,
+    confidence: info.confidence >= 0.8 ? "high" : info.confidence >= 0.5 ? "medium" : "low",
+    sources: info.sources.map((s) => ({
+      type: "other" as const,
+      name: s.title || s.url,
+      url: s.url,
+    })),
+    note: info.note,
+  };
+}
+
 export function AudioController({
   visitPlan,
   currentStop,
@@ -121,8 +140,10 @@ export function AudioController({
     ? currentStopIndex < visitPlan.stops.length - 1
     : false;
 
-  const artworkImageUrl = (currentStop as any)?.narrative?.imageUrl || (currentStop as any)?.imageUrl || null;
-  const artworkArtist = (currentStop as any)?.narrative?.artistName || (currentStop as any)?.artistName || undefined;
+  const artworkImageUrl = currentStop?.imageUrl || null;
+  // Stops carry no structured artist field; the hero falls back to the title.
+  const artworkArtist: string | undefined = undefined;
+  const stopProvenance = currentStop ? toStopProvenance(currentStop.provenanceInfo) : null;
 
   return (
     <div
@@ -391,10 +412,10 @@ export function AudioController({
                 />
 
                 {/* ── Sources + Issue Report ── */}
-                {(currentStop as any).provenance && (
+                {stopProvenance && (
                   <div className="mt-3 flex items-center gap-3">
                     <StopSourcesView
-                      provenance={(currentStop as any).provenance}
+                      provenance={stopProvenance}
                       scholarlyMode={isScholarlyMode}
                     />
                     <StopIssueReport
@@ -458,10 +479,10 @@ export function AudioController({
                   </button>
 
                   {/* ── Sources + Issue Report ── */}
-                  {currentStop && (currentStop as any).provenance && (
+                  {currentStop && stopProvenance && (
                     <div className="mt-2 flex items-center gap-3">
                       <StopSourcesView
-                        provenance={(currentStop as any).provenance}
+                        provenance={stopProvenance}
                         scholarlyMode={isScholarlyMode}
                       />
                       <StopIssueReport

@@ -208,9 +208,14 @@ function useLiveCountdown(initialSeconds: number, onComplete?: () => void) {
   const [remaining, setRemaining] = useState(initialSeconds);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  useEffect(() => {
+  // Restart the countdown when a new retry window arrives
+  const [prevInitialSeconds, setPrevInitialSeconds] = useState(initialSeconds);
+  if (prevInitialSeconds !== initialSeconds) {
+    setPrevInitialSeconds(initialSeconds);
     setRemaining(initialSeconds);
+  }
 
+  useEffect(() => {
     if (initialSeconds <= 0) return;
 
     intervalRef.current = setInterval(() => {

@@ -164,27 +164,25 @@ export function DevOverlay({ data: initialData }: DevOverlayProps) {
   // Triple-tap for mobile
   const handleTap = useCallback(() => {
     const now = Date.now();
-    if (now - lastTapTime < 500) {
-      setTapCount(c => c + 1);
-    } else {
-      setTapCount(1);
-    }
+    const nextCount = now - lastTapTime < 500 ? tapCount + 1 : 1;
     setLastTapTime(now);
-  }, [lastTapTime]);
-  
-  useEffect(() => {
-    if (tapCount >= 3) {
+    if (nextCount >= 3) {
+      // Third tap inside the window toggles the overlay
       setIsVisible(v => !v);
       setTapCount(0);
+    } else {
+      setTapCount(nextCount);
     }
-  }, [tapCount]);
+  }, [lastTapTime, tapCount]);
   
-  // Update data externally
-  useEffect(() => {
+  // Update data externally (merged during render when the prop changes)
+  const [prevInitialData, setPrevInitialData] = useState(initialData);
+  if (prevInitialData !== initialData) {
+    setPrevInitialData(initialData);
     if (initialData) {
       setData(d => ({ ...d, ...initialData }));
     }
-  }, [initialData]);
+  }
   
   if (!isDev) return null;
   

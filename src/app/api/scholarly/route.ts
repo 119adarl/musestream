@@ -21,6 +21,16 @@ import {
   type CitationStyle,
   type ArtworkCitationData,
 } from "@/lib/scholarly-engine";
+import type { VisitPlanStop } from "@/types/tour";
+
+/**
+ * Ad-hoc stop built from query parameters for cross-reference lookup. It
+ * carries the narration text in the flat legacy field the engine still reads.
+ */
+type CrossReferenceQueryStop = Pick<
+  VisitPlanStop,
+  "id" | "order" | "title" | "sectionHint" | "durationMin" | "shortSpokenText"
+> & { spokenNarration: string };
 
 // =============================================================================
 // GET — Citations, cross-references, catalog links
@@ -78,7 +88,8 @@ export async function GET(request: NextRequest) {
       }
 
       // Build a minimal stop object for cross-reference search
-      const mockStop = {
+      // Only these fields are read by the cross-reference search.
+      const mockStop: CrossReferenceQueryStop = {
         id: "query",
         order: 1,
         title,
@@ -86,9 +97,11 @@ export async function GET(request: NextRequest) {
         durationMin: 5,
         spokenNarration: searchParams.get("text") || title,
         shortSpokenText: title,
-      } as any;
+      };
 
-      const refs = findCrossReferences(mockStop, museumId);
+      // findCrossReferences is typed for full stops but only reads the
+      // fields above, so a query stub is sufficient here.
+      const refs = findCrossReferences(mockStop as unknown as VisitPlanStop, museumId);
       return NextResponse.json({ crossReferences: refs, query: title });
     }
 
@@ -131,7 +144,7 @@ export async function POST(request: NextRequest) {
       museumCity,
       researchNotes,
     } = body as {
-      stops: any[];
+      stops: VisitPlanStop[];
       museumName: string;
       museumId: string;
       museumCity: string;

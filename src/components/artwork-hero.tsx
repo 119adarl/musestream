@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";
 
@@ -281,11 +281,15 @@ export function ArtworkHero({
   const handleLoad = useCallback(() => setLoaded(true), []);
   const handleError = useCallback(() => setError(true), []);
 
-  // Reset loaded state when image changes
-  useEffect(() => {
+  // Reset loaded state when the image changes (adjusted during render so the
+  // stale "loaded" frame is never painted).
+  const imageKey = `${imageUrl ?? ""}|${transitionKey ?? ""}`;
+  const [prevImageKey, setPrevImageKey] = useState(imageKey);
+  if (prevImageKey !== imageKey) {
+    setPrevImageKey(imageKey);
     setLoaded(false);
     setError(false);
-  }, [imageUrl, transitionKey]);
+  }
 
   // Double-tap to enter detail mode
   const handleTap = useCallback(() => {

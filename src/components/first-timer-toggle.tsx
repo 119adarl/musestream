@@ -172,7 +172,7 @@ export function FirstTimerToggle({
             >
               <div className="p-4 rounded-xl bg-white/80 border border-violet-100">
                 <p className="text-violet-800 text-sm leading-relaxed italic">
-                  "{t.reassurance}"
+                  &quot;{t.reassurance}&quot;
                 </p>
                 <p className="text-violet-600 text-sm mt-2 font-medium">
                   {t.helpMessage}

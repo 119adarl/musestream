@@ -21,7 +21,7 @@
  */
 
 import type { Language } from "@/lib/i18n/languages";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -43,6 +43,7 @@ import {
 } from "@/lib/first-tour-success";
 import { getVisitHistory, type VisitSummaryData } from "@/lib/visit-summary";
 import { useI18n } from "@/lib/i18n/context";
+import { useHydrated } from "@/hooks/use-hydrated";
 import type { UILanguage } from "@/lib/i18n/languages";
 import { langRecord } from "@/lib/i18n/languages";
 
@@ -234,18 +235,23 @@ export default function HistoryPage() {
   const copy = COPY[(language as UILanguage) ?? "en"] ?? COPY.en;
   const isRTL = language === "he";
 
-  const [tours, setTours] = useState<MergedTour[]>([]);
-  const [totalCompleted, setTotalCompleted] = useState(0);
+  // History lives in localStorage: read it once hydrated; a deletion
+  // replaces it with the re-merged result.
+  const hydrated = useHydrated();
+  const [afterDelete, setAfterDelete] = useState<{ tours: MergedTour[]; totalCompleted: number } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
 
   // Load and merge both history stores
-  useEffect(() => {
+  const stored = useMemo<{ tours: MergedTour[]; totalCompleted: number }>(() => {
+    if (!hydrated) return { tours: [], totalCompleted: 0 };
     const successData = getTourSuccessHistory();
     const richHistory = getVisitHistory();
-    const merged = mergeHistories(successData.completions, richHistory);
-    setTours(merged);
-    setTotalCompleted(successData.totalCompleted);
-  }, []);
+    return {
+      tours: mergeHistories(successData.completions, richHistory),
+      totalCompleted: successData.totalCompleted,
+    };
+  }, [hydrated]);
+  const { tours, totalCompleted } = afterDelete ?? stored;
 
   // Delete a single completion by its original index
   const handleDelete = useCallback(
@@ -261,9 +267,10 @@ export default function HistoryPage() {
 
         // Re-merge after deletion
         const richHistory = getVisitHistory();
-        const merged = mergeHistories(data.completions, richHistory);
-        setTours(merged);
-        setTotalCompleted(data.totalCompleted);
+        setAfterDelete({
+          tours: mergeHistories(data.completions, richHistory),
+          totalCompleted: data.totalCompleted,
+        });
       } catch {
         /* localStorage error — non-critical */
       }

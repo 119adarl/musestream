@@ -82,7 +82,7 @@ export function ChoiceMomentCard({
             {/* Reassurance */}
             <div className="px-6 pb-6">
               <p className="text-xs text-center text-stone-400 italic">
-                There's no wrong answer — just what feels right
+                There&apos;s no wrong answer — just what feels right
               </p>
             </div>
           </motion.div>

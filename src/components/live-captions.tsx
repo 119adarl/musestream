@@ -8,7 +8,7 @@
  */
 
 import type { Language } from "@/lib/i18n/languages";
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useSyncExternalStore } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   Captions, 
@@ -31,6 +31,30 @@ interface CaptionEntry {
   timestamp: number;
   isCurrent: boolean;
   type: "narration" | "description" | "qa" | "system";
+}
+
+/**
+ * Append-only caption log kept outside React state. Narration text arrives
+ * as a stream of prop changes; each one is an event that is pushed into the
+ * log from an effect and read back with useSyncExternalStore.
+ */
+function createCaptionLog(initial: CaptionEntry[]) {
+  let entries = initial;
+  const listeners = new Set<() => void>();
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot: () => entries,
+    append(entry: CaptionEntry) {
+      // Mark previous entries as not current; keep the last 50
+      entries = [...entries.map(e => ({ ...e, isCurrent: false })), entry].slice(-50);
+      listeners.forEach(listener => listener());
+    },
+  };
 }
 
 interface LiveCaptionsProps {
@@ -71,30 +95,29 @@ export function LiveCaptions({
   const { t, language } = useI18n();
   const [isVisible, setIsVisible] = useState(defaultVisible);
   const [showTranscript, setShowTranscript] = useState(false);
-  const [captionHistory, setCaptionHistory] = useState<CaptionEntry[]>(history);
+  const [captionLog] = useState(() => createCaptionLog(history));
+  const captionHistory = useSyncExternalStore(
+    captionLog.subscribe,
+    captionLog.getSnapshot,
+    captionLog.getSnapshot,
+  );
   const transcriptRef = useRef<HTMLDivElement>(null);
   const captionRef = useRef<HTMLDivElement>(null);
 
   // Add new caption to history when text changes
   useEffect(() => {
     if (currentText && currentText.trim()) {
-      const newEntry: CaptionEntry = {
+      captionLog.append({
         id: `caption-${Date.now()}`,
         text: currentText,
         timestamp: Date.now(),
         isCurrent: true,
         type: "narration",
-      };
-      
-      setCaptionHistory(prev => {
-        // Mark previous entries as not current
-        const updated = prev.map(e => ({ ...e, isCurrent: false }));
-        return [...updated, newEntry].slice(-50); // Keep last 50 entries
       });
       
       onTextChange?.(currentText);
     }
-  }, [currentText, onTextChange]);
+  }, [currentText, onTextChange, captionLog]);
 
   // Auto-scroll transcript to bottom
   useEffect(() => {

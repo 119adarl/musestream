@@ -268,7 +268,7 @@ export function GuideCharacterSelector({
       
       {/* Helper text */}
       <p className="text-xs text-muted-foreground text-center">
-        Tap <Play className="w-3 h-3 inline mx-1" /> to hear each guide's voice
+        Tap <Play className="w-3 h-3 inline mx-1" /> to hear each guide&apos;s voice
       </p>
     </div>
   );

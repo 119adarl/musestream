@@ -19,7 +19,7 @@
  */
 
 import { motion, AnimatePresence } from "framer-motion";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 // =============================================================================
 // TYPES
@@ -278,6 +278,15 @@ function VoiceVisualization({ size }: { size: "sm" | "md" | "lg" | "xl" }) {
   const barCount = size === "sm" ? 3 : size === "md" ? 4 : size === "lg" ? 5 : 7;
   const barWidth = size === "sm" ? 2 : size === "xl" ? 3.5 : 2.5;
   const maxHeight = size === "sm" ? 12 : size === "md" ? 16 : size === "lg" ? 20 : 32;
+  // Per-bar jitter, rolled once per mount (not on every render) so the bars
+  // keep a steady rhythm while the avatar re-renders.
+  const [jitter] = useState(() =>
+    Array.from({ length: 7 }, () => ({
+      peakA: Math.random(),
+      peakB: Math.random(),
+      duration: Math.random(),
+    })),
+  );
   
   return (
     <div className="flex items-center justify-center gap-[3px]">
@@ -289,14 +298,14 @@ function VoiceVisualization({ size }: { size: "sm" | "md" | "lg" | "xl" }) {
           animate={{
             height: [
               maxHeight * 0.3,
-              maxHeight * (0.5 + Math.random() * 0.5),
+              maxHeight * (0.5 + jitter[i].peakA * 0.5),
               maxHeight * 0.4,
-              maxHeight * (0.6 + Math.random() * 0.4),
+              maxHeight * (0.6 + jitter[i].peakB * 0.4),
               maxHeight * 0.3,
             ],
           }}
           transition={{
-            duration: 0.6 + Math.random() * 0.3,
+            duration: 0.6 + jitter[i].duration * 0.3,
             repeat: Infinity,
             delay: i * 0.08,
             ease: "easeInOut",

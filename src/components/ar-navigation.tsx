@@ -83,31 +83,46 @@ export function ARNavigation({
 }: ARNavigationProps) {
   const [arDismissed, setArDismissed] = useState(false);
 
-  const ar = useARNavigation({
+  // Destructured so the refs (videoRef/canvasRef) are passed straight to the
+  // elements and never read through a wrapper object during render.
+  const {
+    isAvailable: arAvailable,
+    sessionState: arSessionState,
+    state: arState,
+    videoRef,
+    canvasRef,
+    start: startAR,
+    stop: stopAR,
+    fallbackMode,
+    pedometer,
+    remainingBurstMs,
+    inCooldown,
+    error: arError,
+  } = useARNavigation({
     navContext: nav,
     onArrive,
     enabled: !arDismissed,
   });
 
   const handleStartAR = useCallback(async () => {
-    await ar.start();
-  }, [ar]);
+    await startAR();
+  }, [startAR]);
 
   const handleStopAR = useCallback(() => {
-    ar.stop();
-  }, [ar]);
+    stopAR();
+  }, [stopAR]);
 
   const handleDismissAR = useCallback(() => {
-    ar.stop();
+    stopAR();
     setArDismissed(true);
-  }, [ar]);
+  }, [stopAR]);
 
   // ── Fallback: standard NavigationCard ──────────────────
-  if (!ar.isAvailable || arDismissed || ar.fallbackMode !== "ar") {
+  if (!arAvailable || arDismissed || fallbackMode !== "ar") {
     return (
       <div className={className}>
         {/* Show AR start button if available but not active */}
-        {ar.isAvailable && !arDismissed && ar.sessionState === "idle" && (
+        {arAvailable && !arDismissed && arSessionState === "idle" && (
           <button
             onClick={handleStartAR}
             className="flex items-center gap-2 text-xs text-[var(--sage)] hover:text-[var(--sage)]/80 mb-2 px-1 transition-colors"
@@ -118,7 +133,7 @@ export function ARNavigation({
         )}
 
         {/* Cooldown notice */}
-        {ar.inCooldown && (
+        {inCooldown && (
           <div className="flex items-center gap-2 text-xs text-amber-600 bg-amber-50 rounded-lg px-3 py-2 mb-2">
             <Timer className="w-3.5 h-3.5" />
             AR cooling down — saving battery. Try again in a moment.
@@ -126,10 +141,10 @@ export function ARNavigation({
         )}
 
         {/* Error notice */}
-        {ar.error && (
+        {arError && (
           <div className="flex items-center gap-2 text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2 mb-2">
             <AlertCircle className="w-3.5 h-3.5" />
-            {ar.error}
+            {arError}
           </div>
         )}
 
@@ -158,7 +173,7 @@ export function ARNavigation({
       >
         {/* Camera feed */}
         <video
-          ref={ar.videoRef}
+          ref={videoRef}
           className="absolute inset-0 w-full h-full object-cover"
           playsInline
           muted
@@ -167,7 +182,7 @@ export function ARNavigation({
 
         {/* Canvas overlay (arrows, distance, timer) */}
         <canvas
-          ref={ar.canvasRef}
+          ref={canvasRef}
           className="absolute inset-0 w-full h-full pointer-events-none"
         />
 
@@ -195,12 +210,12 @@ export function ARNavigation({
           {/* Burst timer */}
           <div className={cn(
             "text-sm font-mono px-2 py-1 rounded-lg",
-            ar.remainingBurstMs < 30_000
+            remainingBurstMs < 30_000
               ? "bg-red-500/30 text-red-200"
               : "bg-black/40 backdrop-blur text-white/80",
           )}>
             <Timer className="w-3 h-3 inline mr-1" />
-            {formatTimer(ar.remainingBurstMs)}
+            {formatTimer(remainingBurstMs)}
           </div>
         </div>
 
@@ -210,10 +225,10 @@ export function ARNavigation({
           <div className="flex items-center justify-between mb-3 text-white/70 text-xs">
             <div className="flex items-center gap-1.5">
               <Footprints className="w-3.5 h-3.5" />
-              <span>{ar.pedometer?.totalSteps || 0} steps</span>
-              {ar.pedometer?.distanceMeters ? (
+              <span>{pedometer?.totalSteps || 0} steps</span>
+              {pedometer?.distanceMeters ? (
                 <span className="text-white/50">
-                  ({Math.round(ar.pedometer.distanceMeters)}m)
+                  ({Math.round(pedometer.distanceMeters)}m)
                 </span>
               ) : null}
             </div>
@@ -221,17 +236,17 @@ export function ARNavigation({
             <div className="flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5" />
               <span>
-                {ar.state?.direction?.distanceMeters
-                  ? `~${Math.round(ar.state.direction.distanceMeters)}m`
+                {arState?.direction?.distanceMeters
+                  ? `~${Math.round(arState.direction.distanceMeters)}m`
                   : "Calculating..."}
               </span>
             </div>
           </div>
 
           {/* Direction text */}
-          {ar.state?.direction?.directionText && (
+          {arState?.direction?.directionText && (
             <p className="text-white text-center text-sm mb-3 font-medium">
-              {ar.state.direction.directionText}
+              {arState.direction.directionText}
             </p>
           )}
 

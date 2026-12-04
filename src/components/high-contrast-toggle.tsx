@@ -2,6 +2,7 @@
 
 import type { Language } from "@/lib/i18n/languages";
 import { useState, useEffect } from "react";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { Button } from "@/components/ui/button";
 import { Contrast } from "lucide-react";
 import { useI18n } from "@/lib/i18n/context";
@@ -12,18 +13,19 @@ import { useI18n } from "@/lib/i18n/context";
  */
 export function HighContrastToggle() {
   const { language } = useI18n();
-  const [isHighContrast, setIsHighContrast] = useState(false);
+  const hydrated = useHydrated();
+  // null = the visitor has not toggled in this session; fall back to the
+  // saved preference once we are on the client.
+  const [override, setIsHighContrast] = useState<boolean | null>(null);
+  const isHighContrast =
+    override ?? (hydrated && localStorage.getItem("highContrastMode") === "true");
 
   useEffect(() => {
-    // Check if high contrast was previously enabled
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("highContrastMode");
-      if (saved === "true") {
-        setIsHighContrast(true);
-        document.documentElement.classList.add("high-contrast");
-      }
+    // Apply a previously saved preference on first load
+    if (isHighContrast) {
+      document.documentElement.classList.add("high-contrast");
     }
-  }, []);
+  }, [isHighContrast]);
 
   const toggleHighContrast = () => {
     const newValue = !isHighContrast;

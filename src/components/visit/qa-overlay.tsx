@@ -90,27 +90,50 @@ export function QAOverlay({
 
   const [mode, setMode] = useState<"input" | "answered">("input");
   const [textQuestion, setTextQuestion] = useState("");
-  const [isListening, setIsListening] = useState(false);
+  // Whether the current voice capture was started from this overlay.
+  const isListeningRef = useRef(false);
   const textInputRef = useRef<HTMLInputElement>(null);
   const answerRef = useRef<HTMLDivElement>(null);
 
-  // Reset state when overlay opens
-  useEffect(() => {
-    if (visible) {
+  const submitQuestion = async (text: string) => {
+    if (!text.trim() || isProcessing) return;
+    await onSubmitQuestion(text);
+  };
+
+  const handleSubmit = async (text: string) => {
+    if (!text.trim() || isProcessing) return;
+    setTextQuestion("");
+    await submitQuestion(text);
+  };
+
+  // Reset state when the overlay opens, and switch to "answered" when an
+  // answer arrives. Both are adjusted during render from the previous props.
+  const [prevVisible, setPrevVisible] = useState<boolean | null>(null);
+  const [prevAnswer, setPrevAnswer] = useState<string | null | undefined>(undefined);
+  const [prevProcessing, setPrevProcessing] = useState<boolean | null>(null);
+  if (prevVisible !== visible || prevAnswer !== lastAnswer || prevProcessing !== isProcessing) {
+    const visibilityChanged = prevVisible !== visible;
+    const answerChanged = prevAnswer !== lastAnswer || prevProcessing !== isProcessing;
+    setPrevVisible(visible);
+    setPrevAnswer(lastAnswer);
+    setPrevProcessing(isProcessing);
+    if (visibilityChanged && visible) {
       setMode("input");
       setTextQuestion("");
-      setIsListening(false);
-    } else {
-      if (voiceState === "listening") stopListening();
     }
-  }, [visible]);
-
-  // When answer arrives, switch to answered mode
-  useEffect(() => {
-    if (lastAnswer && isProcessing === false && mode !== "answered") {
+    if (answerChanged && lastAnswer && isProcessing === false) {
       setMode("answered");
     }
-  }, [lastAnswer, isProcessing]);
+  }
+
+  // Stop any in-flight voice capture when the overlay opens or closes
+  useEffect(() => {
+    if (visible) {
+      isListeningRef.current = false;
+    } else if (voiceState === "listening") {
+      stopListening();
+    }
+  }, [visible]);
 
   // Auto-scroll to answer
   useEffect(() => {
@@ -121,17 +144,12 @@ export function QAOverlay({
 
   // Auto-submit voice transcript
   useEffect(() => {
-    if (transcript && voiceState === "idle" && transcript.trim().length > 1 && isListening) {
-      setIsListening(false);
-      handleSubmit(transcript.trim());
+    if (transcript && voiceState === "idle" && transcript.trim().length > 1 && isListeningRef.current) {
+      isListeningRef.current = false;
+      // Voice path: the text field is not in use, so nothing to clear.
+      void submitQuestion(transcript.trim());
     }
   }, [transcript, voiceState]);
-
-  const handleSubmit = async (text: string) => {
-    if (!text.trim() || isProcessing) return;
-    setTextQuestion("");
-    await onSubmitQuestion(text);
-  };
 
   const handleTextSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -142,11 +160,11 @@ export function QAOverlay({
     if (voiceState === "listening") {
       stopListening();
       if (transcript.trim()) {
-        setIsListening(false);
+        isListeningRef.current = false;
         handleSubmit(transcript.trim());
       }
     } else {
-      setIsListening(true);
+      isListeningRef.current = true;
       await startListening();
     }
   };

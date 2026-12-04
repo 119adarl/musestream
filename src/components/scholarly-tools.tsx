@@ -18,7 +18,7 @@
  */
 
 import type { Language } from "@/lib/i18n/languages";
-import React, { useState, useCallback, useEffect, useMemo } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   BookOpen,
@@ -37,6 +37,7 @@ import {
   Layers,
   Globe,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import { buildBibliography } from "@/lib/scholarly-engine";
 import type {
@@ -189,7 +190,7 @@ export function CatalogLinks({ stop, museumId }: CatalogLinksProps) {
     catalog.iiifViewerUrl && { label: "IIIF viewer", url: catalog.iiifViewerUrl, icon: Globe },
     catalog.apiUrl && { label: "API endpoint", url: catalog.apiUrl, icon: Link2 },
     catalog.collectionUrl && { label: "Collection search", url: catalog.collectionUrl, icon: ExternalLink },
-  ].filter(Boolean) as Array<{ label: string; url: string; icon: any }>;
+  ].filter(Boolean) as Array<{ label: string; url: string; icon: LucideIcon }>;
 
   if (links.length === 0) return null;
 
@@ -316,16 +317,15 @@ export function ResearchNotesEditor({ stop, museumId }: ResearchNotesEditorProps
 
   const existingNote = notebook.notes[stop.id];
 
-  // Load existing note when stop changes
-  useEffect(() => {
-    if (existingNote) {
-      setText(existingNote.text);
-      setSelectedTags(existingNote.tags);
-    } else {
-      setText("");
-      setSelectedTags([]);
-    }
-  }, [stop.id, existingNote?.text, existingNote?.tags?.join(",")]);
+  // Load the existing note into the editor when the stop (or its saved note)
+  // changes. Done during render so the previous stop's text is never shown.
+  const noteKey = `${stop.id}|${existingNote?.text ?? ""}|${existingNote?.tags?.join(",") ?? ""}`;
+  const [loadedNoteKey, setLoadedNoteKey] = useState<string | null>(null);
+  if (loadedNoteKey !== noteKey) {
+    setLoadedNoteKey(noteKey);
+    setText(existingNote ? existingNote.text : "");
+    setSelectedTags(existingNote ? existingNote.tags : []);
+  }
 
   const handleSave = useCallback(() => {
     if (!text.trim()) return;

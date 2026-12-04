@@ -18,7 +18,7 @@
  * Tapping the minimap opens the full TourMapSheet.
  */
 
-import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Map as MapIcon } from "lucide-react";
 import type { VisitPlanStop } from "@/types/tour";
@@ -69,7 +69,7 @@ export function MiniMap({
 }: MiniMapProps) {
   const [floorplans, setFloorplans] = useState<FloorplanData[]>(preloadedFloorplans ?? []);
   const [floorChanging, setFloorChanging] = useState(false);
-  const prevFloorRef = useRef<string>("");
+  const [prevFloor, setPrevFloor] = useState("");
 
   // Parse stops with valid pins
   const miniStops: MiniStop[] = useMemo(() => {
@@ -90,14 +90,15 @@ export function MiniMap({
   }, [miniStops, currentStopIndex]);
 
   // Detect floor changes
+  if (prevFloor !== currentFloor) {
+    setPrevFloor(currentFloor);
+    if (prevFloor) setFloorChanging(true);
+  }
   useEffect(() => {
-    if (prevFloorRef.current && prevFloorRef.current !== currentFloor) {
-      setFloorChanging(true);
-      const timer = setTimeout(() => setFloorChanging(false), 600);
-      return () => clearTimeout(timer);
-    }
-    prevFloorRef.current = currentFloor;
-  }, [currentFloor]);
+    if (!floorChanging) return;
+    const timer = setTimeout(() => setFloorChanging(false), 600);
+    return () => clearTimeout(timer);
+  }, [floorChanging]);
 
   // Stops on current floor
   const stopsOnFloor = useMemo(

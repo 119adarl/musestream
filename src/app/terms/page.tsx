@@ -1,4 +1,5 @@
 import { Metadata } from "next";
+import Link from "next/link";
 import {
   getTermsOfService,
   getTermsTableOfContents,
@@ -83,9 +84,9 @@ export default function TermsPage() {
             © {new Date().getFullYear()} MuseStream, Inc. All rights reserved.
           </p>
           <p className="mt-4">
-            <a href="/privacy" className="text-violet-500 hover:text-violet-400">
+            <Link href="/privacy" className="text-violet-500 hover:text-violet-400">
               Privacy Policy
-            </a>
+            </Link>
             {" · "}
             <a
               href="mailto:legal@musestream.app"

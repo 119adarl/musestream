@@ -181,7 +181,7 @@ export function RichNarrationCard({
   // Build rich text data
   const richData = useMemo(
     () => buildRichTextStopData(stop, museumId, lang),
-    [stop.id, museumId, lang],
+    [stop, museumId, lang],
   );
 
   // UI state

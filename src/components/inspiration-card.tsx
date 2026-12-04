@@ -182,7 +182,7 @@ export function InspirationCard({
           {t.afterYourVisit}
         </p>
         <p className="text-sm italic text-white/60">
-          "{inspiration.afterglow}"
+          &quot;{inspiration.afterglow}&quot;
         </p>
       </motion.div>
       

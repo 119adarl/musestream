@@ -15,7 +15,7 @@
  */
 
 import type { Language } from "@/lib/i18n/languages";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { WifiOff, Wifi, CheckCircle2, X, ChevronDown, ChevronUp } from "lucide-react";
 import { useOffline } from "@/hooks/use-offline";
@@ -110,33 +110,30 @@ export function OfflineIndicator() {
   // Reconnected toast
   const [showReconnected, setShowReconnected] = useState(false);
 
-  const prevOfflineRef = useRef(isOffline);
-  const prevDegradedRef = useRef(isDegraded);
-
-  // ── Transition detection ────────────────────────────────────────────────
-  useEffect(() => {
-    const wasOfflineOrDegraded = prevOfflineRef.current || prevDegradedRef.current;
+  // ── Transition detection (adjusted during render on status change) ──────
+  const [prevStatus, setPrevStatus] = useState({ isOffline, isDegraded });
+  if (prevStatus.isOffline !== isOffline || prevStatus.isDegraded !== isDegraded) {
+    const wasOfflineOrDegraded = prevStatus.isOffline || prevStatus.isDegraded;
     const isNowFine = !isOffline && !isDegraded;
+    setPrevStatus({ isOffline, isDegraded });
 
-    // offline/degraded → online: show "reconnected" toast
     if (wasOfflineOrDegraded && isNowFine) {
+      // offline/degraded → online: show "reconnected" toast
       setShowReconnected(true);
       setDismissed(false); // reset dismiss for next episode
-      const timer = setTimeout(() => setShowReconnected(false), 4000);
-      prevOfflineRef.current = isOffline;
-      prevDegradedRef.current = isDegraded;
-      return () => clearTimeout(timer);
-    }
-
-    // entering offline/degraded: reset dismiss so banner shows
-    if ((isOffline || isDegraded) && !wasOfflineOrDegraded) {
+    } else if ((isOffline || isDegraded) && !wasOfflineOrDegraded) {
+      // entering offline/degraded: reset dismiss so banner shows
       setDismissed(false);
       setExpanded(false);
     }
+  }
 
-    prevOfflineRef.current = isOffline;
-    prevDegradedRef.current = isDegraded;
-  }, [isOffline, isDegraded]);
+  // Hide the "reconnected" toast after 4 s
+  useEffect(() => {
+    if (!showReconnected) return;
+    const timer = setTimeout(() => setShowReconnected(false), 4000);
+    return () => clearTimeout(timer);
+  }, [showReconnected]);
 
   // ── Determine visibility ────────────────────────────────────────────────
   const showBanner = (isOffline || isDegraded) && !dismissed;

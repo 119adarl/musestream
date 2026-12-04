@@ -83,8 +83,8 @@ export function MuseumFloorView({
       setSnapshot(data);
       setError(null);
       setLastFetched(new Date());
-    } catch (e: any) {
-      setError(e.message || "Failed to load floor data");
+    } catch (e: unknown) {
+      setError((e instanceof Error && e.message) || "Failed to load floor data");
     } finally {
       setLoading(false);
     }

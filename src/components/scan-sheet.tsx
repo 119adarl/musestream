@@ -71,6 +71,10 @@ export interface ScanMatch {
   description: string;
   confidence: number;
   context?: string;
+  /** How the match was recognised (set by /api/scan) */
+  recognitionSource?: "ocr" | "vision" | "combined" | "wikipedia" | "image";
+  /** Wikipedia URL (for wikipedia matches) */
+  sourceUrl?: string;
 }
 
 interface ScanResult {
@@ -487,8 +491,8 @@ export function ScanSheet({
       const top = scanResult.matches[0];
       const source: ScanHistoryItem["source"] =
         top.type === "stop" ? "tour" :
-        (top as any).recognitionSource === "wikipedia" ? "wikipedia" :
-        (top as any).recognitionSource === "vision" || (top as any).recognitionSource === "image" ? "vision" :
+        top.recognitionSource === "wikipedia" ? "wikipedia" :
+        top.recognitionSource === "vision" || top.recognitionSource === "image" ? "vision" :
         top.type === "exhibit" || top.type === "section" ? "museum" :
         "database";
       addToScanHistory({
@@ -497,7 +501,7 @@ export function ScanSheet({
         source,
         confidence: top.confidence,
         scannedAt: new Date().toISOString(),
-        sourceUrl: (top as any).sourceUrl,
+        sourceUrl: top.sourceUrl,
         description: top.description?.slice(0, 200),
       });
     }

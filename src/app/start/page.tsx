@@ -421,12 +421,24 @@ function TourLaunchOverlay({
   onRateLimitExpired,
 }: TourLaunchOverlayProps) {
   type Phase = "greeting" | "building" | "reveal" | "error";
-  const [phase, setPhase] = useState<Phase>("greeting");
+  // The phase is derived: build errors win, then a finished plan, otherwise
+  // the greeting hands over to "building" after a short beat.
+  const [greetingDone, setGreetingDone] = useState(false);
+  const phase: Phase =
+    buildState.step === "error"
+      ? "error"
+      : buildState.visitPlan
+        ? "reveal"
+        : greetingDone
+          ? "building"
+          : "greeting";
   const [thinkingIdx, setThinkingIdx] = useState(0);
   const hasSpokenGreeting = useRef(false);
   const hasSpokenConfirmation = useRef(false);
   const onNavigateRef = useRef(onNavigate);
-  onNavigateRef.current = onNavigate;
+  useEffect(() => {
+    onNavigateRef.current = onNavigate;
+  });
 
   // Offline detection — for calming WiFi error copy in the overlay
   const { isOffline, isDegraded } = useOffline();
@@ -450,7 +462,7 @@ function TourLaunchOverlay({
   useEffect(() => {
     hasSpokenGreeting.current = true;
     const timer = setTimeout(() => {
-      setPhase((p) => (p === "greeting" ? "building" : p));
+      setGreetingDone(true);
     }, 1400);
     return () => clearTimeout(timer);
      
@@ -465,22 +477,11 @@ function TourLaunchOverlay({
     return () => clearInterval(interval);
   }, [phase, thinkingPhrases.length]);
 
-  // Transition to "reveal" when visitPlan arrives
+  // "reveal" is visual-only on the start page. The neural TTS pipeline kicks
+  // in once the visitor arrives at /visit with autoplay.
   useEffect(() => {
-    if (
-      buildState.visitPlan &&
-      phase !== "reveal" &&
-      phase !== "error"
-    ) {
-      setPhase("reveal");
-
-      if (!hasSpokenConfirmation.current) {
-        hasSpokenConfirmation.current = true;
-        // Confirmation is visual-only on the start page. The neural TTS
-        // pipeline kicks in once the visitor arrives at /visit with autoplay.
-      }
-    }
-  }, [buildState.visitPlan, phase, guideCharacter, language]);
+    if (phase === "reveal") hasSpokenConfirmation.current = true;
+  }, [phase]);
 
   // Auto-navigate 3 s after reveal
   useEffect(() => {
@@ -489,13 +490,6 @@ function TourLaunchOverlay({
     return () => clearTimeout(timer);
   }, [phase]);
 
-  // Error
-  useEffect(() => {
-    if (buildState.step === "error" && phase !== "error") {
-      setPhase("error");
-      // Browser speechSynthesis cancel removed — FORBIDDEN (never started).
-    }
-  }, [buildState.step, phase]);
 
   // Localized overlay error copy
   const OVERLAY_ERR = {

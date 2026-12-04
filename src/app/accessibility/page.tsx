@@ -188,7 +188,7 @@ export default function AccessibilityStatementPage() {
           <li>Semantic HTML5 landmarks (main, nav, header, footer, section).</li>
           <li>ARIA live regions for dynamic content announcements.</li>
           <li>Skip navigation link on every page.</li>
-          <li>Descriptive link text (no "click here" patterns).</li>
+          <li>Descriptive link text (no &quot;click here&quot; patterns).</li>
           <li>Logical heading hierarchy (h1 → h2 → h3).</li>
           <li>Form inputs with associated labels.</li>
           <li>Screen reader optimized mode reduces decorative noise.</li>

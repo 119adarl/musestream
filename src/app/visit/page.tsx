@@ -40,12 +40,11 @@ import { useI18n } from "@/lib/i18n/context";
 import type { VisitPlan } from "@/types/tour";
 import { useGalleryStatus } from "@/hooks/use-gallery-status";
 import { useKeyboardNavigation } from "@/hooks/use-keyboard-navigation";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { useAccessibility } from "@/lib/accessibility/context";
 import {
   executeFocusDirective,
   fireHaptic,
-  createAnnouncement,
-  deduplicateQueue,
   type QueuedAnnouncement,
 } from "@/lib/accessibility/eyes-free-engine";
 import { useOfflineTour } from "@/hooks/use-offline-tour";
@@ -60,6 +59,7 @@ import { getContentStrategy, BASIC_MODE_DISCLAIMERS, type ExpandedLanguage } fro
 import { createAfterDarkSession, getSocialPulse, recordReaction, submitAttendeeQuote, joinEvent, type AfterDarkSession } from "@/lib/after-dark-engine";
 import type { Language } from "@/lib/i18n/languages";
 import { VL } from "@/components/visit/visit-labels";
+import type { QuizQuestion } from "@/components/visit/field-trip-controls";
 import {
   PocketModeOverlay, ExpressModeManager, AudioController, StopNavigator,
   SilenceMomentOverlay, useQAPanel, FamilyKidsControls, FieldTripControls,
@@ -109,11 +109,13 @@ function VisitContent() {
   const autoplay = searchParams.get("autoplay") === "true";
 
   // ── Social mode detection ──────────────────────────────────────────────
-  const [socialMode, setSocialMode] = useState("solo");
-  useEffect(() => {
-    const stored = typeof window !== "undefined" ? sessionStorage.getItem("socialMode") : null;
-    if (stored) setSocialMode(stored);
-  }, []);
+  // Session-scoped choices made on /start live in sessionStorage; they are
+  // read during render once hydrated instead of being copied into state.
+  const hydrated = useHydrated();
+  const socialMode = useMemo(
+    () => (hydrated ? sessionStorage.getItem("socialMode") : null) || "solo",
+    [hydrated],
+  );
   const isCoupleMode = socialMode === "date";
   const isKidsMode = socialMode === "kids";
   const isScholarlyMode = socialMode === "scholarly";
@@ -122,24 +124,22 @@ function VisitContent() {
   const isSoloMode = !isCoupleMode && !isKidsMode && socialMode !== "friends" && !isScholarlyMode && !isFieldTripMode;
 
   // ── Field trip + kids state (minimal, kept here) ───────────────────────
-  const [fieldTripSessionId, setFieldTripSessionId] = useState<string | null>(null);
+  const fieldTripSessionId = useMemo(
+    () => (hydrated && isFieldTripMode ? sessionStorage.getItem("fieldTripSessionId") || null : null),
+    [hydrated, isFieldTripMode],
+  );
   const [fieldTripPaused, setFieldTripPaused] = useState(false);
   const [fieldTripAnnouncement, setFieldTripAnnouncement] = useState<string | null>(null);
-  const [activeQuiz, setActiveQuiz] = useState<any>(null);
-  useEffect(() => {
-    if (!isFieldTripMode) return;
-    const s = typeof window !== "undefined" ? sessionStorage.getItem("fieldTripSessionId") : null;
-    if (s) setFieldTripSessionId(s);
-  }, [isFieldTripMode]);
+  const [activeQuiz, setActiveQuiz] = useState<QuizQuestion | null>(null);
 
-  const [kidsAgeRange, setKidsAgeRange] = useState("7-10");
-  useEffect(() => {
-    if (!isKidsMode) return;
+  const kidsAgeRange = useMemo<string>(() => {
+    if (!hydrated || !isKidsMode) return "7-10";
     try {
-      const stored = typeof window !== "undefined" ? sessionStorage.getItem("familyOptions") : null;
-      if (stored) { const o = JSON.parse(stored); if (o.ageRange) setKidsAgeRange(o.ageRange); }
+      const stored = sessionStorage.getItem("familyOptions");
+      if (stored) { const o = JSON.parse(stored); if (typeof o.ageRange === "string" && o.ageRange) return o.ageRange; }
     } catch { /* ignore */ }
-  }, [isKidsMode]);
+    return "7-10";
+  }, [hydrated, isKidsMode]);
 
   const [showTellMeMore, setShowTellMeMore] = useState(false);
   const [kidQuestion, setKidQuestion] = useState<string | null>(null);
@@ -155,42 +155,41 @@ function VisitContent() {
 
   // ── Session + plan loading ─────────────────────────────────────────────
   const { session, loading: sessionLoading, updateStopIndex } = useSession();
-  const [initialPlan, setInitialPlan] = useState<VisitPlan | null>(null);
-  const [initialStopIndex, setInitialStopIndex] = useState(0);
-  const [initialSessionId, setInitialSessionId] = useState<string | null>(null);
-  const [planLoaded, setPlanLoaded] = useState(false);
   const handleStopIndexChange = useCallback((i: number) => updateStopIndex(i), [updateStopIndex]);
   const { trackBehavior } = useVisitorMemory();
 
   // ── Scan history ──────────────────────────────────────────────────────
-  const [scanHistory, setScanHistory] = useState<ScanHistoryItem[]>([]);
-  useEffect(() => { setScanHistory(getScanHistory()); }, []);
-  const refreshScanHistory = useCallback(() => { setScanHistory(getScanHistory()); }, []);
+  const storedScanHistory = useMemo<ScanHistoryItem[]>(() => (hydrated ? getScanHistory() : []), [hydrated]);
+  const [refreshedScanHistory, setRefreshedScanHistory] = useState<ScanHistoryItem[] | null>(null);
+  const scanHistory = refreshedScanHistory ?? storedScanHistory;
+  const refreshScanHistory = useCallback(() => { setRefreshedScanHistory(getScanHistory()); }, []);
 
   const depthHintRef = useRef<"surface" | "normal" | "deep">("normal");
   const getDepthHint = useCallback(() => depthHintRef.current, []);
 
+  // Plan handed over from /start through sessionStorage (read once hydrated;
+  // the keys are cleared by the effect below once the plan has been taken).
+  const handoff = useMemo<{ plan: VisitPlan; sessionId: string | null } | null>(() => {
+    if (!hydrated) return null;
+    const storedPlan = sessionStorage.getItem("visitPlan");
+    if (!storedPlan) return null;
+    try {
+      const plan = JSON.parse(storedPlan) as VisitPlan;
+      if (plan.museumId === museumId) return { plan, sessionId: sessionStorage.getItem("sessionId") };
+    } catch { /* ignore */ }
+    return null;
+  }, [hydrated, museumId]);
+  // A persisted session for this museum wins over the handoff.
+  const activeSession = !sessionLoading && session && session.visitPlan.museumId === museumId ? session : null;
+  const useHandoff = !sessionLoading && !activeSession && handoff !== null;
   useEffect(() => {
-    if (sessionLoading) return;
-    if (session && session.visitPlan.museumId === museumId) {
-      setInitialPlan(session.visitPlan); setInitialStopIndex(session.currentStopIndex);
-      setInitialSessionId(session.id); setPlanLoaded(true); return;
-    }
-    if (typeof window !== "undefined") {
-      const storedPlan = sessionStorage.getItem("visitPlan");
-      const storedSessionId = sessionStorage.getItem("sessionId");
-      if (storedPlan) {
-        try {
-          const plan = JSON.parse(storedPlan) as VisitPlan;
-          if (plan.museumId === museumId) {
-            setInitialPlan(plan); setInitialSessionId(storedSessionId);
-            sessionStorage.removeItem("visitPlan"); sessionStorage.removeItem("sessionId");
-          }
-        } catch { /* ignore */ }
-      }
-      setPlanLoaded(true);
-    }
-  }, [museumId, session, sessionLoading]);
+    if (!useHandoff) return;
+    sessionStorage.removeItem("visitPlan"); sessionStorage.removeItem("sessionId");
+  }, [useHandoff]);
+  const initialPlan: VisitPlan | null = activeSession ? activeSession.visitPlan : useHandoff && handoff ? handoff.plan : null;
+  const initialStopIndex = activeSession ? activeSession.currentStopIndex : 0;
+  const initialSessionId: string | null = activeSession ? activeSession.id : useHandoff && handoff ? handoff.sessionId : null;
+  const planLoaded = hydrated && !sessionLoading;
 
   // ── Core tour hook ─────────────────────────────────────────────────────
   const {
@@ -213,10 +212,11 @@ function VisitContent() {
   const { settings: a11ySettings, announce } = useAccessibility();
   const isEyesFreeMode = a11ySettings.screenReaderOptimized;
   const [audioDescEnabled, setAudioDescEnabled] = useState(a11ySettings.audioDescriptions);
-  const [eyesFreeAnnouncementQueue, setEyesFreeAnnouncementQueue] = useState<QueuedAnnouncement[]>([]);
-  const queueAnnouncement = useCallback((msg: string, priority: "polite" | "assertive", cat: QueuedAnnouncement["category"]) => {
-    const ann = createAnnouncement(msg, priority, cat);
-    setEyesFreeAnnouncementQueue(prev => deduplicateQueue([...prev, ann]));
+  // Announcements go straight to the live region. (A local queue used to be
+  // kept in state here but nothing ever read it.)
+  const queueAnnouncement = useCallback<
+    (msg: string, priority: "polite" | "assertive", cat: QueuedAnnouncement["category"]) => void
+  >((msg, priority) => {
     announce(msg, priority);
   }, [announce]);
 
@@ -246,7 +246,20 @@ function VisitContent() {
 
   // ── Pacing engine ──────────────────────────────────────────────────────
   const [hasUserStarted, setHasUserStarted] = useState(autoplay);
-  const tourStartedAtRef = useRef(Date.now());
+  // Start time is stamped at first render (and re-stamped when playback actually
+  // starts); elapsedMin mirrors it into state so render never reads the clock.
+  const [tourStartedAt, setTourStartedAt] = useState(() => Date.now());
+  const tourStartedAtRef = useRef(tourStartedAt);
+  const stampTourStart = useCallback(() => {
+    tourStartedAtRef.current = Date.now();
+  }, []);
+  const [elapsedMin, setElapsedMin] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => {
+      setElapsedMin(Math.round((Date.now() - tourStartedAtRef.current) / 60_000));
+    }, 30_000);
+    return () => clearInterval(id);
+  }, []);
   const pacing = usePacing({
     totalStops: visitPlan?.stops.length ?? 0, expectedStopDurationMin: 5, language,
     onGuidePhrase: (phrase) => setTimeout(() => speakText(phrase), 500),
@@ -318,12 +331,12 @@ function VisitContent() {
   const [isFirstEverTour, setIsFirstEverTour] = useState(false);
 
   // ── First-timer tips ───────────────────────────────────────────────────
-  const [isFirstTimerMode, setIsFirstTimerMode] = useState(false);
+  const isFirstTimerMode = useMemo(() => hydrated && isFirstTimeVisitor(), [hydrated]);
   const [contextualTips] = useState<ContextualTip[]>(() => buildContextualTips(language));
   const [shownTipIds, setShownTipIds] = useState<Set<string>>(new Set());
   const [activeTip, setActiveTip] = useState<ContextualTip | null>(null);
-  const [showFirstTimerWelcome, setShowFirstTimerWelcome] = useState(false);
-  useEffect(() => { const f = isFirstTimeVisitor(); setIsFirstTimerMode(f); if (f) setShowFirstTimerWelcome(true); }, []);
+  const [firstTimerWelcomeDone, setFirstTimerWelcomeDone] = useState(false);
+  const showFirstTimerWelcome = isFirstTimerMode && !firstTimerWelcomeDone;
   useEffect(() => {
     if (!isFirstTimerMode || !currentStop || !visitPlan) return;
     const tip = selectContextualTip(contextualTips, currentStop, currentStopIndex, visitPlan.stops.length, shownTipIds);
@@ -360,17 +373,23 @@ function VisitContent() {
   const contentStrategy = useMemo(() => getContentStrategy(tourLanguage, museumId), [tourLanguage, museumId]);
 
   // ── After-dark ─────────────────────────────────────────────────────────
-  const [afterDarkSession, setAfterDarkSession] = useState<AfterDarkSession | null>(null);
+  const afterDarkSession = useMemo<AfterDarkSession | null>(
+    () => (hydrated && museumId ? createAfterDarkSession(museumId) : null),
+    [hydrated, museumId],
+  );
   const [showAfterDarkBanner, setShowAfterDarkBanner] = useState(true);
   const [showThemedOverlay, setShowThemedOverlay] = useState(false);
   const [themedStopIndex, setThemedStopIndex] = useState(0);
-  useEffect(() => { if (!museumId) return; const s = createAfterDarkSession(museumId); setAfterDarkSession(s); if (s.socialPulseEventId) joinEvent(s.socialPulseEventId); }, [museumId]);
+  const afterDarkEventId = afterDarkSession?.socialPulseEventId;
+  useEffect(() => { if (afterDarkEventId) joinEvent(afterDarkEventId); }, [afterDarkEventId]);
 
   // ── Pocket mode ────────────────────────────────────────────────────────
   const [lastPocketGesture, setLastPocketGesture] = useState<string | null>(null);
   const [isListeningForQuestion, setIsListeningForQuestion] = useState(false);
   const pocketActionsRef = useRef({ togglePlayPause, speakCurrentStop, interruptForQuestion, handleNextStop: (() => {}) as () => void, hasNextStop });
-  pocketActionsRef.current = { togglePlayPause, speakCurrentStop, interruptForQuestion, handleNextStop: navigation.handleNextStop, hasNextStop };
+  useEffect(() => {
+    pocketActionsRef.current = { togglePlayPause, speakCurrentStop, interruptForQuestion, handleNextStop: navigation.handleNextStop, hasNextStop };
+  });
   const pocketGestureCallbacks = useMemo<PocketGestureCallbacks>(() => ({
     onSingleTap: () => { setLastPocketGesture("single_tap"); pocketActionsRef.current.togglePlayPause(); },
     onDoubleTap: () => { setLastPocketGesture("double_tap"); if (pocketActionsRef.current.hasNextStop) pocketActionsRef.current.handleNextStop(); },
@@ -379,7 +398,11 @@ function VisitContent() {
   }), []);
   const { isPocketMode, togglePocketMode, setPocketMode, gestureAreaRef: pocketGestureAreaRef } = usePocketMode(isPlaying, pocketGestureCallbacks);
   useEffect(() => { if (!lastPocketGesture) return; const t = setTimeout(() => setLastPocketGesture(null), 1200); return () => clearTimeout(t); }, [lastPocketGesture]);
-  useEffect(() => { if (!isInterrupted) setIsListeningForQuestion(false); }, [isInterrupted]);
+  const [prevIsInterrupted, setPrevIsInterrupted] = useState(isInterrupted);
+  if (prevIsInterrupted !== isInterrupted) {
+    setPrevIsInterrupted(isInterrupted);
+    if (!isInterrupted) setIsListeningForQuestion(false);
+  }
 
   // ── Pocket mode haptics ────────────────────────────────────────────────
   const prevIsPlayingRef = useRef(isPlaying);
@@ -418,10 +441,11 @@ function VisitContent() {
   const hasAutoStarted = useRef(false);
   useEffect(() => {
     if (autoplay && !hasAutoStarted.current && visitPlan && state === "ready" && !isLoading && !showFirstTimerWelcome) {
-      hasAutoStarted.current = true; setHasUserStarted(true); tourStartedAtRef.current = Date.now();
+      // hasUserStarted is already true here: it is initialised from `autoplay`.
+      hasAutoStarted.current = true; stampTourStart();
       setTimeout(() => speakCurrentStop(), 1200);
     }
-  }, [autoplay, visitPlan, state, isLoading, speakCurrentStop, showFirstTimerWelcome]);
+  }, [autoplay, visitPlan, state, isLoading, speakCurrentStop, showFirstTimerWelcome, stampTourStart]);
 
   // ── Track stop views + pacing signals ──────────────────────────────────
   const { onStopChange: pacingOnStopChange, onStopChanged: pacingOnStopChanged } = pacing;
@@ -451,7 +475,7 @@ function VisitContent() {
   );
 
   // ── Handlers ───────────────────────────────────────────────────────────
-  const handleBack = () => router.push("/");
+  const handleBack = useCallback(() => router.push("/"), [router]);
 
   const handleFinishTour = useCallback(async () => {
     if (!visitPlan) { handleBack(); return; }
@@ -464,6 +488,7 @@ function VisitContent() {
     await speakText(closing.fullClosingText);
     await new Promise(r => setTimeout(r, 1500));
     const dMin = Math.round((Date.now() - tourStartedAtRef.current) / 60_000);
+    setElapsedMin(dMin);
     const wasFirst = recordTourSuccess({ museumId: visitPlan.museumId, museumName: visitPlan.museumName, stopsVisited: currentStopIndex + 1, totalStops: visitPlan.stops.length, durationMin: dMin || visitPlan.estimatedDurationMin, completedAt: new Date().toISOString(), language });
     setIsFirstEverTour(wasFirst); setShowCelebration(true);
     fireHaptic("tour_complete"); queueAnnouncement("Tour complete! Thank you for visiting with MuseStream.", "assertive", "stop"); executeFocusDirective("tour_complete");
@@ -472,6 +497,7 @@ function VisitContent() {
   const handleCelebrationDone = useCallback(() => {
     if (!visitPlan) { handleBack(); return; }
     const dMin = Math.round((Date.now() - tourStartedAtRef.current) / 60_000) || visitPlan.estimatedDurationMin;
+    setTourStartedAt(tourStartedAtRef.current);
     const timeSpentPerStop: Record<string, number> = {}; const questionsPerStop: Record<string, number> = {}; const favorites = new Set<string>();
     const ratingByIndex = new Map(pacing.feedbackHistory.map(f => [f.stopIndex, f.rating]));
     visitPlan.stops.forEach((stop, idx) => { timeSpentPerStop[stop.id] = Math.round((dMin * 60) / (currentStopIndex + 1)); questionsPerStop[stop.id] = 0; if (ratingByIndex.get(idx) === "loved") favorites.add(stop.id); });
@@ -520,18 +546,18 @@ function VisitContent() {
       <AnimatePresence>
         {!isLoading && visitPlan && !hasUserStarted && state === "ready" && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-background z-50" role="dialog" aria-modal="true">
-            <TourPreview visitPlan={visitPlan} onStartTour={() => { setHasUserStarted(true); tourStartedAtRef.current = Date.now(); setTimeout(() => speakCurrentStop(), 300); }} onRegenerate={async () => { if (museumId) { setHasUserStarted(false); await generateTour(museumId, { duration: visitPlan.estimatedDurationMin, vibe: "highlights" }); } }} language={language as Language} />
+            <TourPreview visitPlan={visitPlan} onStartTour={() => { setHasUserStarted(true); stampTourStart(); setTimeout(() => speakCurrentStop(), 300); }} onRegenerate={async () => { if (museumId) { setHasUserStarted(false); await generateTour(museumId, { duration: visitPlan.estimatedDurationMin, vibe: "highlights" }); } }} language={language as Language} />
           </motion.div>
         )}
       </AnimatePresence>
 
       <AnimatePresence>{isLoading && (<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-background z-50 flex flex-col items-center justify-center p-8"><motion.div animate={{ rotate: 360 }} transition={{ duration: 2, repeat: Infinity, ease: "linear" }} className="mb-6"><Loader2 className="w-10 h-10 text-[var(--terracotta)]" /></motion.div><p className="text-muted-foreground">{sessionLoading ? vl.restoring : vl.preparing}</p></motion.div>)}</AnimatePresence>
 
-      <AnimatePresence>{showFirstTimerWelcome && visitPlan && !isLoading && (<FirstTimerWelcome museumName={visitPlan.museumName} estimatedMinutes={visitPlan.estimatedDurationMin || 45} stopCount={visitPlan.stops.length} onSpeak={speakText} onComplete={() => setShowFirstTimerWelcome(false)} language={language} />)}</AnimatePresence>
+      <AnimatePresence>{showFirstTimerWelcome && visitPlan && !isLoading && (<FirstTimerWelcome museumName={visitPlan.museumName} estimatedMinutes={visitPlan.estimatedDurationMin || 45} stopCount={visitPlan.stops.length} onSpeak={speakText} onComplete={() => setFirstTimerWelcomeDone(true)} language={language} />)}</AnimatePresence>
 
-      <AnimatePresence>{showCelebration && visitPlan && (<TourSuccessCelebration isFirstEver={isFirstEverTour} museumName={visitPlan.museumName} stopsVisited={currentStopIndex + 1} totalStops={visitPlan.stops.length} durationMin={Math.round((Date.now() - tourStartedAtRef.current) / 60_000) || visitPlan.estimatedDurationMin} language={language as Language} onDone={handleCelebrationDone} onNewTour={() => router.push("/")} speakText={speakText} />)}</AnimatePresence>
+      <AnimatePresence>{showCelebration && visitPlan && (<TourSuccessCelebration isFirstEver={isFirstEverTour} museumName={visitPlan.museumName} stopsVisited={currentStopIndex + 1} totalStops={visitPlan.stops.length} durationMin={elapsedMin || visitPlan.estimatedDurationMin} language={language as Language} onDone={handleCelebrationDone} onNewTour={() => router.push("/")} speakText={speakText} />)}</AnimatePresence>
 
-      <AnimatePresence>{showPostTourSummary && postTourSummary && visitPlan && (<PostTourSummaryOverlay postTourSummary={postTourSummary} language={language} isScholarlyMode={isScholarlyMode} socialMode={socialMode} visitPlan={visitPlan} tourStartedAt={tourStartedAtRef.current} recommendations={recommendations} recommendedMiniTour={recommendedMiniTour} interestProfile={interestProfile} recTopInterests={recTopInterests} shareVisitSummary={shareVisitSummary} showShareCard={showShareCard} setShowShareCard={setShowShareCard} generateShareTextFromSummary={generateShareTextFromSummary} announce={announce} onBack={handleBack} onStartNewTour={() => router.push("/")} onViewHistory={() => router.push("/history")} onViewFavorites={() => announce("Showing favorites")} onExploreMore={() => router.push("/")} feedbackElement={<PostTourFeedback language={language} />} />)}</AnimatePresence>
+      <AnimatePresence>{showPostTourSummary && postTourSummary && visitPlan && (<PostTourSummaryOverlay postTourSummary={postTourSummary} language={language} isScholarlyMode={isScholarlyMode} socialMode={socialMode} visitPlan={visitPlan} tourStartedAt={tourStartedAt} recommendations={recommendations} recommendedMiniTour={recommendedMiniTour} interestProfile={interestProfile} recTopInterests={recTopInterests} shareVisitSummary={shareVisitSummary} showShareCard={showShareCard} setShowShareCard={setShowShareCard} generateShareTextFromSummary={generateShareTextFromSummary} announce={announce} onBack={handleBack} onStartNewTour={() => router.push("/")} onViewHistory={() => router.push("/history")} onViewFavorites={() => announce("Showing favorites")} onExploreMore={() => router.push("/")} feedbackElement={<PostTourFeedback language={language} />} />)}</AnimatePresence>
 
       <AnimatePresence>{showHelp && currentStop && (<ReorientationSheet sectionHint={currentStop.sectionHint} walkingInstruction={currentStop.walkingInstruction} stopTitle={currentStop.title} nextSectionHint={navigation.nextStopData?.sectionHint} nextWalkingInstruction={navigation.nextStopData?.walkingInstruction} language={language} onClose={() => setShowHelp(false)} onSpeak={speakText} />)}</AnimatePresence>
 
@@ -568,7 +594,7 @@ function VisitContent() {
       </header>
 
       {/* ── Guide center ── */}
-      <AudioController visitPlan={visitPlan} currentStop={currentStop} currentStopIndex={currentStopIndex} isPlaying={isPlaying} isInterrupted={isInterrupted} isTextOnlyMode={isTextOnlyMode} isFirstTimerMode={isFirstTimerMode} isScholarlyMode={isScholarlyMode} isCreatorMode={isCreatorMode} museumId={museumId} language={language} guideStateLabel={guideStateLabel} currentChunkIndex={currentChunkIndex} totalChunks={totalChunks} currentSpokenText={audio.currentSpokenText} showNarrationText={audio.showNarrationText} onToggleNarrationText={audio.toggleNarrationText} walkingTransition={navigation.walkingTransition} navContext={navigation.navContext} walkingProgress={navigation.walkingProgress} onSkipWalking={navigation.skipWalkingTransition} nextStopData={navigation.nextStopData} hasReroute={hasReroute} galleryReroutePlan={galleryReroutePlan as any} rerouteApplied={rerouteApplied} onAcceptReroute={handleAcceptReroute} onDismissReroute={dismissGalleryReroute} activeTip={activeTip} onDismissTip={handleDismissTip} labels={{ hideTranscript: vl.hideTranscript, showTranscript: vl.showTranscript, stReady: vl.stReady }} t={t} />
+      <AudioController visitPlan={visitPlan} currentStop={currentStop} currentStopIndex={currentStopIndex} isPlaying={isPlaying} isInterrupted={isInterrupted} isTextOnlyMode={isTextOnlyMode} isFirstTimerMode={isFirstTimerMode} isScholarlyMode={isScholarlyMode} isCreatorMode={isCreatorMode} museumId={museumId} language={language} guideStateLabel={guideStateLabel} currentChunkIndex={currentChunkIndex} totalChunks={totalChunks} currentSpokenText={audio.currentSpokenText} showNarrationText={audio.showNarrationText} onToggleNarrationText={audio.toggleNarrationText} walkingTransition={navigation.walkingTransition} navContext={navigation.navContext} walkingProgress={navigation.walkingProgress} onSkipWalking={navigation.skipWalkingTransition} nextStopData={navigation.nextStopData} hasReroute={hasReroute} galleryReroutePlan={galleryReroutePlan} rerouteApplied={rerouteApplied} onAcceptReroute={handleAcceptReroute} onDismissReroute={dismissGalleryReroute} activeTip={activeTip} onDismissTip={handleDismissTip} labels={{ hideTranscript: vl.hideTranscript, showTranscript: vl.showTranscript, stReady: vl.stReady }} t={t} />
 
       {/* ── Bottom controls ── */}
       <div className="px-6 pb-8 safe-area-bottom space-y-3">
@@ -592,7 +618,7 @@ function VisitContent() {
       )}
 
       {/* ── Full-screen overlays (bottom layer) ── */}
-      <SilenceMomentOverlay isActive={audio.silenceMomentActive && !isPocketMode} durationSec={(currentStop as any)?.fullSilenceDurationSec || 8} promptText={(currentStop as any)?.fullSilencePrompt} artworkImageUrl={(currentStop as any)?.narrative?.imageUrl || (currentStop as any)?.imageUrl} artworkTitle={currentStop?.title} onSilenceComplete={audio.handleSilenceComplete} />
+      <SilenceMomentOverlay isActive={audio.silenceMomentActive && !isPocketMode} durationSec={currentStop?.fullSilenceDurationSec || 8} promptText={currentStop?.fullSilencePrompt} artworkImageUrl={currentStop?.imageUrl} artworkTitle={currentStop?.title} onSilenceComplete={audio.handleSilenceComplete} />
       <PocketModeOverlay active={isPocketMode && hasUserStarted} isPlaying={isPlaying} currentStopTitle={currentStop?.title || ""} currentStopIndex={currentStopIndex} totalStops={visitPlan?.stops.length ?? 0} hasNextStop={hasNextStop} isTourComplete={showCelebration} isListeningForQuestion={isListeningForQuestion} language={language} gestureAreaRef={pocketGestureAreaRef} lastGesture={lastPocketGesture} onExitPocketMode={() => setPocketMode(false)} />
       {a11ySettings.showCaptions && (<LiveCaptions currentText={audio.currentSpokenText} isPlaying={isPlaying || (isTextOnlyMode && !!audio.currentSpokenText)} history={audio.transcriptEntries} defaultVisible showTranscriptToggle={a11ySettings.showTranscript || isTextOnlyMode} fontSize={isTextOnlyMode ? "large" : a11ySettings.captionFontSize} highContrast={a11ySettings.highContrast} position="bottom" compact />)}
 
@@ -610,7 +636,7 @@ function VisitContent() {
       {/* ── Our Evening souvenir (couple mode) ── */}
       <AnimatePresence>
         {couple.showOurEvening && isCoupleMode && visitPlan && (
-          <OurEveningCard souvenir={buildOurEveningSouvenir({ museumName: visitPlan.museumName || museumId, partner1Name: typeof window !== "undefined" ? sessionStorage.getItem("visitorName") || "You" : "You", partner2Name: couple.couplePartnerName || "Partner", visitDate: new Date(), durationMin: Math.round((Date.now() - tourStartedAtRef.current) / 60000), stopsVisited: currentStopIndex + 1, favorites: couple.sharedFavorites, conversationStarters: couple.engagedConversations, language: language })} onClose={() => couple.setShowOurEvening(false)} onShare={() => { if (navigator.share) navigator.share({ title: `Our Evening at ${visitPlan.museumName}`, text: `We visited ${currentStopIndex + 1} stops.`, url: window.location.href }).catch(() => {}); }} />
+          <OurEveningCard souvenir={buildOurEveningSouvenir({ museumName: visitPlan.museumName || museumId, partner1Name: typeof window !== "undefined" ? sessionStorage.getItem("visitorName") || "You" : "You", partner2Name: couple.couplePartnerName || "Partner", visitDate: new Date(), durationMin: elapsedMin, stopsVisited: currentStopIndex + 1, favorites: couple.sharedFavorites, conversationStarters: couple.engagedConversations, language: language })} onClose={() => couple.setShowOurEvening(false)} onShare={() => { if (navigator.share) navigator.share({ title: `Our Evening at ${visitPlan.museumName}`, text: `We visited ${currentStopIndex + 1} stops.`, url: window.location.href }).catch(() => {}); }} />
         )}
       </AnimatePresence>
     </main>

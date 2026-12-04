@@ -80,11 +80,15 @@ export function StopTransition({
   const [progress, setProgress] = useState(0);
   const duration = walkingTimeSec || 3;
 
+  // Reset the bar whenever a transition starts or ends
+  const [prevTransitioning, setPrevTransitioning] = useState(isTransitioning);
+  if (prevTransitioning !== isTransitioning) {
+    setPrevTransitioning(isTransitioning);
+    setProgress(0);
+  }
+
   useEffect(() => {
-    if (!isTransitioning) {
-      setProgress(0);
-      return;
-    }
+    if (!isTransitioning) return;
 
     const start = Date.now();
     const durationMs = duration * 1000;

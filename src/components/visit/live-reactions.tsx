@@ -13,7 +13,7 @@
  * and future tour calibration.
  */
 
-import React, { useState, useCallback, useEffect, useRef } from "react";
+import React, { useState, useCallback, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import type {
   EmojiReaction,
@@ -37,6 +37,15 @@ export interface LiveReactionsProps {
   groupSummary?: string;
   /** Language for labels */
   language?: string;
+}
+
+/** Deterministic value in [0, 1) derived from an id (stable across renders). */
+function stableUnitValue(id: string): number {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  }
+  return (hash % 1000) / 1000;
 }
 
 export interface FloatingBubble {
@@ -73,42 +82,39 @@ export function LiveReactions({
   language = "en",
 }: LiveReactionsProps) {
   const [selectedEmoji, setSelectedEmoji] = useState<EmojiReaction | null>(null);
-  const [bubbles, setBubbles] = useState<FloatingBubble[]>([]);
-  const prevReactionsRef = useRef<number>(0);
+  // Number of group reactions whose bubble has already floated away.
+  const [expiredCount, setExpiredCount] = useState(0);
   const labels = REACTION_LABELS[language] || REACTION_LABELS.en;
 
   // Reset on stop change
-  useEffect(() => {
+  const [prevStopIndex, setPrevStopIndex] = useState(stopIndex);
+  if (prevStopIndex !== stopIndex) {
+    setPrevStopIndex(stopIndex);
     setSelectedEmoji(null);
-  }, [stopIndex]);
+  }
 
-  // Generate floating bubbles from new group reactions
-  useEffect(() => {
-    if (!isGroupMode) return;
-    const newReactions = groupReactions.slice(prevReactionsRef.current);
-    prevReactionsRef.current = groupReactions.length;
-
-    if (newReactions.length === 0) return;
-
-    const newBubbles: FloatingBubble[] = newReactions.map((r, i) => ({
+  // Floating bubbles: one per group reaction that has not expired yet
+  const bubbles = useMemo<FloatingBubble[]>(() => {
+    if (!isGroupMode) return [];
+    return groupReactions.slice(expiredCount).map((r, i) => ({
       id: r.id,
       emoji: r.emoji,
       name: r.participantName,
       color: r.avatarColor,
-      x: 20 + Math.random() * 60,
+      x: 20 + stableUnitValue(r.id) * 60,
       delay: i * 0.15,
     }));
+  }, [groupReactions, isGroupMode, expiredCount]);
 
-    setBubbles((prev) => [...prev, ...newBubbles]);
-
+  // Bubbles float for 3 s after the latest reaction arrives
+  const reactionCount = groupReactions.length;
+  useEffect(() => {
+    if (!isGroupMode || reactionCount <= expiredCount) return;
     const timer = setTimeout(() => {
-      setBubbles((prev) =>
-        prev.filter((b) => !newBubbles.some((nb) => nb.id === b.id)),
-      );
+      setExpiredCount((c) => Math.max(c, reactionCount));
     }, 3000);
-
     return () => clearTimeout(timer);
-  }, [groupReactions, isGroupMode]);
+  }, [reactionCount, isGroupMode, expiredCount]);
 
   const handleReact = useCallback(
     (emoji: EmojiReaction) => {

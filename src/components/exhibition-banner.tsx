@@ -131,8 +131,12 @@ export function ExhibitionBanner({
   const t = T[(language in T ? language : "en") as Lang];
   const isRTL = language === "he";
 
-  const [banners, setBanners] = useState<ExhibitionBannerData[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Result of the last completed fetch, tagged with the request it answers;
+  // "loading" is simply "no result for the current request yet".
+  const requestKey = `${museumId}|${language}`;
+  const [result, setResult] = useState<{ key: string; banners: ExhibitionBannerData[] } | null>(null);
+  const loading = result?.key !== requestKey;
+  const banners = loading || !result ? [] : result.banners;
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   // Fetch exhibition banners
@@ -140,23 +144,19 @@ export function ExhibitionBanner({
     if (!museumId) return;
 
     let cancelled = false;
-    setLoading(true);
 
     resilientFetchJSON<{ banners: ExhibitionBannerData[] }>(
       `/api/exhibitions?museumId=${encodeURIComponent(museumId)}&banners=true&language=${language}`,
       { circuitKey: "musestream:exhibitions" },
-    ).then(result => {
+    ).then(response => {
       if (cancelled) return;
-      if (result.data?.banners) {
-        setBanners(result.data.banners);
-      }
-      setLoading(false);
+      setResult({ key: requestKey, banners: response.data?.banners ?? [] });
     }).catch(() => {
-      if (!cancelled) setLoading(false);
+      if (!cancelled) setResult({ key: requestKey, banners: [] });
     });
 
     return () => { cancelled = true; };
-  }, [museumId, language]);
+  }, [museumId, language, requestKey]);
 
   const handleToggleExpand = useCallback((id: string) => {
     setExpandedId(prev => prev === id ? null : id);
