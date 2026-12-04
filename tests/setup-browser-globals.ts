@@ -47,6 +47,6 @@ function defineIfMissing(name: string, value: unknown): void {
   });
 }
 
-defineIfMissing("navigator", {});
+defineIfMissing("navigator", { userAgent: "node-test" });
 defineIfMissing("sessionStorage", new MemoryStorage());
 defineIfMissing("localStorage", new MemoryStorage());
