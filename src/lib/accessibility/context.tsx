@@ -13,6 +13,8 @@ import React, {
   useState,
   useEffect,
   useCallback,
+  useMemo,
+  useSyncExternalStore,
   ReactNode,
 } from "react";
 
@@ -109,64 +111,100 @@ interface AccessibilityProviderProps {
   children: ReactNode;
 }
 
+/** State that can only be known in the browser (storage + system preferences). */
+interface ClientInitialState {
+  settings: AccessibilitySettings;
+  isScreenReaderActive: boolean;
+  simplifiedMode: boolean;
+}
+
+const SERVER_INITIAL_STATE: ClientInitialState = {
+  settings: DEFAULT_SETTINGS,
+  isScreenReaderActive: false,
+  simplifiedMode: false,
+};
+
+/** Read persisted settings and system preferences. Browser only. */
+function readClientInitialState(): ClientInitialState {
+  let settings = DEFAULT_SETTINGS;
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    try {
+      const parsed: Partial<AccessibilitySettings> = JSON.parse(saved);
+      settings = { ...DEFAULT_SETTINGS, ...parsed };
+    } catch (e) {
+      console.error("Failed to parse accessibility settings:", e);
+    }
+  } else {
+    // Apply system preferences only if no saved settings
+    settings = {
+      ...DEFAULT_SETTINGS,
+      reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      highContrast: window.matchMedia("(prefers-contrast: more)").matches,
+    };
+  }
+
+  // Detect if screen reader might be active
+  // Note: There's no reliable way to detect this, but we can make educated guesses
+  const isScreenReaderActive =
+    document.querySelector("[aria-live]") !== null ||
+    navigator.userAgent.includes("NVDA") ||
+    navigator.userAgent.includes("VoiceOver") ||
+    navigator.userAgent.includes("TalkBack");
+
+  return {
+    settings,
+    isScreenReaderActive,
+    simplifiedMode: localStorage.getItem(SIMPLIFIED_KEY) === "true",
+  };
+}
+
+const subscribeNoop = () => () => {};
+const getHydratedClient = () => true;
+const getHydratedServer = () => false;
+
 export function AccessibilityProvider({ children }: AccessibilityProviderProps) {
-  const [settings, setSettings] = useState<AccessibilitySettings>(DEFAULT_SETTINGS);
-  const [isScreenReaderActive, setIsScreenReaderActive] = useState(false);
-  const [simplifiedMode, setSimplifiedModeState] = useState(false);
+  // false on the server and during hydration, true afterwards. Storage is only
+  // read once hydrated, so the server and first client render always agree.
+  const hydrated = useSyncExternalStore(subscribeNoop, getHydratedClient, getHydratedServer);
+  const initial = useMemo(
+    () => (hydrated ? readClientInitialState() : SERVER_INITIAL_STATE),
+    [hydrated],
+  );
+
+  // null until the user changes something; until then the stored values apply.
+  const [settingsOverride, setSettingsOverride] = useState<AccessibilitySettings | null>(null);
+  const [simplifiedOverride, setSimplifiedOverride] = useState<boolean | null>(null);
+
+  const initialSettings = initial.settings;
+  const settings = settingsOverride ?? initialSettings;
+  const simplifiedMode = simplifiedOverride ?? initial.simplifiedMode;
+  const isScreenReaderActive = initial.isScreenReaderActive;
+
+  const setSettings = useCallback(
+    (update: (prev: AccessibilitySettings) => AccessibilitySettings) => {
+      setSettingsOverride(prev => update(prev ?? initialSettings));
+    },
+    [initialSettings],
+  );
   
   // Live region ref for screen reader announcements
   const liveRegionRef = React.useRef<HTMLDivElement>(null);
   const assertiveRegionRef = React.useRef<HTMLDivElement>(null);
 
-  // Load settings from storage on mount
+  // Reflect simplified mode on the document
   useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    // Load saved settings
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        setSettings({ ...DEFAULT_SETTINGS, ...parsed });
-      } catch (e) {
-        console.error("Failed to parse accessibility settings:", e);
-      }
-    }
-
-    // Check for system preferences
-    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const prefersHighContrast = window.matchMedia("(prefers-contrast: more)").matches;
-
-    // Detect if screen reader might be active
-    // Note: There's no reliable way to detect this, but we can make educated guesses
-    const hasScreenReaderHints = 
-      document.querySelector("[aria-live]") !== null ||
-      navigator.userAgent.includes("NVDA") ||
-      navigator.userAgent.includes("VoiceOver") ||
-      navigator.userAgent.includes("TalkBack");
-    
-    setIsScreenReaderActive(hasScreenReaderHints);
-
-    if (!saved) {
-      // Apply system preferences only if no saved settings
-      setSettings(prev => ({
-        ...prev,
-        reducedMotion: prefersReducedMotion,
-        highContrast: prefersHighContrast,
-      }));
-    }
-
-    // Load simplified mode
-    const savedSimplified = localStorage.getItem(SIMPLIFIED_KEY);
-    if (savedSimplified === "true") {
-      setSimplifiedModeState(true);
-      document.documentElement.classList.add("simplified-mode", "wcag-aaa-focus");
-    }
-  }, []);
+    if (!hydrated) return;
+    const html = document.documentElement;
+    html.classList.toggle("simplified-mode", simplifiedMode);
+    html.classList.toggle("wcag-aaa-focus", simplifiedMode);
+  }, [hydrated, simplifiedMode]);
 
   // Apply settings to document
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    // Not before hydration: the pre-hydration defaults must not overwrite
+    // what is in storage.
+    if (!hydrated) return;
 
     const html = document.documentElement;
     
@@ -206,15 +244,13 @@ export function AccessibilityProvider({ children }: AccessibilityProviderProps) 
     
     // Save to storage
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-  }, [settings]);
+  }, [hydrated, settings]);
 
   // Simplified mode toggle (one switch for AAA compliance)
   const setSimplifiedMode = useCallback((enabled: boolean) => {
-    setSimplifiedModeState(enabled);
-    const html = document.documentElement;
+    setSimplifiedOverride(enabled);
 
     if (enabled) {
-      html.classList.add("simplified-mode", "wcag-aaa-focus");
       localStorage.setItem(SIMPLIFIED_KEY, "true");
       // Also enable key settings for screen reader users
       setSettings(prev => ({
@@ -226,19 +262,18 @@ export function AccessibilityProvider({ children }: AccessibilityProviderProps) 
         largerTapTargets: true,
       }));
     } else {
-      html.classList.remove("simplified-mode", "wcag-aaa-focus");
       localStorage.setItem(SIMPLIFIED_KEY, "false");
     }
-  }, []);
+  }, [setSettings]);
 
   // Update settings
   const updateSettings = useCallback((updates: Partial<AccessibilitySettings>) => {
     setSettings(prev => ({ ...prev, ...updates }));
-  }, []);
+  }, [setSettings]);
 
   // Reset to defaults
   const resetSettings = useCallback(() => {
-    setSettings(DEFAULT_SETTINGS);
+    setSettingsOverride(DEFAULT_SETTINGS);
     localStorage.removeItem(STORAGE_KEY);
   }, []);
 

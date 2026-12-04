@@ -10,6 +10,7 @@
  * =============================================================================
  */
 
+import { moderateTourNarration, moderationDecision } from "./moderation/engine";
 import type { Language } from "./i18n/languages";
 import type { RichTourStop, StopProvenance } from "@/types/tour-stop";
 import type { TourConflict, StopEmotionalTone } from "@/types/tour";
@@ -1275,10 +1276,8 @@ export function validateTourQuality(tour: TourForValidation): QualityGateResult 
   // ==========================================================================
   // Run the moderation engine on each stop's narration to catch bias,
   // profanity, stereotyping, and age-inappropriate content.
-  // Imported lazily to avoid circular dependency.
 
   try {
-    const { moderateTourNarration, moderationDecision } = require("./moderation/engine");
     for (let i = 0; i < stops.length; i++) {
       const stop = stops[i];
       const script = stop.guideScriptSSML || "";

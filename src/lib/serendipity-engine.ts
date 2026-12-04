@@ -22,7 +22,7 @@
  */
 
 import type { Language } from "./i18n/languages";
-import type { VisitPlan, VisitPlanStop, DataProvenance } from "@/types/tour";
+import type { VisitPlan, VisitPlanStop, DataProvenance, TourStopNarrative } from "@/types/tour";
 import { getMuseum, findSectionForHighlight, type MuseumSection } from "./museum-data";
 import { getSyncedMuseum } from "./providers";
 import type { MuseumArtwork } from "./providers/types";
@@ -607,6 +607,21 @@ function buildSerendipityStop(
   order: number,
   gallery?: MuseumSection,
 ): VisitPlanStop {
+  const narrative: TourStopNarrative = {
+    whyThisStopMatters: `You discovered this yourself — that's the best kind of museum moment.`,
+    whatToNotice: `Take a close look at the details.`,
+    humanStory: art.date ? `Created ${friendlyDate(art.date)}.` : "",
+    emotionalHook: `This piece speaks to something universal.`,
+    spokenNarration: art.description || `This is ${art.title}${art.artist ? ` by ${art.artist}` : ""}.`,
+    emotionalTone: {
+      primaryTone: "curiosity",
+      expressionPhrase: `You found this one on your own.`,
+    },
+  };
+
+  // A scanned artwork has not been through the planner, so its per-stop
+  // enrichments get neutral defaults (the same ones /api/tour/generate uses for
+  // stops that bypass the narrative builder).
   return {
     id: `serendipity-${art.id}-${Date.now()}`,
     order,
@@ -615,26 +630,62 @@ function buildSerendipityStop(
       ? `${art.gallery}${art.floor ? ` • ${art.floor}` : ""}`
       : "Discovered during tour",
     durationMin: 3,
-    narrativeRole: "surprise" as any,
+    // There is no dedicated role for an unplanned discovery; "contrast" (a
+    // different perspective set against the planned arc) is the closest fit.
+    narrativeRole: "contrast",
     narrativeRoleExplanation: `Serendipity discovery: visitor scanned this artwork mid-tour. ${art.description || ""}`.slice(0, 200),
     walkingInstruction: gallery
       ? `Head to the ${gallery.name}.`
       : "You're already here — you found this yourself.",
     dataProvenance: art.provenance,
     provenanceInfo: {
-      sources: [{ label: art.recognitionSource, url: "" }],
-      confidence: art.confidence >= 0.7 ? "high" : art.confidence >= 0.4 ? "medium" : "low",
-      label: art.provenance,
-    } as any,
-    narrative: {
-      spokenNarration: art.description || `This is ${art.title}${art.artist ? ` by ${art.artist}` : ""}.`,
-      storyHook: `You discovered this yourself — that's the best kind of museum moment.`,
-      observationPrompt: `Take a close look at the details.`,
-      humanConnection: `This piece speaks to something universal.`,
-      objectTitle: art.title,
-      objectCreator: art.artist || "Unknown",
-      historicalContext: art.date ? `Created ${friendlyDate(art.date)}.` : "",
-    } as any,
+      provenance: art.provenance,
+      sources: [],
+      confidence: art.confidence,
+      note: `Recognized via ${art.recognitionSource}.`,
+    },
+    narrative,
     shortSpokenText: art.description || `${art.title}${art.artist ? ` by ${art.artist}` : ""}.`,
-  } as VisitPlanStop;
+    emotionalIntent: "curiosity",
+    rhythmProfile: "standard",
+    memoryAnchor: { anchor: "You found this one yourself — that is what you will remember." },
+    existentialContext: {
+      whyStillMatters: "It stopped you in the middle of a planned route, and that pull is why it is still on the wall.",
+    },
+    temporalModulation: {
+      scale: "compress",
+      spokenCue: "Everything that led to this object, compressed into the moment you noticed it.",
+    },
+    personalization: {
+      adaptations: [
+        {
+          dimension: "depthAppetite",
+          trigger: "low",
+          action: { durationFactor: 0.65, description: "Brevity mode — shorten narration." },
+        },
+      ],
+      allowExplicitQuestion: false,
+    },
+    visitorMirroring: {
+      context: "solo",
+      spokenCue: "This moment is entirely yours — no one else sees it the same way.",
+      framingStyle: "quiet second-person, introspective invitation",
+    },
+    tourAct: 2,
+    guideConfidence: {
+      confidenceLevel: "measured",
+      toneMarker: "thoughtful pacing, slight pauses",
+      calibrationReason: "Unplanned stop identified by scan — measured confidence.",
+    },
+    cognitiveLoadProfile: {
+      conceptDensity: 2,
+      adjustments: [],
+      densityReason: "Short unplanned stop — mostly visual content.",
+    },
+    spatialNarrative: {
+      cues: ["threshold"],
+      spokenIntegration: "You stepped off the route to get here, and that is part of the story.",
+      narrativePurpose: "Marks the detour as a deliberate part of the visit.",
+    },
+  };
 }

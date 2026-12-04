@@ -16,6 +16,7 @@
  * =============================================================================
  */
 
+import { WORLD_MUSEUMS } from "./providers/world-museums";
 import { getMuseum, type MuseumInfo, type MuseumSection as StaticSection } from "./museum-data";
 import { getSyncedMuseum, isMuseumStale, type MuseumData } from "./providers";
 import { getMuseumContent } from "./content-ingestion";
@@ -691,10 +692,7 @@ export async function assessMuseumCoverage(museumId: string): Promise<MuseumCove
   }
 
   // Check if it's in the world directory (recognized but unsupported)
-  const { WORLD_MUSEUMS } = require("./providers/world-museums");
-  const worldEntry = (WORLD_MUSEUMS as Array<{ id: string; name: string }>).find(
-    m => m.id === museumId
-  );
+  const worldEntry = WORLD_MUSEUMS.find(m => m.id === museumId);
 
   if (worldEntry) {
     return {

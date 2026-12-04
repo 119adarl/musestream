@@ -398,7 +398,7 @@ export function generateGoLiveChecklist(
   const items: ChecklistItem[] = [];
 
   for (const def of CHECK_DEFINITIONS) {
-    const result = def.automated
+    const result: ReturnType<CheckDefinition["check"]> = def.automated
       ? def.check(report, dryRun)
       : { status: manualOverrides?.[def.id] ?? "pending" as CheckStatus, detail: def.check(report, dryRun).detail };
 
@@ -411,8 +411,8 @@ export function generateGoLiveChecklist(
       automated: def.automated,
       blocking: def.blocking,
       detail: result.detail,
-      resolution: result.status === "failed" ? (result as any).resolution : undefined,
-      estimatedResolveMin: result.status === "failed" ? (result as any).estimatedResolveMin : undefined,
+      resolution: result.status === "failed" ? result.resolution : undefined,
+      estimatedResolveMin: result.status === "failed" ? result.estimatedResolveMin : undefined,
     });
   }
 

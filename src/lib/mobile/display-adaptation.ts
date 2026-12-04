@@ -196,10 +196,18 @@ export interface AmbientLightHandler {
   stop: () => void;
 }
 
+/** The slice of the Generic Sensor API used here (not in the TS DOM lib). */
+interface AmbientLightSensorLike {
+  readonly illuminance: number;
+  addEventListener(type: "reading", listener: () => void): void;
+  start(): void;
+  stop(): void;
+}
+
 export function createAmbientLightHandler(
   onLightChange: (level: LightLevel, lux: number) => void,
 ): AmbientLightHandler {
-  let sensor: any = null;
+  let sensor: AmbientLightSensorLike | null = null;
   let lastLevel: LightLevel = "normal";
 
   return {
@@ -207,16 +215,17 @@ export function createAmbientLightHandler(
       if (!isAmbientLightSupported()) return;
       try {
         // @ts-expect-error — AmbientLightSensor is not in all TS lib defs
-        sensor = new AmbientLightSensor();
-        sensor.addEventListener("reading", () => {
-          const lux = sensor.illuminance as number;
+        const created: AmbientLightSensorLike = new AmbientLightSensor();
+        sensor = created;
+        created.addEventListener("reading", () => {
+          const lux = created.illuminance;
           const level = classifyLightLevel(lux);
           if (level !== lastLevel) {
             lastLevel = level;
             onLightChange(level, lux);
           }
         });
-        sensor.start();
+        created.start();
       } catch {
         /* sensor unavailable or permission denied */
       }

@@ -355,7 +355,7 @@ export function convertToVisitPlan(tour: ScriptedTour): {
       guideMemoryReference: stop.guideMemoryReference,
 
       // Three-act structure
-      tourAct: (stop as any).tourAct ?? (1 as TourActNumber),
+      tourAct: stop.tourAct ?? (1 as TourActNumber),
 
       // Attention reset — cognitive breathing room after dense stops
       attentionReset: stop.attentionReset,
@@ -434,8 +434,8 @@ export function convertToVisitPlan(tour: ScriptedTour): {
     afterYouLeaveText: tour.afterYouLeavePlainText || undefined,
     guideSignatureText: tour.guideSignaturePlainText || undefined,
     postVisitContinuity: tour.postVisitContinuity,
-    actStructure: (tour as any).actStructure,
-    unresolvedThread: (tour as any).unresolvedThread,
+    actStructure: tour.actStructure,
+    unresolvedThread: tour.unresolvedThread,
   };
   
   return { visitPlan, stops };

@@ -19,6 +19,8 @@
  * =============================================================================
  */
 
+import * as fs from "fs";
+import * as path from "path";
 import {
   simulateCulturalCycle,
   runCulturalContextTests,
@@ -176,8 +178,6 @@ function runAll(): void {
     totalTests, totalPassed, totalFailed,
     hardFailCycles,
   });
-  const fs = require("fs");
-  const path = require("path");
   const reportDir = path.join(__dirname, "..", "reports");
   if (!fs.existsSync(reportDir)) fs.mkdirSync(reportDir, { recursive: true });
   fs.writeFileSync(path.join(reportDir, "s24_cultural_context_expansion_report.md"), report);

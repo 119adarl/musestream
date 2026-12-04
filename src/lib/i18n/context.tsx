@@ -1,7 +1,7 @@
 "use client";
 
 import type { Language } from "../i18n/languages";
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { createContext, useContext, useState, ReactNode } from "react";
 import type { UILanguage } from "./languages";
 import { translations, SUPPORTED_LANGUAGES } from "./languages";
 
@@ -40,14 +40,6 @@ function getInitialLanguage(): UILanguage {
  */
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<UILanguage>(getInitialLanguage);
-
-  useEffect(() => {
-    // Sync with localStorage
-    const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    if (stored && SUPPORTED_LANGUAGES.includes(stored as UILanguage)) {
-      setLanguageState(stored as UILanguage);
-    }
-  }, []);
 
   const setLanguage = (lang: UILanguage) => {
     setLanguageState(lang);

@@ -1026,7 +1026,7 @@ export function repairExistentialCoverage(
     }
 
     const tpl = fallback[bestIdx % fallback.length];
-    (stops[bestIdx].existentialContext as any)[field] = fill(tpl, stops[bestIdx].exhibit);
+    stops[bestIdx].existentialContext[field] = fill(tpl, stops[bestIdx].exhibit);
   }
 }
 

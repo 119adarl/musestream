@@ -38,6 +38,7 @@
  * =============================================================================
  */
 
+import type { Redis } from "ioredis";
 import { NextRequest, NextResponse } from "next/server";
 import { env } from "@/lib/env";
 
@@ -263,24 +264,25 @@ export function createMemoryStore(): RateLimitStore {
 
 export function createRedisStore(redisUrl: string): RateLimitStore {
   // Lazy import ioredis — only loaded when Redis is configured
-  let redisClient: any = null;
+  let redisClient: Redis | null = null;
 
-  function getClient() {
-    if (!redisClient) {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const Redis = require("ioredis");
-      redisClient = new Redis(redisUrl, {
-        maxRetriesPerRequest: 1,
-        lazyConnect: true,
-        enableOfflineQueue: false,
-        connectTimeout: 3000,
-        retryStrategy: (times: number) => (times > 3 ? null : Math.min(times * 200, 1000)),
-      });
-      redisClient.connect().catch(() => {
-        // Connection failure is handled gracefully — we fall back to memory
-      });
-    }
-    return redisClient;
+  function getClient(): Redis {
+    if (redisClient) return redisClient;
+
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { default: RedisClient }: typeof import("ioredis") = require("ioredis");
+    const client = new RedisClient(redisUrl, {
+      maxRetriesPerRequest: 1,
+      lazyConnect: true,
+      enableOfflineQueue: false,
+      connectTimeout: 3000,
+      retryStrategy: (times: number) => (times > 3 ? null : Math.min(times * 200, 1000)),
+    });
+    client.connect().catch(() => {
+      // Connection failure is handled gracefully — we fall back to memory
+    });
+    redisClient = client;
+    return client;
   }
 
   return {

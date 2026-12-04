@@ -373,14 +373,28 @@ export const stdoutSink: TelemetrySink = (event) => {
 let _productionSinkCache: TelemetrySink | null = null;
 export function getProductionSink(): TelemetrySink {
   if (_productionSinkCache) return _productionSinkCache;
-  try {
-    // Dynamic import to avoid circular dependency at module load time
-    const mod = require("../observability/pipeline");
-    _productionSinkCache = mod.productionSink as TelemetrySink;
-    return _productionSinkCache;
-  } catch {
-    return stdoutSink;
-  }
+
+  // Loaded on first use so the PostHog/Sentry/Prometheus/PagerDuty clients are
+  // only pulled in when the production sink is actually requested. Events
+  // emitted while the module is loading are delivered, in order, once it has.
+  let target: TelemetrySink | null = null;
+  const loading = import("../observability/pipeline")
+    .then((mod) => {
+      target = mod.productionSink;
+    })
+    .catch(() => {
+      target = stdoutSink;
+    });
+
+  const sink: TelemetrySink = (event) => {
+    if (target) {
+      target(event);
+    } else {
+      void loading.then(() => target?.(event));
+    }
+  };
+  _productionSinkCache = sink;
+  return sink;
 }
 
 /** In-memory sink for testing */

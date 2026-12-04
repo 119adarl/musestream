@@ -521,7 +521,7 @@ export function findCrossReferences(
     stop.sectionHint,
     stopNarrationText(stop),
     stop.shortSpokenText || "",
-    (stop.narrative as any)?.humanStory || "",
+    stop.narrative?.humanStory || "",
   ].join(" ").toLowerCase();
 
   const matches: CrossReference[] = [];
@@ -661,9 +661,25 @@ export function extractCitationData(
   };
 }
 
+/**
+ * Catalogue fields that some stored tours carry on the narrative although the
+ * VisitPlan types do not declare them.
+ */
+interface CatalogNarrativeFields {
+  objectArtist?: string;
+  objectDate?: string;
+  objectMedium?: string;
+}
+
+function catalogNarrative(
+  stop: VisitPlanStop,
+): Partial<NonNullable<VisitPlanStop["narrative"]> & CatalogNarrativeFields> | undefined {
+  return stop.narrative;
+}
+
 function extractArtistFromStop(stop: VisitPlanStop): string {
   // Check narrative fields for artist references
-  const narrative = stop.narrative as any;
+  const narrative = catalogNarrative(stop);
   if (narrative?.objectArtist) return narrative.objectArtist;
 
   // Try to extract from narration text
@@ -678,7 +694,7 @@ function extractArtistFromStop(stop: VisitPlanStop): string {
 }
 
 function extractDateFromStop(stop: VisitPlanStop): string {
-  const narrative = stop.narrative as any;
+  const narrative = catalogNarrative(stop);
   if (narrative?.objectDate) return narrative.objectDate;
 
   const text = stopNarrationText(stop);
@@ -690,7 +706,7 @@ function extractDateFromStop(stop: VisitPlanStop): string {
 }
 
 function extractMediumFromStop(stop: VisitPlanStop): string | undefined {
-  const narrative = stop.narrative as any;
+  const narrative = catalogNarrative(stop);
   if (narrative?.objectMedium) return narrative.objectMedium;
 
   const text = stopNarrationText(stop);

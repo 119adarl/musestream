@@ -419,6 +419,11 @@ function buildTipsHE(): ContextualTip[] {
   ];
 }
 
+/** `isFamous` is set by some tour sources but is not part of the VisitPlan types. */
+function isFlaggedFamous(value: object | undefined): boolean {
+  return !!value && "isFamous" in value && !!value.isFamous;
+}
+
 /**
  * Determine which contextual tip to show at a given stop.
  * Returns the highest-priority unshown tip that matches, or null.
@@ -449,21 +454,21 @@ export function selectContextualTip(
         matches = stopIndex === Math.floor(totalStops / 2);
         break;
       case "famous_artwork":
-        matches = !!(stop as any).narrative?.isFamous || !!(stop as any).isFamous;
+        matches = isFlaggedFamous(stop.narrative) || isFlaggedFamous(stop);
         break;
       case "keyword": {
-        const narration = ((stop as any).narrative?.spokenNarration || stop.shortSpokenText || "").toLowerCase();
+        const narration = (stop.narrative?.spokenNarration || stop.shortSpokenText || "").toLowerCase();
         matches = narration.includes(t.keyword.toLowerCase());
         break;
       }
       case "medium": {
         const sectionHint = (stop.sectionHint || "").toLowerCase();
-        const narration = ((stop as any).narrative?.spokenNarration || stop.shortSpokenText || "").toLowerCase();
+        const narration = (stop.narrative?.spokenNarration || stop.shortSpokenText || "").toLowerCase();
         matches = sectionHint.includes(t.medium) || narration.includes(t.medium);
         break;
       }
       case "age": {
-        const narration = ((stop as any).narrative?.spokenNarration || stop.shortSpokenText || "").toLowerCase();
+        const narration = (stop.narrative?.spokenNarration || stop.shortSpokenText || "").toLowerCase();
         const dateMatch = narration.match(/\b(\d{4})\b/);
         if (dateMatch) {
           const year = parseInt(dateMatch[1], 10);

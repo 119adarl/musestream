@@ -20,6 +20,8 @@
  * =============================================================================
  */
 
+import * as fs from "fs";
+import * as path from "path";
 import {
   simulateStabilityCycle,
   runStabilityTests,
@@ -184,8 +186,6 @@ function runAll(): void {
     totalTests, totalPassed, totalFailed,
     hardFailCycles,
   });
-  const fs = require("fs");
-  const path = require("path");
   const reportDir = path.join(__dirname, "..", "reports");
   if (!fs.existsSync(reportDir)) fs.mkdirSync(reportDir, { recursive: true });
   fs.writeFileSync(path.join(reportDir, "s23_long_horizon_emotional_stability_report.md"), report);

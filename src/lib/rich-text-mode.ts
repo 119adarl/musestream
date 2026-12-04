@@ -190,6 +190,23 @@ export function getASLPartner(museumId: string): ASLPartner | null {
 }
 
 /**
+ * Read the display text of a stop enrichment. Stored tours come in several
+ * generations: the value may be a plain string, an object using an older
+ * field name, or the current typed object. Returns the first non-empty string
+ * found under `keys`, in order.
+ */
+function pickText(value: unknown, keys: readonly string[]): string | null {
+  if (typeof value === "string") return value || null;
+  if (typeof value !== "object" || value === null) return null;
+  const fields = new Map<string, unknown>(Object.entries(value));
+  for (const key of keys) {
+    const candidate = fields.get(key);
+    if (typeof candidate === "string" && candidate) return candidate;
+  }
+  return null;
+}
+
+/**
  * Build ASL video point for a stop.
  */
 export function buildASLVideoPoint(
@@ -203,7 +220,8 @@ export function buildASLVideoPoint(
 
   // In production, this would check the partner's API for video availability.
   // For now, we indicate availability for highlight stops.
-  const isHighlight = !!(stop as any).isFamous ||
+  // `isFamous` is set by some tour sources but is not part of VisitPlanStop.
+  const isHighlight = ("isFamous" in stop && !!stop.isFamous) ||
     stop.narrativeRole === "emotional-peak";
 
   const available = partner.coverage === "full" ||
@@ -298,11 +316,7 @@ export function decomposeSections(
   // ── Hidden detail (if available) ──
   if (stop.hiddenDetailMoment) {
     const h = stop.hiddenDetailMoment;
-    const text = typeof h === "object" && "detail" in h
-      ? (h as any).detail
-      : typeof h === "object" && "text" in h
-        ? (h as any).text
-        : typeof h === "string" ? h : null;
+    const text = pickText(h, ["detail", "text"]);
     if (text) {
       sections.push({
         type: "hidden",
@@ -317,9 +331,7 @@ export function decomposeSections(
   // ── Guide aside ──
   if (stop.guideAside) {
     const a = stop.guideAside;
-    const text = typeof a === "object" && "text" in a
-      ? (a as any).text
-      : typeof a === "string" ? a : null;
+    const text = pickText(a, ["text", "spokenText"]);
     if (text) {
       sections.push({
         type: "aside",
@@ -334,11 +346,7 @@ export function decomposeSections(
   // ── Conflict / tension ──
   if (narrative.conflict) {
     const c = narrative.conflict;
-    const text = typeof c === "object" && "description" in c
-      ? (c as any).description
-      : typeof c === "object" && "text" in c
-        ? (c as any).text
-        : typeof c === "string" ? c : null;
+    const text = pickText(c, ["description", "text", "narration"]);
     if (text) {
       sections.push({
         type: "conflict",
@@ -353,11 +361,7 @@ export function decomposeSections(
   // ── Imagination prompt ──
   if (stop.imaginationPrompt) {
     const ip = stop.imaginationPrompt;
-    const text = typeof ip === "object" && "prompt" in ip
-      ? (ip as any).prompt
-      : typeof ip === "object" && "text" in ip
-        ? (ip as any).text
-        : typeof ip === "string" ? ip : null;
+    const text = pickText(ip, ["prompt", "text", "spokenPrompt"]);
     if (text) {
       sections.push({
         type: "imagination",
@@ -434,8 +438,10 @@ export function extractDetailPointers(
   if (narrative?.spokenNarration) texts.push(narrative.spokenNarration);
   if (stop.sensoryCue) {
     const cue = stop.sensoryCue;
-    if (typeof cue === "object" && "text" in cue) texts.push((cue as any).text);
-    if (typeof cue === "object" && "cue" in cue) texts.push((cue as any).cue);
+    for (const key of ["text", "cue", "spokenCue"]) {
+      const text = pickText(cue, [key]);
+      if (text) texts.push(text);
+    }
   }
 
   const fullText = texts.join(" ");

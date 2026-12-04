@@ -543,7 +543,6 @@ export function generateWalkingCommentary(
   const lookFor = lookForOptions[Math.floor(Math.random() * lookForOptions.length)];
 
   // ── 4. Preview of next idea ────────────────────────────────────────
-  let previewNextIdea: string | undefined;
   const nextTitle = currentExhibit.title;
   const nextSignificance = currentExhibit.significance || "";
 
@@ -569,11 +568,10 @@ export function generateWalkingCommentary(
     ]);
   }
   const previewPool = PREVIEW_TEMPLATES.flat();
-  previewNextIdea = previewPool[Math.floor(Math.random() * previewPool.length)];
+  const previewNextIdea: string | undefined = previewPool[Math.floor(Math.random() * previewPool.length)];
   layers.push("preview-next-idea");
 
   // ── 5. Contextual comparison ───────────────────────────────────────
-  let contextualComparison: string | undefined;
   const prevMedium = previousStop.exhibit.medium || "";
   const nextMedium = currentExhibit.medium || "";
   const prevPeriod = previousStop.exhibit.period || previousStop.exhibit.date || "";
@@ -611,7 +609,7 @@ export function generateWalkingCommentary(
     `The contrast between what we just left and what's ahead is the whole point.`,
   );
 
-  contextualComparison = comparisonOptions[Math.floor(Math.random() * comparisonOptions.length)];
+  const contextualComparison: string | undefined = comparisonOptions[Math.floor(Math.random() * comparisonOptions.length)];
   layers.push("contextual-comparison");
 
   return { passingBy, narrativeBridge, lookFor, previewNextIdea, contextualComparison, layers };

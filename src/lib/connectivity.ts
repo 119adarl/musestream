@@ -15,6 +15,18 @@ export interface ConnectivityStatus {
   message?: string;
 }
 
+/** Network Information API (not in the TS DOM lib; vendor-prefixed in places). */
+interface NetworkInformationLike {
+  effectiveType?: string;
+  downlink?: number;
+}
+
+interface NavigatorWithConnection extends Navigator {
+  connection?: NetworkInformationLike;
+  mozConnection?: NetworkInformationLike;
+  webkitConnection?: NetworkInformationLike;
+}
+
 /**
  * Check connectivity status
  */
@@ -28,11 +40,12 @@ export function checkConnectivity(): ConnectivityStatus {
   }
 
   // Check connection quality if available
-  const connection = (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection;
+  const nav: NavigatorWithConnection = navigator;
+  const connection = nav.connection || nav.mozConnection || nav.webkitConnection;
   
   if (connection) {
     const effectiveType = connection.effectiveType;
-    const downlink = connection.downlink;
+    const downlink = connection.downlink ?? 0;
     
     if (effectiveType === "4g" && downlink > 2) {
       return { isOnline: true, quality: "excellent" };

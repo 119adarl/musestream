@@ -644,8 +644,8 @@ export function detectDeviceCapability(): DeviceCapability {
     return { tier: "high", disableAnimations: false, reducedImageQuality: false, deferNonCriticalImports: false, maxConcurrentAudioBuffers: 3 };
   }
 
-  const cores = (navigator as any).hardwareConcurrency || 8;
-  const memory = (navigator as any).deviceMemory || 8;
+  const cores = navigator.hardwareConcurrency || 8;
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory || 8;
 
   if (cores <= 2 || memory <= 2) {
     return { tier: "low", disableAnimations: true, reducedImageQuality: true, deferNonCriticalImports: true, maxConcurrentAudioBuffers: 1 };

@@ -70,8 +70,9 @@ declare module "next-auth" {
   }
 }
 
-// @ts-ignore - next-auth/jwt module augmentation
-declare module "next-auth/jwt" {
+// JWT is declared in @auth/core/jwt; next-auth/jwt only re-exports it, so the
+// augmentation has to target the declaring module.
+declare module "@auth/core/jwt" {
   interface JWT {
     id: string;
     role: UserRole;

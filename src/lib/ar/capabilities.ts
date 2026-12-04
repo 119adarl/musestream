@@ -33,12 +33,17 @@ let _cachedCapabilities: ARCapabilities | null = null;
 // =============================================================================
 
 /** Check if WebXR immersive-ar is supported */
+/** The slice of the WebXR Device API used here (not in the TS DOM lib). */
+interface NavigatorWithXR extends Navigator {
+  xr?: { isSessionSupported(mode: string): Promise<boolean> };
+}
+
 async function probeWebXR(): Promise<boolean> {
   if (typeof navigator === "undefined") return false;
   if (!("xr" in navigator)) return false;
 
   try {
-    const xr = (navigator as any).xr;
+    const xr = (navigator as NavigatorWithXR).xr;
     if (!xr) return false;
     return await xr.isSessionSupported("immersive-ar");
   } catch {

@@ -603,6 +603,20 @@ function buildSpatialOrientation(stop: VisitPlanStop, l: typeof AD_LABELS.en): s
   return l.spatialDefault;
 }
 
+/**
+ * Older stored tours kept the sensory cue and hidden detail as plain strings
+ * on the narrative; current tours carry them as objects on the stop.
+ */
+function legacyNarrativeText(
+  stop: VisitPlanStop,
+  key: "sensoryCue" | "hiddenDetailMoment",
+): string | undefined {
+  const narrative: object | undefined = stop.narrative;
+  if (!narrative) return undefined;
+  const value = Object.entries(narrative).find(([k]) => k === key)?.[1];
+  return typeof value === "string" && value ? value : undefined;
+}
+
 function buildVisualOverview(stop: VisitPlanStop, l: typeof AD_LABELS.en): string {
   const narrative = stop.narrative;
   const parts: string[] = [];
@@ -617,8 +631,9 @@ function buildVisualOverview(stop: VisitPlanStop, l: typeof AD_LABELS.en): strin
   }
 
   // Sensory cue adds texture
-  if ((narrative as any)?.sensoryCue) {
-    parts.push((narrative as any).sensoryCue);
+  const sensoryCue = stop.sensoryCue?.spokenCue ?? legacyNarrativeText(stop, "sensoryCue");
+  if (sensoryCue) {
+    parts.push(sensoryCue);
   }
 
   return parts.join(" ");
@@ -662,10 +677,12 @@ function buildDetailCallouts(stop: VisitPlanStop, l: typeof AD_LABELS.en): Detai
   }
 
   // Composition from hidden detail
-  if ((stop.narrative as any)?.hiddenDetailMoment) {
+  const hiddenDetail =
+    stop.hiddenDetailMoment?.detail ?? legacyNarrativeText(stop, "hiddenDetailMoment");
+  if (hiddenDetail) {
     callouts.push({
       aspect: "composition",
-      description: l.hiddenDetail((stop.narrative as any).hiddenDetailMoment),
+      description: l.hiddenDetail(hiddenDetail),
     });
   }
 

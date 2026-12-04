@@ -207,7 +207,7 @@ export function generateConversationStarters(
     // Observation about a hidden detail
     if (stop.hiddenDetailMoment) {
       const detail = typeof stop.hiddenDetailMoment === "object" && "detail" in stop.hiddenDetailMoment
-        ? (stop.hiddenDetailMoment as any).detail : null;
+        ? stop.hiddenDetailMoment.detail : null;
       if (detail) {
         starters.push({
           id: `conv_${stopIndex}_observation`,

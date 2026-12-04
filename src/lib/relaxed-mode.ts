@@ -861,7 +861,9 @@ export function simplifyVocabularyDeep(
   language: Language,
 ): { text: string; termsSimplified: string[] } {
   // First pass: original terms
-  let { text: result, termsSimplified } = simplifyVocabulary(text, language);
+  const firstPass = simplifyVocabulary(text, language);
+  let result = firstPass.text;
+  const termsSimplified = firstPass.termsSimplified;
 
   if (language !== "en") return { text: result, termsSimplified };
 

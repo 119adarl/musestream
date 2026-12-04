@@ -112,8 +112,8 @@ export async function readBatteryState(): Promise<BatteryState> {
   try {
     // @ts-expect-error — getBattery is not in all TS lib defs
     const battery = await navigator.getBattery();
-    const level = battery.level as number;
-    const charging = battery.charging as boolean;
+    const level = battery.level;
+    const charging = battery.charging;
     return {
       level,
       charging,
@@ -130,14 +130,36 @@ export interface BatteryHandler {
   stop: () => void;
 }
 
+/** The slice of the Battery Status API used here (not in the TS DOM lib). */
+interface BatteryManagerLike {
+  readonly level: number;
+  readonly charging: boolean;
+  addEventListener(type: "levelchange" | "chargingchange", listener: () => void): void;
+  removeEventListener(type: "levelchange" | "chargingchange", listener: () => void): void;
+}
+
+/** The slice of the Network Information API used here (not in the TS DOM lib). */
+interface NetworkInformationLike {
+  readonly effectiveType?: string | null;
+  readonly downlink?: number | null;
+  addEventListener(type: "change", listener: () => void): void;
+  removeEventListener(type: "change", listener: () => void): void;
+}
+
+function getNetworkInformation(): NetworkInformationLike | null {
+  if (typeof navigator === "undefined") return null;
+  const nav: Navigator & { connection?: NetworkInformationLike } = navigator;
+  return nav.connection ?? null;
+}
+
 export function createBatteryHandler(
   onChange: (state: BatteryState) => void,
 ): BatteryHandler {
-  let battery: any = null;
+  let battery: BatteryManagerLike | null = null;
   const handler = () => {
     if (!battery) return;
-    const level = battery.level as number;
-    const charging = battery.charging as boolean;
+    const level = battery.level;
+    const charging = battery.charging;
     onChange({
       level,
       charging,
@@ -151,9 +173,10 @@ export function createBatteryHandler(
       if (!isBatteryAPISupported()) return;
       try {
         // @ts-expect-error — getBattery is not in all TS lib defs
-        battery = await navigator.getBattery();
-        battery.addEventListener("levelchange", handler);
-        battery.addEventListener("chargingchange", handler);
+        const manager: BatteryManagerLike = await navigator.getBattery();
+        battery = manager;
+        manager.addEventListener("levelchange", handler);
+        manager.addEventListener("chargingchange", handler);
         handler();
       } catch {
         /* ignore */
@@ -208,7 +231,7 @@ export function readConnectionState(): ConnectionState {
   if (typeof navigator === "undefined") return createDefaultConnectionState();
 
   const online = navigator.onLine !== false;
-  const conn = (navigator as any).connection;
+  const conn = getNetworkInformation();
   if (!conn) {
     return {
       quality: online ? "good" : "offline",
@@ -219,8 +242,8 @@ export function readConnectionState(): ConnectionState {
     };
   }
 
-  const effectiveType = conn.effectiveType as string | null;
-  const downlink = conn.downlink as number | null;
+  const effectiveType = conn.effectiveType ?? null;
+  const downlink = conn.downlink ?? null;
 
   return {
     quality: classifyConnection(effectiveType, online, downlink),
@@ -240,7 +263,7 @@ export function createConnectionHandler(
   onChange: (state: ConnectionState) => void,
 ): ConnectionHandler {
   const handler = () => onChange(readConnectionState());
-  const conn = typeof navigator !== "undefined" ? (navigator as any).connection : null;
+  const conn = getNetworkInformation();
 
   return {
     attach: () => {
