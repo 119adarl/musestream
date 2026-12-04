@@ -42,7 +42,7 @@ export default defineConfig({
     // ── Setup files ────────────────────────────────────────────────────
     // Mocks for external infrastructure (Prisma, etc.) that isn't
     // available in unit test environments.
-    setupFiles: ["./tests/setup.ts"],
+    setupFiles: ["./tests/setup-browser-globals.ts", "./tests/setup.ts"],
 
     // ── Timeouts ─────────────────────────────────────────────────────────
     // Some tests import large modules — generous timeouts.
